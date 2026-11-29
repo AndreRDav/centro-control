@@ -3,6 +3,75 @@
 'use strict';
 
 var GridEngine = {
+        ALLOWED_COL_SPANS: [3, 4, 6, 8, 12],
+
+        snapColSpan(rawSpan, minCols = 3) {
+          const allowed = this.ALLOWED_COL_SPANS.filter(s => s >= (minCols || 3));
+          const list = allowed.length > 0 ? allowed : [12];
+          let best = list[0];
+          let bestDiff = Math.abs(rawSpan - best);
+          for (let i = 1; i < list.length; i++) {
+            const diff = Math.abs(rawSpan - list[i]);
+            if (diff < bestDiff) {
+              best = list[i];
+              bestDiff = diff;
+            }
+          }
+          return best;
+        },
+
+        cleanupDragArtifacts() {
+          const ghost = document.getElementById('boardGridDragGhost');
+          if (ghost) {
+            ghost.style.display = 'none';
+            ghost.classList.remove('ghost-scaling-up');
+          }
+          const placeholder = document.getElementById('gridDropPlaceholder');
+          if (placeholder) placeholder.style.display = 'none';
+          document.querySelectorAll('.card-will-displace').forEach(el => el.classList.remove('card-will-displace'));
+          document.querySelectorAll('.grid-displacement-preview').forEach(el => el.remove());
+          document.querySelectorAll('.drawer-drop-highlight').forEach(el => el.classList.remove('drawer-drop-highlight'));
+          document.querySelectorAll('.dock-drop-highlight').forEach(el => el.classList.remove('dock-drop-highlight'));
+          document.querySelectorAll('.editorial-card').forEach(el => {
+            if (el.style.opacity && el.style.opacity !== '1') el.style.opacity = '1';
+          });
+        },
+
+        previewNeighborDisplacement(layout, movingId, targetCol, targetRow, targetColSpan, targetRowSpan) {
+          document.querySelectorAll('.card-will-displace').forEach(el => el.classList.remove('card-will-displace'));
+          document.querySelectorAll('.grid-displacement-preview').forEach(el => el.remove());
+          if (!layout || !layout[movingId]) return;
+
+          const container = document.getElementById('tab1MainGrid') || document.querySelector('.dashboard-grid-12');
+          const simLayout = JSON.parse(JSON.stringify(layout));
+          simLayout[movingId].col = targetCol;
+          simLayout[movingId].row = targetRow;
+          simLayout[movingId].colSpan = targetColSpan;
+          simLayout[movingId].rowSpan = targetRowSpan;
+
+          this.resolveGridCollisions(simLayout, movingId);
+
+          Object.keys(simLayout).forEach(otherId => {
+            if (otherId === movingId) return;
+            const orig = layout[otherId];
+            const next = simLayout[otherId];
+            if (!orig || !next) return;
+            if (orig.row !== next.row) {
+              const otherEl = document.getElementById(otherId);
+              if (otherEl) otherEl.classList.add('card-will-displace');
+              if (container) {
+                const ghostShift = document.createElement('div');
+                ghostShift.className = 'grid-displacement-preview';
+                ghostShift.style.gridColumn = `${next.col} / span ${next.colSpan}`;
+                ghostShift.style.gridRow = `${next.row} / span ${next.rowSpan || 4}`;
+                const def = window.WidgetsRegistry ? window.WidgetsRegistry.getWidgetDef(otherId) : null;
+                ghostShift.textContent = `${def ? def.name : otherId} → Fila ${next.row}`;
+                container.appendChild(ghostShift);
+              }
+            }
+          });
+        },
+
 // GESTIÓN DE CUADRÍCULA TETRIS 12xH Y EDICIÓN DE TABLERO
         // ========================================================
         // 1. MEDICIÓN INTRÍNSECA SÍNCRONA ("A MÁS ANCHO, MENOS ALTO", CERO PARPADEO)
@@ -16,7 +85,6 @@ var GridEngine = {
             notesMiniCalendarPanel: 6,
             interactiveListsPanel: 7,
             tab1RecentExpensesBar: 3,
-            weekTableContainer: 6,
             tab2ModularHabitsSection: 5,
             tab2ScheduleSection: 8,
             tab2AttendanceRulesSection: 6,
@@ -51,9 +119,13 @@ var GridEngine = {
           const prevHeight = cardEl.style.height;
           const prevMinHeight = cardEl.style.minHeight;
 
-          // Ocultar temporalmente controles y tiradores para no inflar la medición
-          const overlays = cardEl.querySelectorAll('.card-resize-handle, .card-drag-shield, .board-edit-ctrl-overlay');
-          overlays.forEach(el => { el.style.display = 'none'; });
+          // Ocultar temporalmente controles, tiradores y vista esquemática para medir el contenido real subyacente
+          const overlays = cardEl.querySelectorAll('.card-resize-handle, .card-drag-shield, .board-edit-ctrl-overlay, .board-card-blind-box');
+          const prevOverlayDisplay = [];
+          overlays.forEach(el => {
+            prevOverlayDisplay.push({ el, d: el.style.display });
+            el.style.setProperty('display', 'none', 'important');
+          });
 
           // Para todayFocusContainer, evitar colapso de subpaneles internos con flex-basis: 0 durante la medición
           const todayRestoreNodes = [];
@@ -114,7 +186,7 @@ var GridEngine = {
           cardEl.style.alignSelf = prevAlignSelf;
           cardEl.style.height = prevHeight;
           cardEl.style.minHeight = prevMinHeight;
-          overlays.forEach(el => { el.style.display = ''; });
+          prevOverlayDisplay.forEach(item => { item.el.style.display = item.d; });
 
           const requiredRows = Math.ceil((naturalHeightPx + 12) / 52);
           return Math.max(minAllowed, requiredRows);
@@ -213,9 +285,6 @@ var GridEngine = {
               });
               if (!hasRowNeighbor) {
                 c.col = 1;
-                if (c.colSpan === 5 || c.colSpan === 7) {
-                  c.colSpan = 12;
-                }
               }
             }
           });
@@ -403,97 +472,34 @@ var GridEngine = {
 
           const doReset = () => {
             this.recordUndo('Restablecer diseño predeterminado');
-            const FACTORY_WORKSPACES = [
-              {
-                id: 'ws-1',
-                name: 'Hoy y Enfoque',
-                grid: {
-                  topKpisWrapper: { col: 1, colSpan: 12, row: 1, rowSpan: 2, isPinned: false, compact: false },
-                  todayFocusContainer: { col: 1, colSpan: 6, row: 4, rowSpan: 18, isPinned: false, compact: false },
-                  notesMiniCalendarPanel: { col: 7, colSpan: 6, row: 4, rowSpan: 8, isPinned: false, compact: false },
-                  interactiveListsPanel: { col: 7, colSpan: 6, row: 12, rowSpan: 14, isPinned: false, compact: false },
-                  tab1RecentExpensesBar: { col: 1, colSpan: 6, row: 22, rowSpan: 4, isPinned: false, compact: false },
-                  weekTableContainer: { col: 1, colSpan: 12, row: 26, rowSpan: 8, isPinned: false, compact: false }
-                },
-                sidebarWidgets: [],
-                dockWidgets: []
-              },
-              {
-                id: 'ws-2',
-                name: 'Horario y Metas',
-                grid: {
-                  tab2ModularHabitsSection: { col: 1, colSpan: 12, row: 1, rowSpan: 8, isPinned: false, compact: false },
-                  tab2ScheduleSection: { col: 1, colSpan: 8, row: 9, rowSpan: 14, isPinned: false, compact: false },
-                  tab2AttendanceRulesSection: { col: 9, colSpan: 4, row: 9, rowSpan: 14, isPinned: false, compact: false }
-                },
-                sidebarWidgets: [],
-                dockWidgets: []
-              },
-              {
-                id: 'ws-3',
-                name: 'Finanzas Pro',
-                grid: {
-                  tab3BudgetConfigCard: { col: 1, colSpan: 6, row: 1, rowSpan: 8, isPinned: false, compact: false },
-                  tab3SavingsGoalsCard: { col: 7, colSpan: 6, row: 1, rowSpan: 8, isPinned: false, compact: false },
-                  tab3PiggyCard: { col: 1, colSpan: 12, row: 9, rowSpan: 8, isPinned: false, compact: false },
-                  tab3FixedExpensesCard: { col: 1, colSpan: 6, row: 17, rowSpan: 8, isPinned: false, compact: false },
-                  tab3ExpensesTableCard: { col: 7, colSpan: 6, row: 17, rowSpan: 8, isPinned: false, compact: false },
-                  tab3ExpenseChartsSection: { col: 1, colSpan: 6, row: 25, rowSpan: 8, isPinned: false, compact: false },
-                  tab3AntExpensesCard: { col: 7, colSpan: 6, row: 25, rowSpan: 8, isPinned: false, compact: false }
-                },
-                sidebarWidgets: [],
-                dockWidgets: []
-              },
-              {
-                id: 'ws-4',
-                name: 'Rendimiento',
-                grid: {
-                  tab4StudyAuditSection: { col: 1, colSpan: 12, row: 1, rowSpan: 8, isPinned: false, compact: false },
-                  tab4CustomHabitsSection: { col: 1, colSpan: 12, row: 9, rowSpan: 8, isPinned: false, compact: false },
-                  tab4AnatomyCard: { col: 1, colSpan: 7, row: 17, rowSpan: 8, isPinned: false, compact: false },
-                  tab4RunningRadarCard: { col: 8, colSpan: 5, row: 17, rowSpan: 8, isPinned: false, compact: false },
-                  tab4EvolutionSection: { col: 1, colSpan: 12, row: 25, rowSpan: 12, isPinned: false, compact: false }
-                },
-                sidebarWidgets: [],
-                dockWidgets: []
-              },
-              {
-                id: 'ws-5',
-                name: 'Histórico',
-                grid: {
-                  tab5HistoryControlsCard: { col: 1, colSpan: 12, row: 1, rowSpan: 8, isPinned: false, compact: false }
-                },
-                sidebarWidgets: [],
-                dockWidgets: []
-              }
-            ];
+            const factoryList = (window.WorkspacesManager && typeof window.WorkspacesManager.getFactoryWorkspacesForActiveView === 'function')
+              ? window.WorkspacesManager.getFactoryWorkspacesForActiveView()
+              : [];
 
-            const factoryList = (window.WorkspacesManager && window.WorkspacesManager.FACTORY_WORKSPACES)
-              ? window.WorkspacesManager.FACTORY_WORKSPACES
-              : FACTORY_WORKSPACES;
             let match = factoryList.find(w => ws && w.id === ws.id);
             if (!match) {
               const wsIdx = (state.workspaces || []).findIndex(w => ws && w.id === ws.id);
-              if (wsIdx >= 0 && factoryList[wsIdx]) {
-                match = factoryList[wsIdx];
-              } else {
-                match = factoryList[0];
-              }
+              match = (wsIdx >= 0 && factoryList[wsIdx]) ? factoryList[wsIdx] : factoryList[0];
             }
 
             if (ws && match) {
-              ws.grid = JSON.parse(JSON.stringify(match.grid));
+              ws.grid = JSON.parse(JSON.stringify(match.grid || {}));
+              if (ws.grid.weekTableContainer) delete ws.grid.weekTableContainer;
               ws.dockWidgets = JSON.parse(JSON.stringify(match.dockWidgets || []));
 
-              // Quitar de la barra lateral global los módulos pertenecientes a esta plantilla predeterminada
               if (state.globalSidebar && Array.isArray(state.globalSidebar.widgets)) {
-                const defaultGridIds = new Set(Object.keys(match.grid));
+                const defaultGridIds = new Set(Object.keys(ws.grid));
                 state.globalSidebar.widgets = state.globalSidebar.widgets.filter(wId => !defaultGridIds.has(wId));
               }
             }
 
-            if (window.WorkspacesManager && typeof window.WorkspacesManager.mountActiveWorkspace === 'function') {
-              window.WorkspacesManager.mountActiveWorkspace();
+            if (window.WorkspacesManager) {
+              if (typeof window.WorkspacesManager.syncActiveViewFolder === 'function') {
+                window.WorkspacesManager.syncActiveViewFolder();
+              }
+              if (typeof window.WorkspacesManager.mountActiveWorkspace === 'function') {
+                window.WorkspacesManager.mountActiveWorkspace();
+              }
             }
 
             this.compactGrid(ws ? ws.grid : null, false);
@@ -503,7 +509,7 @@ var GridEngine = {
             this.renderDockWidgets();
 
             if (typeof saveState === 'function') saveState();
-            this.safeToast('Diseño predeterminado de "' + wsName + '" restaurado con éxito.', 'emerald');
+            this.safeToast('Diseño predeterminado de "' + wsName + '" restaurado con éxito.', 'success');
           };
 
           if (typeof app !== 'undefined' && app.showConfirm) {
@@ -653,6 +659,7 @@ var GridEngine = {
           const layout = this.getGridLayout(tabKey);
 
           if (isDesktop) {
+            let rowSpanExpanded = false;
             Object.keys(layout).forEach(id => {
               const el = document.getElementById(id);
               if (el) {
@@ -665,22 +672,42 @@ var GridEngine = {
                     cfg.col = Math.max(1, 13 - cfg.colSpan);
                   }
                 }
-                // Sincronizar clase card-mode-compact según estado del bloque
                 if (cfg.compact) {
                   el.classList.add('card-mode-compact');
                 } else {
                   el.classList.remove('card-mode-compact');
                 }
-                // Calcular filas mínimas según contenido vivo
+
+                const prevRowSpan = cfg.rowSpan || 2;
+                const validCol = Math.max(1, Math.min(12, parseInt(cfg.col, 10) || 1));
+                const validColSpan = Math.max(minCols, Math.min(13 - validCol, parseInt(cfg.colSpan, 10) || minCols));
+                cfg.col = validCol;
+                cfg.colSpan = validColSpan;
+                el.style.gridColumn = validCol + ' / span ' + validColSpan;
+                el.setAttribute('data-cols', String(validColSpan));
+
                 const minReq = this.measureNaturalRows(el);
                 if (minReq > 0) cfg.minRows = minReq;
                 const finalSpan = (cfg.manualRows && cfg.manualRows > cfg.minRows) ? cfg.manualRows : cfg.minRows;
-                cfg.rowSpan = finalSpan;
-
-                const validCol = Math.max(1, Math.min(12, parseInt(cfg.col, 10) || 1));
-                const validColSpan = Math.max(minCols, Math.min(13 - validCol, parseInt(cfg.colSpan, 10) || minCols));
-                const validRow = Math.max(1, parseInt(cfg.row, 10) || 1);
                 const validRowSpan = Math.max(2, parseInt(finalSpan, 10) || 2);
+                if (validRowSpan > prevRowSpan) rowSpanExpanded = true;
+                cfg.rowSpan = validRowSpan;
+              }
+            });
+
+            // Garantizar 0 solapamientos si la medición real de alguna tarjeta creció
+            if (rowSpanExpanded) {
+              this.resolveGridCollisions(layout, null);
+            }
+
+            Object.keys(layout).forEach(id => {
+              const el = document.getElementById(id);
+              if (el) {
+                const cfg = layout[id];
+                const validCol = Math.max(1, Math.min(12, parseInt(cfg.col, 10) || 1));
+                const validColSpan = Math.max(3, Math.min(13 - validCol, parseInt(cfg.colSpan, 10) || 6));
+                const validRow = Math.max(1, parseInt(cfg.row, 10) || 1);
+                const validRowSpan = Math.max(2, parseInt(cfg.rowSpan, 10) || 2);
 
                 cfg.col = validCol;
                 cfg.colSpan = validColSpan;
@@ -698,7 +725,7 @@ var GridEngine = {
                 }
 
                 if (window.PolymorphicCards) {
-                  window.PolymorphicCards.updateCardAspect(id, cfg.colSpan, finalSpan);
+                  window.PolymorphicCards.updateCardAspect(id, cfg.colSpan, validRowSpan);
                   const hasExtra = (cfg.manualRows && cfg.manualRows > cfg.minRows) || (cfg.rowSpan && cfg.rowSpan > cfg.minRows);
                   window.PolymorphicCards.applyVerticalJustification(el, !!hasExtra);
                 }
@@ -832,15 +859,128 @@ var GridEngine = {
             }
             this.closeWidgetsDrawer();
 
+            try { this.cleanupDragArtifacts(); } catch (_) {}
             try { this.removeBoardEditHandles(); } catch (e) { console.warn('removeBoardEditHandles:', e); }
             try { this.applyGridLayout(tabKey); } catch (e) { console.warn('applyGridLayout:', e); }
             if (window.WorkspacesManager) {
-              try { window.WorkspacesManager.mountActiveWorkspace(); } catch (e) { console.warn('mountActiveWorkspace:', e); }
+              try {
+                if (window.WorkspacesManager.syncActiveViewFolder) window.WorkspacesManager.syncActiveViewFolder();
+                window.WorkspacesManager.mountActiveWorkspace();
+              } catch (e) { console.warn('mountActiveWorkspace:', e); }
             }
             try { this.renderDockWidgets(); } catch (e) { console.warn('renderDockWidgets:', e); }
             if (typeof saveState === 'function') saveState();
-            this.safeToast('Diseño del tablero guardado con éxito.', 'emerald');
+            this.safeToast('Diseño del tablero guardado con éxito.', 'success');
           }
+        },
+
+        getSchematicSubblocksHtml(cardId, colSpan, rowSpan, def) {
+          const title = (def && def.name) || cardId;
+          const cat = (def && def.category) || 'Módulo';
+          const icon = (def && def.iconSvg) || '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>';
+
+          let innerSchema = '';
+          if (cardId === 'todayFocusContainer') {
+            const isNarrow = colSpan <= 6;
+            innerSchema = `
+              <div class="grid ${isNarrow ? 'grid-cols-1' : 'grid-cols-12'} gap-2 w-full flex-1 min-h-0">
+                <div class="${isNarrow ? '' : 'col-span-5'} rounded-xl border border-theme/40 bg-theme-soft/50 p-2.5 flex flex-col justify-between">
+                  <span class="text-[10px] font-mono font-bold uppercase text-theme-main">Bloque Hoy</span>
+                  <div class="grid grid-cols-2 gap-1.5 my-1.5">
+                    <div class="h-5 rounded bg-theme-main/15 border border-theme/20 flex items-center px-1.5 text-[9px] font-mono text-stone-600 dark:text-slate-300">Gym / Run</div>
+                    <div class="h-5 rounded bg-theme-main/15 border border-theme/20 flex items-center px-1.5 text-[9px] font-mono text-stone-600 dark:text-slate-300">Nutrición</div>
+                    <div class="h-5 rounded bg-theme-main/15 border border-theme/20 flex items-center px-1.5 text-[9px] font-mono text-stone-600 dark:text-slate-300">Estudio</div>
+                    <div class="h-5 rounded bg-theme-main/15 border border-theme/20 flex items-center px-1.5 text-[9px] font-mono text-stone-600 dark:text-slate-300">Hábitos</div>
+                  </div>
+                </div>
+                <div class="${isNarrow ? '' : 'col-span-7'} rounded-xl border border-theme/30 subpanel-bg p-2.5 flex flex-col justify-between">
+                  <span class="text-[10px] font-mono font-bold uppercase text-stone-600 dark:text-slate-300">Matriz Semanal (Lun–Dom)</span>
+                  <div class="grid grid-cols-7 gap-1 flex-1 items-center py-1">
+                    ${['L','M','X','J','V','S','D'].map(d => `<div class="h-full min-h-[28px] rounded border border-theme/20 bg-theme-soft/30 flex items-center justify-center text-[9px] font-mono font-bold text-stone-500">${d}</div>`).join('')}
+                  </div>
+                </div>
+              </div>
+            `;
+          } else if (cardId === 'topKpisWrapper') {
+            const colsCls = colSpan <= 4 ? 'grid-cols-1' : (colSpan <= 8 ? 'grid-cols-2' : 'grid-cols-4');
+            innerSchema = `
+              <div class="grid ${colsCls} gap-2 w-full flex-1 min-h-0 items-center">
+                ${['Objetivos', 'Estudio', 'Asistencia', 'Presupuesto'].map(k => `
+                  <div class="rounded-lg border border-theme/30 bg-theme-soft/40 px-2.5 py-1.5 flex items-center justify-between">
+                    <span class="text-[10px] font-bold text-stone-700 dark:text-slate-200">${k}</span>
+                    <span class="w-6 h-1.5 rounded bg-theme-main/50"></span>
+                  </div>
+                `).join('')}
+              </div>
+            `;
+          } else if (cardId === 'notesMiniCalendarPanel') {
+            innerSchema = `
+              <div class="grid ${colSpan >= 6 ? 'grid-cols-2' : 'grid-cols-1'} gap-2 w-full flex-1 min-h-0">
+                <div class="rounded-xl border border-theme/30 bg-theme-soft/35 p-2 flex flex-col justify-center gap-1">
+                  <span class="text-[10px] font-mono font-bold text-theme-main uppercase">Calendario Mensual</span>
+                  <div class="grid grid-cols-7 gap-0.5">${Array(14).fill('<div class="h-2 rounded-xs bg-theme-main/20"></div>').join('')}</div>
+                </div>
+                <div class="rounded-xl border border-theme/30 subpanel-bg p-2 flex flex-col justify-center gap-1">
+                  <span class="text-[10px] font-mono font-bold text-stone-500 uppercase">Eventos del Día</span>
+                  <div class="h-2 w-4/5 rounded bg-theme-main/30"></div>
+                  <div class="h-2 w-2/3 rounded bg-theme-main/20"></div>
+                </div>
+              </div>
+            `;
+          } else if (cardId === 'interactiveListsPanel') {
+            innerSchema = `
+              <div class="w-full flex-1 min-h-0 rounded-xl border border-theme/30 bg-theme-soft/30 p-2.5 flex flex-col justify-between gap-1.5">
+                <div class="flex gap-1.5">
+                  ${['Entregas', 'Notas', 'Compras', 'Objetivos'].map(t => `<span class="px-2 py-0.5 rounded bg-theme-soft border border-theme/30 text-[9px] font-bold text-theme-main">${t}</span>`).join('')}
+                </div>
+                <div class="space-y-1.5 flex-1 flex flex-col justify-center">
+                  <div class="h-3 rounded bg-theme-main/20 w-full"></div>
+                  <div class="h-3 rounded bg-theme-main/15 w-5/6"></div>
+                  <div class="h-3 rounded bg-theme-main/10 w-3/4"></div>
+                </div>
+              </div>
+            `;
+          } else if (cardId === 'tab2ScheduleSection') {
+            innerSchema = `
+              <div class="w-full flex-1 min-h-0 grid grid-cols-5 gap-1.5">
+                ${['Lun','Mar','Mié','Jue','Vie'].map(d => `<div class="rounded-lg border border-theme/30 bg-theme-soft/35 p-1.5 flex flex-col gap-1"><span class="text-[9px] font-mono font-bold text-theme-main text-center">${d}</span><div class="h-4 rounded bg-theme-main/25"></div><div class="h-4 rounded bg-theme-main/15"></div></div>`).join('')}
+              </div>
+            `;
+          } else if (cardId === 'tab4AnatomyCard' || cardId === 'tab4RunningRadarCard') {
+            innerSchema = `
+              <div class="grid grid-cols-2 gap-2 w-full flex-1 min-h-0">
+                <div class="rounded-xl border border-theme/30 bg-theme-soft/35 p-2 flex items-center justify-center text-[10px] font-mono font-bold text-theme-main">${cardId === 'tab4AnatomyCard' ? 'Mapa Frontal' : 'Radar Tri-Sistema'}</div>
+                <div class="rounded-xl border border-theme/30 subpanel-bg p-2 flex items-center justify-center text-[10px] font-mono font-bold text-stone-500">${cardId === 'tab4AnatomyCard' ? 'Mapa Posterior' : 'Métricas y Zonas'}</div>
+              </div>
+            `;
+          } else {
+            innerSchema = `
+              <div class="w-full flex-1 min-h-0 rounded-xl border border-theme/25 bg-theme-soft/25 p-2.5 flex items-center justify-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-theme-main/15 border border-theme/30 text-theme-main flex items-center justify-center shrink-0">${icon}</div>
+                <div class="text-left min-w-0">
+                  <div class="font-serif font-bold text-sm text-stone-900 dark:text-white truncate">${typeof escapeHtml === 'function' ? escapeHtml(title) : title}</div>
+                  <div class="text-[10px] text-stone-500 dark:text-slate-400 uppercase font-mono">${typeof escapeHtml === 'function' ? escapeHtml(cat) : cat}</div>
+                </div>
+              </div>
+            `;
+          }
+
+          return `
+            <div class="w-full h-full flex flex-col justify-between gap-2 select-none">
+              <div class="flex items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-6 h-6 rounded-lg bg-theme-main/15 border border-theme/30 text-theme-main flex items-center justify-center shrink-0">${icon}</span>
+                  <div class="min-w-0">
+                    <div class="font-serif font-bold text-xs sm:text-sm text-stone-900 dark:text-white truncate">${typeof escapeHtml === 'function' ? escapeHtml(title) : title}</div>
+                  </div>
+                </div>
+                <span class="blind-box-badge inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono font-bold text-[10px] bg-theme-soft text-theme-main border border-theme/40 shrink-0">
+                  <span>${colSpan}/12 col · ${rowSpan} filas</span>
+                </span>
+              </div>
+              ${innerSchema}
+            </div>
+          `;
         },
 
         renderBoardEditHandles(tabKey) {
@@ -917,28 +1057,14 @@ var GridEngine = {
             `;
             el.insertBefore(bar, el.firstChild);
 
-            // Caja Ciega (Blueprint Blind Box) técnica para vista pura de geometría en modo edición
+            // Vista esquemática limpia a tamaño real dentro del módulo
             let blindBox = el.querySelector('.board-card-blind-box');
             if (!blindBox) {
               blindBox = document.createElement('div');
               blindBox.className = 'board-card-blind-box board-edit-ctrl-overlay';
               el.appendChild(blindBox);
             }
-            blindBox.innerHTML = `
-              <div class="blind-box-inner flex flex-col items-center justify-center p-6 text-center select-none space-y-3 w-full h-full">
-                <div class="blind-box-icon w-12 h-12 rounded-2xl bg-theme-main/15 border border-theme/30 text-theme-main flex items-center justify-center shadow-inner">
-                  ${def.iconSvg || '<svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>'}
-                </div>
-                <div>
-                  <div class="blind-box-title font-serif font-bold text-base text-stone-900 dark:text-white tracking-tight">${typeof escapeHtml === 'function' ? escapeHtml(cardTitle) : cardTitle}</div>
-                  <div class="blind-box-sub text-xs text-stone-500 dark:text-slate-400 font-medium">${typeof escapeHtml === 'function' ? escapeHtml(def.category || 'Módulo') : (def.category || 'Módulo')}</div>
-                </div>
-                <div class="blind-box-badge inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-mono font-bold text-[11px] bg-theme-soft text-theme-main border border-theme/40 shadow-xs">
-                  <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-                  <span>${cfg.colSpan}/12 col · ${cfg.rowSpan || 4} filas</span>
-                </div>
-              </div>
-            `;
+            blindBox.innerHTML = this.getSchematicSubblocksHtml(id, cfg.colSpan, cfg.rowSpan || 4, def);
 
             // Tiradores de redimensión exclusivos para escritorio (en móvil el ancho es siempre 100%)
             if (!isMobile) {
@@ -1018,14 +1144,42 @@ var GridEngine = {
         },
 
         removeBoardEditHandles() {
+          this.cleanupDragArtifacts();
           document.querySelectorAll('.board-edit-ctrl-overlay').forEach(el => el.remove());
           document.querySelectorAll('.card-blueprint-wireframe').forEach(el => el.remove());
           document.querySelectorAll('.board-card-blind-box').forEach(el => el.remove());
           document.querySelectorAll('.card-edit-mode').forEach(el => el.classList.remove('card-edit-mode'));
-          const placeholder = document.getElementById('gridDropPlaceholder');
-          if (placeholder) placeholder.style.display = 'none';
           const popover = document.getElementById('boardCardMenuPopover');
           if (popover) popover.classList.add('hidden');
+        },
+
+        setCardColSpan(cardId, targetSpan) {
+          const tabKey = 'tab' + (state.activeTab || 1);
+          const layout = this.getGridLayout(tabKey);
+          const cfg = layout ? layout[cardId] : null;
+          const el = document.getElementById(cardId);
+          if (!cfg || !el) return;
+
+          const def = window.WidgetsRegistry ? window.WidgetsRegistry.getWidgetDef(cardId) : null;
+          const minColSpan = (def && def.minColSpan) || cfg.minColSpan || 3;
+          const finalSpan = Math.max(minColSpan, Math.min(12, targetSpan));
+
+          this.recordUndo('Cambiar ancho de módulo');
+          cfg.colSpan = finalSpan;
+          if (cfg.col + finalSpan - 1 > 12) {
+            cfg.col = Math.max(1, 13 - finalSpan);
+          }
+          cfg.manualRows = null;
+          el.style.gridColumn = `${cfg.col} / span ${finalSpan}`;
+          el.setAttribute('data-cols', String(finalSpan));
+          cfg.minRows = this.measureNaturalRows(el);
+          cfg.rowSpan = cfg.minRows;
+
+          this.resolveGridCollisions(tabKey, cardId);
+          this.compactGrid(tabKey);
+          this.applyGridLayout(tabKey);
+          if (this.isBoardEditMode()) this.renderBoardEditHandles(tabKey);
+          if (typeof saveState === 'function') saveState();
         },
 
         toggleBoardCardMenu(cardId, event, isSidebar = false) {
@@ -1052,6 +1206,16 @@ var GridEngine = {
           const isPinned = !!(state.workspaces && window.WorkspacesManager && window.WorkspacesManager.getActiveWorkspace()?.grid?.[cardId]?.isPinned);
           const isCompact = el?.classList.contains('card-mode-compact');
 
+          const currentCfg = (window.WorkspacesManager && window.WorkspacesManager.getActiveWorkspace()?.grid?.[cardId]) || null;
+          const curSpan = currentCfg ? (currentCfg.colSpan || 6) : 6;
+          const def = window.WidgetsRegistry ? window.WidgetsRegistry.getWidgetDef(cardId) : null;
+          const minColSpan = (def && def.minColSpan) || 3;
+          const widthButtonsHtml = this.ALLOWED_COL_SPANS.filter(s => s >= minColSpan).map(s => {
+            const label = s === 12 ? '100%' : `${s}c`;
+            const isSel = curSpan === s;
+            return `<button type="button" onclick="app.setCardColSpan('${cardId}', ${s}); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');" class="flex-1 py-1 px-1.5 rounded text-[10px] font-mono font-bold border transition cursor-pointer ${isSel ? 'bg-theme-main text-white border-theme-main' : 'subpanel-bg text-stone-700 dark:text-slate-300 border-theme/30 hover:border-theme-main'}">${label}</button>`;
+          }).join('');
+
           if (isSidebar) {
             popover.innerHTML = `
               <button type="button" onclick="app.moveCardFromSidebarToGrid('${cardId}'); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');">
@@ -1066,13 +1230,17 @@ var GridEngine = {
                 <svg class="w-3.5 h-3.5 text-theme-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="16" width="16" height="4" rx="1"/><circle cx="8" cy="18" r="0.5"/><circle cx="12" cy="18" r="0.5"/><circle cx="16" cy="18" r="0.5"/></svg>
                 <span>Mover al Dock</span>
               </button>
-              <button type="button" onclick="app.sendWidgetToDrawer('${cardId}'); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');" class="text-rose-500 hover:text-rose-600">
+              <button type="button" onclick="app.sendWidgetToDrawer('${cardId}'); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');" class="text-theme-negative">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 <span>Inactivar (al cajón)</span>
               </button>
             `;
           } else {
             popover.innerHTML = `
+              <div class="px-1.5 py-1 border-b border-theme/30 mb-0.5 space-y-1">
+                <div class="text-[9.5px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Ancho rápido (12 cols)</div>
+                <div class="flex items-center gap-1">${widthButtonsHtml}</div>
+              </div>
               <button type="button" onclick="app.toggleWidgetPin('${cardId}'); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');">
                 <svg class="w-3.5 h-3.5 ${isPinned ? 'text-theme-accent' : 'text-theme-main'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
                 <span>${isPinned ? 'Desfijar de otras ventanas' : 'Fijar en todas las ventanas'}</span>
@@ -1083,15 +1251,7 @@ var GridEngine = {
               </button>
               <button type="button" onclick="app.snapCardToIdeal('${cardId}'); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');">
                 <svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-                <span>Ajustar a ideal (${idealRows} filas)</span>
-              </button>
-              <button type="button" onclick="app.adjustCardSpan('${cardId}', 1); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');">
-                <svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                <span>Aumentar ancho (+1 col)</span>
-              </button>
-              <button type="button" onclick="app.adjustCardSpan('${cardId}', -1); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');">
-                <svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                <span>Reducir ancho (-1 col)</span>
+                <span>Ceñir altura (${idealRows} filas)</span>
               </button>
               <button type="button" onclick="app.moveCardToSidebar('${cardId}'); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');">
                 <svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
@@ -1101,7 +1261,7 @@ var GridEngine = {
                 <svg class="w-3.5 h-3.5 text-theme-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="16" width="16" height="4" rx="1"/><circle cx="8" cy="18" r="0.5"/><circle cx="12" cy="18" r="0.5"/><circle cx="16" cy="18" r="0.5"/></svg>
                 <span>Mover al Dock</span>
               </button>
-              <button type="button" onclick="app.sendWidgetToDrawer('${cardId}'); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');" class="text-rose-500 hover:text-rose-600">
+              <button type="button" onclick="app.sendWidgetToDrawer('${cardId}'); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');" class="text-theme-negative">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 <span>Inactivar (al cajón)</span>
               </button>
@@ -1593,7 +1753,7 @@ var GridEngine = {
                 <div class="pt-3 border-t border-theme/60 space-y-2.5 mt-4">
                   <div class="flex items-center justify-between text-xs font-bold text-stone-800 dark:text-slate-200 px-0.5">
                     <span class="flex items-center gap-1.5">
-                      <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                      <span class="w-2 h-2 rounded-full bg-theme-positive"></span>
                       <span>Módulos en uso en esta ventana (${placedWidgets.length})</span>
                     </span>
                   </div>
@@ -1611,10 +1771,10 @@ var GridEngine = {
                         badges.push(`<span class="px-1.5 py-0.5 rounded font-mono text-[9px] bg-theme-soft text-theme-main font-bold border border-theme/30">Cuadrícula (${cfg.colSpan || colSpan}c · ${cfg.rowSpan || idealRows}f)</span>`);
                       }
                       if (activeSidebarIds.has(id)) {
-                        badges.push(`<span class="px-1.5 py-0.5 rounded font-mono text-[9px] bg-blue-900/30 text-blue-400 font-bold border border-blue-700/40">Panel Lateral</span>`);
+                        badges.push(`<span class="px-1.5 py-0.5 rounded font-mono text-[9px] bg-theme-soft text-theme-main font-bold border border-theme/40">Panel Lateral</span>`);
                       }
                       if (activeDockIds.has(id)) {
-                        badges.push(`<span class="px-1.5 py-0.5 rounded font-mono text-[9px] bg-amber-900/30 text-amber-400 font-bold border border-amber-700/40">Dock</span>`);
+                        badges.push(`<span class="px-1.5 py-0.5 rounded font-mono text-[9px] bg-theme-accent-soft text-theme-accent font-bold border border-theme-accent/40">Dock</span>`);
                       }
 
                       return `
@@ -1636,7 +1796,7 @@ var GridEngine = {
                               <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
                               <span>Localizar</span>
                             </button>
-                            <button type="button" onclick="app.sendWidgetToDrawer('${id}')" class="px-2 py-0.5 rounded bg-rose-500/15 text-rose-500 hover:bg-rose-500 hover:text-white text-[10px] font-bold border border-rose-500/30 transition cursor-pointer">
+                            <button type="button" onclick="app.sendWidgetToDrawer('${id}')" class="px-2 py-0.5 rounded bg-theme-negative-soft text-theme-negative hover:bg-theme-negative hover:text-white text-[10px] font-bold border border-theme-negative/30 transition cursor-pointer">
                               Retirar
                             </button>
                           </div>
@@ -1845,6 +2005,10 @@ var GridEngine = {
             if (badge) {
               badge.textContent = (def.name || widgetId) + ' → Col ' + targetCol + ' · Fila ' + targetRow;
             }
+            const curLayout = this.getGridLayout(tabKey);
+            if (curLayout && curLayout[widgetId]) {
+              this.previewNeighborDisplacement(curLayout, widgetId, targetCol, targetRow, colSpan, rowSpan);
+            }
           };
 
           const stopAutoScroll = this.startAutoScrollLoop(
@@ -1854,17 +2018,21 @@ var GridEngine = {
 
           const onPointerMove = (me) => updateMiniDragPos(me);
 
-          const onPointerUp = () => {
+          const cleanupMini = () => {
             stopAutoScroll();
             window.removeEventListener('pointermove', onPointerMove);
             window.removeEventListener('pointerup', onPointerUp);
-            window.removeEventListener('pointercancel', onPointerUp);
+            window.removeEventListener('pointercancel', onCancel);
+            window.removeEventListener('blur', onCancel);
+            this.cleanupDragArtifacts();
+          };
 
-            if (ghost) {
-              ghost.style.display = 'none';
-              ghost.classList.remove('ghost-scaling-up');
-            }
-            if (placeholder) placeholder.style.display = 'none';
+          const onCancel = () => {
+            cleanupMini();
+          };
+
+          const onPointerUp = () => {
+            cleanupMini();
 
             this.recordUndo('Añadir módulo');
             if (isHoveringSidebar) {
@@ -1877,7 +2045,8 @@ var GridEngine = {
 
           window.addEventListener('pointermove', onPointerMove);
           window.addEventListener('pointerup', onPointerUp);
-          window.addEventListener('pointercancel', onPointerUp);
+          window.addEventListener('pointercancel', onCancel);
+          window.addEventListener('blur', onCancel);
         },
 
         sendWidgetToDock(widgetId) {
@@ -2404,6 +2573,10 @@ var GridEngine = {
             if (badge) {
               badge.textContent = (cfg.name || cardId) + ' → Columna ' + targetCol + ' · Fila ' + targetRow;
             }
+
+            if (!isFromSidebar) {
+              this.previewNeighborDisplacement(layout, cardId, targetCol, targetRow, effectiveColSpan, cfg.rowSpan || 4);
+            }
           };
 
           const stopAutoScroll = this.startAutoScrollLoop(
@@ -2419,21 +2592,22 @@ var GridEngine = {
             updateDragPosition(lastMoveEvent);
           };
 
-          const onPointerUp = () => {
+          const cleanupDrag = () => {
             stopAutoScroll();
             window.removeEventListener('pointermove', onPointerMove);
             window.removeEventListener('pointerup', onPointerUp);
-            window.removeEventListener('pointercancel', onPointerUp);
+            window.removeEventListener('pointercancel', onCancel);
             window.removeEventListener('scroll', onScroll);
+            window.removeEventListener('blur', onCancel);
+            this.cleanupDragArtifacts();
+          };
 
-            const drawerEl = document.getElementById('widgetsDrawer');
-            if (drawerEl) drawerEl.classList.remove('drawer-drop-highlight');
-            const dockEl = document.getElementById('floatingDock');
-            if (dockEl) dockEl.classList.remove('dock-drop-highlight');
+          const onCancel = () => {
+            cleanupDrag();
+          };
 
-            if (ghost) ghost.style.display = 'none';
-            if (placeholder) placeholder.style.display = 'none';
-            el.style.opacity = '1';
+          const onPointerUp = () => {
+            cleanupDrag();
 
             if (isHoveringDrawer || isHoveringSidebar || isHoveringDock || isFromSidebar || targetCol !== cfg.col || targetRow !== cfg.row) {
               this.recordUndo('Mover cuadro');
@@ -2466,17 +2640,21 @@ var GridEngine = {
               cfg.row = targetRow;
             }
 
-            // Resolver colisiones 2D en cascada
+            // Resolver colisiones 2D en cascada y aplicar layout real
             this.resolveGridCollisions(tabKey, cardId);
             this.applyGridLayout(tabKey);
             this.renderBoardEditHandles(tabKey);
+            if (window.WorkspacesManager && window.WorkspacesManager.syncActiveViewFolder) {
+              window.WorkspacesManager.syncActiveViewFolder();
+            }
             if (typeof saveState === 'function') saveState();
           };
 
           window.addEventListener('pointermove', onPointerMove);
           window.addEventListener('pointerup', onPointerUp);
-          window.addEventListener('pointercancel', onPointerUp);
+          window.addEventListener('pointercancel', onCancel);
           window.addEventListener('scroll', onScroll, { passive: true });
+          window.addEventListener('blur', onCancel);
         },
 
         // REDIMENSIÓN MANUAL DIRECTA EN LOS 4 BORDES Y ESQUINAS (TOP, BOTTOM, LEFT, RIGHT)
@@ -2582,11 +2760,13 @@ var GridEngine = {
 
             if (isLeft) {
               const origRight = origCol + origColSpan;
-              c = Math.max(1, Math.min(origRight - minColSpan, origCol + deltaCols));
-              cSpan = Math.max(minColSpan, origRight - c);
+              const rawSpan = Math.max(minColSpan, origColSpan - deltaCols);
+              cSpan = Math.min(origRight - 1, this.snapColSpan(rawSpan, minColSpan));
+              c = Math.max(1, origRight - cSpan);
             } else if (isRight) {
               const maxSpan = 13 - origCol;
-              cSpan = Math.max(minColSpan, Math.min(maxSpan, origColSpan + deltaCols));
+              const rawSpan = Math.max(minColSpan, Math.min(maxSpan, origColSpan + deltaCols));
+              cSpan = Math.min(maxSpan, this.snapColSpan(rawSpan, minColSpan));
             }
 
             // Reflow en vivo de tarjetas internas al arrastrar bordes horizontales y tope elástico de altura
@@ -2699,6 +2879,8 @@ var GridEngine = {
                 blindBadge.classList.remove('badge-height-constrained');
               }
             }
+
+            this.previewNeighborDisplacement(layout, cardId, finalCol, finalRow, finalColSpan, finalRowSpan);
           };
 
           const stopAutoScroll = this.startAutoScrollLoop(
@@ -2714,16 +2896,23 @@ var GridEngine = {
             updateResizePosition(lastResizeEvent);
           };
 
-          const onPointerUp = () => {
+          const cleanupResize = () => {
             stopAutoScroll();
             window.removeEventListener('pointermove', onPointerMove);
             window.removeEventListener('pointerup', onPointerUp);
-            window.removeEventListener('pointercancel', onPointerUp);
+            window.removeEventListener('pointercancel', onCancelResize);
             window.removeEventListener('scroll', onScroll);
+            window.removeEventListener('blur', onCancelResize);
+            this.cleanupDragArtifacts();
+          };
 
-            if (ghost) ghost.style.display = 'none';
-            if (placeholder) placeholder.style.display = 'none';
-            el.style.opacity = '1';
+          const onCancelResize = () => {
+            cleanupResize();
+            this.applyGridLayout(tabKey);
+          };
+
+          const onPointerUp = () => {
+            cleanupResize();
 
             if (finalColSpan !== cfg.colSpan || finalRowSpan !== cfg.rowSpan || finalCol !== cfg.col || finalRow !== cfg.row) {
               this.recordUndo('Redimensionar cuadro');
@@ -2740,13 +2929,17 @@ var GridEngine = {
             this.compactGrid(tabKey);
             this.applyGridLayout(tabKey);
             this.renderBoardEditHandles(tabKey);
+            if (window.WorkspacesManager && window.WorkspacesManager.syncActiveViewFolder) {
+              window.WorkspacesManager.syncActiveViewFolder();
+            }
             if (typeof saveState === 'function') saveState();
           };
 
           window.addEventListener('pointermove', onPointerMove);
           window.addEventListener('pointerup', onPointerUp);
-          window.addEventListener('pointercancel', onPointerUp);
+          window.addEventListener('pointercancel', onCancelResize);
           window.addEventListener('scroll', onScroll, { passive: true });
+          window.addEventListener('blur', onCancelResize);
         },
 
         // OBSERVADOR REACTIVO AUTOMÁTICO (RESIZEOBSERVER) PARA CONTENIDO VIVO
@@ -2799,16 +2992,23 @@ var GridEngine = {
         },
 
         saveBoardDesign() {
+          this.cleanupDragArtifacts();
           this._preEditLayoutSnapshot = null;
           const tabKey = 'tab' + (state.activeTab || 1);
-          this.autoFlowGrid(tabKey);
+          this.compactGrid(tabKey);
           this.applyGridLayout(tabKey);
-          this.toggleBoardEdit(tabKey);
+          if (this.isBoardEditMode()) {
+            this.toggleBoardEdit(tabKey);
+          }
+          if (window.WorkspacesManager && window.WorkspacesManager.syncActiveViewFolder) {
+            window.WorkspacesManager.syncActiveViewFolder();
+          }
           saveState();
-          this.showToast('Diseño de cuadrícula 12×H guardado con éxito.', 'emerald');
+          this.safeToast('Diseño de cuadrícula 12×H guardado con éxito.', 'success');
         },
 
         cancelBoardDesign() {
+          this.cleanupDragArtifacts();
           if (this._preEditLayoutSnapshot) {
             if (this._preEditLayoutSnapshot.workspaces) state.workspaces = JSON.parse(JSON.stringify(this._preEditLayoutSnapshot.workspaces));
             if (this._preEditLayoutSnapshot.globalSidebar) state.globalSidebar = JSON.parse(JSON.stringify(this._preEditLayoutSnapshot.globalSidebar));
@@ -2818,55 +3018,23 @@ var GridEngine = {
             this._preEditLayoutSnapshot = null;
           }
           if (window.WorkspacesManager) {
-            try { window.WorkspacesManager.mountActiveWorkspace(); } catch (_) {}
+            try {
+              window.WorkspacesManager.syncActiveViewFolder();
+              window.WorkspacesManager.mountActiveWorkspace();
+            } catch (_) {}
           }
           const tabKey = 'tab' + (state.activeTab || 1);
           this.applyGridLayout(tabKey);
-          this.toggleBoardEdit(tabKey);
+          if (this.isBoardEditMode()) {
+            this.toggleBoardEdit(tabKey);
+          }
           if (typeof saveState === 'function') saveState();
-          this.showToast('Diseño restablecido a la configuración previa.', 'info');
+          this.safeToast('Diseño restablecido a la configuración previa.', 'info');
         },
 
         saveUiPreferences() {
-          if (!state.uiPreferences) state.uiPreferences = {};
-          const getVal = id => {
-            const el = document.getElementById(id);
-            return el ? el.checked : true;
-          };
-
-          state.uiPreferences.showSystemBanners = getVal('prefShowSystemBanners');
-          state.uiPreferences.showOverdueAlert = getVal('prefShowOverdueAlert');
-          state.uiPreferences.showUpcomingMilestone = getVal('prefShowUpcomingMilestone');
-
-          state.uiPreferences.showKpis = getVal('prefShowKpis');
-          state.uiPreferences.showDailyCards = getVal('prefShowDailyCards');
-          state.uiPreferences.showWeekMatrix = getVal('prefShowWeekMatrix');
-          state.uiPreferences.showRecentExpenses = getVal('prefShowRecentExpenses');
-          state.uiPreferences.showListsPanel = getVal('prefShowListsPanel');
-          state.uiPreferences.showMiniCalendar = getVal('prefShowMiniCalendar');
-          state.uiPreferences.showDocks = getVal('prefShowDocks');
-
-          state.uiPreferences.tab2ShowGoals = getVal('prefTab2ShowGoals');
-          state.uiPreferences.tab2ShowSchedule = getVal('prefTab2ShowSchedule');
-          state.uiPreferences.tab2ShowAttendance = getVal('prefTab2ShowAttendance');
-
-          state.uiPreferences.tab3ShowBudget = getVal('prefTab3ShowBudget');
-          state.uiPreferences.tab3ShowSavingsGoals = getVal('prefTab3ShowSavingsGoals');
-          state.uiPreferences.tab3ShowPiggy = getVal('prefTab3ShowPiggy');
-          state.uiPreferences.tab3ShowFixedExpenses = getVal('prefTab3ShowFixedExpenses');
-          state.uiPreferences.tab3ShowExpensesTable = getVal('prefTab3ShowExpensesTable');
-          state.uiPreferences.tab3ShowExpenseCharts = getVal('prefTab3ShowExpenseCharts');
-
-          state.uiPreferences.tab4ShowStudyAudit = getVal('prefTab4ShowStudyAudit');
-          state.uiPreferences.tab4ShowCustomHabits = getVal('prefTab4ShowCustomHabits');
-          state.uiPreferences.tab4ShowBiometrics = getVal('prefTab4ShowBiometrics');
-          state.uiPreferences.tab4ShowEvolution = getVal('prefTab4ShowEvolution');
-
-          state.uiPreferences.activePreset = null; // Modo personalizado
-          this.applyUiPreferences();
-          renderDailyHabits();
-          renderMilestoneWidget();
-          saveState();
+          if (this.applyUiPreferences) this.applyUiPreferences();
+          if (typeof saveState === 'function') saveState();
         },
 
         setDensity(density) {
@@ -2877,155 +3045,32 @@ var GridEngine = {
         },
 
         resetUiPreferences() {
-          state.uiPreferences = null;
-          try {
-            sessionStorage.clear();
-          } catch(e) {}
-          if (state.ui) state.ui.dismissedBanners = {};
-          this.applyPreset('balanced');
-          this.showToast('Preferencias restablecidas al modo Equilibrado.', 'info', 1500);
+          if (window.WorkspacesManager && window.WorkspacesManager.restoreVistaTemplate) {
+            const activeView = window.WorkspacesManager.getActiveView();
+            window.WorkspacesManager.restoreVistaTemplate(activeView ? activeView.id : 'base');
+          }
         },
 
         applyPreset(presetKey) {
-          if (!state.uiPreferences) state.uiPreferences = {};
-          state.uiPreferences.activePreset = presetKey;
-
-          if (presetKey === 'focus') {
-            state.uiPreferences.showSystemBanners = false;
-            state.uiPreferences.showOverdueAlert = false;
-            state.uiPreferences.showUpcomingMilestone = false;
-
-            state.uiPreferences.showKpis = false;
-            state.uiPreferences.showDailyCards = true;
-            state.uiPreferences.showWeekMatrix = false;
-            state.uiPreferences.showRecentExpenses = false;
-            state.uiPreferences.showListsPanel = true;
-            state.uiPreferences.showMiniCalendar = false;
-            state.uiPreferences.showDocks = false;
-
-            state.uiPreferences.tab2ShowGoals = true;
-            state.uiPreferences.tab2ShowSchedule = false;
-            state.uiPreferences.tab2ShowAttendance = false;
-
-            state.uiPreferences.tab3ShowBudget = true;
-            state.uiPreferences.tab3ShowSavingsGoals = false;
-            state.uiPreferences.tab3ShowPiggy = false;
-            state.uiPreferences.tab3ShowFixedExpenses = false;
-            state.uiPreferences.tab3ShowExpensesTable = true;
-            state.uiPreferences.tab3ShowExpenseCharts = false;
-
-            state.uiPreferences.tab4ShowStudyAudit = false;
-            state.uiPreferences.tab4ShowCustomHabits = false;
-            state.uiPreferences.tab4ShowBiometrics = false;
-            state.uiPreferences.tab4ShowEvolution = true;
-
-            state.uiPreferences.density = 'compact';
-            state.uiPreferences.kpisCollapsed = true;
-            state.ui.weekTableCollapsed = true;
-            this.showToast('Modo Enfoque activado: Máxima concentración en lo de hoy.', 'info', 1800);
-          } else if (presetKey === 'balanced') {
-            state.uiPreferences.showSystemBanners = true;
-            state.uiPreferences.showOverdueAlert = true;
-            state.uiPreferences.showUpcomingMilestone = true;
-
-            state.uiPreferences.showKpis = true;
-            state.uiPreferences.showDailyCards = true;
-            state.uiPreferences.showWeekMatrix = true;
-            state.uiPreferences.showRecentExpenses = true;
-            state.uiPreferences.showListsPanel = true;
-            state.uiPreferences.showMiniCalendar = true;
-            state.uiPreferences.showDocks = true;
-
-            state.uiPreferences.tab2ShowGoals = true;
-            state.uiPreferences.tab2ShowSchedule = true;
-            state.uiPreferences.tab2ShowAttendance = true;
-
-            state.uiPreferences.tab3ShowBudget = true;
-            state.uiPreferences.tab3ShowSavingsGoals = true;
-            state.uiPreferences.tab3ShowPiggy = true;
-            state.uiPreferences.tab3ShowFixedExpenses = true;
-            state.uiPreferences.tab3ShowExpensesTable = true;
-            state.uiPreferences.tab3ShowExpenseCharts = true;
-
-            state.uiPreferences.tab4ShowStudyAudit = true;
-            state.uiPreferences.tab4ShowCustomHabits = true;
-            state.uiPreferences.tab4ShowBiometrics = true;
-            state.uiPreferences.tab4ShowEvolution = true;
-
-            state.uiPreferences.density = 'cozy';
-            state.uiPreferences.kpisCollapsed = true;
-            state.ui.weekTableCollapsed = false;
-            this.showToast('Modo Equilibrado activado: Hoy y Matriz lado a lado.', 'info', 1800);
-          } else if (presetKey === 'pro') {
-            state.uiPreferences.showSystemBanners = true;
-            state.uiPreferences.showOverdueAlert = true;
-            state.uiPreferences.showUpcomingMilestone = true;
-
-            state.uiPreferences.showKpis = true;
-            state.uiPreferences.showDailyCards = true;
-            state.uiPreferences.showWeekMatrix = true;
-            state.uiPreferences.showRecentExpenses = true;
-            state.uiPreferences.showListsPanel = true;
-            state.uiPreferences.showMiniCalendar = true;
-            state.uiPreferences.showDocks = true;
-
-            state.uiPreferences.tab2ShowGoals = true;
-            state.uiPreferences.tab2ShowSchedule = true;
-            state.uiPreferences.tab2ShowAttendance = true;
-
-            state.uiPreferences.tab3ShowBudget = true;
-            state.uiPreferences.tab3ShowSavingsGoals = true;
-            state.uiPreferences.tab3ShowPiggy = true;
-            state.uiPreferences.tab3ShowFixedExpenses = true;
-            state.uiPreferences.tab3ShowExpensesTable = true;
-            state.uiPreferences.tab3ShowExpenseCharts = true;
-
-            state.uiPreferences.tab4ShowStudyAudit = true;
-            state.uiPreferences.tab4ShowCustomHabits = true;
-            state.uiPreferences.tab4ShowBiometrics = true;
-            state.uiPreferences.tab4ShowEvolution = true;
-
-            state.uiPreferences.density = 'cozy';
-            state.uiPreferences.kpisCollapsed = false;
-            state.ui.weekTableCollapsed = false;
-            this.showToast('Modo Mucha Info activado: Todas las métricas y paneles visibles.', 'info', 1800);
+          const map = { focus: 'minimal', balanced: 'base', pro: 'complete' };
+          const targetView = map[presetKey] || presetKey || 'base';
+          if (window.WorkspacesManager && window.WorkspacesManager.switchVista) {
+            window.WorkspacesManager.switchVista(targetView);
           }
-          this.applyUiPreferences();
-          renderDailyHabits();
-          renderMilestoneWidget();
-          saveState();
         },
 
         rebalanceTab1Layout() {
-          if (!state.uiPreferences) return;
-          const p = state.uiPreferences;
-
-          const todayWrap = document.getElementById('todayFocusContainer');
-          const listsP = document.getElementById('interactiveListsPanel');
-          const miniCal = document.getElementById('notesMiniCalendarPanel');
-          const recExp = document.getElementById('tab1RecentExpensesBar');
-
-          const todayVisible = (p.showDailyCards !== false);
-          const recExpVisible = (p.showRecentExpenses !== false);
-          const miniCalVisible = (p.showMiniCalendar !== false);
-          const listsVisible = (p.showListsPanel !== false);
-
-          if (todayWrap) todayWrap.classList.toggle('hidden', !todayVisible);
-          if (miniCal) miniCal.classList.toggle('hidden', !miniCalVisible);
-          if (recExp) recExp.classList.toggle('hidden', !recExpVisible);
-          if (listsP) listsP.classList.toggle('hidden', !listsVisible);
-
           if (window.app && typeof window.app.syncHabitsCompoundLayout === 'function') {
             window.app.syncHabitsCompoundLayout();
           }
-
           this.applyGridLayout('tab1');
         },
 
   // ========================================================
-  // BIBLIOTECA DE DISPOSITIVOS GUARDADOS Y MODOS CONTEXTUALES
+  // GESTOR DE VISTAS ("CARPETAS") Y BIBLIOTECA DE DISPOSITIVOS
   // ========================================================
   openDeviceProfilesModal() {
+    this.renderVistasManagerList();
     this.renderDeviceProfilesList();
     const modal = document.getElementById('modalDeviceProfiles');
     if (modal) modal.classList.remove('hidden');
@@ -3034,6 +3079,102 @@ var GridEngine = {
   closeDeviceProfilesModal() {
     const modal = document.getElementById('modalDeviceProfiles');
     if (modal) modal.classList.add('hidden');
+  },
+
+  renderVistasManagerList() {
+    const container = document.getElementById('vistasManagerListContainer');
+    if (!container || !window.WorkspacesManager || typeof window.WorkspacesManager.getViewsList !== 'function') return;
+
+    const views = window.WorkspacesManager.getViewsList();
+    const activeView = window.WorkspacesManager.getActiveView ? window.WorkspacesManager.getActiveView() : null;
+    const activeId = activeView ? activeView.id : 'base';
+
+    container.innerHTML = views.map(v => {
+      const isAct = v.id === activeId;
+      const wsCount = Array.isArray(v.workspaces) ? v.workspaces.length : 0;
+      const isBuiltIn = !!v.isBuiltIn;
+      const descText = v.description || (isBuiltIn ? 'Plantilla preconfigurada editable' : 'Vista personalizada');
+      const vIdEsc = escapeHtml(v.id);
+
+      return '<div class="p-3 rounded-2xl subpanel-bg border ' + (isAct ? 'border-theme-main ring-1 ring-theme-main bg-theme-soft/40' : 'border-stone-200 dark:border-slate-800') + ' flex flex-col justify-between gap-2 transition">' +
+        '<div class="space-y-1">' +
+          '<div class="flex items-center justify-between gap-1.5">' +
+            '<span class="font-bold text-xs text-stone-900 dark:text-white truncate">' + escapeHtml(v.name) + '</span>' +
+            (isAct ? '<span class="px-1.5 py-0.2 rounded font-mono text-[9px] bg-theme-main text-white font-bold shrink-0">ACTIVA</span>' : '<span class="px-1.5 py-0.2 rounded font-mono text-[9px] subpanel-bg border text-stone-500 dark:text-slate-400 shrink-0">' + wsCount + ' vent.</span>') +
+          '</div>' +
+          '<p class="text-[10px] text-stone-500 dark:text-slate-400 leading-snug">' + escapeHtml(descText) + '</p>' +
+        '</div>' +
+        '<div class="flex flex-wrap items-center gap-1 pt-1 border-t border-stone-200/60 dark:border-slate-800/70">' +
+          (!isAct
+            ? '<button type="button" onclick="app.switchVistaAndRefresh(\'' + vIdEsc + '\')" class="px-2.5 py-1 rounded-lg bg-theme-main text-white font-bold text-[10.5px] hover:opacity-90 cursor-pointer">Activar</button>'
+            : '<span class="text-[10px] font-bold text-theme-main px-1">En uso</span>') +
+          (isBuiltIn
+            ? '<button type="button" onclick="app.restoreVistaAndRefresh(\'' + vIdEsc + '\')" class="px-2 py-1 rounded-lg subpanel-bg border hover:border-theme-accent text-[10px] font-semibold text-stone-600 dark:text-slate-300 hover:text-theme-accent cursor-pointer ml-auto" title="Restaurar disposición inicial de esta plantilla">Restaurar plantilla</button>'
+            : '<button type="button" onclick="app.deleteVistaAndRefresh(\'' + vIdEsc + '\')" class="px-2 py-1 rounded-lg subpanel-bg border hover:border-theme-accent text-[10px] font-semibold text-theme-negative cursor-pointer ml-auto" title="Eliminar vista personalizada">Eliminar</button>') +
+        '</div>' +
+      '</div>';
+    }).join('');
+  },
+
+  switchVistaAndRefresh(viewId) {
+    if (!window.WorkspacesManager || !window.WorkspacesManager.switchVista) return;
+    window.WorkspacesManager.switchVista(viewId);
+    if (window.app && typeof window.app.renderViewSwitcherUI === 'function') window.app.renderViewSwitcherUI();
+    this.renderVistasManagerList();
+  },
+
+  async restoreVistaAndRefresh(viewId) {
+    if (!window.WorkspacesManager || !window.WorkspacesManager.restoreVistaTemplate) return;
+    let ok = true;
+    if (window.app && typeof window.app.showConfirm === 'function') {
+      ok = await window.app.showConfirm({
+        title: '¿Restaurar plantilla original?',
+        message: 'Las ventanas y módulos de esta Vista volverán a su distribución inicial recomendada. Tus registros de hábitos, estudio y gastos no se tocan.',
+        confirmText: 'Restaurar plantilla',
+        type: 'info'
+      });
+    }
+    if (!ok) return;
+    window.WorkspacesManager.restoreVistaTemplate(viewId);
+    if (window.app && typeof window.app.renderViewSwitcherUI === 'function') window.app.renderViewSwitcherUI();
+    this.renderVistasManagerList();
+  },
+
+  async deleteVistaAndRefresh(viewId) {
+    if (!window.WorkspacesManager || !window.WorkspacesManager.deleteVista) return;
+    let ok = true;
+    if (window.app && typeof window.app.showConfirm === 'function') {
+      ok = await window.app.showConfirm({
+        title: '¿Eliminar esta Vista personalizada?',
+        message: 'Se borrará la organización de ventanas de esta Vista. Tus datos registrados permanecerán intactos.',
+        confirmText: 'Eliminar Vista',
+        type: 'danger'
+      });
+    }
+    if (!ok) return;
+    window.WorkspacesManager.deleteVista(viewId);
+    if (window.app && typeof window.app.renderViewSwitcherUI === 'function') window.app.renderViewSwitcherUI();
+    this.renderVistasManagerList();
+  },
+
+  createVistaFromModal() {
+    const nameEl = document.getElementById('newVistaNameInput');
+    const baseEl = document.getElementById('newVistaBaseSelect');
+    const name = nameEl ? nameEl.value.trim() : '';
+    if (!name) {
+      this.showToast('Escribe un nombre para la nueva Vista.', 'warning');
+      if (nameEl) nameEl.focus();
+      return;
+    }
+    const baseVal = baseEl ? baseEl.value : 'current';
+    const activeView = window.WorkspacesManager && window.WorkspacesManager.getActiveView ? window.WorkspacesManager.getActiveView() : null;
+    const sourceId = (baseVal === 'current') ? (activeView ? activeView.id : 'base') : baseVal;
+    if (window.WorkspacesManager && window.WorkspacesManager.createCustomVista) {
+      window.WorkspacesManager.createCustomVista(name, sourceId);
+      if (nameEl) nameEl.value = '';
+      if (window.app && typeof window.app.renderViewSwitcherUI === 'function') window.app.renderViewSwitcherUI();
+      this.renderVistasManagerList();
+    }
   },
 
   saveCurrentLayoutAsProfile() {
@@ -3052,6 +3193,9 @@ var GridEngine = {
     const mode = modeSelect ? modeSelect.value : 'general';
     const profileId = 'prof_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
 
+    if (window.WorkspacesManager && window.WorkspacesManager.syncActiveViewFolder) {
+      window.WorkspacesManager.syncActiveViewFolder();
+    }
     if (!state.deviceProfiles) state.deviceProfiles = {};
 
     state.deviceProfiles[profileId] = {
@@ -3059,16 +3203,19 @@ var GridEngine = {
       name: name,
       deviceType: deviceType,
       mode: mode,
+      activeViewId: state.activeViewId || 'base',
+      views: JSON.parse(JSON.stringify(state.views || {})),
       workspaces: JSON.parse(JSON.stringify(state.workspaces || [])),
       gridLayouts: JSON.parse(JSON.stringify(state.uiPreferences?.gridLayouts || {})),
       uiPreferences: JSON.parse(JSON.stringify(state.uiPreferences || {})),
       globalSidebar: JSON.parse(JSON.stringify(state.globalSidebar || { isOpen: false, position: 'right', widgets: [] })),
+      globalDock: JSON.parse(JSON.stringify(state.globalDock || { items: [] })),
       updatedAt: Date.now()
     };
     state.activeDeviceProfileId = profileId;
 
     saveState();
-    this.showToast('Perfil "' + name + '" guardado en la Biblioteca con éxito.', 'success');
+    this.showToast('Perfil "' + name + '" guardado en la Biblioteca.', 'success');
     if (nameInput) nameInput.value = '';
     this.renderDeviceProfilesList();
   },
@@ -3080,11 +3227,20 @@ var GridEngine = {
     }
 
     const prof = state.deviceProfiles[profileId];
+    if (prof.views && typeof prof.views === 'object') {
+      state.views = JSON.parse(JSON.stringify(prof.views));
+    }
+    if (prof.activeViewId) {
+      state.activeViewId = prof.activeViewId;
+    }
     if (prof.workspaces && Array.isArray(prof.workspaces) && prof.workspaces.length > 0) {
       state.workspaces = JSON.parse(JSON.stringify(prof.workspaces));
     }
     if (prof.globalSidebar) {
       state.globalSidebar = JSON.parse(JSON.stringify(prof.globalSidebar));
+    }
+    if (prof.globalDock) {
+      state.globalDock = JSON.parse(JSON.stringify(prof.globalDock));
     }
     if (prof.gridLayouts) {
       if (!state.uiPreferences) state.uiPreferences = {};
@@ -3097,9 +3253,11 @@ var GridEngine = {
     state.activeDeviceProfileId = profileId;
     saveState();
 
-    if (typeof WorkspacesManager !== 'undefined' && WorkspacesManager.mountActiveWorkspace) {
-      WorkspacesManager.mountActiveWorkspace();
+    if (typeof WorkspacesManager !== 'undefined') {
+      if (WorkspacesManager.ensureViews) WorkspacesManager.ensureViews();
+      if (WorkspacesManager.mountActiveWorkspace) WorkspacesManager.mountActiveWorkspace();
     }
+    if (window.app && typeof window.app.renderViewSwitcherUI === 'function') window.app.renderViewSwitcherUI();
     this.applyUiPreferences();
     this.applyGridLayout('tab' + (state.activeTab || 1));
     this.showToast('Perfil "' + prof.name + '" aplicado a este dispositivo.', 'success');
@@ -3128,7 +3286,7 @@ var GridEngine = {
     if (badge) badge.textContent = profiles.length + (profiles.length === 1 ? ' perfil' : ' perfiles');
 
     if (profiles.length === 0) {
-      container.innerHTML = '<div class="p-4 rounded-2xl subpanel-bg border border-dashed border-stone-300 dark:border-slate-700 text-center text-xs text-stone-500 dark:text-slate-400">Aún no has guardado ningún perfil de dispositivo. Puedes guardar la disposición actual arriba.</div>';
+      container.innerHTML = '<div class="p-3 rounded-2xl subpanel-bg border border-dashed border-stone-300 dark:border-slate-700 text-center text-xs text-stone-500 dark:text-slate-400">Aún no has guardado ningún perfil de dispositivo. Puedes guardar la disposición actual arriba.</div>';
       return;
     }
 
@@ -3139,10 +3297,10 @@ var GridEngine = {
     };
 
     const modeLabels = {
-      general: 'Modo General',
-      study: 'Modo Estudio',
-      vacation: 'Modo Vacaciones',
-      minimal: 'Modo Minimalista'
+      general: 'Uso General',
+      study: 'Estudio Intensivo',
+      vacation: 'Vacaciones',
+      minimal: 'Minimalista'
     };
 
     container.innerHTML = profiles.map(p => {
@@ -3160,7 +3318,7 @@ var GridEngine = {
               (isActive ? '<span class="px-1.5 py-0.2 rounded font-mono text-[9px] bg-theme-main text-white font-bold">ACTIVO</span>' : '') +
             '</div>' +
             '<div class="text-[10px] text-stone-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">' +
-              '<span class="px-1.5 py-0.2 rounded bg-stone-200 dark:bg-slate-800 font-medium">' + modeText + '</span>' +
+              '<span class="px-1.5 py-0.2 rounded subpanel-bg border font-medium">' + modeText + '</span>' +
               '<span>' + dateStr + '</span>' +
             '</div>' +
           '</div>' +

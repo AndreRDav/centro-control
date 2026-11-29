@@ -1,18 +1,31 @@
 // ========================================================
-// GESTOR DINÁMICO DE VENTANAS (WORKSPACES MANAGER)
-// Permite crear, renombrar, reordenar y eliminar ventanas,
-// gestionar cuadros fijos (pinned), atajos 1-9 y morphing suave.
+// GESTOR DINÁMICO DE VISTAS (CARPETAS) Y VENTANAS (SUBCARPETAS)
+// Gestiona Vistas contextuales predeterminadas y personalizadas,
+// creación/edición de Ventanas, cuadros fijos (pinned), atajos 1-9,
+// navegación móvil dinámica y montaje por reparenting.
 // ========================================================
 
 const WorkspacesManager = (function() {
   'use strict';
 
-  // Configuración de las 4 ventanas de fábrica según factor de forma (Ordenador vs Móvil)
+  const ICONS = {
+    calendar: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+    target: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>',
+    finance: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
+    stats: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+    book: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>',
+    bolt: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>',
+    feather: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>',
+    layers: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+    list: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>'
+  };
+
+  // Las 4 ventanas clásicas de Control Total (Desktop & Mobile)
   const FACTORY_WORKSPACES_DESKTOP = [
     {
       id: 'ws-1',
       name: 'Hoy y Enfoque',
-      iconSvg: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+      iconSvg: ICONS.calendar,
       order: 1,
       grid: {
         topKpisWrapper: { col: 1, colSpan: 12, row: 1, rowSpan: 2, minRows: 2, isPinned: false, compact: false },
@@ -27,7 +40,7 @@ const WorkspacesManager = (function() {
     {
       id: 'ws-2',
       name: 'Horario y Metas',
-      iconSvg: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>',
+      iconSvg: ICONS.target,
       order: 2,
       grid: {
         tab2ModularHabitsSection: { col: 1, colSpan: 12, row: 1, rowSpan: 8, isPinned: false, compact: false },
@@ -40,14 +53,14 @@ const WorkspacesManager = (function() {
     {
       id: 'ws-3',
       name: 'Finanzas Pro',
-      iconSvg: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
+      iconSvg: ICONS.finance,
       order: 3,
       grid: {
         tab3BudgetConfigCard: { col: 1, colSpan: 6, row: 1, rowSpan: 8, isPinned: false, compact: false },
         tab3SavingsGoalsCard: { col: 7, colSpan: 6, row: 1, rowSpan: 8, isPinned: false, compact: false },
         tab3PiggyCard: { col: 1, colSpan: 12, row: 9, rowSpan: 8, isPinned: false, compact: false },
-        tab3FixedExpensesCard: { col: 1, colSpan: 5, row: 17, rowSpan: 8, isPinned: false, compact: false },
-        tab3ExpensesTableCard: { col: 6, colSpan: 7, row: 17, rowSpan: 8, isPinned: false, compact: false },
+        tab3FixedExpensesCard: { col: 1, colSpan: 4, row: 17, rowSpan: 8, isPinned: false, compact: false },
+        tab3ExpensesTableCard: { col: 5, colSpan: 8, row: 17, rowSpan: 8, isPinned: false, compact: false },
         tab3ExpenseChartsSection: { col: 1, colSpan: 12, row: 25, rowSpan: 10, minRows: 9, idealRows: 10, isPinned: false, compact: false },
         tab3AntExpensesCard: { col: 1, colSpan: 12, row: 35, rowSpan: 8, minRows: 7, idealRows: 8, isPinned: false, compact: false }
       },
@@ -57,13 +70,13 @@ const WorkspacesManager = (function() {
     {
       id: 'ws-4',
       name: 'Rendimiento',
-      iconSvg: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+      iconSvg: ICONS.stats,
       order: 4,
       grid: {
         tab4StudyAuditSection: { col: 1, colSpan: 12, row: 1, rowSpan: 8, isPinned: false, compact: false },
         tab4CustomHabitsSection: { col: 1, colSpan: 12, row: 9, rowSpan: 8, isPinned: false, compact: false },
-        tab4AnatomyCard: { col: 1, colSpan: 7, row: 17, rowSpan: 8, isPinned: false, compact: false },
-        tab4RunningRadarCard: { col: 8, colSpan: 5, row: 17, rowSpan: 8, isPinned: false, compact: false },
+        tab4AnatomyCard: { col: 1, colSpan: 6, row: 17, rowSpan: 8, isPinned: false, compact: false },
+        tab4RunningRadarCard: { col: 7, colSpan: 6, row: 17, rowSpan: 8, isPinned: false, compact: false },
         tab4EvolutionSection: { col: 1, colSpan: 12, row: 25, rowSpan: 12, isPinned: false, compact: false }
       },
       sidebarWidgets: [],
@@ -75,7 +88,7 @@ const WorkspacesManager = (function() {
     {
       id: 'ws-1',
       name: 'Hoy y Enfoque',
-      iconSvg: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+      iconSvg: ICONS.calendar,
       order: 1,
       grid: {
         topKpisWrapper: { col: 1, colSpan: 12, row: 1, rowSpan: 2, minRows: 2, isPinned: false, compact: false },
@@ -90,7 +103,7 @@ const WorkspacesManager = (function() {
     {
       id: 'ws-2',
       name: 'Horario y Metas',
-      iconSvg: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>',
+      iconSvg: ICONS.target,
       order: 2,
       grid: {
         tab2ModularHabitsSection: { col: 1, colSpan: 12, row: 1, rowSpan: 8, isPinned: false, compact: false },
@@ -103,7 +116,7 @@ const WorkspacesManager = (function() {
     {
       id: 'ws-3',
       name: 'Finanzas Pro',
-      iconSvg: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>',
+      iconSvg: ICONS.finance,
       order: 3,
       grid: {
         tab3BudgetConfigCard: { col: 1, colSpan: 12, row: 1, rowSpan: 8, isPinned: false, compact: false },
@@ -120,7 +133,7 @@ const WorkspacesManager = (function() {
     {
       id: 'ws-4',
       name: 'Rendimiento',
-      iconSvg: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+      iconSvg: ICONS.stats,
       order: 4,
       grid: {
         tab4StudyAuditSection: { col: 1, colSpan: 12, row: 1, rowSpan: 8, isPinned: false, compact: false },
@@ -134,29 +147,533 @@ const WorkspacesManager = (function() {
     }
   ];
 
-  const FACTORY_WORKSPACES = (typeof window !== 'undefined' && window.innerWidth < 1024)
-    ? FACTORY_WORKSPACES_MOBILE
-    : FACTORY_WORKSPACES_DESKTOP;
+  // ========================================================
+  // PLANTILLAS DE VISTAS PREDETERMINADAS ("CARPETAS")
+  // ========================================================
+  const VISTA_TEMPLATES = {
+    base: {
+      id: 'base',
+      name: 'Base · Día a día',
+      description: 'Equilibrio diario: hábitos, tareas, calendario y gastos rápidos.',
+      iconSvg: ICONS.calendar,
+      isBuiltIn: true,
+      templateKey: 'base',
+      suggestedModules: { gym: true, run: true, study: true, academic: false, nutri: true, budget: true },
+      workspacesDesktop: [
+        {
+          id: 'ws-base-1',
+          name: 'Hoy y Enfoque',
+          iconSvg: ICONS.calendar,
+          order: 1,
+          grid: {
+            topKpisWrapper: { col: 1, colSpan: 12, row: 1, rowSpan: 2, minRows: 2, isPinned: false, compact: false },
+            todayFocusContainer: { col: 1, colSpan: 12, row: 3, rowSpan: 18, minRows: 12, isPinned: false, compact: false },
+            notesMiniCalendarPanel: { col: 1, colSpan: 6, row: 21, rowSpan: 8, isPinned: false, compact: false },
+            interactiveListsPanel: { col: 7, colSpan: 6, row: 21, rowSpan: 14, isPinned: false, compact: false },
+            tab1RecentExpensesBar: { col: 1, colSpan: 6, row: 29, rowSpan: 4, isPinned: false, compact: false }
+          },
+          sidebarWidgets: [],
+          dockWidgets: []
+        },
+        {
+          id: 'ws-base-2',
+          name: 'Finanzas',
+          iconSvg: ICONS.finance,
+          order: 2,
+          grid: {
+            tab3BudgetConfigCard: { col: 1, colSpan: 6, row: 1, rowSpan: 8, isPinned: false, compact: false },
+            tab3SavingsGoalsCard: { col: 7, colSpan: 6, row: 1, rowSpan: 8, isPinned: false, compact: false },
+            tab3ExpensesTableCard: { col: 1, colSpan: 12, row: 9, rowSpan: 8, isPinned: false, compact: false },
+            tab3PiggyCard: { col: 1, colSpan: 12, row: 17, rowSpan: 8, isPinned: false, compact: false }
+          },
+          sidebarWidgets: [],
+          dockWidgets: []
+        },
+        {
+          id: 'ws-base-3',
+          name: 'Metas y Progreso',
+          iconSvg: ICONS.stats,
+          order: 3,
+          grid: {
+            tab2ModularHabitsSection: { col: 1, colSpan: 12, row: 1, rowSpan: 8, isPinned: false, compact: false },
+            tab4CustomHabitsSection: { col: 1, colSpan: 12, row: 9, rowSpan: 8, isPinned: false, compact: false },
+            tab4EvolutionSection: { col: 1, colSpan: 12, row: 17, rowSpan: 12, isPinned: false, compact: false }
+          },
+          sidebarWidgets: [],
+          dockWidgets: []
+        }
+      ],
+      globalSidebar: { isOpen: false, position: 'right', widgets: [] },
+      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill'] }
+    },
+    student: {
+      id: 'student',
+      name: 'Estudiante',
+      description: 'Estudio, horario semanal, asistencia, entregas y auditoría por asignatura.',
+      iconSvg: ICONS.book,
+      isBuiltIn: true,
+      templateKey: 'student',
+      suggestedModules: { gym: false, run: false, study: true, academic: true, nutri: false, budget: true },
+      workspacesDesktop: [
+        {
+          id: 'ws-stu-1',
+          name: 'Estudio y Hoy',
+          iconSvg: ICONS.book,
+          order: 1,
+          grid: {
+            topKpisWrapper: { col: 1, colSpan: 12, row: 1, rowSpan: 2, minRows: 2, isPinned: false, compact: false },
+            todayFocusContainer: { col: 1, colSpan: 12, row: 3, rowSpan: 16, minRows: 12, isPinned: false, compact: false },
+            interactiveListsPanel: { col: 1, colSpan: 6, row: 19, rowSpan: 12, isPinned: false, compact: false },
+            notesMiniCalendarPanel: { col: 7, colSpan: 6, row: 19, rowSpan: 8, isPinned: false, compact: false }
+          },
+          sidebarWidgets: [],
+          dockWidgets: []
+        },
+        {
+          id: 'ws-stu-2',
+          name: 'Horario y Asistencia',
+          iconSvg: ICONS.calendar,
+          order: 2,
+          grid: {
+            tab2ScheduleSection: { col: 1, colSpan: 8, row: 1, rowSpan: 14, isPinned: false, compact: false },
+            tab2AttendanceRulesSection: { col: 9, colSpan: 4, row: 1, rowSpan: 14, isPinned: false, compact: false },
+            tab2ModularHabitsSection: { col: 1, colSpan: 12, row: 15, rowSpan: 8, isPinned: false, compact: false }
+          },
+          sidebarWidgets: [],
+          dockWidgets: []
+        },
+        {
+          id: 'ws-stu-3',
+          name: 'Auditoría Académica',
+          iconSvg: ICONS.stats,
+          order: 3,
+          grid: {
+            tab4StudyAuditSection: { col: 1, colSpan: 12, row: 1, rowSpan: 8, isPinned: false, compact: false },
+            tab4EvolutionSection: { col: 1, colSpan: 12, row: 9, rowSpan: 12, isPinned: false, compact: false }
+          },
+          sidebarWidgets: [],
+          dockWidgets: []
+        }
+      ],
+      globalSidebar: { isOpen: false, position: 'right', widgets: [] },
+      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill', 'notesMiniCalendarPanel'] }
+    },
+    athlete: {
+      id: 'athlete',
+      name: 'Deportista',
+      description: 'Gym, running, calorías, mapa muscular anatómico y radar de pista.',
+      iconSvg: ICONS.bolt,
+      isBuiltIn: true,
+      templateKey: 'athlete',
+      suggestedModules: { gym: true, run: true, study: false, academic: false, nutri: true, budget: false },
+      workspacesDesktop: [
+        {
+          id: 'ws-ath-1',
+          name: 'Entreno y Nutrición',
+          iconSvg: ICONS.bolt,
+          order: 1,
+          grid: {
+            topKpisWrapper: { col: 1, colSpan: 12, row: 1, rowSpan: 2, minRows: 2, isPinned: false, compact: false },
+            todayFocusContainer: { col: 1, colSpan: 12, row: 3, rowSpan: 18, minRows: 12, isPinned: false, compact: false },
+            tab2ModularHabitsSection: { col: 1, colSpan: 12, row: 21, rowSpan: 8, isPinned: false, compact: false }
+          },
+          sidebarWidgets: [],
+          dockWidgets: []
+        },
+        {
+          id: 'ws-ath-2',
+          name: 'Biometría y Carga',
+          iconSvg: ICONS.stats,
+          order: 2,
+          grid: {
+            tab4AnatomyCard: { col: 1, colSpan: 6, row: 1, rowSpan: 8, isPinned: false, compact: false },
+            tab4RunningRadarCard: { col: 7, colSpan: 6, row: 1, rowSpan: 8, isPinned: false, compact: false },
+            tab4CustomHabitsSection: { col: 1, colSpan: 12, row: 9, rowSpan: 8, isPinned: false, compact: false },
+            tab4EvolutionSection: { col: 1, colSpan: 12, row: 17, rowSpan: 12, isPinned: false, compact: false }
+          },
+          sidebarWidgets: [],
+          dockWidgets: []
+        }
+      ],
+      globalSidebar: { isOpen: false, position: 'right', widgets: [] },
+      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill', 'tab4AnatomyCard'] }
+    },
+    finance: {
+      id: 'finance',
+      name: 'Finanzas Focus',
+      description: 'Presupuesto, hucha, metas de ahorro, gastos fijos y analítica hormiga.',
+      iconSvg: ICONS.finance,
+      isBuiltIn: true,
+      templateKey: 'finance',
+      suggestedModules: { gym: true, run: true, study: false, academic: false, nutri: false, budget: true },
+      workspacesDesktop: [
+        {
+          id: 'ws-fin-1',
+          name: 'Control Financiero',
+          iconSvg: ICONS.finance,
+          order: 1,
+          grid: {
+            tab3BudgetConfigCard: { col: 1, colSpan: 6, row: 1, rowSpan: 8, isPinned: false, compact: false },
+            tab3SavingsGoalsCard: { col: 7, colSpan: 6, row: 1, rowSpan: 8, isPinned: false, compact: false },
+            tab3PiggyCard: { col: 1, colSpan: 12, row: 9, rowSpan: 8, isPinned: false, compact: false },
+            tab3FixedExpensesCard: { col: 1, colSpan: 4, row: 17, rowSpan: 8, isPinned: false, compact: false },
+            tab3ExpensesTableCard: { col: 5, colSpan: 8, row: 17, rowSpan: 8, isPinned: false, compact: false }
+          },
+          sidebarWidgets: [],
+          dockWidgets: []
+        },
+        {
+          id: 'ws-fin-2',
+          name: 'Analítica de Gasto',
+          iconSvg: ICONS.stats,
+          order: 2,
+          grid: {
+            tab3ExpenseChartsSection: { col: 1, colSpan: 12, row: 1, rowSpan: 10, minRows: 9, isPinned: false, compact: false },
+            tab3AntExpensesCard: { col: 1, colSpan: 12, row: 11, rowSpan: 8, minRows: 7, isPinned: false, compact: false }
+          },
+          sidebarWidgets: [],
+          dockWidgets: []
+        },
+        {
+          id: 'ws-fin-3',
+          name: 'Resumen Diario',
+          iconSvg: ICONS.calendar,
+          order: 3,
+          grid: {
+            todayFocusContainer: { col: 1, colSpan: 8, row: 1, rowSpan: 16, minRows: 12, isPinned: false, compact: false },
+            tab1RecentExpensesBar: { col: 9, colSpan: 4, row: 1, rowSpan: 6, isPinned: false, compact: false },
+            interactiveListsPanel: { col: 9, colSpan: 4, row: 7, rowSpan: 10, isPinned: false, compact: false }
+          },
+          sidebarWidgets: [],
+          dockWidgets: []
+        }
+      ],
+      globalSidebar: { isOpen: false, position: 'right', widgets: [] },
+      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill', 'tab1RecentExpensesBar'] }
+    },
+    minimal: {
+      id: 'minimal',
+      name: 'Minimalista',
+      description: 'Una sola ventana despejada con lo esencial: Hoy, Tareas y Gastos.',
+      iconSvg: ICONS.feather,
+      isBuiltIn: true,
+      templateKey: 'minimal',
+      suggestedModules: { gym: true, run: true, study: false, academic: false, nutri: false, budget: true },
+      workspacesDesktop: [
+        {
+          id: 'ws-min-1',
+          name: 'Esencial',
+          iconSvg: ICONS.feather,
+          order: 1,
+          grid: {
+            todayFocusContainer: { col: 1, colSpan: 12, row: 1, rowSpan: 16, minRows: 12, isPinned: false, compact: false },
+            interactiveListsPanel: { col: 1, colSpan: 6, row: 17, rowSpan: 12, isPinned: false, compact: false },
+            tab1RecentExpensesBar: { col: 7, colSpan: 6, row: 17, rowSpan: 5, isPinned: false, compact: false }
+          },
+          sidebarWidgets: [],
+          dockWidgets: []
+        }
+      ],
+      globalSidebar: { isOpen: false, position: 'right', widgets: [] },
+      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill'] }
+    },
+    complete: {
+      id: 'complete',
+      name: 'Control Total',
+      description: 'Las 4 ventanas clásicas completas con todas las herramientas.',
+      iconSvg: ICONS.layers,
+      isBuiltIn: true,
+      templateKey: 'complete',
+      suggestedModules: { gym: true, run: true, study: true, academic: true, nutri: true, budget: true },
+      workspacesDesktop: FACTORY_WORKSPACES_DESKTOP,
+      workspacesMobile: FACTORY_WORKSPACES_MOBILE,
+      globalSidebar: { isOpen: false, position: 'right', widgets: [] },
+      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill'] }
+    }
+  };
+
+  function isMobileViewport() {
+    return typeof window !== 'undefined' && window.innerWidth < 1024;
+  }
+
+  function convertWorkspacesForFormFactor(workspacesDesktop, mobileOverride) {
+    if (isMobileViewport() && mobileOverride) {
+      return JSON.parse(JSON.stringify(mobileOverride));
+    }
+    const cloned = JSON.parse(JSON.stringify(workspacesDesktop || []));
+    if (isMobileViewport()) {
+      cloned.forEach(ws => {
+        if (!ws || !ws.grid) return;
+        let rowCursor = 1;
+        Object.keys(ws.grid).forEach(wId => {
+          const cfg = ws.grid[wId];
+          cfg.col = 1;
+          cfg.colSpan = 12;
+          cfg.row = rowCursor;
+          rowCursor += (cfg.rowSpan || 8);
+        });
+      });
+    }
+    return cloned;
+  }
+
+  function buildViewObjectFromTemplate(tplKey) {
+    const tpl = VISTA_TEMPLATES[tplKey] || VISTA_TEMPLATES.base;
+    const workspaces = convertWorkspacesForFormFactor(tpl.workspacesDesktop, tpl.workspacesMobile);
+    return {
+      id: tpl.id,
+      name: tpl.name,
+      description: tpl.description,
+      iconSvg: tpl.iconSvg,
+      isBuiltIn: true,
+      templateKey: tpl.templateKey,
+      workspaces,
+      activeWorkspaceId: workspaces[0] ? workspaces[0].id : 'ws-1',
+      globalSidebar: JSON.parse(JSON.stringify(tpl.globalSidebar || { isOpen: false, position: 'right', widgets: [] })),
+      globalDock: JSON.parse(JSON.stringify(tpl.globalDock || { widgets: ['dockPomoPill', 'dockExpensePill'] })),
+      updatedAt: Date.now()
+    };
+  }
 
   return {
-    // Inicialización y migración transparente sin pérdida de datos
-    ensureWorkspaces() {
+    FACTORY_WORKSPACES_DESKTOP,
+    FACTORY_WORKSPACES_MOBILE,
+    VISTA_TEMPLATES,
+
+    getFactoryWorkspacesForActiveView() {
+      this.ensureViews();
+      const activeId = state.views?.activeViewId || 'complete';
+      const activeView = state.views?.items?.[activeId];
+      const tplKey = activeView?.templateKey || (VISTA_TEMPLATES[activeId] ? activeId : 'complete');
+      const tpl = VISTA_TEMPLATES[tplKey] || VISTA_TEMPLATES.complete;
+      return convertWorkspacesForFormFactor(tpl.workspacesDesktop, tpl.workspacesMobile);
+    },
+
+    // Inicializa Vistas ("Carpetas") y migra workspaces existentes sin pérdida
+    ensureViews() {
       if (typeof state === 'undefined') return;
+      if (!state.views || typeof state.views !== 'object') {
+        state.views = { activeViewId: 'base', items: {} };
+      }
+      if (!state.views.items || typeof state.views.items !== 'object') {
+        state.views.items = {};
+      }
 
-      if (!state.workspaces || !Array.isArray(state.workspaces) || state.workspaces.length === 0) {
-        state.workspaces = JSON.parse(JSON.stringify(FACTORY_WORKSPACES));
+      // Asegurar todas las plantillas de serie presentes en la biblioteca de Vistas
+      Object.keys(VISTA_TEMPLATES).forEach(key => {
+        if (!state.views.items[key]) {
+          state.views.items[key] = buildViewObjectFromTemplate(key);
+        } else {
+          const tpl = VISTA_TEMPLATES[key];
+          if (!state.views.items[key].iconSvg) state.views.items[key].iconSvg = tpl.iconSvg;
+          if (!state.views.items[key].description) state.views.items[key].description = tpl.description;
+          if (!state.views.items[key].templateKey) state.views.items[key].templateKey = key;
+          state.views.items[key].isBuiltIn = true;
+        }
+      });
 
-        // Si el usuario tenía layouts guardados en versiones anteriores, migrarlos
-        if (state.uiPreferences && state.uiPreferences.gridLayouts && state.uiPreferences.gridLayouts.desktop) {
-          const desk = state.uiPreferences.gridLayouts.desktop;
-          if (desk.tab1 && state.workspaces[0]) state.workspaces[0].grid = Object.assign({}, state.workspaces[0].grid, desk.tab1);
-          if (desk.tab2 && state.workspaces[1]) state.workspaces[1].grid = Object.assign({}, state.workspaces[1].grid, desk.tab2);
-          if (desk.tab3 && state.workspaces[2]) state.workspaces[2].grid = Object.assign({}, state.workspaces[2].grid, desk.tab3);
-          if (desk.tab4 && state.workspaces[3]) state.workspaces[3].grid = Object.assign({}, state.workspaces[3].grid, desk.tab4);
+      // Si el usuario ya tenía workspaces antes de actualizar al sistema de Vistas, preservarlos en su Vista activa
+      if (!this._migratedLegacyWorkspacesToViews) {
+        this._migratedLegacyWorkspacesToViews = true;
+        if (Array.isArray(state.workspaces) && state.workspaces.length > 0) {
+          const targetId = state.views.activeViewId && state.views.items[state.views.activeViewId]
+            ? state.views.activeViewId
+            : (state.workspaces.length >= 4 ? 'complete' : 'base');
+          state.views.activeViewId = targetId;
+          state.views.items[targetId].workspaces = JSON.parse(JSON.stringify(state.workspaces));
+          state.views.items[targetId].activeWorkspaceId = state.activeWorkspaceId || state.workspaces[0].id;
+          if (state.globalSidebar) {
+            state.views.items[targetId].globalSidebar = JSON.parse(JSON.stringify(state.globalSidebar));
+          }
+          if (state.globalDock) {
+            state.views.items[targetId].globalDock = JSON.parse(JSON.stringify(state.globalDock));
+          }
         }
       }
 
-      // Garantizar que la Barra Lateral sea 100% global e invariante entre ventanas
+      if (!state.views.activeViewId || !state.views.items[state.views.activeViewId]) {
+        state.views.activeViewId = 'base';
+      }
+
+      const activeView = state.views.items[state.views.activeViewId];
+      if (!Array.isArray(state.workspaces) || state.workspaces.length === 0) {
+        state.workspaces = JSON.parse(JSON.stringify(activeView.workspaces || []));
+        state.activeWorkspaceId = activeView.activeWorkspaceId || (state.workspaces[0] ? state.workspaces[0].id : 'ws-1');
+      }
+    },
+
+    syncActiveViewFolder() {
+      if (typeof state === 'undefined' || !state.views || !state.views.items) return;
+      const vId = state.views.activeViewId;
+      if (vId && state.views.items[vId]) {
+        state.views.items[vId].workspaces = JSON.parse(JSON.stringify(state.workspaces || []));
+        state.views.items[vId].activeWorkspaceId = state.activeWorkspaceId;
+        state.views.items[vId].globalSidebar = JSON.parse(JSON.stringify(state.globalSidebar || { isOpen: false, position: 'right', widgets: [] }));
+        state.views.items[vId].globalDock = JSON.parse(JSON.stringify(state.globalDock || { widgets: ['dockPomoPill', 'dockExpensePill'] }));
+        state.views.items[vId].updatedAt = Date.now();
+      }
+    },
+
+    getViewsList() {
+      this.ensureViews();
+      const builtInOrder = ['base', 'student', 'athlete', 'finance', 'minimal', 'complete'];
+      const items = Object.values(state.views.items || {});
+      return items.sort((a, b) => {
+        const ia = builtInOrder.indexOf(a.id);
+        const ib = builtInOrder.indexOf(b.id);
+        if (ia !== -1 && ib !== -1) return ia - ib;
+        if (ia !== -1) return -1;
+        if (ib !== -1) return 1;
+        return (a.name || '').localeCompare(b.name || '');
+      });
+    },
+
+    getActiveView() {
+      this.ensureViews();
+      return state.views.items[state.views.activeViewId] || state.views.items.base;
+    },
+
+    switchVista(viewId, silent = false) {
+      this.ensureViews();
+      if (!state.views.items[viewId]) return false;
+
+      // Guardar estado actual de la Vista saliente
+      this.syncActiveViewFolder();
+
+      // Cargar la Vista entrante ("Carpeta")
+      const nextView = state.views.items[viewId];
+      state.views.activeViewId = viewId;
+      state.workspaces = JSON.parse(JSON.stringify(nextView.workspaces || []));
+      if (state.workspaces.length === 0) {
+        const fallback = buildViewObjectFromTemplate(nextView.templateKey || 'base');
+        state.workspaces = fallback.workspaces;
+      }
+      state.activeWorkspaceId = (nextView.activeWorkspaceId && state.workspaces.some(w => w.id === nextView.activeWorkspaceId))
+        ? nextView.activeWorkspaceId
+        : state.workspaces[0].id;
+      state.activeTab = Math.max(1, state.workspaces.findIndex(w => w.id === state.activeWorkspaceId) + 1);
+
+      if (nextView.globalSidebar) {
+        state.globalSidebar = JSON.parse(JSON.stringify(nextView.globalSidebar));
+      }
+      if (nextView.globalDock) {
+        state.globalDock = JSON.parse(JSON.stringify(nextView.globalDock));
+      }
+
+      this.mountActiveWorkspace();
+      this.renderNavBar();
+      if (typeof app !== 'undefined' && typeof app.renderViewSwitcherUI === 'function') {
+        app.renderViewSwitcherUI();
+      }
+      if (typeof window !== 'undefined' && typeof window.renderApp === 'function') {
+        try { window.renderApp(); } catch (_) {}
+      }
+      if (window.GridEngine) {
+        window.GridEngine.compactGrid(null, false);
+        window.GridEngine.applyGridLayout();
+        if (state.ui && state.ui.isBoardEditMode) {
+          window.GridEngine.renderBoardEditHandles();
+          window.GridEngine.renderWidgetsDrawer();
+        }
+      }
+      if (typeof saveUiOnly === 'function') saveUiOnly();
+      else if (typeof saveState === 'function') saveState();
+
+      if (!silent && typeof app !== 'undefined' && app.showToast) {
+        app.showToast(`Vista "${nextView.name}" activada.`, 'success', 2000);
+      }
+      return true;
+    },
+
+    createCustomVista(name, sourceViewId = null) {
+      this.ensureViews();
+      this.syncActiveViewFolder();
+      const src = (sourceViewId && state.views.items[sourceViewId]) ? state.views.items[sourceViewId] : this.getActiveView();
+      const newId = 'view_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4);
+      const cleanName = (name || '').trim() || 'Vista Personalizada';
+      state.views.items[newId] = {
+        id: newId,
+        name: cleanName,
+        description: `Basada en ${src ? src.name : 'tu configuración actual'}`,
+        iconSvg: src ? src.iconSvg : ICONS.layers,
+        isBuiltIn: false,
+        templateKey: src ? src.templateKey : 'base',
+        workspaces: JSON.parse(JSON.stringify(src ? src.workspaces : state.workspaces)),
+        activeWorkspaceId: src ? src.activeWorkspaceId : state.activeWorkspaceId,
+        globalSidebar: JSON.parse(JSON.stringify(src ? src.globalSidebar : state.globalSidebar)),
+        globalDock: JSON.parse(JSON.stringify(src ? src.globalDock : state.globalDock)),
+        updatedAt: Date.now()
+      };
+      this.switchVista(newId, true);
+      if (typeof app !== 'undefined' && app.showToast) {
+        app.showToast(`Vista "${cleanName}" creada.`, 'success');
+      }
+      return state.views.items[newId];
+    },
+
+    restoreVistaTemplate(viewId) {
+      this.ensureViews();
+      const target = state.views.items[viewId];
+      if (!target) return false;
+      const tplKey = target.templateKey || (VISTA_TEMPLATES[viewId] ? viewId : 'base');
+      const fresh = buildViewObjectFromTemplate(tplKey);
+      fresh.id = target.id;
+      fresh.name = target.isBuiltIn ? fresh.name : target.name;
+      fresh.isBuiltIn = !!target.isBuiltIn;
+      state.views.items[viewId] = fresh;
+
+      if (state.views.activeViewId === viewId) {
+        state.workspaces = JSON.parse(JSON.stringify(fresh.workspaces));
+        state.activeWorkspaceId = fresh.activeWorkspaceId;
+        state.globalSidebar = JSON.parse(JSON.stringify(fresh.globalSidebar));
+        state.globalDock = JSON.parse(JSON.stringify(fresh.globalDock));
+        this.mountActiveWorkspace();
+        this.renderNavBar();
+        if (window.GridEngine) {
+          window.GridEngine.compactGrid(null, false);
+          window.GridEngine.applyGridLayout();
+        }
+      }
+      if (typeof app !== 'undefined' && app.renderViewSwitcherUI) app.renderViewSwitcherUI();
+      if (typeof saveState === 'function') saveState();
+      if (typeof app !== 'undefined' && app.showToast) {
+        app.showToast(`Plantilla de "${fresh.name}" restaurada.`, 'success');
+      }
+      return true;
+    },
+
+    deleteVista(viewId) {
+      this.ensureViews();
+      const target = state.views.items[viewId];
+      if (!target || target.isBuiltIn) {
+        if (typeof app !== 'undefined' && app.showToast) {
+          app.showToast('Las Vistas predeterminadas no se eliminan; puedes restaurarlas cuando quieras.', 'warning');
+        }
+        return false;
+      }
+      const name = target.name;
+      delete state.views.items[viewId];
+      if (state.views.activeViewId === viewId) {
+        this.switchVista('base', true);
+      }
+      if (typeof app !== 'undefined' && app.renderViewSwitcherUI) app.renderViewSwitcherUI();
+      if (typeof saveState === 'function') saveState();
+      if (typeof app !== 'undefined' && app.showToast) {
+        app.showToast(`Vista "${name}" eliminada.`, 'info');
+      }
+      return true;
+    },
+
+    // Inicialización y migración transparente sin pérdida de datos
+    ensureWorkspaces() {
+      if (typeof state === 'undefined') return;
+      this.ensureViews();
+
+      if (!state.workspaces || !Array.isArray(state.workspaces) || state.workspaces.length === 0) {
+        const activeView = this.getActiveView();
+        state.workspaces = JSON.parse(JSON.stringify(activeView?.workspaces || convertWorkspacesForFormFactor(FACTORY_WORKSPACES_DESKTOP, FACTORY_WORKSPACES_MOBILE)));
+      }
+
       if (!state.globalSidebar || typeof state.globalSidebar !== 'object') {
         state.globalSidebar = { isOpen: false, position: 'right', widgets: [] };
       }
@@ -164,7 +681,6 @@ const WorkspacesManager = (function() {
         state.globalSidebar.widgets = [];
       }
 
-      // Migrar módulos huérfanos de ws.sidebarWidgets al almacén global
       state.workspaces.forEach(ws => {
         if (ws && Array.isArray(ws.sidebarWidgets) && ws.sidebarWidgets.length > 0) {
           ws.sidebarWidgets.forEach(wId => {
@@ -176,12 +692,8 @@ const WorkspacesManager = (function() {
         }
       });
 
-      if (!state.activeWorkspaceId) {
+      if (!state.activeWorkspaceId || !state.workspaces.some(w => w.id === state.activeWorkspaceId)) {
         state.activeWorkspaceId = state.workspaces[0] ? state.workspaces[0].id : 'ws-1';
-      }
-
-      if (!state.globalSidebar) {
-        state.globalSidebar = { isOpen: false, position: 'right', widgets: [] };
       }
 
       if (!state.globalDock) {
@@ -202,7 +714,7 @@ const WorkspacesManager = (function() {
     getActiveWorkspace() {
       this.ensureWorkspaces();
       const ws = state.workspaces.find(w => w.id === state.activeWorkspaceId);
-      return ws || state.workspaces[0] || FACTORY_WORKSPACES[0];
+      return ws || state.workspaces[0];
     },
 
     getWorkspaceById(id) {
@@ -210,24 +722,23 @@ const WorkspacesManager = (function() {
       return state.workspaces.find(w => w.id === id) || null;
     },
 
-    // CRUD de Ventanas
+    // CRUD de Ventanas ("Subcarpetas" dentro de la Vista activa)
     createWorkspace(name, iconSvg) {
       this.ensureWorkspaces();
       const newIndex = state.workspaces.length + 1;
       const newWs = {
         id: 'ws-' + Date.now(),
         name: name || ('Ventana ' + newIndex),
-        iconSvg: iconSvg || '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>',
+        iconSvg: iconSvg || ICONS.layers,
         order: newIndex,
         grid: {},
         sidebarWidgets: [],
         dockWidgets: []
       };
 
-      // Si hay widgets fijos globales (pinned), copiarlos a la nueva ventana
       this.syncPinnedWidgetsTo(newWs);
-
       state.workspaces.push(newWs);
+      this.syncActiveViewFolder();
       this.switchWorkspace(newWs.id);
       if (typeof saveState === 'function') saveState();
       return newWs;
@@ -237,6 +748,7 @@ const WorkspacesManager = (function() {
       const ws = this.getWorkspaceById(id);
       if (ws && newName && newName.trim()) {
         ws.name = newName.trim();
+        this.syncActiveViewFolder();
         this.renderNavBar();
         if (typeof saveUiOnly === 'function') saveUiOnly();
         else if (typeof saveState === 'function') saveState();
@@ -247,7 +759,7 @@ const WorkspacesManager = (function() {
       this.ensureWorkspaces();
       if (state.workspaces.length <= 1) {
         if (typeof app !== 'undefined' && app.showToast) {
-          app.showToast('No puedes eliminar la única ventana existente.', 'amber');
+          app.showToast('No puedes eliminar la única ventana existente en esta Vista.', 'warning');
         }
         return false;
       }
@@ -255,19 +767,15 @@ const WorkspacesManager = (function() {
       const idx = state.workspaces.findIndex(w => w.id === id);
       if (idx !== -1) {
         const deletedWs = state.workspaces.splice(idx, 1)[0];
-        
-        // Rescatar widgets inactivos al pool
         if (deletedWs && deletedWs.grid && window.WidgetsRegistry) {
           Object.keys(deletedWs.grid).forEach(widgetId => {
             window.WidgetsRegistry.parkWidget(widgetId);
           });
         }
-
-        // Si era la activa, cambiar a la primera
         if (state.activeWorkspaceId === id) {
           state.activeWorkspaceId = state.workspaces[0].id;
         }
-
+        this.syncActiveViewFolder();
         this.renderNavBar();
         this.mountActiveWorkspace();
         if (typeof window.renderApp === 'function') window.renderApp();
@@ -294,45 +802,38 @@ const WorkspacesManager = (function() {
       const duplicated = {
         id: newId,
         name: source.name + ' (Copia)',
-        iconSvg: source.iconSvg || '',
+        iconSvg: source.iconSvg || ICONS.layers,
         order: state.workspaces.length + 1,
         grid: JSON.parse(JSON.stringify(source.grid || {})),
         sidebarWidgets: JSON.parse(JSON.stringify(source.sidebarWidgets || [])),
         dockWidgets: JSON.parse(JSON.stringify(source.dockWidgets || []))
       };
       state.workspaces.push(duplicated);
+      this.syncActiveViewFolder();
       this.switchWorkspace(newId);
       if (typeof saveState === 'function') saveState();
       if (typeof app !== 'undefined' && app.safeToast) {
-        app.safeToast('Ventana "' + duplicated.name + '" creada.', 'emerald');
+        app.safeToast('Ventana "' + duplicated.name + '" creada.', 'success');
       }
       return duplicated;
     },
 
     restoreFactoryWorkspaces() {
+      const activeView = this.getActiveView();
+      const viewName = activeView ? activeView.name : 'actual';
       const doRestore = () => {
-        state.workspaces = JSON.parse(JSON.stringify(FACTORY_WORKSPACES));
-        state.activeWorkspaceId = 'ws-1';
-        state.activeTab = 1;
-        this.mountActiveWorkspace();
-        this.renderNavBar();
-        if (typeof app !== 'undefined' && app.applyGridLayout) app.applyGridLayout();
+        this.restoreVistaTemplate(activeView ? activeView.id : 'base');
         if (typeof app !== 'undefined' && state.ui && state.ui.isBoardEditMode) {
           if (app.renderBoardEditHandles) app.renderBoardEditHandles();
           if (app.renderWidgetsDrawer) app.renderWidgetsDrawer();
-        }
-        if (typeof saveUiOnly === 'function') saveUiOnly();
-        else if (typeof saveState === 'function') saveState();
-        if (typeof app !== 'undefined' && app.safeToast) {
-          app.safeToast('Ventanas predeterminadas restauradas de fábrica.', 'emerald');
         }
       };
 
       if (typeof app !== 'undefined' && app.showConfirm) {
         app.showConfirm({
-          title: 'Restaurar Fábrica',
-          message: '¿Restaurar todas las ventanas a su configuración original de fábrica? Se reiniciarán las pestañas predeterminadas.',
-          confirmText: 'Restaurar Fábrica',
+          title: 'Restaurar Plantilla de Vista',
+          message: `¿Restablecer las ventanas de la Vista "${viewName}" a su diseño original predeterminado? Tus datos personales no se verán afectados.`,
+          confirmText: 'Restaurar Vista',
           cancelText: 'Cancelar',
           isDanger: true
         }).then(confirmed => {
@@ -343,7 +844,6 @@ const WorkspacesManager = (function() {
       }
     },
 
-    // Sincroniza widgets marcados con chincheta 📌 entre todas las ventanas
     toggleWidgetPin(widgetId) {
       this.ensureWorkspaces();
       const currentWs = this.getActiveWorkspace();
@@ -352,7 +852,6 @@ const WorkspacesManager = (function() {
       const cardCfg = currentWs.grid[widgetId];
       cardCfg.isPinned = !cardCfg.isPinned;
 
-      // Si se acaba de pinear, propagar su posición exacta a todas las demás ventanas
       if (cardCfg.isPinned) {
         state.workspaces.forEach(ws => {
           if (ws.id !== currentWs.id) {
@@ -367,7 +866,6 @@ const WorkspacesManager = (function() {
           }
         });
       } else {
-        // Desfijar en todas las demás ventanas
         state.workspaces.forEach(ws => {
           if (ws.id !== currentWs.id && ws.grid && ws.grid[widgetId]) {
             ws.grid[widgetId].isPinned = false;
@@ -375,6 +873,7 @@ const WorkspacesManager = (function() {
         });
       }
 
+      this.syncActiveViewFolder();
       if (window.GridEngine) {
         try {
           window.GridEngine.resolveGridCollisions(currentWs.grid, widgetId);
@@ -384,8 +883,6 @@ const WorkspacesManager = (function() {
             window.GridEngine.renderBoardEditHandles();
           }
         } catch (_) {}
-      } else if (typeof app !== 'undefined' && app.renderBoardEditHandles) {
-        app.renderBoardEditHandles();
       }
       if (typeof saveState === 'function') saveState();
     },
@@ -407,7 +904,6 @@ const WorkspacesManager = (function() {
       }
     },
 
-    // Transición suave entre ventanas de forma síncrona y limpia
     switchWorkspace(targetId) {
       this.ensureWorkspaces();
       if (state.activeWorkspaceId === targetId) return;
@@ -416,13 +912,12 @@ const WorkspacesManager = (function() {
       if (!toWs) return;
 
       state.activeWorkspaceId = targetId;
-
-      // Actualizar índice para compatibilidad con código legado que use activeTab
       const targetIndex = state.workspaces.findIndex(w => w.id === targetId);
       if (targetIndex !== -1) {
         state.activeTab = targetIndex + 1;
       }
 
+      this.syncActiveViewFolder();
       this.mountActiveWorkspace();
       this.renderNavBar();
       if (typeof window !== 'undefined' && typeof window.renderApp === 'function') {
@@ -451,6 +946,35 @@ const WorkspacesManager = (function() {
       return false;
     },
 
+    // Render dinámico de barra inferior móvil sincronizada con la Vista activa
+    renderMobileNavBar() {
+      const mobileBar = document.getElementById('mobileBottomTabBar');
+      if (!mobileBar) return;
+      const workspaces = this.getWorkspaces();
+      const activeWsId = state.activeWorkspaceId;
+
+      const buttonsHtml = workspaces.map(ws => {
+        const isActive = ws.id === activeWsId;
+        const icon = ws.iconSvg || ICONS.layers;
+        return `
+          <button type="button" onclick="app.switchWorkspace('${ws.id}')" class="flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-1.5 rounded-xl transition ${isActive ? 'text-theme-main bg-theme-soft/70 font-bold' : 'text-stone-500 dark:text-slate-400 font-semibold'}">
+            <span class="w-4 h-4 mb-0.5 flex items-center justify-center">${icon}</span>
+            <span class="text-[10px] tracking-tight truncate max-w-full">${typeof escapeHtml === 'function' ? escapeHtml(ws.name) : ws.name}</span>
+          </button>
+        `;
+      }).join('');
+
+      const activeView = this.getActiveView();
+      const viewBtnHtml = `
+        <button type="button" onclick="app.openViewSwitcherPopover(event)" class="shrink-0 flex flex-col items-center justify-center py-1 px-2.5 rounded-xl border border-theme/30 subpanel-bg text-theme-main font-bold" title="Cambiar Vista">
+          <span class="w-4 h-4 mb-0.5 flex items-center justify-center">${activeView?.iconSvg || ICONS.layers}</span>
+          <span class="text-[9px] tracking-tight truncate max-w-[54px]">Vista</span>
+        </button>
+      `;
+
+      mobileBar.innerHTML = buttonsHtml + viewBtnHtml;
+    },
+
     // Monta los widgets de la ventana activa en el grid principal mediante Reparenting
     mountActiveWorkspace() {
       this.ensureWorkspaces();
@@ -458,7 +982,6 @@ const WorkspacesManager = (function() {
       const gridContainer = document.getElementById('workspaceGrid') || document.getElementById('tab1MainGrid');
       if (!gridContainer || !window.WidgetsRegistry) return;
 
-      // Asegurar que el contenedor principal del workspace sea visible
       const tab1 = document.getElementById('tab1');
       if (tab1) tab1.classList.remove('hidden');
       for (let i = 2; i <= 4; i++) {
@@ -466,13 +989,15 @@ const WorkspacesManager = (function() {
         if (tabOther) tabOther.classList.add('hidden');
       }
 
-      const activeWidgets = ws.grid || {};
+      const activeWidgets = (ws && ws.grid) ? ws.grid : {};
+      // Filtrar siempre cualquier subpanel legado como weekTableContainer
+      if (activeWidgets.weekTableContainer) delete activeWidgets.weekTableContainer;
+
       const activeIds = Object.keys(activeWidgets);
       const sidebarWidgets = (state.globalSidebar && Array.isArray(state.globalSidebar.widgets)) ? state.globalSidebar.widgets : [];
-      const dockWidgets = ws.dockWidgets || [];
+      const dockWidgets = (ws && ws.dockWidgets) ? ws.dockWidgets : [];
       const mountedInWorkspace = new Set([...activeIds, ...sidebarWidgets]);
 
-      // 1. Limpieza de módulos fantasma: asegurar que en el grid principal NO quede ningún widget residual de pestañas anteriores
       Array.from(gridContainer.children).forEach(child => {
         if (child.id && !activeIds.includes(child.id) && window.WidgetsRegistry && window.WidgetsRegistry.getWidgetDef(child.id)) {
           window.WidgetsRegistry.parkWidget(child.id);
@@ -480,17 +1005,14 @@ const WorkspacesManager = (function() {
         }
       });
 
-      // 2. Parquea en el pool los widgets que no están montados activamente en el grid ni en el sidebar
       window.WidgetsRegistry.parkInactiveWidgets(Array.from(mountedInWorkspace));
 
-      // Asegurar que los widgets del dock permanezcan aparcados en el pool hasta que el usuario abra su panel
       dockWidgets.forEach(wId => {
         if (!mountedInWorkspace.has(wId)) {
           window.WidgetsRegistry.parkWidget(wId);
         }
       });
 
-      // 3. Monta cada widget en el grid
       activeIds.forEach(widgetId => {
         const el = window.WidgetsRegistry.mountWidget(widgetId, gridContainer);
         if (el) {
@@ -504,11 +1026,9 @@ const WorkspacesManager = (function() {
         }
       });
 
-      // 4. Monta widgets en la barra lateral global (invariante entre ventanas)
       const sidebarContainer = document.getElementById('sidebarWidgetsContainer');
       const sidebar = document.getElementById('workspaceSidebar');
       if (sidebarContainer) {
-        // Limpiar clones previos y aparcar widgets canónicos que ya no deban estar en la barra lateral
         Array.from(sidebarContainer.children).forEach(child => {
           if (child.getAttribute('data-is-clone') === 'true') {
             child.remove();
@@ -520,7 +1040,6 @@ const WorkspacesManager = (function() {
         sidebarWidgets.forEach(widgetId => {
           let sEl;
           if (activeWidgets[widgetId] && window.WidgetsRegistry.mountWidgetClone) {
-            // Instancia duplicada multi-zona: el módulo está vivo simultáneamente en la cuadrícula y en la barra lateral
             sEl = window.WidgetsRegistry.mountWidgetClone(widgetId, sidebarContainer, 'sidebar');
           } else {
             sEl = window.WidgetsRegistry.mountWidget(widgetId, sidebarContainer);
@@ -555,20 +1074,8 @@ const WorkspacesManager = (function() {
         pullTab.style.display = (sidebar.classList.contains('sidebar-open') && !sidebar.classList.contains('hidden')) ? 'none' : 'flex';
       }
 
-      // Sincronizar botones de barra de navegación móvil (1-4)
-      const targetIndex = state.workspaces.findIndex(w => w.id === ws.id);
-      for (let i = 1; i <= 4; i++) {
-        const mBtn = document.getElementById(`mobileTabNav${i}`);
-        if (mBtn) {
-          if (i === (targetIndex + 1)) {
-            mBtn.className = 'flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition text-theme-main font-bold';
-          } else {
-            mBtn.className = 'flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition text-stone-500 dark:text-slate-400 font-bold';
-          }
-        }
-      }
+      this.renderMobileNavBar();
 
-      // Compactación automática (gravedad 0 huecos) al montar la ventana
       if (window.GridEngine && typeof window.GridEngine.compactGrid === 'function') {
         try {
           window.GridEngine.compactGrid(ws.grid, false);
@@ -576,7 +1083,6 @@ const WorkspacesManager = (function() {
         } catch (_) {}
       }
 
-      // Renderizado continuo de widgets en el Dock (incluso fuera de modo edición)
       if (window.GridEngine && typeof window.GridEngine.renderDockWidgets === 'function') {
         try {
           window.GridEngine.renderDockWidgets();
@@ -591,7 +1097,6 @@ const WorkspacesManager = (function() {
       }
     },
 
-    // Renderiza la barra superior de ventanas
     renderNavBar() {
       const navContainer = document.getElementById('workspacesNavBar');
       if (!navContainer) return;
@@ -611,27 +1116,25 @@ const WorkspacesManager = (function() {
           }
         };
         btn.className = isActive
-          ? 'px-3 py-1.5 rounded-xl bg-theme-main text-white font-bold text-xs flex items-center gap-1.5 shadow-md border border-theme transition scale-[1.02]'
-          : 'px-3 py-1.5 rounded-xl bg-theme-soft/50 hover:bg-theme-soft text-stone-300 hover:text-white font-semibold text-xs flex items-center gap-1.5 border border-theme/20 transition';
-        
+          ? 'px-3 py-1.5 rounded-xl bg-theme-main text-white font-bold text-xs flex items-center gap-1.5 shadow-sm border border-theme transition whitespace-nowrap cursor-pointer'
+          : 'px-3 py-1.5 rounded-xl hover:bg-theme-soft text-stone-700 dark:text-slate-300 hover:text-stone-950 dark:hover:text-white font-semibold text-xs flex items-center gap-1.5 transition whitespace-nowrap cursor-pointer';
+
         btn.innerHTML = `
-          <span class="shrink-0 text-theme-accent opacity-90">${ws.iconSvg || ''}</span>
+          <span class="shrink-0 ${isActive ? 'text-white' : 'text-theme-main'} opacity-90">${ws.iconSvg || ''}</span>
           <span class="truncate max-w-[130px]">${ws.name}</span>
-          <kbd class="hidden sm:inline px-1 py-0.2 rounded bg-black/40 text-[9px] font-mono opacity-60">${idx + 1}</kbd>
+          <kbd class="hidden md:inline px-1 py-0.2 rounded ${isActive ? 'bg-black/25 text-white' : 'bg-stone-200 dark:bg-slate-800 text-stone-600 dark:text-slate-400'} text-[9px] font-mono opacity-80">${idx + 1}</kbd>
         `;
         navContainer.appendChild(btn);
       });
 
-      // Botón añadir ventana (+)
       const addBtn = document.createElement('button');
       addBtn.type = 'button';
       addBtn.onclick = () => this.promptCreateWorkspace();
-      addBtn.title = 'Crear nueva ventana';
-      addBtn.className = 'w-7 h-7 rounded-xl bg-theme-soft/30 hover:bg-theme-soft text-theme-main hover:text-white border border-theme/30 flex items-center justify-center font-bold text-sm transition cursor-pointer';
+      addBtn.title = 'Crear nueva ventana en esta Vista';
+      addBtn.className = 'w-7 h-7 rounded-xl bg-theme-soft/50 hover:bg-theme-main text-theme-main hover:text-white border border-theme/30 flex items-center justify-center font-bold text-sm transition cursor-pointer shrink-0';
       addBtn.innerHTML = '+';
       navContainer.appendChild(addBtn);
 
-      // Renderizar también en la barra flotante de Modo Edición si está presente
       const editNavContainer = document.getElementById('boardEditWorkspacesTabs');
       if (editNavContainer) {
         editNavContainer.innerHTML = '';
@@ -647,9 +1150,9 @@ const WorkspacesManager = (function() {
             }
           };
           btn.className = isActive
-            ? 'px-2 py-0.5 rounded-lg bg-theme-main text-white font-bold text-[11px] flex items-center gap-1 shadow-xs border border-theme transition cursor-pointer'
-            : 'px-2 py-0.5 rounded-lg bg-theme-soft text-stone-700 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white font-semibold text-[11px] flex items-center gap-1 border border-theme/20 transition cursor-pointer';
-          btn.innerHTML = `<span class="truncate max-w-[80px]">${ws.name}</span><kbd class="px-1 rounded bg-black/20 text-[9px] font-mono opacity-70">${idx + 1}</kbd>`;
+            ? 'px-2 py-0.5 rounded-lg bg-theme-main text-white font-bold text-[11px] flex items-center gap-1 shadow-xs border border-theme transition cursor-pointer whitespace-nowrap'
+            : 'px-2 py-0.5 rounded-lg bg-theme-soft text-stone-700 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white font-semibold text-[11px] flex items-center gap-1 border border-theme/20 transition cursor-pointer whitespace-nowrap';
+          btn.innerHTML = `<span class="truncate max-w-[90px]">${ws.name}</span><kbd class="px-1 rounded bg-black/20 text-[9px] font-mono opacity-70">${idx + 1}</kbd>`;
           editNavContainer.appendChild(btn);
         });
 
@@ -657,35 +1160,29 @@ const WorkspacesManager = (function() {
         addEditBtn.type = 'button';
         addEditBtn.onclick = () => this.promptCreateWorkspace();
         addEditBtn.title = 'Crear nueva ventana';
-        addEditBtn.className = 'w-5 h-5 rounded-lg bg-theme-soft text-theme-main hover:bg-theme-main hover:text-white border border-theme/30 flex items-center justify-center font-bold text-xs transition cursor-pointer';
+        addEditBtn.className = 'w-5 h-5 rounded-lg bg-theme-soft text-theme-main hover:bg-theme-main hover:text-white border border-theme/30 flex items-center justify-center font-bold text-xs transition cursor-pointer shrink-0';
         addEditBtn.innerHTML = '+';
         editNavContainer.appendChild(addEditBtn);
       }
+
+      this.renderMobileNavBar();
     },
 
     promptCreateWorkspace() {
       if (typeof app !== 'undefined' && app.showPrompt) {
         app.showPrompt({
           title: 'Nueva Ventana',
-          message: 'Escribe el nombre de la nueva ventana de trabajo:',
+          message: 'Escribe el nombre de la nueva ventana dentro de esta Vista:',
           placeholder: 'Ej. Estudio Intensivo'
         }).then(val => {
           if (val && val.trim()) {
             this.createWorkspace(val.trim());
           }
         });
-      } else {
-        const name = window.prompt('Nombre de la nueva ventana:');
-        if (name && name.trim()) {
-          this.createWorkspace(name.trim());
-        }
       }
     },
 
-    // Configura listeners de atajos globales (teclas 1-9)
-    setupKeyboardShortcuts() {
-      // Los atajos de teclado globales se centralizan en app.js para evitar dobles disparos
-    }
+    setupKeyboardShortcuts() {}
   };
 })();
 
