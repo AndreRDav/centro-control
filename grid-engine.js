@@ -166,18 +166,18 @@ var GridEngine = {
           cardEl.style.height = 'auto';
           cardEl.style.minHeight = '0px';
 
-          // Leer altura natural real (usando el máximo entre rect y scrollHeight para evitar desbordamientos)
-          let naturalHeightPx = Math.max(cardEl.getBoundingClientRect().height || 0, cardEl.scrollHeight || 0);
+          // Leer altura natural real con height:auto para evitar el bucle de auto-crecimiento (+1 fila)
+          let naturalHeightPx = cardEl.getBoundingClientRect().height || 0;
           if (cardEl.id === 'todayFocusContainer') {
             const subToday = cardEl.querySelector('.habits-subpanel-today');
             const subWeek = cardEl.querySelector('#weekTableContainer');
             const weekTableEl = subWeek ? subWeek.querySelector('table') : null;
-            const todayH = subToday ? (Math.max(subToday.getBoundingClientRect().height, subToday.scrollHeight || 0) + 76) : 0;
+            const todayH = subToday ? (subToday.getBoundingClientRect().height + 64) : 0;
             let weekH = 0;
             if (subWeek && !subWeek.classList.contains('hidden') && subWeek.style.display !== 'none') {
-              const tableH = weekTableEl ? Math.max(weekTableEl.scrollHeight || 0, weekTableEl.offsetHeight || 0) : 0;
-              const headerH = 48;
-              weekH = tableH + headerH + 76;
+              const tableH = weekTableEl ? (weekTableEl.getBoundingClientRect().height || weekTableEl.offsetHeight || 0) : 0;
+              const headerH = 44;
+              weekH = tableH + headerH + 64;
             }
             naturalHeightPx = Math.max(naturalHeightPx, todayH, weekH);
           }
@@ -197,7 +197,8 @@ var GridEngine = {
           cardEl.style.minHeight = prevMinHeight;
           prevOverlayDisplay.forEach(item => { item.el.style.display = item.d; });
 
-          const requiredRows = Math.ceil((naturalHeightPx + 16) / 52);
+          // En grid-auto-rows:40px + gap:12px, N filas = 52*N - 12px. Sumar +10 (<=12) evita saltos infinitos de +1 fila.
+          const requiredRows = Math.ceil(Math.max(0, naturalHeightPx + 10) / 52);
           return Math.max(minAllowed, requiredRows);
         },
 
@@ -663,9 +664,11 @@ var GridEngine = {
 
         // APLICACIÓN DE LAYOUT (DESKTOP: CUADRÍCULA 12xH / MÓVIL: APILADO VERTICAL LIMPIO)
         applyGridLayout(tabKey) {
-          tabKey = tabKey || ('tab' + (state.activeTab || 1));
-          const isDesktop = (typeof window !== 'undefined' && window.innerWidth >= 1024);
-          const layout = this.getGridLayout(tabKey);
+          this._isApplyingGridLayout = true;
+          try {
+            tabKey = tabKey || ('tab' + (state.activeTab || 1));
+            const isDesktop = (typeof window !== 'undefined' && window.innerWidth >= 1024);
+            const layout = this.getGridLayout(tabKey);
 
           if (isDesktop) {
             let rowSpanExpanded = false;
@@ -751,6 +754,9 @@ var GridEngine = {
                 el.style.order = String(idx);
               }
             });
+          }
+          } finally {
+            setTimeout(() => { this._isApplyingGridLayout = false; }, 0);
           }
         },
 
@@ -2941,36 +2947,44 @@ var GridEngine = {
 
           let debounceTimer = null;
           this._gridAutoObserver = new ResizeObserver(() => {
-            if (this.isBoardEditMode()) return;
+            if (this._isApplyingGridLayout || this.isBoardEditMode()) return;
             if (typeof window !== 'undefined' && window.innerWidth < 1024) return;
 
             if (debounceTimer) clearTimeout(debounceTimer);
             debounceTimer = setTimeout(() => {
+              if (this._isApplyingGridLayout || this.isBoardEditMode()) return;
               const tabKey = 'tab' + (state.activeTab || 1);
               const layout = this.getGridLayout(tabKey);
               let changed = false;
 
-              Object.keys(layout).forEach(id => {
-                const el = document.getElementById(id);
-                if (el) {
-                  const natural = this.measureNaturalRows(el);
-                  if (natural > 0 && layout[id].minRows !== natural) {
-                    layout[id].minRows = natural;
-                    if (!layout[id].manualRows || layout[id].manualRows < natural) {
-                      layout[id].rowSpan = natural;
-                      changed = true;
+              this._isApplyingGridLayout = true;
+              try {
+                Object.keys(layout).forEach(id => {
+                  const el = document.getElementById(id);
+                  if (el) {
+                    const natural = this.measureNaturalRows(el);
+                    if (natural > 0 && layout[id].minRows !== natural) {
+                      layout[id].minRows = natural;
+                      if (!layout[id].manualRows || layout[id].manualRows < natural) {
+                        if (layout[id].rowSpan !== natural) {
+                          layout[id].rowSpan = natural;
+                          changed = true;
+                        }
+                      }
                     }
                   }
-                }
-              });
+                });
 
-              if (changed) {
-                this.compactGrid(tabKey);
+                if (changed) {
+                  this.compactGrid(tabKey, false);
+                }
+                if (typeof app !== 'undefined' && typeof app.updateTodayDensityTier === 'function') {
+                  app.updateTodayDensityTier();
+                }
+              } finally {
+                setTimeout(() => { this._isApplyingGridLayout = false; }, 120);
               }
-              if (typeof app !== 'undefined' && typeof app.updateTodayDensityTier === 'function') {
-                app.updateTodayDensityTier();
-              }
-            }, 80);
+            }, 120);
           });
 
           ['todayFocusContainer', 'notesMiniCalendarPanel', 'interactiveListsPanel', 'tab1RecentExpensesBar',
