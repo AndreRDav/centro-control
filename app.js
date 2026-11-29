@@ -826,6 +826,8 @@
             return (w.goals && w.goals.runKm) || 15;
           } else if (metric === 'spend') {
             return Number(w.budgetLimit) || 60;
+          } else if (metric === 'prot') {
+            return (w.goals && w.goals.nutri && Number(w.goals.nutri.prot)) || 150;
           }
           return 85;
         }
@@ -854,6 +856,10 @@
           if (metric === 'study') return m.studyReal;
           if (metric === 'km') return m.runKmReal;
           if (metric === 'spend') return m.spent;
+          if (metric === 'prot') {
+            const protNums = (w.days || []).filter(d => d && d.nutritionProt != null && Number(d.nutritionProt) > 0).map(d => Number(d.nutritionProt));
+            return protNums.length > 0 ? Math.round(protNums.reduce((a, b) => a + b, 0) / protNums.length) : 0;
+          }
           return m.score;
         });
 
@@ -1066,39 +1072,25 @@
         const allowOverdue = (p.showOverdueAlert !== false);
         const allowUpcoming = (p.showUpcomingMilestone !== false);
 
-        // 1. BANNER SEPARADO DE ENTREGAS ATRASADAS (ALERTA ROJA INDEPENDIENTE CON CIERRE)
+        // 1. BANNER COMPACTO DE ENTREGAS ATRASADAS (1 LÍNEA)
         if (overdueBanner) {
           if (overdueMilestones.length > 0 && allowOverdue && !app.isBannerDismissed('overdueMilestonesAlertBanner')) {
             overdueBanner.classList.remove('hidden');
+            overdueBanner.className = 'panel-bg border-l-4 border-l-theme-accent border rounded-xl px-2.5 py-1.5 shadow-sm text-xs transition-all';
             const oCount = overdueMilestones.length;
-            const oItemsList = overdueMilestones.slice(0, 3).map(o => `
-              <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-theme-accent-soft border border-theme-accent text-theme-accent font-bold text-[10px] cursor-pointer hover:bg-theme-accent hover:text-white transition" onclick="app.jumpToMilestone('${o.cat}', '${o.id}')" title="Ver en lista">
-                <span class="truncate max-w-[150px] sm:max-w-[200px]">${escapeHtml(o.title)}</span>
-                <span class="font-mono text-theme-accent font-extrabold group-hover:text-white">(${o.isPastTimeToday ? (o.time || 'hora pasada') : Math.abs(Math.round(o.diffDays)) + 'd atraso'})</span>
-                <button type="button" onclick="event.stopPropagation(); app.completeMilestoneDirect('${o.cat}', '${o.id}')" class="hover:text-white hover:bg-theme-accent px-1 rounded transition ml-0.5" title="Marcar como hecha">✓</button>
-              </span>
-            `).join('');
+            const firstItem = overdueMilestones[0];
+            const firstLabel = firstItem ? escapeHtml(firstItem.title) : '';
 
             overdueBanner.innerHTML = `
-              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <div class="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
-                  <div class="w-7 h-7 rounded-lg bg-theme-accent text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-sm animate-pulse mt-0.5 sm:mt-0">
-                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                      <span class="font-bold text-theme-accent font-mono uppercase text-[10px] tracking-wider shrink-0">ENTREGA${oCount > 1 ? 'S' : ''} ATRASADA${oCount > 1 ? 'S' : ''} (${oCount}):</span>
-                      ${oItemsList}
-                      ${oCount > 3 ? `<span class="text-[10px] text-stone-500 dark:text-slate-400 font-mono shrink-0">+${oCount - 3} más</span>` : ''}
-                    </div>
-                  </div>
+              <div class="flex items-center justify-between gap-2 flex-nowrap">
+                <div class="flex items-center gap-2 min-w-0 flex-1">
+                  <span class="px-1.5 py-0.5 rounded bg-theme-accent text-white font-mono font-bold text-[10px] shrink-0">${oCount} ATRASADA${oCount > 1 ? 'S' : ''}</span>
+                  <span class="truncate font-semibold text-[11px] text-stone-800 dark:text-slate-200 cursor-pointer hover:underline" onclick="app.jumpToMilestone('${firstItem.cat}', '${firstItem.id}')" title="Ver en lista">${firstLabel}</span>
+                  ${oCount > 1 ? `<span class="text-[10px] text-stone-500 dark:text-slate-400 font-mono shrink-0">+${oCount - 1}</span>` : ''}
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0 w-full sm:w-auto">
-                  <button type="button" onclick="app.openOverdueMilestonesModal()" class="flex-1 sm:flex-initial px-2.5 py-1 rounded-lg bg-theme-accent hover:opacity-90 text-white font-bold text-[11px] border border-theme-accent transition flex items-center justify-center gap-1.5 shadow-sm active:translate-y-0.5">
-                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 12h6"/><path d="M12 9v6"/></svg>
-                    <span>Revisar Atrasadas</span>
-                  </button>
-                  <button type="button" onclick="app.dismissBanner('overdueMilestonesAlertBanner')" class="px-2 py-1 rounded-lg subpanel-bg border hover:border-theme text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold text-xs transition shrink-0" title="Cerrar aviso durante esta sesión">✕</button>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" onclick="app.openOverdueMilestonesModal()" class="px-2 py-0.5 rounded-lg bg-theme-accent hover:opacity-90 text-white font-bold text-[10.5px] transition cursor-pointer">Revisar</button>
+                  <button type="button" onclick="app.dismissBanner('overdueMilestonesAlertBanner')" class="px-1.5 py-0.5 rounded-lg subpanel-bg border hover:border-theme text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold text-[10px] transition cursor-pointer" title="Ocultar aviso">✕</button>
                 </div>
               </div>
             `;
@@ -1202,49 +1194,27 @@
 
           if (heroBanner) {
             heroBanner.classList.remove('hidden');
-            heroBanner.className = `editorial-card panel-bg border-l-4 border-l-theme-accent border rounded-2xl p-3.5 sm:p-4 shadow-xl text-xs transition-all ${heroBorderClass}`;
+            heroBanner.className = `panel-bg border-l-4 border-l-theme-accent border rounded-xl px-2.5 py-1.5 shadow-sm text-xs transition-all ${heroBorderClass}`;
             heroBanner.innerHTML = `
-              <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div class="w-full md:w-auto flex items-center gap-3 min-w-0 flex-1">
-                  <div class="vector-seal bg-theme-accent text-white w-10 h-10 shadow-sm shrink-0 flex items-center justify-center">
-                    ${current.categoryIcon}
-                  </div>
-                  <div class="w-full min-w-0 space-y-0.5 flex-1">
-                    <div class="flex items-center gap-2 flex-wrap">
-                      <span class="text-[10px] font-extrabold uppercase tracking-wider text-theme-accent font-mono">PRÓXIMO HITO</span>
-                      <span class="px-2 py-0.2 rounded bg-stone-200/80 dark:bg-slate-800 text-stone-700 dark:text-slate-300 border border-theme font-bold text-[9px] uppercase tracking-wider">${current.categoryLabel}</span>
-                      ${urgencyBadge}
-                      ${paginationDots}
-                    </div>
-                    <div class="font-serif font-bold text-base sm:text-lg tracking-tight line-clamp-2 whitespace-normal break-words text-stone-900 dark:text-white" title="${current.title}">
-                      ${current.title}
-                    </div>
-                    <div class="text-[11px] text-stone-500 dark:text-slate-400 flex items-center gap-2 flex-wrap font-sans">
-                      <span class="flex items-center gap-1.5"><svg class="w-3.5 h-3.5 text-theme-main shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Límite: <strong class="text-theme-main font-bold font-mono">${formattedDate}${current.time ? ` (${current.time})` : ''}</strong></span>
-                      <span>•</span>
-                      <span class="${diffDays <= 1 ? 'text-theme-accent font-bold' : 'text-stone-500 dark:text-slate-400'}">${relativeText}</span>
-                      ${current.note ? `<span class="text-stone-500 dark:text-slate-400 italic truncate max-w-xs">• "${current.note}"</span>` : ''}
-                    </div>
-                  </div>
+              <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0 flex-1">
+                  <span class="px-1.5 py-0.5 rounded bg-theme-soft text-theme-main border border-theme/30 font-mono font-bold text-[10px] shrink-0">HITO</span>
+                  ${urgencyBadge}
+                  <span class="font-bold text-xs text-stone-900 dark:text-white truncate cursor-pointer hover:underline" onclick="app.jumpToMilestone('${current.cat}', '${current.id}')" title="${escapeHtml(current.title)}">${escapeHtml(current.title)}</span>
+                  <span class="hidden md:inline text-[10.5px] font-mono text-stone-500 dark:text-slate-400 shrink-0">· ${formattedDate}${current.time ? ' ' + current.time : ''}</span>
                 </div>
-
-                <div class="w-full md:w-auto flex flex-wrap items-center justify-between md:justify-end gap-1.5 pt-2 md:pt-0 border-t md:border-t-0 border-stone-200/60 dark:border-white/10 shrink-0">
-                  ${navButtons}
-                  <div class="flex items-center gap-1.5 flex-wrap">
-                    <button type="button" onclick="app.focusCalendarDate('${current.date}')" class="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl subpanel-bg hover:border-theme text-stone-800 dark:text-slate-200 border font-bold text-[11px] sm:text-xs flex items-center gap-1 shadow-sm active:translate-y-0.5 transition" title="Ver en calendario interactivo">
-                      <svg class="w-3.5 h-3.5 text-stone-600 dark:text-slate-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                      <span>Calendario</span>
-                    </button>
-                    <button type="button" onclick="app.completeMilestoneDirect('${current.cat}', '${current.id}')" class="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-theme-accent hover:opacity-95 text-white border border-theme-accent font-bold text-[11px] sm:text-xs flex items-center gap-1 shadow-md active:translate-y-0.5 transition" title="Marcar como hecha">
-                      <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>
-                      <span>Hecha</span>
-                    </button>
-                    <button type="button" onclick="app.jumpToMilestone('${current.cat}', '${current.id}')" class="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-theme-main hover:opacity-95 text-white border border-theme font-bold text-[11px] sm:text-xs flex items-center gap-1 shadow-md active:translate-y-0.5 transition" title="Ver en su lista">
-                      <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="2"/></svg>
-                      <span>Ver Lista</span>
-                    </button>
-                    <button type="button" onclick="app.dismissBanner('featuredMilestoneBanner')" class="p-1.5 sm:p-2 rounded-xl subpanel-bg border hover:border-theme text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold text-xs transition flex items-center justify-center shrink-0" title="Cerrar aviso durante esta sesión">✕</button>
-                  </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  ${hasMultiple ? `
+                    <div class="inline-flex items-center gap-0.5 subpanel-bg border border-theme/30 rounded-lg px-1 py-0.5">
+                      <button type="button" onclick="app.prevMilestone()" class="px-1 text-[10px] font-bold text-stone-600 dark:text-slate-300 hover:text-theme-main cursor-pointer">◀</button>
+                      <span class="text-[10px] font-mono font-bold px-0.5">${uIdx + 1}/${uCount}</span>
+                      <button type="button" onclick="app.nextMilestone()" class="px-1 text-[10px] font-bold text-stone-600 dark:text-slate-300 hover:text-theme-main cursor-pointer">▶</button>
+                    </div>
+                  ` : ''}
+                  <button type="button" onclick="app.focusCalendarDate('${current.date}')" class="px-2 py-0.5 rounded-lg subpanel-bg border hover:border-theme font-bold text-[10.5px] cursor-pointer" title="Ver en calendario">Cal</button>
+                  <button type="button" onclick="app.completeMilestoneDirect('${current.cat}', '${current.id}')" class="px-2 py-0.5 rounded-lg bg-theme-accent text-white font-bold text-[10.5px] cursor-pointer" title="Marcar hecha">Hecha</button>
+                  <button type="button" onclick="app.jumpToMilestone('${current.cat}', '${current.id}')" class="px-2 py-0.5 rounded-lg bg-theme-main text-white font-bold text-[10.5px] cursor-pointer" title="Ver en lista">Lista</button>
+                  <button type="button" onclick="app.dismissBanner('featuredMilestoneBanner')" class="px-1.5 py-0.5 rounded-lg subpanel-bg border text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold text-[10px] cursor-pointer" title="Ocultar aviso">✕</button>
                 </div>
               </div>
             `;
@@ -2361,10 +2331,12 @@
           const dayKcal = Number(day.nutritionKcal) || 0;
           const dayProt = (day.nutritionProt !== null && day.nutritionProt !== undefined && day.nutritionProt !== '') ? Number(day.nutritionProt) : null;
           const kcalDiff = dayKcal > 0 ? Math.round(dayKcal - targetKcal) : 0;
+          const protDays = (w.days || []).filter(d => d && d.nutritionProt != null && Number(d.nutritionProt) > 0);
+          const avgProtWeek = protDays.length > 0 ? Math.round(protDays.reduce((s, d) => s + Number(d.nutritionProt), 0) / protDays.length) : 0;
 
           nutriCardHtml = `
             <!-- Nutrición y Calorías -->
-            <div class="today-habit-card p-3 rounded-xl subpanel-bg border space-y-2 flex flex-col justify-between h-full shadow-2xs">
+            <div class="today-habit-card p-2.5 rounded-xl subpanel-bg border space-y-1.5 flex flex-col justify-between h-full shadow-2xs">
               <!-- Tier 3: Micro-Botón (Pastilla Horizontal) -->
               <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="app.cycleNutrition(${dIdx})">
                 <div class="flex items-center gap-2 min-w-0">
@@ -2387,7 +2359,7 @@
                   </div>
                   <div>
                     <span class="font-bold block text-xs">Nutrición y Calorías</span>
-                    <span class="text-[10px] text-stone-500 dark:text-slate-400 capitalize">Fase <strong>${w.goals.nutri?.phase || 'volumen'}</strong></span>
+                    <span class="text-[10px] text-stone-500 dark:text-slate-400 capitalize">Fase <strong>${w.goals.nutri?.phase || 'volumen'}</strong>${avgProtWeek > 0 ? ` · Media Prot: <strong class="font-mono">${avgProtWeek}g</strong>` : ''}</span>
                   </div>
                 </div>
                 <span id="todayNutriDiffText_${dIdx}" class="text-[10px] font-mono ${dayKcal === 0 ? 'text-stone-400' : (Math.abs(kcalDiff) <= (Number(w.goals.nutri?.margin) || 150) ? 'text-theme-positive' : 'text-theme-negative')} font-bold">
@@ -2396,42 +2368,42 @@
               </div>
 
               <!-- Tier 1: Micro-detalles calóricos y margen de fase -->
-              <div class="today-tier-1-details hidden flex-wrap items-center justify-between gap-1 py-1 border-t border-theme/20 text-[9.5px]">
+              <div class="today-tier-1-details hidden flex-wrap items-center justify-between gap-1 py-0.5 border-t border-theme/20 text-[9.5px]">
                 <span class="px-1.5 py-0.5 rounded-md bg-theme-soft border border-theme text-theme-main font-semibold capitalize">
                   Fase: ${w.goals.nutri?.phase || 'volumen'}
                 </span>
-                ${targetProt > 0 ? `<span class="font-mono text-stone-500 dark:text-slate-400">Meta Prot: ${targetProt}g</span>` : ''}
+                ${targetProt > 0 ? `<span class="font-mono text-stone-500 dark:text-slate-400">Meta Prot: ${targetProt}g${avgProtWeek > 0 ? ' (Med ' + avgProtWeek + 'g)' : ''}</span>` : ''}
               </div>
 
               <!-- Tier 2: Controles Estándar + Ajuste Rápido + Proteína Opcional -->
-              <div class="today-tier-2-body space-y-1.5 flex-1 pt-0.5">
+              <div class="today-tier-2-body space-y-1 flex-1 pt-0.5">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <div class="relative flex items-center flex-1 min-w-[105px]">
-                    <input id="todayKcalInput_${dIdx}" type="text" inputmode="decimal" placeholder="${targetKcal} ó 1800+450" value="${day.nutritionKcal != null ? day.nutritionKcal : ''}" oninput="app.onKcalTyping(${dIdx}, this.value, this)" onchange="app.commitDayKcal(${dIdx}, this.value, this)" onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none focus:border-theme-main pr-9" autocomplete="off" />
-                    <span class="absolute right-2 text-[10px] text-stone-400 font-bold pointer-events-none">kcal</span>
+                  <div class="relative flex items-center flex-1 min-w-[95px]">
+                    <input id="todayKcalInput_${dIdx}" type="text" inputmode="decimal" placeholder="${targetKcal} ó 1800+450" value="${day.nutritionKcal != null ? day.nutritionKcal : ''}" oninput="app.onKcalTyping(${dIdx}, this.value, this)" onchange="app.commitDayKcal(${dIdx}, this.value, this)" onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none focus:border-theme-main pr-8" autocomplete="off" />
+                    <span class="absolute right-1.5 text-[9.5px] text-stone-400 font-bold pointer-events-none">kcal</span>
                   </div>
-                  <div class="relative flex items-center w-[76px] shrink-0" title="Proteína diaria opcional (g)">
-                    <input id="todayProtInput_${dIdx}" type="text" inputmode="decimal" placeholder="${targetProt > 0 ? targetProt : 'Prot'}" value="${dayProt != null ? dayProt : ''}" oninput="app.onProtTyping(${dIdx}, this.value)" onchange="app.commitDayProt(${dIdx}, this.value, this)" onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none focus:border-theme-main pr-6" autocomplete="off" />
+                  <div class="relative flex items-center w-[70px] shrink-0" title="Proteína diaria opcional (g)">
+                    <input id="todayProtInput_${dIdx}" type="text" inputmode="decimal" placeholder="${targetProt > 0 ? targetProt : 'Prot'}" value="${dayProt != null ? dayProt : ''}" oninput="app.onProtTyping(${dIdx}, this.value)" onchange="app.commitDayProt(${dIdx}, this.value, this)" onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}" class="w-full input-bg border rounded-lg px-1.5 py-1 text-xs font-mono font-bold outline-none focus:border-theme-main pr-4" autocomplete="off" />
                     <span class="absolute right-1.5 text-[9.5px] text-stone-400 font-mono pointer-events-none">g</span>
                   </div>
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-1">
                   <div class="flex items-center gap-1">
-                    <button type="button" onclick="app.adjustDayKcal(${dIdx}, 250)" class="px-1.5 py-0.5 rounded-md panel-bg border border-theme/30 hover:border-theme-main text-[10px] font-mono font-bold text-theme-main cursor-pointer">+250</button>
-                    <button type="button" onclick="app.adjustDayKcal(${dIdx}, 500)" class="px-1.5 py-0.5 rounded-md panel-bg border border-theme/30 hover:border-theme-main text-[10px] font-mono font-bold text-theme-main cursor-pointer">+500</button>
-                    <button type="button" onclick="app.adjustDayKcal(${dIdx}, -100)" class="px-1.5 py-0.5 rounded-md panel-bg border hover:border-theme-accent text-[10px] font-mono font-bold text-stone-500 hover:text-theme-accent cursor-pointer">-100</button>
+                    <button type="button" onclick="app.adjustDayKcal(${dIdx}, 250)" class="px-1.5 py-0.5 rounded-md panel-bg border border-theme/30 hover:border-theme-main text-[9.5px] font-mono font-bold text-theme-main cursor-pointer">+250</button>
+                    <button type="button" onclick="app.adjustDayKcal(${dIdx}, 500)" class="px-1.5 py-0.5 rounded-md panel-bg border border-theme/30 hover:border-theme-main text-[9.5px] font-mono font-bold text-theme-main cursor-pointer">+500</button>
+                    <button type="button" onclick="app.adjustDayKcal(${dIdx}, -100)" class="px-1.5 py-0.5 rounded-md panel-bg border hover:border-theme-accent text-[9.5px] font-mono font-bold text-stone-500 hover:text-theme-accent cursor-pointer">-100</button>
                   </div>
-                  <span id="todayNutriEvalBadge_${dIdx}" class="px-2 py-0.5 rounded-lg border text-[10px] font-bold ${nutriEval.badgeClass} shrink-0">
+                  <span id="todayNutriEvalBadge_${dIdx}" class="px-1.5 py-0.5 rounded-lg border text-[9.5px] font-bold ${nutriEval.badgeClass} shrink-0">
                     ${nutriEval.label}
                   </span>
                 </div>
               </div>
 
               <!-- Footer Estándar / Rico -->
-              <div class="today-card-footer mt-auto pt-2 flex items-center justify-between border-t border-stone-200/50 dark:border-slate-800/50 text-[10px] text-stone-400">
-                <span>Meta: <strong class="font-mono text-theme-main">${targetKcal} kcal</strong>${targetProt > 0 ? ` · <strong class="font-mono text-stone-600 dark:text-slate-300">${targetProt}g</strong>` : ''}</span>
-                <button id="todayNutriStatusBtn_${dIdx}" onclick="app.cycleNutrition(${dIdx})" class="px-2.5 py-1 rounded-lg border font-bold text-xs ${day.nutrition === 'success' ? 'bg-theme-main text-white border-theme-main' : (day.nutrition === 'fail' ? 'bg-theme-accent text-white border-theme-accent' : 'subpanel-bg text-stone-500 dark:text-slate-400')} active:translate-y-0.5 transition flex items-center justify-center gap-1.5 cursor-pointer" title="Alternar estado manual">
-                  ${day.nutrition === 'success' ? '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> <span>Cumplido</span>' : (day.nutrition === 'fail' ? '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> <span>No cumplido</span>' : '<span class="w-3.5 h-3.5 rounded border border-stone-400 dark:border-slate-500 inline-block"></span> <span>Pendiente</span>')}
+              <div class="today-card-footer mt-auto pt-1.5 flex items-center justify-between border-t border-stone-200/50 dark:border-slate-800/50 text-[10px] text-stone-400">
+                <span class="truncate">Meta: <strong class="font-mono text-theme-main">${targetKcal}</strong>${targetProt > 0 ? ` · <strong class="font-mono text-stone-600 dark:text-slate-300">${targetProt}g</strong>` : ''}</span>
+                <button id="todayNutriStatusBtn_${dIdx}" onclick="app.cycleNutrition(${dIdx})" class="px-2 py-0.5 rounded-lg border font-bold text-[10.5px] ${day.nutrition === 'success' ? 'bg-theme-main text-white border-theme-main' : (day.nutrition === 'fail' ? 'bg-theme-accent text-white border-theme-accent' : 'subpanel-bg text-stone-500 dark:text-slate-400')} active:translate-y-0.5 transition flex items-center justify-center gap-1 cursor-pointer shrink-0" title="Alternar estado manual">
+                  ${day.nutrition === 'success' ? '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> <span>Cumplido</span>' : (day.nutrition === 'fail' ? '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> <span>No cumplido</span>' : '<span class="w-3 h-3 rounded border border-stone-400 dark:border-slate-500 inline-block"></span> <span>Pendiente</span>')}
                 </button>
               </div>
             </div>
@@ -6041,11 +6013,11 @@
 
         // Gráfico de Evolución
         const metric = state.ui.evolMetric || 'score';
-        const baseMetrics = ['score', 'study', 'km', 'spend'];
+        const baseMetrics = ['score', 'study', 'km', 'spend', 'prot'];
         baseMetrics.forEach(m => {
           const btn = document.getElementById(`evolMetric${m.charAt(0).toUpperCase() + m.slice(1)}`);
           if (btn) {
-            btn.className = m === metric ? 'px-2.5 py-1 rounded-lg font-bold bg-theme-main text-white shadow-xs' : 'px-2.5 py-1 rounded-lg text-slate-400 font-bold hover:text-white transition';
+            btn.className = m === metric ? 'px-2.5 py-1 rounded-lg font-bold bg-theme-main text-white shadow-xs cursor-pointer' : 'px-2.5 py-1 rounded-lg text-stone-500 dark:text-slate-400 font-bold hover:text-stone-900 dark:hover:text-white transition cursor-pointer';
           }
         });
 
@@ -6244,6 +6216,18 @@
 
         if (window.WidgetsRegistry && typeof window.WidgetsRegistry.syncAllClones === 'function') {
           try { window.WidgetsRegistry.syncAllClones(); } catch (e) {}
+        }
+        if (window.GridEngine && typeof window.GridEngine.applyGridLayout === 'function') {
+          try { window.GridEngine.applyGridLayout(); } catch (e) {}
+          if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => {
+              try {
+                if (window.GridEngine && window.GridEngine.applyGridLayout) {
+                  window.GridEngine.applyGridLayout();
+                }
+              } catch (_) {}
+            });
+          }
         }
       }
 

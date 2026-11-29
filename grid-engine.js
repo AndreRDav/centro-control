@@ -157,18 +157,18 @@ var GridEngine = {
           cardEl.style.height = 'auto';
           cardEl.style.minHeight = '0px';
 
-          // Leer altura natural del contenido vivo
-          let naturalHeightPx = cardEl.getBoundingClientRect().height;
+          // Leer altura natural real (usando el máximo entre rect y scrollHeight para evitar desbordamientos)
+          let naturalHeightPx = Math.max(cardEl.getBoundingClientRect().height || 0, cardEl.scrollHeight || 0);
           if (cardEl.id === 'todayFocusContainer') {
             const subToday = cardEl.querySelector('.habits-subpanel-today');
             const subWeek = cardEl.querySelector('#weekTableContainer');
             const weekTableEl = subWeek ? subWeek.querySelector('table') : null;
-            const todayH = subToday ? (subToday.getBoundingClientRect().height + 72) : 0;
+            const todayH = subToday ? (Math.max(subToday.getBoundingClientRect().height, subToday.scrollHeight || 0) + 76) : 0;
             let weekH = 0;
             if (subWeek && !subWeek.classList.contains('hidden') && subWeek.style.display !== 'none') {
               const tableH = weekTableEl ? Math.max(weekTableEl.scrollHeight || 0, weekTableEl.offsetHeight || 0) : 0;
               const headerH = 48;
-              weekH = tableH + headerH + 72;
+              weekH = tableH + headerH + 76;
             }
             naturalHeightPx = Math.max(naturalHeightPx, todayH, weekH);
           }
@@ -188,7 +188,7 @@ var GridEngine = {
           cardEl.style.minHeight = prevMinHeight;
           prevOverlayDisplay.forEach(item => { item.el.style.display = item.d; });
 
-          const requiredRows = Math.ceil((naturalHeightPx + 12) / 52);
+          const requiredRows = Math.ceil((naturalHeightPx + 16) / 52);
           return Math.max(minAllowed, requiredRows);
         },
 
@@ -695,10 +695,8 @@ var GridEngine = {
               }
             });
 
-            // Garantizar 0 solapamientos si la medición real de alguna tarjeta creció
-            if (rowSpanExpanded) {
-              this.resolveGridCollisions(layout, null);
-            }
+            // Garantizar 0 solapamientos recalculando colisiones siempre tras medir alturas reales
+            this.resolveGridCollisions(layout, null);
 
             Object.keys(layout).forEach(id => {
               const el = document.getElementById(id);
@@ -875,28 +873,27 @@ var GridEngine = {
         },
 
         getSchematicSubblocksHtml(cardId, colSpan, rowSpan, def) {
-          const title = (def && def.name) || cardId;
           const cat = (def && def.category) || 'Módulo';
-          const icon = (def && def.iconSvg) || '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>';
+          const icon = (def && def.iconSvg) || '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>';
 
           let innerSchema = '';
           if (cardId === 'todayFocusContainer') {
             const isNarrow = colSpan <= 6;
             innerSchema = `
               <div class="grid ${isNarrow ? 'grid-cols-1' : 'grid-cols-12'} gap-2 w-full flex-1 min-h-0">
-                <div class="${isNarrow ? '' : 'col-span-5'} rounded-xl border border-theme/40 bg-theme-soft/50 p-2.5 flex flex-col justify-between">
-                  <span class="text-[10px] font-mono font-bold uppercase text-theme-main">Bloque Hoy</span>
-                  <div class="grid grid-cols-2 gap-1.5 my-1.5">
-                    <div class="h-5 rounded bg-theme-main/15 border border-theme/20 flex items-center px-1.5 text-[9px] font-mono text-stone-600 dark:text-slate-300">Gym / Run</div>
-                    <div class="h-5 rounded bg-theme-main/15 border border-theme/20 flex items-center px-1.5 text-[9px] font-mono text-stone-600 dark:text-slate-300">Nutrición</div>
-                    <div class="h-5 rounded bg-theme-main/15 border border-theme/20 flex items-center px-1.5 text-[9px] font-mono text-stone-600 dark:text-slate-300">Estudio</div>
-                    <div class="h-5 rounded bg-theme-main/15 border border-theme/20 flex items-center px-1.5 text-[9px] font-mono text-stone-600 dark:text-slate-300">Hábitos</div>
+                <div class="${isNarrow ? '' : 'col-span-5'} rounded-xl border border-theme/35 bg-theme-soft/45 p-2 flex flex-col gap-1.5">
+                  <span class="text-[9.5px] font-mono font-bold uppercase text-theme-main tracking-wider">Hoy</span>
+                  <div class="grid grid-cols-2 gap-1.5 flex-1">
+                    <div class="rounded-lg bg-theme-main/12 border border-theme/20 flex items-center justify-center text-[9px] font-mono text-stone-600 dark:text-slate-300">Entreno</div>
+                    <div class="rounded-lg bg-theme-main/12 border border-theme/20 flex items-center justify-center text-[9px] font-mono text-stone-600 dark:text-slate-300">Nutrición</div>
+                    <div class="rounded-lg bg-theme-main/12 border border-theme/20 flex items-center justify-center text-[9px] font-mono text-stone-600 dark:text-slate-300">Estudio</div>
+                    <div class="rounded-lg bg-theme-main/12 border border-theme/20 flex items-center justify-center text-[9px] font-mono text-stone-600 dark:text-slate-300">Hábitos</div>
                   </div>
                 </div>
-                <div class="${isNarrow ? '' : 'col-span-7'} rounded-xl border border-theme/30 subpanel-bg p-2.5 flex flex-col justify-between">
-                  <span class="text-[10px] font-mono font-bold uppercase text-stone-600 dark:text-slate-300">Matriz Semanal (Lun–Dom)</span>
-                  <div class="grid grid-cols-7 gap-1 flex-1 items-center py-1">
-                    ${['L','M','X','J','V','S','D'].map(d => `<div class="h-full min-h-[28px] rounded border border-theme/20 bg-theme-soft/30 flex items-center justify-center text-[9px] font-mono font-bold text-stone-500">${d}</div>`).join('')}
+                <div class="${isNarrow ? '' : 'col-span-7'} rounded-xl border border-theme/25 subpanel-bg p-2 flex flex-col gap-1.5">
+                  <span class="text-[9.5px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 tracking-wider">Matriz Semanal</span>
+                  <div class="grid grid-cols-7 gap-1 flex-1">
+                    ${['L','M','X','J','V','S','D'].map(d => `<div class="rounded-lg border border-theme/20 bg-theme-soft/30 flex items-center justify-center text-[9px] font-mono font-bold text-stone-500">${d}</div>`).join('')}
                   </div>
                 </div>
               </div>
@@ -904,11 +901,11 @@ var GridEngine = {
           } else if (cardId === 'topKpisWrapper') {
             const colsCls = colSpan <= 4 ? 'grid-cols-1' : (colSpan <= 8 ? 'grid-cols-2' : 'grid-cols-4');
             innerSchema = `
-              <div class="grid ${colsCls} gap-2 w-full flex-1 min-h-0 items-center">
-                ${['Objetivos', 'Estudio', 'Asistencia', 'Presupuesto'].map(k => `
-                  <div class="rounded-lg border border-theme/30 bg-theme-soft/40 px-2.5 py-1.5 flex items-center justify-between">
-                    <span class="text-[10px] font-bold text-stone-700 dark:text-slate-200">${k}</span>
-                    <span class="w-6 h-1.5 rounded bg-theme-main/50"></span>
+              <div class="grid ${colsCls} gap-1.5 w-full flex-1 min-h-0 items-center">
+                ${['Score', 'Estudio', 'Asistencia', 'Gastos'].map(k => `
+                  <div class="h-full rounded-lg border border-theme/25 bg-theme-soft/35 px-2 py-1 flex items-center justify-between">
+                    <span class="text-[9.5px] font-mono font-bold text-stone-700 dark:text-slate-200">${k}</span>
+                    <span class="w-5 h-1.5 rounded bg-theme-main/45"></span>
                   </div>
                 `).join('')}
               </div>
@@ -917,11 +914,11 @@ var GridEngine = {
             innerSchema = `
               <div class="grid ${colSpan >= 6 ? 'grid-cols-2' : 'grid-cols-1'} gap-2 w-full flex-1 min-h-0">
                 <div class="rounded-xl border border-theme/30 bg-theme-soft/35 p-2 flex flex-col justify-center gap-1">
-                  <span class="text-[10px] font-mono font-bold text-theme-main uppercase">Calendario Mensual</span>
+                  <span class="text-[9.5px] font-mono font-bold text-theme-main uppercase">Calendario</span>
                   <div class="grid grid-cols-7 gap-0.5">${Array(14).fill('<div class="h-2 rounded-xs bg-theme-main/20"></div>').join('')}</div>
                 </div>
-                <div class="rounded-xl border border-theme/30 subpanel-bg p-2 flex flex-col justify-center gap-1">
-                  <span class="text-[10px] font-mono font-bold text-stone-500 uppercase">Eventos del Día</span>
+                <div class="rounded-xl border border-theme/25 subpanel-bg p-2 flex flex-col justify-center gap-1">
+                  <span class="text-[9.5px] font-mono font-bold text-stone-500 uppercase">Eventos</span>
                   <div class="h-2 w-4/5 rounded bg-theme-main/30"></div>
                   <div class="h-2 w-2/3 rounded bg-theme-main/20"></div>
                 </div>
@@ -929,58 +926,44 @@ var GridEngine = {
             `;
           } else if (cardId === 'interactiveListsPanel') {
             innerSchema = `
-              <div class="w-full flex-1 min-h-0 rounded-xl border border-theme/30 bg-theme-soft/30 p-2.5 flex flex-col justify-between gap-1.5">
-                <div class="flex gap-1.5">
-                  ${['Entregas', 'Notas', 'Compras', 'Objetivos'].map(t => `<span class="px-2 py-0.5 rounded bg-theme-soft border border-theme/30 text-[9px] font-bold text-theme-main">${t}</span>`).join('')}
+              <div class="w-full flex-1 min-h-0 rounded-xl border border-theme/25 bg-theme-soft/30 p-2 flex flex-col justify-between gap-1.5">
+                <div class="flex flex-wrap gap-1">
+                  ${['Entregas', 'Notas', 'Compras', 'Objetivos'].map(t => `<span class="px-1.5 py-0.5 rounded bg-theme-soft border border-theme/25 text-[9px] font-bold text-theme-main">${t}</span>`).join('')}
                 </div>
                 <div class="space-y-1.5 flex-1 flex flex-col justify-center">
-                  <div class="h-3 rounded bg-theme-main/20 w-full"></div>
-                  <div class="h-3 rounded bg-theme-main/15 w-5/6"></div>
-                  <div class="h-3 rounded bg-theme-main/10 w-3/4"></div>
+                  <div class="h-2.5 rounded bg-theme-main/20 w-full"></div>
+                  <div class="h-2.5 rounded bg-theme-main/15 w-5/6"></div>
+                  <div class="h-2.5 rounded bg-theme-main/10 w-3/4"></div>
                 </div>
               </div>
             `;
           } else if (cardId === 'tab2ScheduleSection') {
             innerSchema = `
               <div class="w-full flex-1 min-h-0 grid grid-cols-5 gap-1.5">
-                ${['Lun','Mar','Mié','Jue','Vie'].map(d => `<div class="rounded-lg border border-theme/30 bg-theme-soft/35 p-1.5 flex flex-col gap-1"><span class="text-[9px] font-mono font-bold text-theme-main text-center">${d}</span><div class="h-4 rounded bg-theme-main/25"></div><div class="h-4 rounded bg-theme-main/15"></div></div>`).join('')}
+                ${['Lun','Mar','Mié','Jue','Vie'].map(d => `<div class="rounded-lg border border-theme/25 bg-theme-soft/30 p-1.5 flex flex-col gap-1"><span class="text-[9px] font-mono font-bold text-theme-main text-center">${d}</span><div class="flex-1 rounded bg-theme-main/20"></div><div class="flex-1 rounded bg-theme-main/10"></div></div>`).join('')}
               </div>
             `;
           } else if (cardId === 'tab4AnatomyCard' || cardId === 'tab4RunningRadarCard') {
             innerSchema = `
               <div class="grid grid-cols-2 gap-2 w-full flex-1 min-h-0">
-                <div class="rounded-xl border border-theme/30 bg-theme-soft/35 p-2 flex items-center justify-center text-[10px] font-mono font-bold text-theme-main">${cardId === 'tab4AnatomyCard' ? 'Mapa Frontal' : 'Radar Tri-Sistema'}</div>
-                <div class="rounded-xl border border-theme/30 subpanel-bg p-2 flex items-center justify-center text-[10px] font-mono font-bold text-stone-500">${cardId === 'tab4AnatomyCard' ? 'Mapa Posterior' : 'Métricas y Zonas'}</div>
+                <div class="rounded-xl border border-theme/25 bg-theme-soft/35 p-2 flex items-center justify-center text-[10px] font-mono font-bold text-theme-main">${cardId === 'tab4AnatomyCard' ? 'Mapa Frontal' : 'Radar Tri-Sistema'}</div>
+                <div class="rounded-xl border border-theme/25 subpanel-bg p-2 flex items-center justify-center text-[10px] font-mono font-bold text-stone-500">${cardId === 'tab4AnatomyCard' ? 'Mapa Posterior' : 'Métricas y Zonas'}</div>
               </div>
             `;
           } else {
             innerSchema = `
-              <div class="w-full flex-1 min-h-0 rounded-xl border border-theme/25 bg-theme-soft/25 p-2.5 flex items-center justify-center gap-3">
-                <div class="w-9 h-9 rounded-xl bg-theme-main/15 border border-theme/30 text-theme-main flex items-center justify-center shrink-0">${icon}</div>
-                <div class="text-left min-w-0">
-                  <div class="font-serif font-bold text-sm text-stone-900 dark:text-white truncate">${typeof escapeHtml === 'function' ? escapeHtml(title) : title}</div>
-                  <div class="text-[10px] text-stone-500 dark:text-slate-400 uppercase font-mono">${typeof escapeHtml === 'function' ? escapeHtml(cat) : cat}</div>
+              <div class="w-full flex-1 min-h-0 rounded-xl border border-theme/20 bg-theme-soft/20 p-2 flex items-center justify-center gap-2.5">
+                <span class="w-7 h-7 rounded-lg bg-theme-main/15 border border-theme/25 text-theme-main flex items-center justify-center shrink-0">${icon}</span>
+                <div class="space-y-1 flex-1 max-w-[180px]">
+                  <div class="text-[9.5px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400">${typeof escapeHtml === 'function' ? escapeHtml(cat) : cat} · ${colSpan}/12c × ${rowSpan}f</div>
+                  <div class="h-2 rounded bg-theme-main/20 w-full"></div>
+                  <div class="h-2 rounded bg-theme-main/12 w-3/4"></div>
                 </div>
               </div>
             `;
           }
 
-          return `
-            <div class="w-full h-full flex flex-col justify-between gap-2 select-none">
-              <div class="flex items-center justify-between gap-2 shrink-0">
-                <div class="flex items-center gap-2 min-w-0">
-                  <span class="w-6 h-6 rounded-lg bg-theme-main/15 border border-theme/30 text-theme-main flex items-center justify-center shrink-0">${icon}</span>
-                  <div class="min-w-0">
-                    <div class="font-serif font-bold text-xs sm:text-sm text-stone-900 dark:text-white truncate">${typeof escapeHtml === 'function' ? escapeHtml(title) : title}</div>
-                  </div>
-                </div>
-                <span class="blind-box-badge inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-mono font-bold text-[10px] bg-theme-soft text-theme-main border border-theme/40 shrink-0">
-                  <span>${colSpan}/12 col · ${rowSpan} filas</span>
-                </span>
-              </div>
-              ${innerSchema}
-            </div>
-          `;
+          return `<div class="w-full h-full flex flex-col justify-between gap-1.5 select-none">${innerSchema}</div>`;
         },
 
         renderBoardEditHandles(tabKey) {

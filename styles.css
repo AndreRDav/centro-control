@@ -942,18 +942,18 @@
       display: flex !important;
       flex-direction: column !important;
       position: absolute !important;
-      top: 44px !important;
-      left: 8px !important;
-      right: 8px !important;
-      bottom: 8px !important;
+      top: 42px !important;
+      left: 6px !important;
+      right: 6px !important;
+      bottom: 6px !important;
       z-index: 25 !important;
-      padding: 0.75rem !important;
+      padding: 0.45rem 0.55rem !important;
       background-color: var(--color-panel, #f3ede2) !important;
-      background-image: radial-gradient(var(--theme-main) 1.1px, transparent 1.1px) !important;
-      background-size: 16px 16px !important;
+      background-image: radial-gradient(var(--theme-main) 1.05px, transparent 1.05px) !important;
+      background-size: 14px 14px !important;
       background-position: center !important;
       border: 1.5px dashed var(--theme-500, rgba(16, 185, 129, 0.45)) !important;
-      border-radius: 14px !important;
+      border-radius: 12px !important;
       box-sizing: border-box !important;
       pointer-events: none !important;
       user-select: none !important;
@@ -2538,7 +2538,6 @@
       .today-habit-card {
         min-width: 0 !important;
         box-sizing: border-box !important;
-        overflow: hidden !important;
       }
       .today-habit-card .today-card-footer {
         flex-wrap: nowrap !important;
