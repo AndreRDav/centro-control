@@ -482,9 +482,11 @@ const WorkspacesManager = (function() {
         state.views.items = {};
       }
 
+      const needsTemplateV2Refresh = state.views.layoutVersion !== 2;
+
       // Asegurar todas las plantillas de serie presentes en la biblioteca de Vistas
       Object.keys(VISTA_TEMPLATES).forEach(key => {
-        if (!state.views.items[key]) {
+        if (!state.views.items[key] || needsTemplateV2Refresh) {
           state.views.items[key] = buildViewObjectFromTemplate(key);
         } else {
           const tpl = VISTA_TEMPLATES[key];
@@ -494,6 +496,19 @@ const WorkspacesManager = (function() {
           state.views.items[key].isBuiltIn = true;
         }
       });
+
+      if (needsTemplateV2Refresh) {
+        state.views.layoutVersion = 2;
+        const curView = state.views.items[state.views.activeViewId || 'base'] || state.views.items.base;
+        if (curView) {
+          state.workspaces = JSON.parse(JSON.stringify(curView.workspaces || []));
+          state.activeWorkspaceId = curView.activeWorkspaceId || (state.workspaces[0] && state.workspaces[0].id);
+          state.activeTab = 1;
+          state.globalSidebar = JSON.parse(JSON.stringify(curView.globalSidebar || { isOpen: false, position: 'left', widgets: [] }));
+          state.globalDock = JSON.parse(JSON.stringify(curView.globalDock || { widgets: ['dockPomoPill', 'dockExpensePill'] }));
+        }
+        this._migratedLegacyWorkspacesToViews = true;
+      }
 
       // Si el usuario ya tenía workspaces antes de actualizar al sistema de Vistas, preservarlos en su Vista activa
       if (!this._migratedLegacyWorkspacesToViews) {
@@ -591,9 +606,19 @@ const WorkspacesManager = (function() {
       if (typeof window !== 'undefined' && typeof window.renderApp === 'function') {
         try { window.renderApp(); } catch (_) {}
       }
+      if (typeof app !== 'undefined' && typeof app.applyUiPreferences === 'function') {
+        try { app.applyUiPreferences(); } catch (_) {}
+      }
       if (window.GridEngine) {
         window.GridEngine.compactGrid(null, false);
         window.GridEngine.applyGridLayout();
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => {
+            try {
+              if (window.GridEngine) window.GridEngine.applyGridLayout();
+            } catch (_) {}
+          });
+        }
         if (state.ui && state.ui.isBoardEditMode) {
           window.GridEngine.renderBoardEditHandles();
           window.GridEngine.renderWidgetsDrawer();

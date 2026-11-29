@@ -107,6 +107,13 @@ var GridEngine = {
             ? Math.max(2, Math.round(normalFallback * 0.5))
             : (cardEl.id === 'topKpisWrapper' && state.uiPreferences && state.uiPreferences.kpisCollapsed ? 1 : normalFallback);
 
+          if (cardEl.id === 'topKpisWrapper') {
+            const kpisBody = cardEl.querySelector('#kpisCollapsibleBody');
+            if (kpisBody && kpisBody.classList.contains('hidden')) {
+              return 2;
+            }
+          }
+
           if (cardEl.offsetParent === null) {
             return minAllowed;
           }
@@ -127,7 +134,7 @@ var GridEngine = {
             el.style.setProperty('display', 'none', 'important');
           });
 
-          // Para todayFocusContainer, evitar colapso de subpaneles internos con flex-basis: 0 durante la medición
+          // Para todayFocusContainer, evitar colapso o estiramiento artificial de subpaneles/tabla durante la medición
           const todayRestoreNodes = [];
           if (cardEl.id === 'todayFocusContainer') {
             const compoundBody = cardEl.querySelector('.habits-compound-body');
@@ -135,7 +142,9 @@ var GridEngine = {
             const focusContent = cardEl.querySelector('#todayFocusContent');
             const subWeek = cardEl.querySelector('#weekTableContainer');
             const weekTableWrap = subWeek ? subWeek.querySelector('.week-table-scroll-wrap') : null;
-            [compoundBody, subToday, focusContent, subWeek, weekTableWrap].forEach(node => {
+            const weekTableEl = subWeek ? subWeek.querySelector('table') : null;
+            const weekTableBody = subWeek ? subWeek.querySelector('#dailyTableBody') : null;
+            [compoundBody, subToday, focusContent, subWeek, weekTableWrap, weekTableEl, weekTableBody].forEach(node => {
               if (node) {
                 todayRestoreNodes.push({
                   el: node,
@@ -146,7 +155,7 @@ var GridEngine = {
                 });
                 node.style.setProperty('height', 'auto', 'important');
                 node.style.setProperty('max-height', 'none', 'important');
-                node.style.setProperty('flex', '1 1 auto', 'important');
+                node.style.setProperty('flex', '0 0 auto', 'important');
                 node.style.setProperty('overflow', 'visible', 'important');
               }
             });

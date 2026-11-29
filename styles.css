@@ -1827,22 +1827,22 @@
       transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
     }
     #topKpisWrapper:has(#kpisCollapsibleBody.hidden) {
-      min-height: 68px !important;
-      max-height: none !important;
-      height: auto !important;
-      padding: 0.5rem 0.85rem !important;
+      min-height: 0 !important;
+      max-height: 112px !important;
+      padding: 0.45rem 0.75rem !important;
       display: flex !important;
       align-items: center !important;
-      overflow: visible !important;
+      justify-content: center !important;
+      overflow: hidden !important;
       box-sizing: border-box !important;
     }
     #topKpisWrapper:has(#kpisCollapsibleBody.hidden) #kpisSlimHeaderBar {
       width: 100% !important;
-      height: 100% !important;
+      height: auto !important;
       padding: 0 !important;
       display: flex !important;
       align-items: center !important;
-      justify-content: flex-start !important;
+      justify-content: space-between !important;
     }
     .kpi-slim-card {
       transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
@@ -2818,18 +2818,35 @@
       background: var(--color-canvas, #070B14);
     }
     .editorial-card.card-has-extra-height #weekTableContainer table {
-      flex: 1 1 auto !important;
-      height: 100% !important;
+      flex: 0 0 auto !important;
+      height: auto !important;
     }
     .editorial-card.card-has-extra-height #dailyTableBody {
-      height: 100% !important;
+      height: auto !important;
     }
     .editorial-card.card-has-extra-height #dailyTableBody tr {
       height: auto !important;
     }
     .editorial-card.card-has-extra-height #dailyTableBody td {
       vertical-align: middle !important;
-      padding: clamp(0.35rem, 1vh, 0.75rem) 0.25rem !important;
+      padding: 0.3rem 0.25rem !important;
+    }
+
+    /* ADAPTACIÓN DE LISTAS Y TAREAS EN SIDEBAR O COLUMNAS ESTRECHAS (00:01) */
+    #workspaceSidebar #interactiveListsPanel,
+    #interactiveListsPanel[data-cols="3"],
+    #interactiveListsPanel[data-cols="4"] {
+      padding: 0.65rem !important;
+    }
+    #workspaceSidebar #interactiveListsPanel > div:first-child,
+    #interactiveListsPanel[data-cols="3"] > div:first-child {
+      flex-wrap: wrap !important;
+      gap: 0.35rem !important;
+    }
+    #workspaceSidebar #interactiveListsPanel h3,
+    #interactiveListsPanel[data-cols="3"] h3 {
+      font-size: 0.9rem !important;
+      white-space: nowrap !important;
     }
 
     /* ========================================================
