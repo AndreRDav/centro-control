@@ -82,18 +82,18 @@ var GridEngine = {
           const isCompact = cardEl.classList.contains('card-mode-compact');
           const fallbackMins = {
             todayFocusContainer: 12,
-            notesMiniCalendarPanel: 6,
-            interactiveListsPanel: 7,
-            tab1RecentExpensesBar: 3,
+            notesMiniCalendarPanel: 5,
+            interactiveListsPanel: 5,
+            tab1RecentExpensesBar: 2,
             tab2ModularHabitsSection: 5,
             tab2ScheduleSection: 8,
             tab2AttendanceRulesSection: 6,
-            tab3BudgetConfigCard: 5,
-            tab3SavingsGoalsCard: 5,
-            tab3PiggyCard: 5,
-            tab3FixedExpensesCard: 5,
-            tab3ExpensesTableCard: 5,
-            tab3ExpenseChartsSection: 9,
+            tab3BudgetConfigCard: 4,
+            tab3SavingsGoalsCard: 4,
+            tab3PiggyCard: 4,
+            tab3FixedExpensesCard: 4,
+            tab3ExpensesTableCard: 4,
+            tab3ExpenseChartsSection: 8,
             tab3AntExpensesCard: 6,
             tab4StudyAuditSection: 5,
             tab4CustomHabitsSection: 5,
@@ -700,9 +700,10 @@ var GridEngine = {
 
                 const minReq = this.measureNaturalRows(el);
                 if (minReq > 0) cfg.minRows = minReq;
-                const finalSpan = (cfg.manualRows && cfg.manualRows > cfg.minRows) ? cfg.manualRows : cfg.minRows;
+                const hasManual = Boolean(cfg.manualRows && cfg.manualRows > cfg.minRows);
+                const finalSpan = hasManual ? cfg.manualRows : cfg.minRows;
                 const validRowSpan = Math.max(2, parseInt(finalSpan, 10) || 2);
-                if (validRowSpan > prevRowSpan) rowSpanExpanded = true;
+                if (validRowSpan !== prevRowSpan) rowSpanExpanded = true;
                 cfg.rowSpan = validRowSpan;
               }
             });
@@ -733,9 +734,11 @@ var GridEngine = {
                 if (this.isBoardEditMode() || isManualRows) {
                   el.style.height = '100%';
                   el.style.minHeight = '';
+                  el.style.alignSelf = 'stretch';
                 } else {
                   el.style.height = 'auto';
-                  el.style.minHeight = '100%';
+                  el.style.minHeight = '';
+                  el.style.alignSelf = 'start';
                 }
                 el.style.boxSizing = 'border-box';
                 el.setAttribute('data-cols', String(validColSpan));
@@ -1147,6 +1150,15 @@ var GridEngine = {
               `;
               el.insertBefore(bar, el.firstChild);
             }
+
+            let sideBlind = el.querySelector('.board-card-blind-box');
+            if (!sideBlind) {
+              sideBlind = document.createElement('div');
+              sideBlind.className = 'board-card-blind-box board-edit-ctrl-overlay';
+              el.appendChild(sideBlind);
+            }
+            const sDef = (window.WidgetsRegistry) ? window.WidgetsRegistry.getWidgetDef(id) : { name: id };
+            sideBlind.innerHTML = this.getSchematicSubblocksHtml(id, 3, 2, sDef);
           });
         },
 
@@ -2782,24 +2794,13 @@ var GridEngine = {
               el.style.gridColumn = c + ' / span ' + cSpan;
               el.setAttribute('data-cols', String(cSpan));
               liveMinRows = this.measureNaturalRows(el);
-
-              // TOPE ELÁSTICO HORIZONTAL: si el contenido a este ancho necesita más filas de las asignadas actualmente
-              if (liveMinRows > origRowSpan) {
-                while (cSpan < 12 && liveMinRows > origRowSpan) {
-                  if (isLeft) {
-                    const origRight = origCol + origColSpan;
-                    c = Math.max(1, c - 1);
-                    cSpan = origRight - c;
-                  } else {
-                    cSpan = Math.min(13 - origCol, cSpan + 1);
-                  }
-                  el.style.gridColumn = c + ' / span ' + cSpan;
-                  el.setAttribute('data-cols', String(cSpan));
-                  liveMinRows = this.measureNaturalRows(el);
-                }
-                isConstrainedByHeight = true;
-              }
               cfg.minRows = liveMinRows;
+              // Si solo cambia el ancho, ajustar la altura al mínimo natural real del nuevo ancho
+              if (!isTop && !isBottom) {
+                rSpan = liveMinRows;
+              } else {
+                rSpan = Math.max(liveMinRows, rSpan);
+              }
             }
 
             if (isTop) {
@@ -2929,7 +2930,7 @@ var GridEngine = {
             cfg.colSpan = finalColSpan;
             cfg.row = finalRow;
             cfg.rowSpan = finalRowSpan;
-            cfg.manualRows = finalRowSpan;
+            cfg.manualRows = (isTop || isBottom) ? finalRowSpan : null;
             el.setAttribute('data-cols', String(finalColSpan));
 
             this.resolveGridCollisions(tabKey, cardId);

@@ -1925,10 +1925,35 @@
       box-shadow: 0 0 10px rgba(16, 185, 129, 0.9);
     }
 
-    /* Barra Lateral en modo edición */
+    /* Barra Lateral en modo edición: esquema limpio sin aplastar widgets */
     #workspaceSidebar.sidebar-edit-active {
-      display: block !important;
-      border: 2px dashed rgba(6, 182, 212, 0.65) !important;
+      display: flex !important;
+      flex-direction: column !important;
+      border: 2px dashed var(--theme-main) !important;
+    }
+    #workspaceSidebar.sidebar-edit-active #sidebarWidgetsContainer > .editorial-card {
+      position: relative !important;
+      min-height: 96px !important;
+      max-height: 128px !important;
+      overflow: hidden !important;
+    }
+    #workspaceSidebar.sidebar-edit-active #sidebarWidgetsContainer > .editorial-card > *:not(.board-edit-ctrl-overlay):not(.card-drag-shield):not(.board-edit-header-bar):not(.board-card-blind-box) {
+      visibility: hidden !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+    #workspaceSidebar.sidebar-edit-active #sidebarWidgetsContainer > .editorial-card > .board-card-blind-box {
+      display: flex !important;
+      position: absolute !important;
+      top: 40px !important;
+      left: 6px !important;
+      right: 6px !important;
+      bottom: 6px !important;
+      z-index: 25 !important;
+      padding: 0.4rem !important;
+      border: 1.5px dashed var(--theme-500, rgba(16, 185, 129, 0.45)) !important;
+      border-radius: 10px !important;
+      pointer-events: none !important;
     }
 
     /* ========================================================
@@ -3366,4 +3391,22 @@
       backdrop-filter: blur(2px) !important;
       z-index: 9990 !important;
       transition: opacity 0.25s ease !important;
+    }
+
+    /* MARGEN INFERIOR DE SEGURIDAD SOBRE EL DOCK FLOTANTE */
+    #mainContentViewport,
+    #tab1 {
+      padding-bottom: 4.75rem !important;
+    }
+
+    /* CALENDARIO COMPACTO SIN ESPACIO VERTICAL SOBRANTE POR DÍA */
+    #notesMiniCalendarPanel #miniCalendarGrid > div,
+    #notesMiniCalendarPanel #miniCalendarGrid > button {
+      min-height: 30px !important;
+      padding-top: 0.2rem !important;
+      padding-bottom: 0.2rem !important;
+    }
+    #workspaceSidebar #listItemsContainer {
+      max-height: 36vh !important;
+      overflow-y: auto !important;
     }

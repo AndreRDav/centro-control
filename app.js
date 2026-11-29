@@ -2359,24 +2359,24 @@
               </div>
 
               <!-- Tier 2: Controles Estándar + Ajuste Rápido + Proteína Opcional -->
-              <div class="today-tier-2-body space-y-1 flex-1 pt-0.5">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <div class="relative flex items-center flex-1 min-w-[95px]">
-                    <input id="todayKcalInput_${dIdx}" type="text" inputmode="decimal" placeholder="${targetKcal} ó 1800+450" value="${day.nutritionKcal != null ? day.nutritionKcal : ''}" oninput="app.onKcalTyping(${dIdx}, this.value, this)" onchange="app.commitDayKcal(${dIdx}, this.value, this)" onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none focus:border-theme-main pr-8" autocomplete="off" />
-                    <span class="absolute right-1.5 text-[9.5px] text-stone-400 font-bold pointer-events-none">kcal</span>
+              <div class="today-tier-2-body space-y-1 flex-1 pt-0.5 min-w-0">
+                <div class="grid grid-cols-12 gap-1.5 items-center">
+                  <div class="relative flex items-center col-span-7 min-w-0">
+                    <input id="todayKcalInput_${dIdx}" type="text" inputmode="decimal" placeholder="${targetKcal} ó 1800+450" value="${day.nutritionKcal != null ? day.nutritionKcal : ''}" oninput="app.onKcalTyping(${dIdx}, this.value, this)" onchange="app.commitDayKcal(${dIdx}, this.value, this)" onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}" class="w-full min-w-0 input-bg border rounded-lg px-1.5 py-1 text-[11px] font-mono font-bold outline-none focus:border-theme-main pr-7" autocomplete="off" />
+                    <span class="absolute right-1.5 text-[9px] text-stone-400 font-bold pointer-events-none">kcal</span>
                   </div>
-                  <div class="relative flex items-center w-[70px] shrink-0" title="Proteína diaria opcional (g)">
-                    <input id="todayProtInput_${dIdx}" type="text" inputmode="decimal" placeholder="${targetProt > 0 ? targetProt : 'Prot'}" value="${dayProt != null ? dayProt : ''}" oninput="app.onProtTyping(${dIdx}, this.value)" onchange="app.commitDayProt(${dIdx}, this.value, this)" onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}" class="w-full input-bg border rounded-lg px-1.5 py-1 text-xs font-mono font-bold outline-none focus:border-theme-main pr-4" autocomplete="off" />
-                    <span class="absolute right-1.5 text-[9.5px] text-stone-400 font-mono pointer-events-none">g</span>
+                  <div class="relative flex items-center col-span-5 min-w-0" title="Proteína diaria opcional (g)">
+                    <input id="todayProtInput_${dIdx}" type="text" inputmode="decimal" placeholder="${targetProt > 0 ? targetProt : 'Prot'}" value="${dayProt != null ? dayProt : ''}" oninput="app.onProtTyping(${dIdx}, this.value)" onchange="app.commitDayProt(${dIdx}, this.value, this)" onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}" class="w-full min-w-0 input-bg border rounded-lg px-1.5 py-1 text-[11px] font-mono font-bold outline-none focus:border-theme-main pr-4" autocomplete="off" />
+                    <span class="absolute right-1.5 text-[9px] text-stone-400 font-mono pointer-events-none">g</span>
                   </div>
                 </div>
-                <div class="flex flex-wrap items-center justify-between gap-1">
-                  <div class="flex items-center gap-1">
+                <div class="flex flex-wrap items-center justify-between gap-1 min-w-0">
+                  <div class="flex items-center gap-1 shrink-0">
                     <button type="button" onclick="app.adjustDayKcal(${dIdx}, 250)" class="px-1.5 py-0.5 rounded-md panel-bg border border-theme/30 hover:border-theme-main text-[9.5px] font-mono font-bold text-theme-main cursor-pointer">+250</button>
                     <button type="button" onclick="app.adjustDayKcal(${dIdx}, 500)" class="px-1.5 py-0.5 rounded-md panel-bg border border-theme/30 hover:border-theme-main text-[9.5px] font-mono font-bold text-theme-main cursor-pointer">+500</button>
                     <button type="button" onclick="app.adjustDayKcal(${dIdx}, -100)" class="px-1.5 py-0.5 rounded-md panel-bg border hover:border-theme-accent text-[9.5px] font-mono font-bold text-stone-500 hover:text-theme-accent cursor-pointer">-100</button>
                   </div>
-                  <span id="todayNutriEvalBadge_${dIdx}" class="px-1.5 py-0.5 rounded-lg border text-[9.5px] font-bold ${nutriEval.badgeClass} shrink-0">
+                  <span id="todayNutriEvalBadge_${dIdx}" class="px-1.5 py-0.5 rounded-lg border text-[9.5px] font-bold ${nutriEval.badgeClass} truncate max-w-full">
                     ${nutriEval.label}
                   </span>
                 </div>
