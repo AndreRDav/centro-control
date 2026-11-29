@@ -2013,25 +2013,8 @@
         if (!container) return;
         const emptySpanClass = 'col-span-full';
 
+        // La alerta de entregas atrasadas ya vive compacta en la cabecera (#overdueMilestonesAlertBanner)
         let urgentHtml = '';
-        if (urgentDeliveries.length > 0) {
-          urgentHtml = `
-            <div class="p-3 rounded-xl bg-amber-500/10 dark:bg-amber-950/30 border border-amber-500/50 flex flex-wrap items-center justify-between gap-2 shadow-sm">
-              <div class="flex items-center gap-2">
-                <div class="w-6 h-6 rounded-lg bg-amber-500/20 text-amber-500 flex items-center justify-center shrink-0">
-                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                </div>
-                <div>
-                  <span class="font-bold text-amber-700 dark:text-amber-300 block text-xs">Entregas pendientes para hoy / atrasadas (${urgentDeliveries.length}):</span>
-                  <span class="text-stone-800 dark:text-slate-200 text-xs font-semibold">${urgentDeliveries.map(u => u.title).slice(0, 2).join(' • ')}${urgentDeliveries.length > 2 ? '...' : ''}</span>
-                </div>
-              </div>
-              <button onclick="app.scrollToDeliveries()" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-sm transition active:translate-y-0.5">
-                Ver en Entregas ➔
-              </button>
-            </div>
-          `;
-        }
 
         const studyDone = Number(w.studyRealHours[dIdx] || 0);
         const studyPlan = Number(w.studyHoursPlan[dIdx] || 0);

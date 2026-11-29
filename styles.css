@@ -878,18 +878,27 @@
     .dashboard-grid-12 {
       display: grid;
       grid-template-columns: repeat(12, minmax(0, 1fr));
-      grid-auto-rows: 40px;
+      grid-auto-rows: minmax(40px, auto);
       gap: 12px;
       align-items: stretch;
       position: relative;
       transition: all 0.2s ease-out;
     }
+    .dashboard-grid-12.board-edit-active,
+    body.board-edit-active .dashboard-grid-12 {
+      grid-auto-rows: 40px;
+    }
     .dashboard-grid-12 > .editorial-card {
-      height: 100% !important;
+      min-height: 100%;
+      height: auto !important;
       box-sizing: border-box !important;
       align-self: stretch !important;
       display: flex !important;
       flex-direction: column !important;
+    }
+    body.board-edit-active .dashboard-grid-12 > .editorial-card,
+    .dashboard-grid-12 > .editorial-card[data-manual-rows="true"] {
+      height: 100% !important;
     }
     @media (max-width: 1023px) {
       .dashboard-grid-12 {
@@ -2829,7 +2838,7 @@
     }
     .editorial-card.card-has-extra-height #dailyTableBody td {
       vertical-align: middle !important;
-      padding: 0.3rem 0.25rem !important;
+      padding: 0.2rem 0.25rem !important;
     }
 
     /* ADAPTACIÓN DE LISTAS Y TAREAS EN SIDEBAR O COLUMNAS ESTRECHAS (00:01) */
@@ -2943,9 +2952,9 @@
       container-name: hoypanel;
     }
     .editorial-card.card-has-extra-height .habits-subpanel-today {
-      height: 100% !important;
-      flex: 1 1 0% !important;
-      overflow: hidden !important;
+      height: auto !important;
+      flex: 1 1 auto !important;
+      overflow: visible !important;
     }
     .habits-subpanel-today > .today-top-bars-wrap {
       flex-shrink: 0 !important;
@@ -2954,15 +2963,14 @@
       flex: 1 1 auto !important;
       min-height: 0 !important;
       max-height: none !important;
-      overflow-y: auto !important;
-      overflow-x: hidden !important;
+      overflow: visible !important;
       display: flex !important;
       flex-direction: column !important;
       gap: 0.5rem !important;
     }
     .editorial-card.card-has-extra-height #todayFocusContent {
-      flex: 1 1 0% !important;
-      max-height: 100% !important;
+      flex: 1 1 auto !important;
+      max-height: none !important;
     }
 
     /* Subpanel Semana con expansión vertical y tabla proporcionada */
@@ -2977,8 +2985,8 @@
       max-height: none !important;
     }
     .editorial-card.card-has-extra-height .habits-subpanel-week {
-      flex: 1 1 0% !important;
-      height: 100% !important;
+      flex: 1 1 auto !important;
+      height: auto !important;
     }
     #weekTableContainer {
       display: flex !important;
@@ -2987,10 +2995,11 @@
       min-height: 0 !important;
       height: auto !important;
       max-height: none !important;
+      overflow: visible !important;
     }
     .editorial-card.card-has-extra-height #weekTableContainer {
-      flex: 1 1 0% !important;
-      height: 100% !important;
+      flex: 1 1 auto !important;
+      height: auto !important;
     }
     #weekTableContainer > .overflow-x-auto,
     #weekTableContainer > .week-table-scroll-wrap,

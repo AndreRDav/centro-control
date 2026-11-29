@@ -724,10 +724,19 @@ var GridEngine = {
                 cfg.row = validRow;
                 cfg.rowSpan = validRowSpan;
 
+                const isManualRows = Boolean(cfg.manualRows && cfg.manualRows > (cfg.minRows || 0));
+                el.setAttribute('data-manual-rows', isManualRows ? 'true' : 'false');
+
                 el.style.gridColumn = validCol + ' / span ' + validColSpan;
                 el.style.gridRow = validRow + ' / span ' + validRowSpan;
                 el.style.width = '100%';
-                el.style.height = '100%';
+                if (this.isBoardEditMode() || isManualRows) {
+                  el.style.height = '100%';
+                  el.style.minHeight = '';
+                } else {
+                  el.style.height = 'auto';
+                  el.style.minHeight = '100%';
+                }
                 el.style.boxSizing = 'border-box';
                 el.setAttribute('data-cols', String(validColSpan));
                 if (el.closest && el.closest('#sidebarWidgetsContainer')) {
