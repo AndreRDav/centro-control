@@ -1366,21 +1366,21 @@
               dotBadge = `<span class="text-[8px] font-mono font-extrabold px-1 rounded-full leading-tight ${badgeBg} mt-0.5">${pendingOnDate > 0 ? pendingOnDate : '✓'}</span>`;
             } else {
               const chips = notesOnDate.map(n => {
-                // Definir color temático por categoría
+                // Definir color temático por categoría (regla 80/15/5 sin arcoíris)
                 let catBorder = 'border-theme-main';
                 let catBg = 'bg-theme-main';
                 if (n.cat === 'compras') {
-                  catBorder = 'border-amber-500';
-                  catBg = 'bg-amber-500';
+                  catBorder = 'border-theme-warning';
+                  catBg = 'bg-theme-warning';
                 } else if (n.cat === 'objetivos') {
                   catBorder = 'border-theme-main';
                   catBg = 'bg-theme-main';
                 } else if (n.cat === 'entregas') {
-                  catBorder = 'border-rose-500';
-                  catBg = 'bg-rose-500';
+                  catBorder = 'border-theme-accent';
+                  catBg = 'bg-theme-accent';
                 } else if (n.cat === 'notas') {
-                  catBorder = 'border-indigo-400 dark:border-indigo-300';
-                  catBg = 'bg-indigo-500 dark:bg-indigo-400';
+                  catBorder = 'border-theme-positive';
+                  catBg = 'bg-theme-positive';
                 }
 
                 if (isSelected) {
@@ -1938,15 +1938,20 @@
 
         const computedStyle = window.getComputedStyle(grid);
         const templateCols = computedStyle.gridTemplateColumns;
-        const colsCount = templateCols ? templateCols.split(' ').filter(Boolean).length : 3;
-        const rowsNeeded = Math.max(1, Math.ceil(cards / (colsCount || 1)));
+        const colsCount = Math.max(1, templateCols ? templateCols.split(' ').filter(Boolean).length : 3);
+        const rowsNeeded = Math.max(1, Math.ceil(cards / colsCount));
+        const availableW = grid.clientWidth || content.clientWidth || container.clientWidth || 600;
+        const cardW = availableW / colsCount;
         const availableH = content.clientHeight || 280;
         const rowHeight = availableH / rowsNeeded;
 
+        const hasExtra = container.classList.contains('card-has-extra-height');
+        const isManualCompact = container.getAttribute('data-manual-compact') === 'true';
+
         let tier = 'tier-2';
-        if (rowHeight >= 120) {
+        if (hasExtra && rowHeight >= 145 && cardW >= 250) {
           tier = 'tier-1';
-        } else if (rowHeight < 72) {
+        } else if (isManualCompact && rowHeight < 76) {
           tier = 'tier-3';
         }
         container.setAttribute('data-density', tier);
@@ -2335,34 +2340,26 @@
               </div>
 
               <!-- Header Estándar / Rico -->
-              <div class="today-card-header flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                  <div class="vector-seal bg-theme-main text-white w-6 h-6 shadow-xs">
+              <div class="today-card-header flex items-center justify-between gap-2 min-w-0">
+                <div class="flex items-center gap-2 min-w-0">
+                  <div class="vector-seal bg-theme-main text-white w-6 h-6 shadow-xs shrink-0">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 17 4.5s-.5 1.5-1.6 7.2A7 7 0 0 1 11 20z"></path></svg>
                   </div>
-                  <div>
-                    <span class="font-bold block text-xs">Nutrición y Calorías</span>
-                    <span class="text-[10px] text-stone-500 dark:text-slate-400 capitalize">Fase <strong>${w.goals.nutri?.phase || 'volumen'}</strong>${avgProtWeek > 0 ? ` · Media Prot: <strong class="font-mono">${avgProtWeek}g</strong>` : ''}</span>
+                  <div class="min-w-0">
+                    <span class="font-bold block text-xs truncate">Nutrición y Calorías</span>
+                    <span class="text-[10px] text-stone-500 dark:text-slate-400 capitalize block truncate">Fase <strong>${w.goals.nutri?.phase || 'volumen'}</strong>${avgProtWeek > 0 ? ` · Med: <strong class="font-mono">${avgProtWeek}g</strong>` : ''}</span>
                   </div>
                 </div>
-                <span id="todayNutriDiffText_${dIdx}" class="text-[10px] font-mono ${dayKcal === 0 ? 'text-stone-400' : (Math.abs(kcalDiff) <= (Number(w.goals.nutri?.margin) || 150) ? 'text-theme-positive' : 'text-theme-negative')} font-bold">
+                <span id="todayNutriDiffText_${dIdx}" class="text-[10px] font-mono ${dayKcal === 0 ? 'text-stone-400' : (Math.abs(kcalDiff) <= (Number(w.goals.nutri?.margin) || 150) ? 'text-theme-positive' : 'text-theme-negative')} font-bold shrink-0">
                   ${dayKcal > 0 ? (kcalDiff > 0 ? `+${kcalDiff}` : kcalDiff) + ' kcal' : ''}
                 </span>
               </div>
 
-              <!-- Tier 1: Micro-detalles calóricos y margen de fase -->
-              <div class="today-tier-1-details hidden flex-wrap items-center justify-between gap-1 py-0.5 border-t border-theme/20 text-[9.5px]">
-                <span class="px-1.5 py-0.5 rounded-md bg-theme-soft border border-theme text-theme-main font-semibold capitalize">
-                  Fase: ${w.goals.nutri?.phase || 'volumen'}
-                </span>
-                ${targetProt > 0 ? `<span class="font-mono text-stone-500 dark:text-slate-400">Meta Prot: ${targetProt}g${avgProtWeek > 0 ? ' (Med ' + avgProtWeek + 'g)' : ''}</span>` : ''}
-              </div>
-
               <!-- Tier 2: Controles Estándar + Ajuste Rápido + Proteína Opcional -->
               <div class="today-tier-2-body space-y-1 flex-1 pt-0.5 min-w-0">
-                <div class="grid grid-cols-12 gap-1.5 items-center">
-                  <div class="relative flex items-center col-span-7 min-w-0">
-                    <input id="todayKcalInput_${dIdx}" type="text" inputmode="decimal" placeholder="${targetKcal} ó 1800+450" value="${day.nutritionKcal != null ? day.nutritionKcal : ''}" oninput="app.onKcalTyping(${dIdx}, this.value, this)" onchange="app.commitDayKcal(${dIdx}, this.value, this)" onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}" class="w-full min-w-0 input-bg border rounded-lg px-1.5 py-1 text-[11px] font-mono font-bold outline-none focus:border-theme-main pr-7" autocomplete="off" />
+                <div class="nutri-inputs-row grid grid-cols-12 gap-1.5 items-center min-w-0">
+                  <div class="relative flex items-center col-span-7 min-w-0" title="Introduce calorías (Ej: 1800+450)">
+                    <input id="todayKcalInput_${dIdx}" type="text" inputmode="decimal" placeholder="${targetKcal}" value="${day.nutritionKcal != null ? day.nutritionKcal : ''}" oninput="app.onKcalTyping(${dIdx}, this.value, this)" onchange="app.commitDayKcal(${dIdx}, this.value, this)" onkeydown="if(event.key==='Enter'){event.preventDefault(); this.blur();}" class="w-full min-w-0 input-bg border rounded-lg px-1.5 py-1 text-[11px] font-mono font-bold outline-none focus:border-theme-main pr-7" autocomplete="off" />
                     <span class="absolute right-1.5 text-[9px] text-stone-400 font-bold pointer-events-none">kcal</span>
                   </div>
                   <div class="relative flex items-center col-span-5 min-w-0" title="Proteína diaria opcional (g)">
@@ -2370,13 +2367,13 @@
                     <span class="absolute right-1.5 text-[9px] text-stone-400 font-mono pointer-events-none">g</span>
                   </div>
                 </div>
-                <div class="flex flex-wrap items-center justify-between gap-1 min-w-0">
-                  <div class="flex items-center gap-1 shrink-0">
+                <div class="nutri-actions-row flex flex-wrap items-center justify-between gap-1 min-w-0">
+                  <div class="nutri-quick-btns flex items-center gap-1 shrink-0">
                     <button type="button" onclick="app.adjustDayKcal(${dIdx}, 250)" class="px-1.5 py-0.5 rounded-md panel-bg border border-theme/30 hover:border-theme-main text-[9.5px] font-mono font-bold text-theme-main cursor-pointer">+250</button>
                     <button type="button" onclick="app.adjustDayKcal(${dIdx}, 500)" class="px-1.5 py-0.5 rounded-md panel-bg border border-theme/30 hover:border-theme-main text-[9.5px] font-mono font-bold text-theme-main cursor-pointer">+500</button>
                     <button type="button" onclick="app.adjustDayKcal(${dIdx}, -100)" class="px-1.5 py-0.5 rounded-md panel-bg border hover:border-theme-accent text-[9.5px] font-mono font-bold text-stone-500 hover:text-theme-accent cursor-pointer">-100</button>
                   </div>
-                  <span id="todayNutriEvalBadge_${dIdx}" class="px-1.5 py-0.5 rounded-lg border text-[9.5px] font-bold ${nutriEval.badgeClass} truncate max-w-full">
+                  <span id="todayNutriEvalBadge_${dIdx}" class="nutri-eval-badge px-1.5 py-0.5 rounded-lg border text-[9.5px] font-bold ${nutriEval.badgeClass} truncate max-w-full">
                     ${nutriEval.label}
                   </span>
                 </div>
@@ -2507,18 +2504,8 @@
                 </div>
               </div>
 
-              <!-- Tier 1: Micro-detalles de asignaturas y acumulado -->
-              <div class="today-tier-1-details hidden flex-wrap items-center justify-between gap-1 py-1 border-t border-theme/20 text-[9.5px]">
-                <span class="text-stone-500 dark:text-slate-400 truncate max-w-[160px]">
-                  Semana: ${formatHoursToHMin(totalWeeklyStudy)}
-                </span>
-                <span class="font-mono text-theme-main font-bold">
-                  Plan hoy: ${formatHoursToHMin(studyPlan)}
-                </span>
-              </div>
-
               <!-- Tier 2: Controles Estándar -->
-              <div class="today-tier-2-body space-y-1.5 flex-1 flex flex-col justify-center">
+              <div class="today-tier-2-body space-y-1.5 flex-1 flex flex-col justify-center min-w-0">
                 <div class="h-1.5 w-full rounded-full bg-stone-300 dark:bg-slate-950 overflow-hidden border">
                   <div class="h-full bg-theme-main transition-all duration-300" style="width: ${studyPct}%"></div>
                 </div>
@@ -2571,21 +2558,21 @@
             const badgeLabel = curVal === null ? 'Sin registrar' : (isExceeded ? `Excedido (+${(curVal - maxDaily).toFixed(1)})` : 'Bajo límite (OK)');
 
             bodyHtml = `
-              <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1">
+              <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 min-w-0">
                 <div class="flex items-center gap-1.5 flex-1 min-w-0">
-                  <input type="number" step="0.1" placeholder="0" value="${curVal !== null ? curVal : ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" class="w-16 sm:w-20 shrink-0 input-bg border rounded-lg px-2 py-1 text-center font-mono font-bold text-xs" />
-                  <span class="text-[10px] font-semibold text-stone-500 whitespace-nowrap">${h.unit || 'h'} (máx ${maxDaily})</span>
+                  <input type="number" step="0.1" placeholder="0" value="${curVal !== null ? curVal : ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" class="w-14 sm:w-16 min-w-0 shrink-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-xs" />
+                  <span class="text-[10px] font-semibold text-stone-500 truncate">${h.unit || 'h'} (máx ${maxDaily})</span>
                 </div>
-                <button type="button" onclick="app.setHabitDayValue(${dIdx}, '${h.id}', ${curVal === null ? 0 : 'null'})" class="px-2 py-0.5 rounded-lg border text-[10px] font-bold whitespace-nowrap shrink-0 cursor-pointer active:scale-95 transition ${badgeClass}" title="Clic para alternar registro">${badgeLabel}</button>
+                <button type="button" onclick="app.setHabitDayValue(${dIdx}, '${h.id}', ${curVal === null ? 0 : 'null'})" class="px-2 py-0.5 rounded-lg border text-[10px] font-bold truncate max-w-full shrink-0 cursor-pointer active:scale-95 transition ${badgeClass}" title="Clic para alternar registro">${badgeLabel}</button>
               </div>
             `;
           } else if (h.type === 'min_accum') {
             const curVal = dayVal !== null && dayVal !== undefined ? Number(dayVal) : 0;
             bodyHtml = `
-              <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1">
+              <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 min-w-0">
                 <div class="flex items-center gap-1.5 flex-1 min-w-0">
-                  <input type="number" step="0.5" placeholder="0" value="${curVal || ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" class="w-16 sm:w-20 shrink-0 input-bg border rounded-lg px-2 py-1 text-center font-mono font-bold text-xs text-theme-main" />
-                  <span class="text-[10px] font-semibold text-stone-500 whitespace-nowrap">${h.unit || ''} hoy</span>
+                  <input type="number" step="0.5" placeholder="0" value="${curVal || ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" class="w-14 sm:w-16 min-w-0 shrink-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-xs text-theme-main" />
+                  <span class="text-[10px] font-semibold text-stone-500 truncate">${h.unit || ''} hoy</span>
                 </div>
                 <div class="flex gap-1 shrink-0">
                   <button onclick="app.setHabitDayValue(${dIdx}, '${h.id}', ${(curVal + 1)})" class="px-2 py-1 rounded subpanel-bg border text-[10px] font-bold hover:border-theme">+1</button>
@@ -2655,12 +2642,12 @@
             const badgeLabel = curVal === null ? 'Sin registrar' : (inRange ? 'En Rango (Diana)' : (curVal > (c + margin) ? 'Por encima' : 'Por debajo'));
 
             bodyHtml = `
-              <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1">
+              <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 min-w-0">
                 <div class="flex items-center gap-1.5 flex-1 min-w-0">
-                  <input type="number" step="0.5" placeholder="0" value="${curVal !== null ? curVal : ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" class="w-16 sm:w-20 shrink-0 input-bg border rounded-lg px-2 py-1 text-center font-mono font-bold text-xs" />
-                  <span class="text-[10px] font-semibold text-stone-500 whitespace-nowrap">Diana: ${c} ± ${margin} ${h.unit || ''}</span>
+                  <input type="number" step="0.5" placeholder="0" value="${curVal !== null ? curVal : ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" class="w-14 sm:w-16 min-w-0 shrink-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-xs" />
+                  <span class="text-[10px] font-semibold text-stone-500 truncate">Diana: ${c} ± ${margin} ${h.unit || ''}</span>
                 </div>
-                <button type="button" onclick="app.setHabitDayValue(${dIdx}, '${h.id}', ${curVal === null ? c : 'null'})" class="px-2 py-0.5 rounded-lg border text-[10px] font-bold whitespace-nowrap shrink-0 cursor-pointer active:scale-95 transition ${badgeClass}" title="Clic para registrar o alternar diana">${badgeLabel}</button>
+                <button type="button" onclick="app.setHabitDayValue(${dIdx}, '${h.id}', ${curVal === null ? c : 'null'})" class="px-2 py-0.5 rounded-lg border text-[10px] font-bold truncate max-w-full shrink-0 cursor-pointer active:scale-95 transition ${badgeClass}" title="Clic para registrar o alternar diana">${badgeLabel}</button>
               </div>
             `;
           }
@@ -2724,8 +2711,9 @@
           // Tier 1: Micro-detalles enriquecidos de racha y consistencia
           const tier1DetailsHtml = `
             <div class="today-tier-1-details hidden flex-wrap items-center justify-between gap-1 py-1 border-t border-theme/20 text-[9.5px]">
-              <span class="px-1.5 py-0.5 rounded-md ${habitStreak > 0 ? 'bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400' : 'bg-theme-soft border border-theme text-stone-500'} font-bold font-mono">
-                ${habitStreak > 0 ? `🔥 ${habitStreak}d racha` : 'Racha: 0d'}
+              <span class="px-1.5 py-0.5 rounded-md inline-flex items-center gap-1 ${habitStreak > 0 ? 'bg-theme-warning-soft border border-theme-warning text-theme-warning' : 'bg-theme-soft border border-theme text-stone-500'} font-bold font-mono">
+                <svg class="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+                <span>${habitStreak > 0 ? `${habitStreak}d racha` : 'Racha: 0d'}</span>
               </span>
               <span class="font-mono text-stone-500 dark:text-slate-400">
                 Semana: ${Math.round(m.customHabitsPct?.[h.id] || 0)}%
@@ -2797,10 +2785,8 @@
           </div>
         `;
 
-        // Calibrar densidad útil inmediatamente tras renderizar
-        requestAnimationFrame(() => {
-          updateTodayDensityTier();
-        });
+        // Calibrar densidad útil de forma síncrona inmediatamente tras renderizar
+        updateTodayDensityTier();
       }
 
       function renderFullWeekTable(todayDayIndex, m, streaks, headerId = 'dailyTableHeader', tbodyId = 'dailyTableBody') {
@@ -6145,7 +6131,7 @@
           try {
             window.WorkspacesManager.ensureWorkspaces();
             window.WorkspacesManager.renderNavBar();
-            window.WorkspacesManager.mountActiveWorkspace();
+            window.WorkspacesManager.mountActiveWorkspace({ skipGridApply: true });
           } catch (e) { console.error('Error in WorkspacesManager:', e); }
         }
         try {
@@ -6620,6 +6606,16 @@
             state.globalSidebar.isOpen = shouldOpen;
           }
           this.updateMobileSheetBackdrop();
+          if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => {
+              if (typeof updateTodayDensityTier === 'function') {
+                try { updateTodayDensityTier(); } catch (_) {}
+              }
+              if (window.GridEngine && typeof window.GridEngine.applyGridLayout === 'function') {
+                try { window.GridEngine.applyGridLayout(); } catch (_) {}
+              }
+            });
+          }
           if (typeof saveUiOnly === 'function') saveUiOnly();
           else if (typeof saveState === 'function') saveState();
         },
@@ -6672,15 +6668,14 @@
             const cfg = ws.grid['topKpisWrapper'];
             const measureFn = (window.GridEngine && window.GridEngine.measureNaturalRows) ? window.GridEngine.measureNaturalRows.bind(window.GridEngine) : null;
             const newRows = measureFn && wrap ? measureFn(wrap) : (isHidden ? 2 : 5);
-            cfg.rowSpan = isHidden ? 2 : Math.max(4, newRows);
-            cfg.minRows = cfg.rowSpan;
             cfg.manualRows = null;
+            cfg.rowSpan = Math.max(2, newRows);
+            cfg.minRows = cfg.rowSpan;
             if (wrap) {
               wrap.style.gridRow = cfg.row + ' / span ' + cfg.rowSpan;
             }
             if (window.GridEngine) {
-              window.GridEngine.resolveGridCollisions(null, 'topKpisWrapper');
-              window.GridEngine.compactGrid();
+              window.GridEngine.compactGrid(null, false);
               window.GridEngine.applyGridLayout();
             }
           }

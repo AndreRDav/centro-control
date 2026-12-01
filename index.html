@@ -36,7 +36,7 @@
       }
     }
   </script>
-  <link rel="stylesheet" href="styles.css?v=2.8.10" />
+  <link rel="stylesheet" href="styles.css?v=2.9.0-3e2e994c" />
 </head>
 <body class="min-h-screen text-slate-100 antialiased selection:bg-theme-main selection:text-white transition-colors duration-200">
   <!-- BARRA INTEGRADA MODO EDICIÓN DE TABLERO 12xH (EN FLUJO NORMAL, CERO SOLAPAMIENTO) -->
@@ -3103,7 +3103,7 @@
     <!-- ========================================================
          BLOQUE SUPERIOR DE MÉTRICAS Y 4 KPIS SEMANALES (WIDGET PAQUETE)
          ======================================================== -->
-    <div id="topKpisWrapper" class="editorial-card panel-bg border border-theme rounded-2xl p-3.5 shadow-xl space-y-2 relative" data-widget-type="kpis">
+    <div id="topKpisWrapper" class="editorial-card panel-bg border border-theme rounded-2xl p-2.5 sm:p-3 shadow-xl space-y-2 relative" data-widget-type="kpis">
       <!-- Barra Superior de Métricas y 4 KPIs (Aprovecha el 100% del Ancho en Fila Integrada) -->
       <div id="kpisSlimHeaderBar" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 select-none transition-all w-full">
         <div id="kpisSlimTitleBox" class="flex items-center sm:flex-col sm:items-start justify-between sm:justify-center gap-1 sm:gap-1.5 shrink-0 sm:w-44 md:w-48 pr-2 sm:border-r border-theme/20 pb-1 sm:pb-0">
@@ -3397,28 +3397,32 @@
           </div>
 
           <!-- Pestañas de Listas -->
-          <div class="grid grid-cols-4 gap-1.5 subpanel-bg p-1 rounded-xl border text-center font-bold text-[11px]">
-            <button onclick="app.switchListTab('entregas')" id="listTab_entregas" class="py-1.5 px-1 rounded-lg flex items-center justify-center gap-1.5 transition">
-              <span class="emoji-sticker text-[10px]">📦</span> <span>Entregas</span>
+          <div id="listTabsBar" class="grid grid-cols-4 gap-1.5 subpanel-bg p-1 rounded-xl border text-center font-bold text-[11px]">
+            <button onclick="app.switchListTab('entregas')" id="listTab_entregas" class="py-1.5 px-1 rounded-lg flex items-center justify-center gap-1.5 transition min-w-0">
+              <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+              <span class="truncate">Entregas</span>
             </button>
-            <button onclick="app.switchListTab('notas')" id="listTab_notas" class="py-1.5 px-1 rounded-lg flex items-center justify-center gap-1.5 transition text-slate-400">
-              <span class="emoji-sticker text-[10px]">📝</span> <span>Notas</span>
+            <button onclick="app.switchListTab('notas')" id="listTab_notas" class="py-1.5 px-1 rounded-lg flex items-center justify-center gap-1.5 transition text-stone-500 dark:text-slate-400 min-w-0">
+              <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+              <span class="truncate">Notas</span>
             </button>
-            <button onclick="app.switchListTab('compras')" id="listTab_compras" class="py-1.5 px-1 rounded-lg flex items-center justify-center gap-1.5 transition text-slate-400">
-              <span class="emoji-sticker text-[10px]">🛒</span> <span>Compras</span>
+            <button onclick="app.switchListTab('compras')" id="listTab_compras" class="py-1.5 px-1 rounded-lg flex items-center justify-center gap-1.5 transition text-stone-500 dark:text-slate-400 min-w-0">
+              <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+              <span class="truncate">Compras</span>
             </button>
-            <button onclick="app.switchListTab('objetivos')" id="listTab_objetivos" class="py-1.5 px-1 rounded-lg flex items-center justify-center gap-1.5 transition text-slate-400">
-              <span class="emoji-sticker text-[10px]">🎯</span> <span>Objetivos</span>
+            <button onclick="app.switchListTab('objetivos')" id="listTab_objetivos" class="py-1.5 px-1 rounded-lg flex items-center justify-center gap-1.5 transition text-stone-500 dark:text-slate-400 min-w-0">
+              <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+              <span class="truncate">Objetivos</span>
             </button>
           </div>
 
           <!-- Barra de Ordenación y Controles de Plegado de Árbol -->
-          <div class="flex flex-wrap items-center justify-between gap-1 text-[10px] text-slate-400">
+          <div class="flex flex-wrap items-center justify-between gap-1 text-[10px] text-stone-500 dark:text-slate-400">
             <div class="flex items-center gap-2">
               <span>Ordenar:</span>
-              <button onclick="app.setListSort('manual')" id="sortManualBtn" class="font-bold text-cyan-400 underline underline-offset-2">Manual</button>
-              <button onclick="app.setListSort('date')" id="sortDateBtn" class="hover:text-cyan-300 transition-colors">Fecha</button>
-              <button onclick="app.setListSort('name')" id="sortNameBtn" class="hover:text-cyan-300 transition-colors">Nombre</button>
+              <button onclick="app.setListSort('manual')" id="sortManualBtn" class="font-bold text-theme-main underline underline-offset-2">Manual</button>
+              <button onclick="app.setListSort('date')" id="sortDateBtn" class="hover:text-theme-main transition-colors">Fecha</button>
+              <button onclick="app.setListSort('name')" id="sortNameBtn" class="hover:text-theme-main transition-colors">Nombre</button>
             </div>
             <div class="flex items-center gap-1">
               <button id="btnToggleSelectMode" type="button" onclick="app.toggleSelectMode()" class="subpanel-bg border hover:border-theme-main text-stone-700 dark:text-slate-200 flex items-center gap-1.5 px-2 py-0.5 rounded font-semibold text-[10px] transition" title="Activar modo de selección múltiple">
@@ -3449,34 +3453,34 @@
             <span>Soltar aquí para mover al nivel raíz principal</span>
           </div>
 
-          <!-- BARRA FLOTANTE DE ACCIONES MASIVAS (ADAPTATIVA MODO CLARO Y OSCURO) -->
-          <div id="bulkActionsToolbar" class="hidden p-2.5 rounded-xl bg-blue-50/95 dark:bg-blue-950/80 border border-blue-300 dark:border-blue-500/60 shadow-xl text-xs space-y-2 transition-all">
+          <!-- BARRA FLOTANTE DE ACCIONES MASIVAS -->
+          <div id="bulkActionsToolbar" class="hidden p-2.5 rounded-xl bg-theme-soft border border-theme shadow-xl text-xs space-y-2 transition-all">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">
-                <span class="w-2.5 h-2.5 rounded-full bg-blue-500 dark:bg-blue-400 animate-pulse"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-theme-main animate-pulse"></span>
                 <span class="font-bold text-stone-900 dark:text-white text-xs"><span id="bulkSelectedCountBadge">0</span> seleccionadas</span>
-                <span class="text-[10px] text-stone-500 dark:text-blue-300/80 hidden sm:inline">• Ctrl para sueltas, Shift para rango</span>
+                <span class="text-[10px] text-stone-500 dark:text-slate-400 hidden sm:inline">• Ctrl para sueltas, Shift para rango</span>
               </div>
               <div class="flex items-center gap-1">
-                <button type="button" onclick="app.selectAllListItems()" class="px-2 py-0.5 rounded-lg bg-blue-100 dark:bg-blue-900/60 hover:bg-blue-200 dark:hover:bg-blue-800 text-blue-800 dark:text-blue-200 font-bold text-[10px] border border-blue-300 dark:border-blue-700/50 transition">Todas</button>
-                <button type="button" onclick="app.clearListSelection()" class="px-2 py-0.5 rounded-lg subpanel-bg hover:border-stone-400 dark:hover:bg-slate-700 text-stone-700 dark:text-slate-300 font-bold text-[10px] border transition">Ninguna</button>
+                <button type="button" onclick="app.selectAllListItems()" class="px-2 py-0.5 rounded-lg bg-theme-soft hover:bg-theme-main hover:text-white text-theme-main font-bold text-[10px] border border-theme transition">Todas</button>
+                <button type="button" onclick="app.clearListSelection()" class="px-2 py-0.5 rounded-lg subpanel-bg hover:border-theme text-stone-700 dark:text-slate-300 font-bold text-[10px] border transition">Ninguna</button>
                 <button type="button" onclick="app.toggleSelectMode(false)" class="px-1.5 py-0.5 rounded-lg text-stone-400 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white text-xs" title="Cerrar selección">✕</button>
               </div>
             </div>
-            <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-blue-200 dark:border-blue-800/50">
+            <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-theme">
               <button type="button" onclick="app.openBulkEditModal()" class="flex-1 min-w-[120px] px-3 py-1.5 rounded-lg bg-theme-main hover:opacity-90 text-white font-bold text-xs shadow transition flex items-center justify-center gap-1.5">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                 <span>Editar en Lote</span>
               </button>
-              <button type="button" onclick="app.bulkToggleStatus()" class="px-2.5 py-1.5 rounded-lg bg-emerald-100 dark:bg-emerald-950 hover:bg-emerald-200 dark:hover:bg-emerald-900 border border-emerald-400/60 dark:border-emerald-600/60 text-emerald-800 dark:text-emerald-300 font-bold text-xs transition flex items-center gap-1" title="Alternar completadas/pendientes">
+              <button type="button" onclick="app.bulkToggleStatus()" class="px-2.5 py-1.5 rounded-lg bg-theme-positive-soft hover:opacity-90 border border-theme-positive text-theme-positive font-bold text-xs transition flex items-center gap-1" title="Alternar completadas/pendientes">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
                 <span>Estado</span>
               </button>
-              <button type="button" onclick="app.bulkTogglePin()" class="px-2.5 py-1.5 rounded-lg subpanel-bg hover:border-amber-500 border text-amber-700 dark:text-amber-300 font-bold text-xs transition flex items-center gap-1" title="Fijar o desfijar seleccionadas">
+              <button type="button" onclick="app.bulkTogglePin()" class="px-2.5 py-1.5 rounded-lg subpanel-bg hover:border-theme-warning border text-theme-warning font-bold text-xs transition flex items-center gap-1" title="Fijar o desfijar seleccionadas">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-2l-3-3V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v7l-3 3v2z"/></svg>
                 <span>Fijar</span>
               </button>
-              <button type="button" onclick="app.bulkDelete()" class="px-2.5 py-1.5 rounded-lg bg-rose-100 dark:bg-rose-950 hover:bg-rose-200 dark:hover:bg-rose-900 border border-rose-400/60 dark:border-rose-600/60 text-rose-800 dark:text-rose-300 font-bold text-xs transition flex items-center gap-1" title="Eliminar todas las notas seleccionadas">
+              <button type="button" onclick="app.bulkDelete()" class="px-2.5 py-1.5 rounded-lg bg-theme-negative-soft hover:opacity-90 border border-theme-negative text-theme-negative font-bold text-xs transition flex items-center gap-1" title="Eliminar todas las notas seleccionadas">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                 <span>Eliminar</span>
               </button>
@@ -4591,12 +4595,12 @@
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="state-sync.js?v=2.8.10"></script>
-  <script src="widgets-registry.js?v=2.8.10"></script>
-  <script src="polymorphic-cards.js?v=2.8.10"></script>
-  <script src="workspaces.js?v=2.8.10"></script>
-  <script src="grid-engine.js?v=2.8.10"></script>
-  <script src="app.js?v=2.8.10"></script>
+  <script src="state-sync.js?v=2.9.0-3e2e994c"></script>
+  <script src="widgets-registry.js?v=2.9.0-3e2e994c"></script>
+  <script src="polymorphic-cards.js?v=2.9.0-3e2e994c"></script>
+  <script src="workspaces.js?v=2.9.0-3e2e994c"></script>
+  <script src="grid-engine.js?v=2.9.0-3e2e994c"></script>
+  <script src="app.js?v=2.9.0-3e2e994c"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->

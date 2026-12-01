@@ -79,20 +79,20 @@ const PolymorphicCards = (function() {
         }
       }
 
-      // Recalcular dimensiones con el nuevo modo compacto solo si estamos en modo edición
-      const isEdit = (typeof app !== 'undefined' && typeof app.isBoardEditMode === 'function') ? app.isBoardEditMode() : false;
-      if (isEdit && typeof app !== 'undefined' && app.measureNaturalRows) {
+      // Recalcular dimensiones con el nuevo modo compacto también en uso diario normal
+      if (typeof app !== 'undefined' && app.measureNaturalRows) {
         const newMin = app.measureNaturalRows(el);
         if (window.WorkspacesManager) {
           const ws = window.WorkspacesManager.getActiveWorkspace();
           if (ws && ws.grid && ws.grid[cardId]) {
             ws.grid[cardId].minRows = newMin;
-            if (!ws.grid[cardId].manualRows || ws.grid[cardId].manualRows < newMin) {
-              ws.grid[cardId].rowSpan = newMin;
-            }
+            ws.grid[cardId].manualRows = null;
+            ws.grid[cardId].rowSpan = newMin;
           }
         }
-        if (typeof app.applyGridLayout === 'function') {
+        if (window.GridEngine && typeof window.GridEngine.compactGrid === 'function') {
+          window.GridEngine.compactGrid(null, false);
+        } else if (typeof app.applyGridLayout === 'function') {
           app.applyGridLayout();
         }
       }

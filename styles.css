@@ -878,27 +878,25 @@
     .dashboard-grid-12 {
       display: grid;
       grid-template-columns: repeat(12, minmax(0, 1fr));
-      grid-auto-rows: minmax(40px, auto);
+      grid-auto-rows: 40px;
       gap: 12px;
       align-items: stretch;
       position: relative;
       transition: all 0.2s ease-out;
     }
-    .dashboard-grid-12.board-edit-active,
-    body.board-edit-active .dashboard-grid-12 {
-      grid-auto-rows: 40px;
-    }
     .dashboard-grid-12 > .editorial-card {
-      min-height: 100%;
-      height: auto !important;
-      box-sizing: border-box !important;
-      align-self: stretch !important;
-      display: flex !important;
-      flex-direction: column !important;
+      min-height: 0;
+      height: 100%;
+      align-self: stretch;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
     }
-    body.board-edit-active .dashboard-grid-12 > .editorial-card,
-    .dashboard-grid-12 > .editorial-card[data-manual-rows="true"] {
+    .dashboard-grid-12 > .editorial-card[data-manual-compact="true"] {
       height: 100% !important;
+      max-height: 100% !important;
+      overflow-y: auto !important;
+      overflow-x: clip !important;
     }
     @media (max-width: 1023px) {
       .dashboard-grid-12 {
@@ -923,8 +921,10 @@
         repeating-linear-gradient(to right, rgba(16, 185, 129, 0.08) 0, rgba(16, 185, 129, 0.08) calc((100% - 132px) / 12), transparent calc((100% - 132px) / 12), transparent calc((100% - 132px) / 12 + 12px)),
         repeating-linear-gradient(to bottom, rgba(16, 185, 129, 0.08) 0, rgba(16, 185, 129, 0.08) 40px, transparent 40px, transparent 52px);
     }
-    .board-edit-active .card-edit-mode {
+    .board-edit-active .card-edit-mode,
+    body.board-edit-active .dashboard-grid-12 > .editorial-card[data-manual-compact="true"] {
       overflow: visible !important;
+      max-height: none !important;
     }
 
     .card-edit-mode {
@@ -1830,20 +1830,21 @@
       }
     }
 
-    /* KPI BARRA SUPERIOR PLEGADA: FILA ÚNICA INTEGRADA (~72PX) CON 4 TARJETAS AL 100% DE ANCHO */
+    /* KPI BARRA SUPERIOR PLEGADA: FILA ÚNICA INTEGRADA CON 4 TARJETAS AL 100% DE ANCHO */
     #topKpisWrapper {
       box-sizing: border-box !important;
       transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
     }
     #topKpisWrapper:has(#kpisCollapsibleBody.hidden) {
       min-height: 0 !important;
-      max-height: 112px !important;
       padding: 0.45rem 0.75rem !important;
       display: flex !important;
       align-items: center !important;
       justify-content: center !important;
-      overflow: hidden !important;
       box-sizing: border-box !important;
+    }
+    #topKpisWrapper:has(#kpisCollapsibleBody:not(.hidden)) #kpisSlimGrid {
+      display: none !important;
     }
     #topKpisWrapper:has(#kpisCollapsibleBody.hidden) #kpisSlimHeaderBar {
       width: 100% !important;
@@ -2508,16 +2509,19 @@
         overflow-x: hidden;
       }
       #todayFocusContainer #todayFocusContent .adaptive-internal-grid {
-        flex: 1 1 0%;
+        flex: 0 0 auto;
         display: grid;
-        grid-auto-rows: 1fr;
-        align-content: stretch;
+        grid-auto-rows: auto;
+        align-content: start;
         min-height: 0;
         gap: clamp(0.35rem, 0.8vw, 0.55rem);
       }
       .card-has-extra-height #todayFocusContainer #todayFocusContent .adaptive-internal-grid,
       #todayFocusContainer.card-has-extra-height #todayFocusContent .adaptive-internal-grid {
+        flex: 1 1 0%;
         height: 100%;
+        grid-auto-rows: 1fr;
+        align-content: stretch;
       }
       #todayFocusContainer #todayFocusContent .adaptive-internal-grid > div {
         display: flex;
@@ -2529,7 +2533,7 @@
         height: 100%;
       }
       #todayFocusContainer #todayFocusContent .adaptive-internal-grid > div > div {
-        flex: 1 1 0%;
+        flex: 1 1 auto;
         min-height: 0;
         display: flex;
         flex-direction: column;
@@ -2538,14 +2542,15 @@
       }
       .card-has-extra-height #todayFocusContainer #todayFocusContent .adaptive-internal-grid > div > div,
       #todayFocusContainer.card-has-extra-height #todayFocusContent .adaptive-internal-grid > div > div {
+        flex: 1 1 0%;
         height: 100%;
       }
-      @container hoypanel (max-width: 349px) {
+      @container hoypanel (max-width: 459px) {
         #todayFocusContainer .habits-subpanel-today .adaptive-internal-grid {
           grid-template-columns: repeat(1, minmax(0, 1fr)) !important;
         }
       }
-      @container hoypanel (min-width: 350px) and (max-width: 539px) {
+      @container hoypanel (min-width: 460px) and (max-width: 739px) {
         #todayFocusContainer .habits-subpanel-today .adaptive-internal-grid {
           grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
         }
@@ -2553,7 +2558,7 @@
           grid-column: span 2 !important;
         }
       }
-      @container hoypanel (min-width: 540px) and (max-width: 1099px) {
+      @container hoypanel (min-width: 740px) and (max-width: 1039px) {
         #todayFocusContainer .habits-subpanel-today .adaptive-internal-grid {
           grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
         }
@@ -2564,7 +2569,7 @@
           grid-column: span 2 !important;
         }
       }
-      @container hoypanel (min-width: 1100px) {
+      @container hoypanel (min-width: 1040px) {
         #todayFocusContainer .habits-subpanel-today .adaptive-internal-grid {
           grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
         }
@@ -2572,6 +2577,8 @@
       .today-habit-card {
         min-width: 0 !important;
         box-sizing: border-box !important;
+        container-type: inline-size;
+        container-name: habitcard;
       }
       .today-habit-card .today-card-footer {
         flex-wrap: nowrap !important;
@@ -2583,6 +2590,36 @@
         padding-right: 0.25rem !important;
         font-size: 10px !important;
         white-space: nowrap !important;
+      }
+      @container habitcard (max-width: 245px) {
+        .today-habit-card {
+          padding: 0.5rem !important;
+        }
+        .today-habit-card .nutri-actions-row {
+          flex-direction: column !important;
+          align-items: stretch !important;
+          gap: 0.25rem !important;
+        }
+        .today-habit-card .nutri-quick-btns {
+          display: flex !important;
+          width: 100% !important;
+          gap: 0.2rem !important;
+        }
+        .today-habit-card .nutri-quick-btns button {
+          flex: 1 1 0% !important;
+          font-size: 9px !important;
+          padding: 0.15rem 0.2rem !important;
+          text-align: center !important;
+        }
+        .today-habit-card .nutri-eval-badge {
+          width: 100% !important;
+          text-align: center !important;
+        }
+      }
+      @container habitcard (max-width: 209px) {
+        .today-habit-card .today-card-footer {
+          flex-wrap: wrap !important;
+        }
       }
       /* Cuando hay exactamente 4 tarjetas en un panel casi cuadrado, 2×2 es geométricamente óptimo */
       #todayFocusContainer .habits-subpanel-today .adaptive-internal-grid[data-card-count="4"] {
@@ -2779,8 +2816,8 @@
     .editorial-card.card-has-extra-height #tab2AttendanceRulesSection > div:last-child {
       flex: 1 1 auto !important;
       min-height: 0 !important;
-      grid-auto-rows: minmax(110px, 165px) !important;
-      align-content: space-evenly !important;
+      grid-auto-rows: minmax(min-content, auto) !important;
+      align-content: start !important;
       row-gap: 0.85rem !important;
       column-gap: 0.75rem !important;
     }
@@ -2788,7 +2825,7 @@
     .editorial-card.card-has-extra-height.card-mode-compact #tab2ModularHabitsSection > .grid,
     .editorial-card.card-has-extra-height.card-mode-compact #tab4StudySubjectsGrid,
     .editorial-card.card-has-extra-height.card-mode-compact #tab4CustomHabitsGrid {
-      grid-auto-rows: minmax(68px, 105px) !important;
+      grid-auto-rows: minmax(min-content, auto) !important;
     }
 
     /* Topología B: Listas y tablas contables */
@@ -2799,6 +2836,8 @@
     }
     .editorial-card.card-has-extra-height #interactiveListsPanel #listItemsContainer,
     .editorial-card.card-has-extra-height#interactiveListsPanel #listItemsContainer,
+    .editorial-card.card-has-extra-height #interactiveListsPanel #listItemsTree,
+    .editorial-card.card-has-extra-height#interactiveListsPanel #listItemsTree,
     .editorial-card.card-has-extra-height #tab3ExpensesTableCard #tab3ExpensesListContainer,
     .editorial-card.card-has-extra-height#tab3ExpensesTableCard #tab3ExpensesListContainer {
       flex: 1 1 0% !important;
@@ -2866,21 +2905,40 @@
       padding: 0.2rem 0.25rem !important;
     }
 
-    /* ADAPTACIÓN DE LISTAS Y TAREAS EN SIDEBAR O COLUMNAS ESTRECHAS (00:01) */
+    /* ADAPTACIÓN DE LISTAS Y TAREAS EN SIDEBAR O COLUMNAS ESTRECHAS */
     #workspaceSidebar #interactiveListsPanel,
+    #dockRightSidebar #interactiveListsPanel,
     #interactiveListsPanel[data-cols="3"],
     #interactiveListsPanel[data-cols="4"] {
       padding: 0.65rem !important;
     }
     #workspaceSidebar #interactiveListsPanel > div:first-child,
+    #dockRightSidebar #interactiveListsPanel > div:first-child,
     #interactiveListsPanel[data-cols="3"] > div:first-child {
       flex-wrap: wrap !important;
       gap: 0.35rem !important;
     }
     #workspaceSidebar #interactiveListsPanel h3,
-    #interactiveListsPanel[data-cols="3"] h3 {
+    #workspaceSidebar #interactiveListsPanel h2,
+    #interactiveListsPanel[data-cols="3"] h3,
+    #interactiveListsPanel[data-cols="3"] h2 {
       font-size: 0.9rem !important;
       white-space: nowrap !important;
+    }
+    #workspaceSidebar #interactiveListsPanel #listTabsBar,
+    #dockRightSidebar #interactiveListsPanel #listTabsBar,
+    #interactiveListsPanel[data-cols="3"] #listTabsBar,
+    #interactiveListsPanel[data-cols="4"] #listTabsBar {
+      grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+      gap: 0.25rem !important;
+    }
+    #workspaceSidebar #interactiveListsPanel #listTabsBar button,
+    #dockRightSidebar #interactiveListsPanel #listTabsBar button,
+    #interactiveListsPanel[data-cols="3"] #listTabsBar button,
+    #interactiveListsPanel[data-cols="4"] #listTabsBar button {
+      padding: 0.25rem 0.35rem !important;
+      font-size: 10.5px !important;
+      min-width: 0 !important;
     }
 
     /* ========================================================
@@ -3406,14 +3464,23 @@
     }
 
     /* CALENDARIO COMPACTO SIN ESPACIO VERTICAL SOBRANTE POR DÍA */
+    #notesMiniCalendarPanel {
+      gap: 0 !important;
+    }
+    #notesMiniCalendarPanel #miniCalendarBody {
+      margin-top: 0.45rem !important;
+    }
     #notesMiniCalendarPanel #miniCalendarGrid > div,
     #notesMiniCalendarPanel #miniCalendarGrid > button {
-      min-height: 26px !important;
+      min-height: 24px !important;
+      height: auto !important;
       aspect-ratio: auto !important;
-      padding: 0.15rem 0.2rem !important;
+      padding: 2px !important;
+      border-radius: 0.55rem !important;
     }
-    #workspaceSidebar #listItemsContainer {
-      max-height: 36vh !important;
+    #workspaceSidebar #listItemsTree,
+    #dockRightSidebar #listItemsTree {
+      max-height: calc(100vh - 310px) !important;
       overflow-y: auto !important;
     }
 

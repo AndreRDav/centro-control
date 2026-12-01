@@ -538,6 +538,29 @@ const WorkspacesManager = (function() {
         state.workspaces = JSON.parse(JSON.stringify(activeView.workspaces || []));
         state.activeWorkspaceId = activeView.activeWorkspaceId || (state.workspaces[0] ? state.workspaces[0].id : 'ws-1');
       }
+
+      // Migración única no destructiva: liberar alturas manualRows atascadas de versiones previas
+      if (!state.views.gridSizingSanitizedV1) {
+        const clearManualGridHeights = (wsList) => {
+          if (!Array.isArray(wsList)) return;
+          wsList.forEach(ws => {
+            if (ws && ws.grid && typeof ws.grid === 'object') {
+              Object.keys(ws.grid).forEach(wId => {
+                if (ws.grid[wId]) {
+                  ws.grid[wId].manualRows = null;
+                }
+              });
+            }
+          });
+        };
+        clearManualGridHeights(state.workspaces);
+        Object.values(state.views.items || {}).forEach(v => {
+          if (v && Array.isArray(v.workspaces)) {
+            clearManualGridHeights(v.workspaces);
+          }
+        });
+        state.views.gridSizingSanitizedV1 = true;
+      }
     },
 
     syncActiveViewFolder() {
@@ -966,14 +989,16 @@ const WorkspacesManager = (function() {
       }
 
       this.syncActiveViewFolder();
-      this.mountActiveWorkspace();
+      this.mountActiveWorkspace({ skipGridApply: true });
       this.renderNavBar();
       if (typeof window !== 'undefined' && typeof window.renderApp === 'function') {
         try { window.renderApp(); } catch (e) { console.error('Error in renderApp from switchWorkspace:', e); }
       } else if (typeof renderApp === 'function') {
         try { renderApp(); } catch (e) { console.error('Error in renderApp from switchWorkspace:', e); }
       }
-      if (typeof app !== 'undefined' && app.applyGridLayout) {
+      if (typeof app !== 'undefined' && app.compactGrid) {
+        app.compactGrid(null, false);
+      } else if (typeof app !== 'undefined' && app.applyGridLayout) {
         app.applyGridLayout();
       }
       if (typeof app !== 'undefined' && state.ui && state.ui.isBoardEditMode) {
@@ -1024,7 +1049,7 @@ const WorkspacesManager = (function() {
     },
 
     // Monta los widgets de la ventana activa en el grid principal mediante Reparenting
-    mountActiveWorkspace() {
+    mountActiveWorkspace(opts = {}) {
       this.ensureWorkspaces();
       const ws = this.getActiveWorkspace();
       const gridContainer = document.getElementById('workspaceGrid') || document.getElementById('tab1MainGrid');
@@ -1124,7 +1149,7 @@ const WorkspacesManager = (function() {
 
       this.renderMobileNavBar();
 
-      if (window.GridEngine && typeof window.GridEngine.compactGrid === 'function') {
+      if (!opts.skipGridApply && window.GridEngine && typeof window.GridEngine.compactGrid === 'function') {
         try {
           window.GridEngine.compactGrid(ws.grid, false);
           window.GridEngine.applyGridLayout();
