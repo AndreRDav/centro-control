@@ -2682,10 +2682,10 @@
     [data-cols="4"] #miniCalendarGrid > div,
     #sidebarWidgetsContainer #miniCalendarGrid > div,
     .card-mode-compact #miniCalendarGrid > div {
-      min-height: 0 !important;
-      aspect-ratio: 1 / 1 !important;
-      padding: 2px !important;
-      border-radius: 8px !important;
+      min-height: 22px !important;
+      aspect-ratio: auto !important;
+      padding: 1px 2px !important;
+      border-radius: 6px !important;
     }
     [data-cols="1"] #miniCalendarMonthYearLabel,
     [data-cols="2"] #miniCalendarMonthYearLabel,
@@ -2896,6 +2896,9 @@
     }
     #todayFocusContainer[data-density="tier-1"] .today-tier-2-body {
       display: flex !important;
+      flex-direction: column !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
     }
     #todayFocusContainer[data-density="tier-1"] .today-tier-3-pill {
       display: none !important;
@@ -2913,6 +2916,9 @@
     #todayFocusContainer[data-density="tier-2"] .today-tier-2-body,
     #todayFocusContainer:not([data-density]) .today-tier-2-body {
       display: flex !important;
+      flex-direction: column !important;
+      min-width: 0 !important;
+      max-width: 100% !important;
     }
     #todayFocusContainer[data-density="tier-2"] .today-tier-3-pill,
     #todayFocusContainer:not([data-density]) .today-tier-3-pill {
@@ -3402,11 +3408,26 @@
     /* CALENDARIO COMPACTO SIN ESPACIO VERTICAL SOBRANTE POR DÍA */
     #notesMiniCalendarPanel #miniCalendarGrid > div,
     #notesMiniCalendarPanel #miniCalendarGrid > button {
-      min-height: 30px !important;
-      padding-top: 0.2rem !important;
-      padding-bottom: 0.2rem !important;
+      min-height: 26px !important;
+      aspect-ratio: auto !important;
+      padding: 0.15rem 0.2rem !important;
     }
     #workspaceSidebar #listItemsContainer {
       max-height: 36vh !important;
       overflow-y: auto !important;
+    }
+
+    /* INVARIANTE UNIVERSAL DE CONTENCIÓN HORIZONTAL EN TARJETAS Y CONTROLES */
+    .editorial-card,
+    .today-habit-card {
+      min-width: 0 !important;
+      max-width: 100% !important;
+      overflow-x: clip !important;
+    }
+    .today-habit-card input,
+    .today-habit-card select,
+    .today-habit-card button {
+      min-width: 0 !important;
+      max-width: 100% !important;
+      box-sizing: border-box !important;
     }

@@ -1324,7 +1324,7 @@
           const hasNotes = notesOnDate.length > 0;
           const pendingCount = notesOnDate.filter(n => !n.done).length;
 
-          let cellClass = 'relative p-1 rounded-xl cursor-pointer transition select-none flex flex-col items-center justify-between min-h-[38px] ';
+          let cellClass = 'relative p-1 rounded-xl cursor-pointer transition select-none flex flex-col items-center justify-between min-h-[28px] ';
           let cellStyle = '';
           if (isSelected) {
             cellClass += 'bg-theme-main text-white font-bold shadow-md ring-2 ring-theme-main/50';

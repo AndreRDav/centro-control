@@ -82,7 +82,7 @@ var GridEngine = {
           const isCompact = cardEl.classList.contains('card-mode-compact');
           const fallbackMins = {
             todayFocusContainer: 12,
-            notesMiniCalendarPanel: 5,
+            notesMiniCalendarPanel: 4,
             interactiveListsPanel: 5,
             tab1RecentExpensesBar: 2,
             tab2ModularHabitsSection: 5,
@@ -2808,23 +2808,10 @@ var GridEngine = {
               r = Math.max(1, Math.min(origBottom - liveMinRows, origRow + deltaRows));
               rSpan = origBottom - r;
             } else if (isBottom) {
-              // Relación inversa: si empuja hacia arriba más allá del mínimo
+              // Relación inversa: si empuja hacia arriba por debajo del mínimo estándar, auto-compactar primero
               if ((origRowSpan + deltaRows) < liveMinRows) {
-                // Auto-compactación inteligente al encoger hacia arriba
                 if (!cfg.compact && window.PolymorphicCards) {
                   window.PolymorphicCards.toggleCompactMode(cardId, true);
-                  liveMinRows = this.measureNaturalRows(el);
-                }
-                // Si aún así no cabe, intentar ensanchar hacia la derecha o izquierda
-                if ((origRowSpan + deltaRows) < liveMinRows) {
-                  if (c + cSpan <= 12) {
-                    cSpan = Math.min(12, cSpan + 1);
-                  } else if (c > 1) {
-                    c = c - 1;
-                    cSpan = cSpan + 1;
-                  }
-                  el.style.gridColumn = c + ' / span ' + cSpan;
-                  el.setAttribute('data-cols', String(cSpan));
                   liveMinRows = this.measureNaturalRows(el);
                   cfg.minRows = liveMinRows;
                 }
