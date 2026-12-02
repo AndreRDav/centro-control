@@ -573,6 +573,27 @@
         }
       };
 
+      function computeRelativeLuminance(hex) {
+        if (!hex || typeof hex !== 'string') return 0;
+        const clean = hex.replace('#', '').trim();
+        const full = clean.length === 3
+          ? clean.split('').map(c => c + c).join('')
+          : clean;
+        if (full.length !== 6) return 0;
+        const r = parseInt(full.slice(0, 2), 16) / 255;
+        const g = parseInt(full.slice(2, 4), 16) / 255;
+        const b = parseInt(full.slice(4, 6), 16) / 255;
+        const toLin = (c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+        return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+      }
+
+      function getBestForegroundColor(bgHex) {
+        const lum = computeRelativeLuminance(bgHex);
+        const contrastWhite = (1.0 + 0.05) / (lum + 0.05);
+        const contrastDark = (lum + 0.05) / (0.009 + 0.05); // #090d16
+        return (contrastDark > contrastWhite && contrastDark >= 4.5) ? '#090d16' : '#ffffff';
+      }
+
       function applyAccentPalette(paletteKey) {
         // Migración de paletas legacy a las nuevas claves
         const legacyMap = {
@@ -590,19 +611,29 @@
         const colors = isDark ? pal.dark : pal.light;
 
         const root = document.documentElement;
-        // Inyección de Variables Globales del Motor Bicolor
+        const mainFg = getBestForegroundColor(colors.theme700);
+        const accentFg = getBestForegroundColor(colors.accent);
+
+        // Inyección de Variables Globales del Motor Bicolor + Escala de 4 Superficies
         root.style.setProperty('--theme-bg', colors.bg);
         root.style.setProperty('--theme-panel', colors.panel);
         root.style.setProperty('--theme-subpanel', colors.subpanel);
         root.style.setProperty('--theme-input', colors.input);
+        root.style.setProperty('--surface-0', colors.bg);
+        root.style.setProperty('--surface-1', colors.panel);
+        root.style.setProperty('--surface-2', colors.subpanel);
+        root.style.setProperty('--surface-3', isDark ? 'rgba(13, 21, 38, 0.96)' : 'rgba(255, 253, 249, 0.97)');
         root.style.setProperty('--theme-900', colors.theme900);
         root.style.setProperty('--theme-700', colors.theme700);
         root.style.setProperty('--theme-main', colors.theme700);
+        root.style.setProperty('--theme-main-fg', mainFg);
         root.style.setProperty('--theme-500', colors.theme500);
         root.style.setProperty('--theme-100', colors.theme100);
         root.style.setProperty('--theme-soft', colors.theme100);
         root.style.setProperty('--theme-border', colors.themeBorder);
+        root.style.setProperty('--theme-border-soft', isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(180, 160, 140, 0.35)');
         root.style.setProperty('--theme-accent', colors.accent);
+        root.style.setProperty('--theme-accent-fg', accentFg);
         root.style.setProperty('--theme-accent-hover', colors.accentHover);
         root.style.setProperty('--theme-accent-soft', colors.accentSoft);
 
@@ -642,12 +673,7 @@
         // Asegurar contraste óptimo de texto según la luminosidad del color de acento
         const closeWeekBtn = document.getElementById('headerCloseWeekBtn');
         if (closeWeekBtn) {
-          const hex = colors.accent.replace('#', '');
-          const r = parseInt(hex.substring(0, 2), 16) || 0;
-          const g = parseInt(hex.substring(2, 4), 16) || 0;
-          const b = parseInt(hex.substring(4, 6), 16) || 0;
-          const yiq = ((r * 299) + (g * 587) + (b * 114)) / 1000;
-          closeWeekBtn.style.color = (yiq >= 150) ? '#090d16' : '#ffffff';
+          closeWeekBtn.style.color = accentFg;
         }
 
         // 1. Logo dinámico en la cabecera de la aplicación (Plano: fondo un color y logo el otro de la paleta con máximo contraste)
@@ -887,7 +913,7 @@
         },
         version: 4,
         theme: 'dark',
-        themePalette: 'emerald',
+        themePalette: 'blue_red',
         currentWeek: 1,
         viewingWeek: 1,
         isReadOnlyLocked: false,
@@ -977,6 +1003,9 @@
           phase: 'work',
           effectiveSeconds: 0,
           selectedSubject: 'Estudio General',
+          linkedTaskId: null,
+          linkedTaskList: null,
+          focusModeActive: false,
           sound: 'bowl',
           volume: 80
         },
@@ -2517,6 +2546,9 @@ var pendingCloudMergeResult = null;
         s.lists = Object.assign({}, DEFAULT_STATE.lists, s.lists);
         s.pomo = Object.assign({}, DEFAULT_STATE.pomo, s.pomo);
         s.pomo.isRunning = !!s.pomo.isRunning;
+        s.pomo.focusModeActive = !!s.pomo.focusModeActive;
+        if (!s.pomo.linkedTaskId) s.pomo.linkedTaskId = null;
+        if (!s.pomo.linkedTaskList) s.pomo.linkedTaskList = null;
         if (s.pomo.targetEndTime !== undefined) {
           s.pomo.targetEndTime = s.pomo.targetEndTime ? Number(s.pomo.targetEndTime) : null;
         }

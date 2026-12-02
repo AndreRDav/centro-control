@@ -166,15 +166,15 @@
           let heroBorderClass = '';
 
           if (diffDays === 0) {
-            urgencyBadge = `<span class="px-2.5 py-0.5 rounded-full font-bold font-mono text-[11px] bg-theme-accent text-white animate-bounce shadow">VENCE HOY</span>`;
+            urgencyBadge = `<span class="px-2.5 py-0.5 rounded-full font-bold font-mono text-[11px] bg-theme-accent text-white animate-bounce shadow whitespace-nowrap shrink-0">VENCE HOY</span>`;
             relativeText = 'Entrega programada para hoy.';
             heroBorderClass = 'border-theme-accent shadow-red-900/20 ring-1 ring-theme-accent/50';
           } else if (diffDays === 1) {
-            urgencyBadge = `<span class="px-2.5 py-0.5 rounded-full font-bold font-mono text-[11px] bg-theme-accent-soft text-theme-accent border border-theme-accent/40">Mañana</span>`;
+            urgencyBadge = `<span class="px-2.5 py-0.5 rounded-full font-bold font-mono text-[11px] bg-theme-accent-soft text-theme-accent border border-theme-accent/40 whitespace-nowrap shrink-0">Mañana</span>`;
             relativeText = 'Queda 1 día restante.';
             heroBorderClass = 'border-theme-accent/60 shadow-amber-950/20 ring-1 ring-theme-accent/30';
           } else {
-            urgencyBadge = `<span class="px-2.5 py-0.5 rounded-full font-bold font-mono text-[11px] bg-theme-100 text-theme-main border border-theme">En ${diffDays} días</span>`;
+            urgencyBadge = `<span class="px-2.5 py-0.5 rounded-full font-bold font-mono text-[11px] bg-theme-100 text-theme-main border border-theme whitespace-nowrap shrink-0">En ${diffDays} días</span>`;
             relativeText = `Faltan ${diffDays} días (${formattedDate}).`;
             heroBorderClass = 'border-theme shadow-sm';
           }
@@ -938,7 +938,7 @@
 
         const container = document.getElementById('listItemsTree');
         if (activeItems.length === 0) {
-          container.innerHTML = `<span class="text-slate-400 text-[11px] block text-center py-4">No hay tareas o paquetes activos.</span>`;
+          container.innerHTML = `<div class="py-5 px-3 text-center space-y-2"><span class="text-slate-400 text-[11px] block">No hay tareas o elementos activos en esta lista.</span><button type="button" onclick="const el=document.getElementById('newListItemInput'); if(el){el.focus();}" class="px-3 py-1.5 rounded-xl bg-theme-soft border border-theme text-theme-main text-[11px] font-bold hover:opacity-90 transition cursor-pointer">+ Añadir primer elemento</button></div>`;
         } else {
           container.innerHTML = activeItems.map((item, idx) => {
             visibleListItemIds.push(item.id);

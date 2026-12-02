@@ -621,6 +621,17 @@ const WorkspacesManager = (function() {
         state.globalDock = JSON.parse(JSON.stringify(nextView.globalDock));
       }
 
+      if (nextView.linkedPalette && typeof applyAccentPalette === 'function') {
+        state.themePalette = nextView.linkedPalette;
+        applyAccentPalette(nextView.linkedPalette);
+      }
+      if (nextView.linkedDensity && state.uiPreferences) {
+        state.uiPreferences.density = nextView.linkedDensity;
+        if (typeof app !== 'undefined' && typeof app.applyUiPreferences === 'function') {
+          app.applyUiPreferences();
+        }
+      }
+
       this.mountActiveWorkspace();
       this.renderNavBar();
       if (typeof app !== 'undefined' && typeof app.renderViewSwitcherUI === 'function') {

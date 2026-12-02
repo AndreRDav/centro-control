@@ -36,7 +36,7 @@
       }
     }
   </script>
-  <link rel="stylesheet" href="styles.css?v=2.9.0-00960fc4" />
+  <link rel="stylesheet" href="styles.css?v=2.9.0-4b688409" />
 </head>
 <body class="min-h-screen text-slate-100 antialiased selection:bg-theme-main selection:text-white transition-colors duration-200">
   <!-- BARRA INTEGRADA MODO EDICIÓN DE TABLERO 12xH (EN FLUJO NORMAL, CERO SOLAPAMIENTO) -->
@@ -2244,6 +2244,10 @@
         <kbd class="px-1.5 py-0.5 rounded border text-[9.5px] font-mono text-stone-500">ESC</kbd>
       </div>
       <div id="commandPaletteResults" class="overflow-y-auto p-2 space-y-1 flex-1"></div>
+      <div class="px-3 py-1.5 border-t border-theme/20 subpanel-bg flex flex-wrap items-center justify-between gap-2 text-[10px] text-stone-500 dark:text-slate-400 font-mono">
+        <span>Ej: <strong class="text-theme-main">gasto 4.5 cafe</strong> · <strong class="text-theme-main">estudio +45m</strong> · <strong class="text-theme-main">kcal 2400</strong></span>
+        <span>↑↓ Navegar · ↵ Ejecutar</span>
+      </div>
     </div>
   </div>
 
@@ -2273,15 +2277,40 @@
   </div>
 
   <!-- POPOVER SELECTOR RÁPIDO DE VISTAS (CARPETAS) -->
-  <div id="viewSwitcherPopover" class="hidden fixed z-[99999] w-72 panel-bg border border-theme rounded-2xl shadow-2xl p-2 space-y-1.5 text-xs select-none">
+  <div id="viewSwitcherPopover" class="hidden fixed z-[99999] w-80 panel-bg border border-theme rounded-2xl shadow-2xl p-2 space-y-1.5 text-xs select-none">
     <div class="px-2 py-1 flex items-center justify-between border-b border-theme/20">
       <span class="font-bold text-[10.5px] uppercase tracking-wider text-stone-500 dark:text-slate-400">Vistas (Carpetas)</span>
-      <button type="button" onclick="app.promptCreateVista()" class="text-[10.5px] font-bold text-theme-main hover:underline cursor-pointer">+ Nueva Vista</button>
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="app.closeViewSwitcherPopover(); app.openViewGalleryModal();" class="text-[10.5px] font-bold text-stone-600 dark:text-slate-300 hover:text-theme-main cursor-pointer">Galería (V)</button>
+        <button type="button" onclick="app.promptCreateVista()" class="text-[10.5px] font-bold text-theme-main hover:underline cursor-pointer">+ Nueva</button>
+      </div>
     </div>
     <div id="viewSwitcherList" class="space-y-1 max-h-64 overflow-y-auto"></div>
     <div class="pt-1.5 border-t border-theme/20 grid grid-cols-2 gap-1.5">
       <button type="button" onclick="app.closeViewSwitcherPopover(); app.openDeviceProfilesModal();" class="py-1.5 px-2 rounded-lg subpanel-bg border border-theme/30 hover:border-theme-main font-bold text-[10.5px] text-stone-700 dark:text-slate-200 cursor-pointer">Gestionar Vistas</button>
       <button type="button" onclick="app.closeViewSwitcherPopover(); app.openActiveAreasModal();" class="py-1.5 px-2 rounded-lg subpanel-bg border border-theme/30 hover:border-theme-main font-bold text-[10.5px] text-theme-main cursor-pointer">Áreas Activas</button>
+    </div>
+  </div>
+
+  <!-- MODAL: GALERÍA VISUAL DE VISTAS Y PRESETS -->
+  <div id="modalViewGallery" onclick="if(event.target===this)app.closeModal('modalViewGallery')" class="fixed inset-0 z-[10008] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="editorial-card panel-bg border border-theme rounded-2xl max-w-3xl w-full p-5 space-y-4 shadow-2xl text-xs max-h-[88vh] flex flex-col">
+      <div class="flex justify-between items-center border-b pb-2.5 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="vector-seal bg-theme-main text-white shadow-xs">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+          </div>
+          <div>
+            <h3 class="font-serif font-bold text-base text-stone-900 dark:text-white">Galería Visual de <span class="italic font-normal">Vistas</span></h3>
+            <span class="text-[10px] text-stone-500 dark:text-slate-400">Cambia de entorno en 1 clic o vincula paleta y densidad opcional por Vista</span>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="app.closeModal('modalViewGallery'); app.promptCreateVista();" class="px-2.5 py-1.5 rounded-lg bg-theme-soft border border-theme text-theme-main font-bold text-[11px] hover:opacity-90 cursor-pointer">+ Nueva Vista</button>
+          <button type="button" onclick="app.closeModal('modalViewGallery')" class="w-7 h-7 rounded-lg subpanel-bg border flex items-center justify-center text-stone-400 hover:text-stone-900 dark:hover:text-white font-bold cursor-pointer">✕</button>
+        </div>
+      </div>
+      <div id="viewGalleryGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 overflow-y-auto pr-1 flex-1 min-h-0"></div>
     </div>
   </div>
 
@@ -2347,7 +2376,8 @@
         <!-- Navegación y Productividad -->
         <div class="p-3 rounded-xl subpanel-bg border space-y-2">
           <div class="font-bold text-[11px] text-theme-main dark:text-theme-main flex items-center gap-1.5">
-            <span>🧭</span> Navegación Principal
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+            <span>Navegación Principal</span>
           </div>
           <div class="space-y-1.5 text-[11px]">
             <div class="flex items-center justify-between">
@@ -2426,8 +2456,26 @@
               <kbd class="kbd px-1.5 py-0.5 rounded font-mono text-[10px] font-bold">N</kbd>
             </div>
             <div class="flex items-center justify-between">
-              <span class="text-stone-700 dark:text-slate-300">Alternar tema (Crema/Dark)</span>
+              <span class="text-stone-700 dark:text-slate-300 font-bold text-theme-main">Paleta de Comandos 2.0</span>
+              <div class="flex items-center gap-1">
+                <kbd class="kbd px-1.5 py-0.5 rounded font-mono text-[10px] font-bold">Ctrl</kbd>
+                <kbd class="kbd px-1.5 py-0.5 rounded font-mono text-[10px] font-bold">K</kbd>
+              </div>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-stone-700 dark:text-slate-300">Cierre del Día Pro</span>
               <kbd class="kbd px-1.5 py-0.5 rounded font-mono text-[10px] font-bold">D</kbd>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-stone-700 dark:text-slate-300">Galería de Vistas</span>
+              <kbd class="kbd px-1.5 py-0.5 rounded font-mono text-[10px] font-bold">V</kbd>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="text-stone-700 dark:text-slate-300">Alternar tema (Crema/Dark)</span>
+              <div class="flex items-center gap-1">
+                <kbd class="kbd px-1 py-0.5 rounded font-mono text-[9px] font-bold">Shift</kbd>
+                <kbd class="kbd px-1.5 py-0.5 rounded font-mono text-[10px] font-bold">T</kbd>
+              </div>
             </div>
             <div class="flex items-center justify-between">
               <span class="text-stone-700 dark:text-slate-300 font-bold text-theme-positive dark:text-theme-positive">Modo Edición / Diseño</span>
@@ -2443,7 +2491,8 @@
         <!-- Modo Zen y Utilidades -->
         <div class="p-3 rounded-xl subpanel-bg border space-y-2 col-span-1 sm:col-span-2">
           <div class="font-bold text-[11px] text-accent-green flex items-center gap-1.5">
-            <span>🧘</span> Modo Zen y Ayuda
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+            <span>Modo Zen y Ayuda</span>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
             <div class="flex items-center justify-between p-1.5 rounded-lg subpanel-bg">
@@ -2928,7 +2977,7 @@
     </button>
 
     <!-- COLUMNA DERECHA PRINCIPAL: VIEWPORT DE LA APP -->
-    <div id="appMainViewport" class="flex-1 min-w-0 w-full p-2 sm:p-4 md:p-6 space-y-4 transition-all duration-200">
+    <div id="appMainViewport" class="flex-1 min-w-0 w-full p-2 sm:p-4 md:p-6 pb-32 sm:pb-24 space-y-4 transition-all duration-200">
 
     <!-- CABECERA PRINCIPAL -->
     <header id="mainAppHeader" class="editorial-card panel-bg border rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-xl sticky top-2 z-40 backdrop-blur-md">
@@ -4354,12 +4403,19 @@
         <div id="dockPomoWindow" class="hidden space-y-3">
           <div class="flex items-center justify-between pb-1.5 border-b border-theme/40">
             <span id="dockPomoPhaseBadge" class="text-[9px] font-mono uppercase font-extrabold px-1.5 py-0.5 rounded bg-theme-soft text-theme-main border border-theme">ENFOQUE</span>
-            <button onclick="app.toggleZen(true)" class="px-2 py-0.5 rounded text-stone-500 hover:text-theme-main text-xs font-semibold" title="Modo Zen Pantalla Completa">Modo Zen</button>
+            <div class="flex items-center gap-1.5">
+              <button id="dockPomoFocusToggle" type="button" onclick="app.togglePomoFocusMode()" class="px-2 py-0.5 rounded-lg border text-[10.5px] font-bold transition cursor-pointer subpanel-bg text-stone-600 dark:text-slate-300 hover:border-theme-main" title="Atenuar distracciones mientras corre el temporizador">Enfoque</button>
+              <button type="button" onclick="app.toggleZen(true)" class="px-2 py-0.5 rounded text-stone-500 hover:text-theme-main text-xs font-semibold cursor-pointer" title="Modo Zen Pantalla Completa">Modo Zen</button>
+            </div>
           </div>
 
-          <!-- Selector Asignatura Dock + Modo Pomodoro -->
+          <!-- Selector Asignatura Dock + Tarea Vinculada + Modo Pomodoro -->
           <div class="space-y-1.5">
             <select id="dockPomoSubject" onchange="app.changePomoSubject(this.value)" class="w-full input-bg border rounded-xl px-2.5 py-1.5 text-xs font-semibold outline-none cursor-pointer"></select>
+            <div class="flex items-center gap-1.5">
+              <select id="dockPomoTaskSelect" onchange="app.linkPomoTask(this.value)" class="flex-1 min-w-0 input-bg border rounded-xl px-2 py-1 text-[11px] font-medium outline-none cursor-pointer" title="Vincular una tarea o entrega a esta sesión"></select>
+              <button id="dockPomoCompleteTaskBtn" type="button" onclick="app.completeLinkedPomoTask()" class="hidden px-2 py-1 rounded-xl bg-theme-positive-soft border border-theme-positive text-theme-positive text-[10.5px] font-bold shrink-0 hover:opacity-90 cursor-pointer" title="Marcar tarea vinculada como completada">✓ Lista</button>
+            </div>
             <div id="dockPomoSubjectStats" class="text-[10px] text-stone-500 dark:text-slate-400 font-mono flex items-center justify-between px-1">
               <span>Semana en asignatura:</span>
               <strong id="dockPomoSubjectHours" class="text-theme-main dark:text-theme-main">0.0h</strong>
@@ -4598,16 +4654,16 @@
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="state-sync.js?v=2.9.0-00960fc4"></script>
-  <script src="widgets-registry.js?v=2.9.0-00960fc4"></script>
-  <script src="polymorphic-cards.js?v=2.9.0-00960fc4"></script>
-  <script src="workspaces.js?v=2.9.0-00960fc4"></script>
-  <script src="grid-engine.js?v=2.9.0-00960fc4"></script>
-  <script src="metrics-engine.js?v=2.9.0-00960fc4"></script>
-  <script src="analytics-charts.js?v=2.9.0-00960fc4"></script>
-  <script src="lists-calendar.js?v=2.9.0-00960fc4"></script>
-  <script src="finance-module.js?v=2.9.0-00960fc4"></script>
-  <script src="app.js?v=2.9.0-00960fc4"></script>
+  <script src="state-sync.js?v=2.9.0-4b688409"></script>
+  <script src="widgets-registry.js?v=2.9.0-4b688409"></script>
+  <script src="polymorphic-cards.js?v=2.9.0-4b688409"></script>
+  <script src="workspaces.js?v=2.9.0-4b688409"></script>
+  <script src="grid-engine.js?v=2.9.0-4b688409"></script>
+  <script src="metrics-engine.js?v=2.9.0-4b688409"></script>
+  <script src="analytics-charts.js?v=2.9.0-4b688409"></script>
+  <script src="lists-calendar.js?v=2.9.0-4b688409"></script>
+  <script src="finance-module.js?v=2.9.0-4b688409"></script>
+  <script src="app.js?v=2.9.0-4b688409"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->

@@ -355,7 +355,7 @@
         if (expContainer) {
           const _prevExpScroll = expContainer.scrollTop;
           if (w.expenses.length === 0) {
-            expContainer.innerHTML = `<span class="text-stone-400 dark:text-slate-500 text-center block py-4 text-xs italic">No hay gastos en esta semana.</span>`;
+            expContainer.innerHTML = `<div class="py-5 px-3 text-center space-y-2"><span class="text-stone-400 dark:text-slate-500 block text-xs italic">No hay gastos registrados en esta semana.</span><button type="button" onclick="const el=document.getElementById('tab3InlineAmount'); if(el){el.focus();} else {app.toggleDockExpense(true);}" class="px-3 py-1.5 rounded-xl bg-theme-soft border border-theme text-theme-main text-[11px] font-bold hover:opacity-90 transition cursor-pointer">+ Registrar primer gasto</button></div>`;
           } else {
             expContainer.innerHTML = [...w.expenses].reverse().map(e => {
               const emoji = (e.category || '📦').split(' ')[0] || '📦';

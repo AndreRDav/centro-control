@@ -1752,6 +1752,41 @@
         const zenSub = document.getElementById('zenSubjectSelect');
         if (zenSub) zenSub.innerHTML = subHtml;
 
+        const dockTaskSel = document.getElementById('dockPomoTaskSelect');
+        if (dockTaskSel) {
+          const pendingTasks = [];
+          ['entregas', 'objetivos', 'notas'].forEach(listKey => {
+            const arr = (state.lists && Array.isArray(state.lists[listKey])) ? state.lists[listKey] : [];
+            arr.forEach(it => {
+              if (it && it.status !== 'completed' && !it.archived) {
+                pendingTasks.push({ listKey, id: it.id, title: it.title || 'Tarea' });
+              }
+            });
+          });
+          const curVal = (p.linkedTaskList && p.linkedTaskId) ? `${p.linkedTaskList}:${p.linkedTaskId}` : '';
+          dockTaskSel.innerHTML = `<option value="">Sin tarea vinculada</option>` + pendingTasks.map(t => {
+            const val = `${t.listKey}:${t.id}`;
+            return `<option value="${escapeHtml(val)}" ${val === curVal ? 'selected' : ''}>${escapeHtml(t.title)}</option>`;
+          }).join('');
+          const doneBtn = document.getElementById('dockPomoCompleteTaskBtn');
+          if (doneBtn) {
+            if (curVal && pendingTasks.some(t => `${t.listKey}:${t.id}` === curVal)) doneBtn.classList.remove('hidden');
+            else doneBtn.classList.add('hidden');
+          }
+        }
+
+        const focusBtn = document.getElementById('dockPomoFocusToggle');
+        if (focusBtn) {
+          if (p.focusModeActive) {
+            focusBtn.className = 'px-2 py-0.5 rounded-lg border text-[10.5px] font-bold transition cursor-pointer bg-theme-main border-theme-main';
+          } else {
+            focusBtn.className = 'px-2 py-0.5 rounded-lg border text-[10.5px] font-bold transition cursor-pointer subpanel-bg text-stone-600 dark:text-slate-300 hover:border-theme-main';
+          }
+        }
+        if (typeof document !== 'undefined' && document.body) {
+          document.body.classList.toggle('focus-mode-active', !!(p.focusModeActive && p.isRunning));
+        }
+
         const w = getActiveWeek();
         const curSubNum = ((w && w.studyBySubject) ? (Number(w.studyBySubject[p.selectedSubject]) || 0) : 0);
         const curSubHours = formatHoursToHMin(curSubNum);
@@ -3312,12 +3347,14 @@
       }
 
       // NOTIFICACIONES TOAST PLANAS Y DIRECTAS (CERO RECURSIÓN)
-      function renderSystemToast(message, type = 'info', duration = 3000) {
+      function renderSystemToast(message, type = 'info', duration = 3000, options = {}) {
         const container = document.getElementById('toastContainer');
         if (!container) {
           console.log('[Toast ' + type + ']:', message);
           return;
         }
+        const typeAlias = { emerald: 'success', indigo: 'info', blue: 'info', amber: 'warning' };
+        const normType = typeAlias[type] || type || 'info';
         const icons = {
           info: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
           success: '<svg class="w-4 h-4 shrink-0 text-theme-positive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
@@ -3326,18 +3363,27 @@
         };
         const borderColors = {
           info: 'border-theme bg-theme-soft text-theme-main shadow-xl border',
-          success: 'border-theme bg-theme-soft text-theme-main shadow-xl border',
-          warning: 'border-theme-accent bg-theme-accent-soft text-theme-accent shadow-xl border',
-          error: 'border-theme-accent bg-theme-accent-soft text-theme-accent shadow-xl border',
-          emerald: 'border-theme bg-theme-soft text-theme-main shadow-xl border',
-          indigo: 'border-theme bg-theme-soft text-theme-main shadow-xl border'
+          success: 'border-theme-positive bg-theme-positive-soft text-theme-positive shadow-xl border',
+          warning: 'border-theme-warning bg-theme-warning-soft text-theme-warning shadow-xl border',
+          error: 'border-theme-negative bg-theme-negative-soft text-theme-negative shadow-xl border'
         };
-        const icon = icons[type] || icons.info;
-        const styleClass = borderColors[type] || borderColors.info;
+        const icon = icons[normType] || icons.info;
+        const styleClass = borderColors[normType] || borderColors.info;
 
         const toast = document.createElement('div');
         toast.className = `p-3 rounded-2xl border shadow-2xl backdrop-blur-md flex items-center gap-2.5 text-xs font-semibold transition-all duration-300 pointer-events-auto cursor-pointer transform translate-y-2 opacity-0 ${styleClass}`;
-        toast.innerHTML = `<span class="shrink-0 flex items-center">${icon}</span><span class="flex-1 leading-snug">${message}</span>`;
+        const hasAction = options && typeof options.onAction === 'function' && options.actionLabel;
+        toast.innerHTML = `<span class="shrink-0 flex items-center">${icon}</span><span class="flex-1 leading-snug">${message}</span>${hasAction ? `<button type="button" class="toast-action-btn px-2 py-0.5 rounded-lg bg-theme-main text-white text-[10px] font-bold shrink-0 hover:opacity-90 transition cursor-pointer">${escapeHtml(options.actionLabel)}</button>` : ''}`;
+        if (hasAction) {
+          const actBtn = toast.querySelector('.toast-action-btn');
+          if (actBtn) {
+            actBtn.onclick = (ev) => {
+              ev.stopPropagation();
+              try { options.onAction(); } catch (_) {}
+              toast.remove();
+            };
+          }
+        }
         toast.onclick = () => {
           toast.classList.add('opacity-0', 'translate-y-2');
           setTimeout(() => toast.remove(), 250);
@@ -3392,8 +3438,8 @@
           return !!(this.dismissedBannersInMemory && this.dismissedBannersInMemory.has(bannerId));
         },
 
-        showToast(message, type = 'info', duration = 3000) {
-          renderSystemToast(message, type, duration);
+        showToast(message, type = 'info', duration = 3000, options = {}) {
+          renderSystemToast(message, type, duration, options);
         },
 
         showConfirm({ title = '¿Estás seguro?', message = '', confirmText = 'Aceptar', cancelText = 'Cancelar', isDanger = false } = {}) {
@@ -3683,6 +3729,81 @@
           if (typeof saveState === 'function') saveState();
         },
 
+        syncPeripheralPanels(openingPanel) {
+          const w = window.innerWidth;
+          if (w >= 1440) return; // En pantallas amplias (>=1440px) conviven libremente ambos laterales
+          if (openingPanel === 'dock') {
+            const leftSb = document.getElementById('workspaceSidebar');
+            if (leftSb && !leftSb.classList.contains('hidden') && !leftSb.classList.contains('sidebar-collapsed')) {
+              this.toggleSidebar(false);
+            }
+          } else if (openingPanel === 'sidebar') {
+            const rightSb = document.getElementById('dockRightSidebar');
+            if (rightSb && !rightSb.classList.contains('hidden')) {
+              this.closeDockSidebar();
+            }
+          }
+        },
+
+        syncDockActivePills() {
+          const dock = document.getElementById('floatingDock');
+          if (!dock) return;
+          dock.querySelectorAll('button, [data-dock-pill-id]').forEach(btn => {
+            btn.classList.remove('dock-pill-active');
+          });
+          if (!this.activeDockTool) return;
+          if (this.activeDockTool === 'pomo') {
+            document.getElementById('dockPomoPill')?.classList.add('dock-pill-active');
+          } else if (this.activeDockTool === 'expense') {
+            document.getElementById('dockExpensePill')?.classList.add('dock-pill-active');
+          } else {
+            dock.querySelector(`[data-dock-pill-id="${this.activeDockTool}"]`)?.classList.add('dock-pill-active');
+          }
+        },
+
+        closeTopOverlay() {
+          // 1. Popovers y menús contextuales abiertos
+          const openPopover = ['#boardCardMenuPopover', '#viewSwitcherPopover', '#palettePopover', '#headerUtilitiesPopover', '#listActionMenuPopover', '#expenseActionMenuPopover', '#habitActionMenuPopover', '#classActionMenuPopover', '#subjectActionMenuPopover', '#workspaceTabActionMenuPopover', '#baseModuleActionMenuPopover']
+            .map(sel => document.querySelector(sel))
+            .find(el => el && !el.classList.contains('hidden'));
+          if (openPopover) {
+            this.closeAllContextMenus();
+            this.closePalettePicker();
+            this.closeViewSwitcherPopover();
+            this.closeHeaderUtilitiesPopover();
+            return true;
+          }
+
+          // 2. Modal visible más alto en el DOM (solo overlays .fixed de primer nivel)
+          const openModals = Array.from(document.querySelectorAll('.fixed[id^="modal"]:not(.hidden), #closeWeekModal:not(.hidden), #backupModal:not(.hidden), #customMuscleModal:not(.hidden), #calendarImportModal:not(.hidden), #zenModal:not(.hidden), #customDatePickerModal:not(.hidden)'));
+          if (openModals.length > 0) {
+            const topModal = openModals[openModals.length - 1];
+            if (topModal.id === 'zenModal') this.toggleZen(false);
+            else if (topModal.id === 'modalPiggy') this.closePiggyModal();
+            else this.closeModal(topModal.id);
+            return true;
+          }
+
+          // 3. Panel lateral del Dock
+          const dockSb = document.getElementById('dockRightSidebar');
+          if (dockSb && !dockSb.classList.contains('hidden') && this.closeDockSidebar) {
+            this.closeDockSidebar();
+            return true;
+          }
+
+          // 4. Cajón de módulos o Modo Diseño
+          const drawer = document.getElementById('widgetsDrawer');
+          if (drawer && !drawer.classList.contains('hidden') && this.closeWidgetsDrawer) {
+            this.closeWidgetsDrawer();
+            return true;
+          }
+          if (state.ui && state.ui.isBoardEditMode && this.toggleBoardEdit) {
+            this.toggleBoardEdit();
+            return true;
+          }
+          return false;
+        },
+
         toggleSidebar(forceOpen = null) {
           const sidebar = document.getElementById('workspaceSidebar');
           const pullTab = document.getElementById('sidebarPullTab');
@@ -3691,6 +3812,7 @@
           const shouldOpen = forceOpen !== null ? forceOpen : !isCurrentlyOpen;
 
           if (shouldOpen) {
+            this.syncPeripheralPanels('sidebar');
             if (window.innerWidth < 1440 && window.GridEngine && typeof window.GridEngine.closeWidgetsDrawer === 'function') {
               window.GridEngine.closeWidgetsDrawer();
             }
@@ -4541,7 +4663,7 @@
             window.WidgetsRegistry.syncAllClones();
           }
           saveState();
-          this.showToast(`Horas de "${sub}": ${num.toFixed(1)}h`, 'blue');
+          this.showToast(`Horas de "${sub}": ${formatHoursToHMin(num)}`, 'info');
         },
 
         adjustSubjectStudyHours(sub, delta) {
@@ -4969,15 +5091,12 @@
           const customBox = document.getElementById('dockRightSidebarCustomContent');
           if (!sidebar) return;
 
+          this.syncPeripheralPanels('dock');
           this.activeDockTool = mode;
           sidebar.classList.remove('hidden');
           document.body.classList.add('dock-sidebar-open');
           this.updateMobileSheetBackdrop();
-
-          // Desactivar pastillas previas
-          document.querySelectorAll('#floatingDock button, #floatingDock [data-dock-pill-id]').forEach(btn => {
-            btn.classList.remove('dock-pill-active');
-          });
+          this.syncDockActivePills();
 
           // Ocultar todos los paneles internos por defecto y aparcar widgets de forma segura sin destruir elementos del tablero
           if (pomoWin) pomoWin.classList.add('hidden');
@@ -5070,9 +5189,7 @@
           this.activeDockTool = null;
           document.body.classList.remove('dock-sidebar-open');
           this.updateMobileSheetBackdrop();
-          document.querySelectorAll('#floatingDock button, #floatingDock [data-dock-pill-id]').forEach(btn => {
-            btn.classList.remove('dock-pill-active');
-          });
+          this.syncDockActivePills();
           const pomoWin = document.getElementById('dockPomoWindow');
           const expWin = document.getElementById('dockExpenseWindow');
           if (pomoWin) pomoWin.classList.add('hidden');
@@ -5223,6 +5340,47 @@
         },
 
         // Pomodoro Timer
+        togglePomoFocusMode() {
+          const p = state.pomo;
+          if (!p) return;
+          p.focusModeActive = !p.focusModeActive;
+          renderPomodoroUI();
+          saveState();
+          this.showToast(p.focusModeActive ? 'Modo Enfoque activado: se atenuará el ruido al iniciar el reloj.' : 'Modo Enfoque desactivado.', 'info', 2000);
+        },
+
+        linkPomoTask(compositeVal) {
+          const p = state.pomo;
+          if (!p) return;
+          if (!compositeVal || !compositeVal.includes(':')) {
+            p.linkedTaskList = null;
+            p.linkedTaskId = null;
+          } else {
+            const idx = compositeVal.indexOf(':');
+            p.linkedTaskList = compositeVal.slice(0, idx);
+            p.linkedTaskId = compositeVal.slice(idx + 1);
+          }
+          renderPomodoroUI();
+          saveState();
+        },
+
+        completeLinkedPomoTask() {
+          const p = state.pomo;
+          if (!p || !p.linkedTaskList || !p.linkedTaskId) return;
+          const arr = state.lists && state.lists[p.linkedTaskList];
+          const item = Array.isArray(arr) ? arr.find(it => it && it.id === p.linkedTaskId) : null;
+          if (item) {
+            if (typeof pushUndo === 'function') pushUndo('Completar tarea');
+            item.status = 'completed';
+            item.completedAt = Date.now();
+            p.linkedTaskId = null;
+            p.linkedTaskList = null;
+            renderApp();
+            saveState();
+            this.showToast(`Tarea completada: "${item.title}"`, 'success', 3000, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
+          }
+        },
+
         togglePomo() {
           const p = state.pomo;
           p.isRunning = !p.isRunning;
@@ -5261,7 +5419,7 @@
           p.effectiveSeconds = 0;
           if (typeof triggerHaptic === 'function') triggerHaptic('success');
           renderPomodoroUI();
-          this.showToast(`¡Se han volcado ${hrs}h a "${sub}" y al total de hoy!`, 'success');
+          this.showToast(`¡Se han volcado ${formatHoursToHMin(hrs)} a "${sub}" y al total de hoy!`, 'success');
         },
 
         setPomoPreset(val) {
@@ -10928,6 +11086,93 @@
           }
         },
 
+        _buildViewWireframeSvg(vista) {
+          const hasSidebar = !!(vista.globalSidebar && vista.globalSidebar.isOpen);
+          const ws = (vista.workspaces && vista.workspaces[0]) || {};
+          const count = Object.keys(ws.grid || {}).length;
+          return `
+            <svg viewBox="0 0 120 56" class="w-full h-14 rounded-lg border border-theme/25 subpanel-bg p-1" aria-hidden="true">
+              ${hasSidebar ? '<rect x="3" y="4" width="22" height="48" rx="3" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-opacity="0.45" stroke-width="0.8"/>' : ''}
+              <rect x="${hasSidebar ? 29 : 4}" y="4" width="${hasSidebar ? 87 : 112}" height="9" rx="2.5" fill="currentColor" fill-opacity="0.16"/>
+              <rect x="${hasSidebar ? 29 : 4}" y="16" width="${count >= 3 ? (hasSidebar ? 42 : 54) : (hasSidebar ? 87 : 112)}" height="28" rx="3" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-opacity="0.3" stroke-width="0.8"/>
+              ${count >= 3 ? `<rect x="${hasSidebar ? 74 : 62}" y="16" width="${hasSidebar ? 42 : 54}" height="28" rx="3" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-opacity="0.3" stroke-width="0.8"/>` : ''}
+              <rect x="34" y="47" width="52" height="5" rx="2.5" fill="currentColor" fill-opacity="0.28"/>
+            </svg>
+          `;
+        },
+
+        openViewGalleryModal() {
+          this.renderViewGalleryModal();
+          this.openModal('modalViewGallery');
+        },
+
+        setVistaLinkedStyle(viewId, field, value) {
+          const wm = window.WorkspacesManager;
+          if (!wm) return;
+          wm.ensureViews();
+          const view = state.views && state.views.items && state.views.items[viewId];
+          if (!view) return;
+          const cleanVal = (!value || value === 'inherit') ? null : value;
+          view[field] = cleanVal;
+          if (state.views.activeViewId === viewId) {
+            if (field === 'linkedPalette' && cleanVal && typeof applyAccentPalette === 'function') {
+              state.themePalette = cleanVal;
+              applyAccentPalette(cleanVal);
+            }
+            if (field === 'linkedDensity' && cleanVal && state.uiPreferences) {
+              state.uiPreferences.density = cleanVal;
+              this.applyUiPreferences();
+            }
+          }
+          if (typeof saveState === 'function') saveState();
+          this.renderViewGalleryModal();
+          this.showToast('Preferencia de Vista actualizada.', 'success', 1600);
+        },
+
+        renderViewGalleryModal() {
+          const grid = document.getElementById('viewGalleryGrid');
+          const wm = window.WorkspacesManager;
+          if (!grid || !wm || !wm.getViewsList) return;
+          const views = wm.getViewsList();
+          const active = wm.getActiveView ? wm.getActiveView() : views[0];
+          const activeId = active ? active.id : 'base';
+          const paletteOptions = (typeof ACCENT_PALETTES !== 'undefined') ? Object.values(ACCENT_PALETTES) : [];
+
+          grid.innerHTML = views.map(v => {
+            const isAct = v.id === activeId;
+            const winCount = Array.isArray(v.workspaces) ? v.workspaces.length : 0;
+            return `
+              <div class="p-3 rounded-xl border transition flex flex-col justify-between gap-2.5 ${isAct ? 'border-theme-main bg-theme-soft/50 shadow-md' : 'subpanel-bg border-theme/25 hover:border-theme-main/60'}">
+                <div class="space-y-2">
+                  <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="font-serif font-bold text-sm text-stone-900 dark:text-white truncate">${escapeHtml(v.name)}</div>
+                      <span class="text-[10px] font-mono text-stone-500 dark:text-slate-400">${winCount} ventanas</span>
+                    </div>
+                    ${isAct ? '<span class="px-2 py-0.5 rounded-full bg-theme-main text-[9.5px] font-bold shrink-0">Activa</span>' : ''}
+                  </div>
+                  <div class="text-theme-main">${this._buildViewWireframeSvg(v)}</div>
+                  <p class="text-[10.5px] text-stone-600 dark:text-slate-400 leading-snug line-clamp-2">${escapeHtml(v.description || 'Vista personalizada')}</p>
+                </div>
+                <div class="space-y-1.5 pt-2 border-t border-theme/15">
+                  <div class="grid grid-cols-2 gap-1.5 text-[10px]">
+                    <select onchange="app.setVistaLinkedStyle('${escapeHtml(v.id)}', 'linkedPalette', this.value)" class="input-bg border rounded-lg px-1.5 py-1 text-[10px] outline-none focus:border-theme-main" title="Paleta vinculada a esta Vista">
+                      <option value="inherit" ${!v.linkedPalette ? 'selected' : ''}>Paleta: Global</option>
+                      ${paletteOptions.map(p => `<option value="${escapeHtml(p.id)}" ${v.linkedPalette === p.id ? 'selected' : ''}>${escapeHtml(p.name.split('&')[0].trim())}</option>`).join('')}
+                    </select>
+                    <select onchange="app.setVistaLinkedStyle('${escapeHtml(v.id)}', 'linkedDensity', this.value)" class="input-bg border rounded-lg px-1.5 py-1 text-[10px] outline-none focus:border-theme-main" title="Densidad vinculada a esta Vista">
+                      <option value="inherit" ${!v.linkedDensity ? 'selected' : ''}>Densidad: Global</option>
+                      <option value="cozy" ${v.linkedDensity === 'cozy' ? 'selected' : ''}>Espacioso</option>
+                      <option value="compact" ${v.linkedDensity === 'compact' ? 'selected' : ''}>Compacto</option>
+                    </select>
+                  </div>
+                  <button type="button" onclick="app.closeModal('modalViewGallery'); app.selectVistaFromPopover('${escapeHtml(v.id)}');" class="w-full py-1.5 rounded-lg font-bold text-[11px] transition cursor-pointer ${isAct ? 'bg-theme-main text-white' : 'panel-bg border border-theme/40 text-theme-main hover:bg-theme-soft'}">${isAct ? 'Vista Actual' : 'Activar Vista'}</button>
+                </div>
+              </div>
+            `;
+          }).join('');
+        },
+
         async promptCreateVista() {
           this.closeViewSwitcherPopover();
           const name = await this.showPrompt({
@@ -11051,6 +11296,65 @@
           return items;
         },
 
+        parseCommandNaturalInput(rawQuery) {
+          const q = String(rawQuery || '').trim();
+          if (!q) return null;
+
+          // 1. gasto <importe|expr> <concepto>
+          const expMatch = q.match(/^gasto\s+([0-9]+(?:[.,][0-9]+)?(?:\s*[+\-*/]\s*[0-9]+(?:[.,][0-9]+)?)*)\s+(.+)$/i);
+          if (expMatch) {
+            const expr = expMatch[1].replace(/,/g, '.');
+            const amount = typeof safeEvalMath === 'function' ? safeEvalMath(expr) : parseFloat(expr);
+            const concept = expMatch[2].trim();
+            if (!isNaN(amount) && amount > 0 && concept) {
+              return {
+                type: 'expense',
+                amount: parseFloat(amount.toFixed(2)),
+                concept,
+                title: `Registrar gasto: ${amount.toFixed(2)} € — "${concept}"`,
+                meta: 'Entrada rápida · Hoy'
+              };
+            }
+          }
+
+          // 2. estudio +45m [asignatura] / estudio +1.5h [asignatura] / estudio 30m [asignatura]
+          const stuMatch = q.match(/^estudio\s+\+?([0-9]+(?:[.,][0-9]+)?)\s*(m|min|h|hr|hrs)?(?:\s+(.+))?$/i);
+          if (stuMatch) {
+            const val = parseFloat(stuMatch[1].replace(',', '.'));
+            const unit = (stuMatch[2] || 'h').toLowerCase();
+            const hours = (unit.startsWith('m')) ? (val / 60) : val;
+            const subjectQuery = (stuMatch[3] || '').trim();
+            if (!isNaN(hours) && hours > 0) {
+              const fmt = (typeof formatHoursToHMin === 'function') ? formatHoursToHMin(hours) : (hours.toFixed(2) + 'h');
+              return {
+                type: 'study',
+                hours: parseFloat(hours.toFixed(4)),
+                subjectQuery,
+                title: `Sumar estudio: +${fmt}${subjectQuery ? ' (' + subjectQuery + ')' : ''}`,
+                meta: 'Entrada rápida · Hoy'
+              };
+            }
+          }
+
+          // 3. kcal 2450 / kcal +350
+          const kcalMatch = q.match(/^kcal\s+(\+?)([0-9]+(?:[.,][0-9]+)?)$/i);
+          if (kcalMatch) {
+            const isDelta = kcalMatch[1] === '+';
+            const value = Math.round(parseFloat(kcalMatch[2].replace(',', '.')));
+            if (!isNaN(value) && value > 0) {
+              return {
+                type: 'kcal',
+                isDelta,
+                value,
+                title: isDelta ? `Sumar +${value} kcal a hoy` : `Fijar calorías de hoy en ${value} kcal`,
+                meta: 'Nutrición · Hoy'
+              };
+            }
+          }
+
+          return null;
+        },
+
         renderCommandPaletteResults(query = '') {
           const box = document.getElementById('commandPaletteResults');
           if (!box) return;
@@ -11060,20 +11364,70 @@
             ? all.filter(it => (it.title + ' ' + it.meta).toLowerCase().includes(q))
             : all.slice(0, 12);
 
+          const parsedNatural = this.parseCommandNaturalInput(query);
+          if (parsedNatural) {
+            matched.unshift({
+              id: 'natural_cmd',
+              title: parsedNatural.title,
+              meta: parsedNatural.meta,
+              isNatural: true,
+              action: () => this._executeNaturalCommand(parsedNatural)
+            });
+          }
+
           this._commandPaletteItems = matched;
           this._commandPaletteIndex = 0;
 
           if (matched.length === 0) {
-            box.innerHTML = `<div class="p-4 text-center text-[11px] text-stone-400">Sin resultados para "${escapeHtml(query)}".</div>`;
+            box.innerHTML = `<div class="p-4 text-center text-[11px] text-stone-400">Sin resultados para "${escapeHtml(query)}". Prueba: <span class="font-mono text-theme-main">gasto 4.5 cafe</span> o <span class="font-mono text-theme-main">estudio +45m</span></div>`;
             return;
           }
 
           box.innerHTML = matched.map((it, idx) => `
             <button type="button" onclick="app.executeCommandPaletteItem(${idx})" class="w-full px-3 py-2 rounded-xl text-left flex items-center justify-between gap-2 transition cursor-pointer ${idx === 0 ? 'bg-theme-soft text-theme-main font-bold border border-theme/30' : 'hover:bg-theme-soft/50 text-stone-800 dark:text-slate-200 font-medium'}">
-              <span class="truncate">${escapeHtml(it.title)}</span>
+              <span class="truncate flex items-center gap-2">${it.isNatural ? '<span class="px-1.5 py-0.5 rounded bg-theme-accent-soft text-theme-accent text-[9.5px] font-mono shrink-0">Rápido</span>' : ''}<span class="truncate">${escapeHtml(it.title)}</span></span>
               <span class="text-[10px] font-mono opacity-70 shrink-0">${escapeHtml(it.meta)}</span>
             </button>
           `).join('');
+        },
+
+        _executeNaturalCommand(cmd) {
+          if (!cmd) return;
+          const dIdx = (new Date().getDay() + 6) % 7;
+          const w = typeof getActiveWeek === 'function' ? getActiveWeek() : null;
+          if (!w) return;
+
+          if (cmd.type === 'expense') {
+            if (typeof pushUndo === 'function') pushUndo('Gasto rápido');
+            if (!Array.isArray(w.expenses)) w.expenses = [];
+            const cat = (typeof inferExpenseCategory === 'function') ? inferExpenseCategory(cmd.concept) : '📦 Otros';
+            w.expenses.push({
+              id: 'exp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+              dayIndex: dIdx,
+              amount: cmd.amount,
+              concept: cmd.concept,
+              category: cat,
+              timestamp: Date.now()
+            });
+            renderApp();
+            saveState();
+            this.showToast(`Gasto registrado: ${cmd.amount.toFixed(2)} € (${cmd.concept})`, 'success', 3500, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
+          } else if (cmd.type === 'study') {
+            if (typeof pushUndo === 'function') pushUndo('Estudio rápido');
+            let sub = 'Estudio General';
+            if (cmd.subjectQuery && Array.isArray(w.subjects)) {
+              const found = w.subjects.find(s => String(s).toLowerCase().includes(cmd.subjectQuery.toLowerCase()));
+              if (found) sub = found;
+            }
+            this.addStudyToDay(dIdx, cmd.hours, sub);
+            this.showToast(`Estudio sumado: +${formatHoursToHMin(cmd.hours)} (${sub})`, 'success', 3500, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
+          } else if (cmd.type === 'kcal') {
+            if (typeof pushUndo === 'function') pushUndo('Calorías');
+            const cur = Number(w.days[dIdx]?.nutritionKcal) || 0;
+            const nextVal = cmd.isDelta ? (cur + cmd.value) : cmd.value;
+            this.commitDayKcal(dIdx, String(nextVal));
+            this.showToast(`Calorías de hoy: ${nextVal} kcal`, 'success', 3500, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
+          }
         },
 
         handleCommandPaletteKey(e) {
@@ -11118,6 +11472,8 @@
           }
         },
 
+        _dailyReviewBaselineScore: null,
+
         openDailyReviewModal() {
           const w = getActiveWeek();
           const bodyEl = document.getElementById('dailyReviewBody');
@@ -11125,54 +11481,121 @@
           const pillEl = document.getElementById('dailyReviewScorePill');
           if (!w || !bodyEl) return;
 
+          const curMetrics = (typeof calculateWeekMetrics === 'function') ? calculateWeekMetrics(w) : { score: 0 };
+          const curScore = Math.round(curMetrics.score || 0);
+          const modalEl = document.getElementById('modalDailyReview');
+          if (!modalEl || modalEl.classList.contains('hidden') || this._dailyReviewBaselineScore === null) {
+            this._dailyReviewBaselineScore = curScore;
+          }
+
           const dIdx = (new Date().getDay() + 6) % 7;
           const day = w.days[dIdx] || {};
           const enabled = w.enabledModules || state.enabledModules || {};
           const dayName = (typeof DAY_FULL !== 'undefined' && DAY_FULL[dIdx]) ? DAY_FULL[dIdx] : (DAYS[dIdx] || 'Hoy');
-          if (subEl) subEl.textContent = `${dayName} · Semana #${w.weekNum} · Revisión rápida`;
+          if (subEl) subEl.textContent = `${dayName} · Semana #${w.weekNum} · Simulador de Score en vivo`;
 
-          const blocks = [];
+          const pendingBlocks = [];
+          const completedBlocks = [];
+
           if (enabled.gym) {
             const gymDone = (day.gym?.sessions || 0) > 0;
-            blocks.push(`<div class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between gap-2"><div><span class="font-bold text-xs">Gimnasio</span><span class="block text-[10px] text-stone-500 dark:text-slate-400">${gymDone ? (day.gym.sessions + ' sesión registrada') : 'Sin sesión hoy'}</span></div><button type="button" onclick="app.cycleGymSessionCount(${dIdx}); app.openDailyReviewModal();" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${gymDone ? 'bg-theme-main text-white border-theme-main' : 'panel-bg text-stone-600 dark:text-slate-300'}">${gymDone ? 'Hecho' : '+ Marcar'}</button></div>`);
+            const html = `<div class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between gap-2"><div><span class="font-bold text-xs">Gimnasio</span><span class="block text-[10px] text-stone-500 dark:text-slate-400">${gymDone ? (day.gym.sessions + ' sesión registrada') : 'Sin sesión hoy'}</span></div><button type="button" onclick="app.cycleGymSessionCount(${dIdx}); app.openDailyReviewModal();" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${gymDone ? 'bg-theme-main border-theme-main' : 'panel-bg text-stone-600 dark:text-slate-300'}">${gymDone ? 'Hecho' : '+ Marcar'}</button></div>`;
+            (gymDone ? completedBlocks : pendingBlocks).push(html);
           }
           if (enabled.run) {
             const runDone = (day.run?.km || 0) > 0;
-            blocks.push(`<div class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between gap-2"><div><span class="font-bold text-xs">Running</span><span class="block text-[10px] text-stone-500 dark:text-slate-400">${runDone ? (day.run.km + ' km registrados') : 'Sin carrera hoy'}</span></div><button type="button" onclick="app.closeModal('modalDailyReview'); app.openCustomRunModal(${dIdx});" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${runDone ? 'bg-theme-main text-white border-theme-main' : 'panel-bg text-stone-600 dark:text-slate-300'}">${runDone ? 'Editar km' : '+ Registrar'}</button></div>`);
+            const html = `<div class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between gap-2"><div><span class="font-bold text-xs">Running</span><span class="block text-[10px] text-stone-500 dark:text-slate-400">${runDone ? (day.run.km + ' km registrados') : 'Sin carrera hoy'}</span></div><button type="button" onclick="app.closeModal('modalDailyReview'); app.openCustomRunModal(${dIdx});" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${runDone ? 'bg-theme-main border-theme-main' : 'panel-bg text-stone-600 dark:text-slate-300'}">${runDone ? 'Editar km' : '+ Registrar'}</button></div>`;
+            (runDone ? completedBlocks : pendingBlocks).push(html);
           }
           if (enabled.nutri) {
             const kcalVal = Number(day.nutritionKcal) || 0;
-            blocks.push(`<div class="p-2.5 rounded-xl subpanel-bg border flex flex-wrap items-center justify-between gap-2"><div><span class="font-bold text-xs">Nutrición</span><span class="block text-[10px] text-stone-500 dark:text-slate-400">Objetivo: ${w.goals?.nutri?.kcal || 2800} kcal</span></div><div class="flex items-center gap-1.5"><input type="text" inputmode="decimal" value="${kcalVal > 0 ? kcalVal : ''}" placeholder="Kcal hoy" onchange="app.commitDayKcal(${dIdx}, this.value); app.openDailyReviewModal();" class="w-24 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none focus:border-theme-main" /></div></div>`);
+            const html = `<div class="p-2.5 rounded-xl subpanel-bg border flex flex-wrap items-center justify-between gap-2"><div><span class="font-bold text-xs">Nutrición</span><span class="block text-[10px] text-stone-500 dark:text-slate-400">Objetivo: ${w.goals?.nutri?.kcal || 2800} kcal</span></div><div class="flex items-center gap-1.5"><input type="text" inputmode="decimal" value="${kcalVal > 0 ? kcalVal : ''}" placeholder="Kcal hoy" onchange="app.commitDayKcal(${dIdx}, this.value); app.openDailyReviewModal();" class="w-24 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none focus:border-theme-main" /></div></div>`;
+            (kcalVal > 0 ? completedBlocks : pendingBlocks).push(html);
           }
           if (enabled.study) {
             const sReal = Number(w.studyRealHours?.[dIdx]) || 0;
             const sPlan = Number(w.studyHoursPlan?.[dIdx]) || 0;
-            blocks.push(`<div class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between gap-2"><div><span class="font-bold text-xs">Estudio</span><span class="block text-[10px] text-stone-500 dark:text-slate-400">${formatHoursToHMin(sReal)} de ${formatHoursToHMin(sPlan)}</span></div><span class="font-mono font-bold text-xs ${sPlan > 0 && sReal >= sPlan ? 'text-theme-positive' : 'text-theme-main'}">${formatHoursToHMin(sReal)}</span></div>`);
+            const studyMet = sPlan > 0 ? (sReal >= sPlan) : (sReal > 0);
+            const html = `<div class="p-2.5 rounded-xl subpanel-bg border flex flex-wrap items-center justify-between gap-2"><div><span class="font-bold text-xs">Estudio</span><span class="block text-[10px] text-stone-500 dark:text-slate-400">${formatHoursToHMin(sReal)} de ${formatHoursToHMin(sPlan)}</span></div><div class="flex items-center gap-1"><button type="button" onclick="app.addStudyToDay(${dIdx}, 0.5, 'Estudio General'); app.openDailyReviewModal();" class="px-2 py-1 rounded-lg panel-bg border text-[10.5px] font-mono font-bold text-theme-main hover:bg-theme-soft cursor-pointer">+30m</button><button type="button" onclick="app.addStudyToDay(${dIdx}, 1, 'Estudio General'); app.openDailyReviewModal();" class="px-2 py-1 rounded-lg panel-bg border text-[10.5px] font-mono font-bold text-theme-main hover:bg-theme-soft cursor-pointer">+1h</button></div></div>`;
+            (studyMet ? completedBlocks : pendingBlocks).push(html);
           }
           if (enabled.budget) {
             const daySpend = (w.expenses || []).filter(e => Number(e.dayIndex) === dIdx).reduce((a, b) => a + Number(b.amount || 0), 0);
-            blocks.push(`<div class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between gap-2"><div><span class="font-bold text-xs">Gastos de Hoy</span><span class="block text-[10px] text-stone-500 dark:text-slate-400">Acumulado: ${daySpend.toFixed(2)} €</span></div><button type="button" onclick="app.closeModal('modalDailyReview'); if(!state.ui)state.ui={}; state.ui.lastExpenseDayIdx=${dIdx}; app.openDockSidebar('expense');" class="px-2.5 py-1 rounded-lg bg-theme-soft border border-theme/40 text-theme-main font-bold text-[11px] cursor-pointer">+ Añadir gasto</button></div>`);
+            pendingBlocks.push(`<div class="p-2.5 rounded-xl subpanel-bg border space-y-2"><div class="flex items-center justify-between gap-2"><div><span class="font-bold text-xs">Gastos de Hoy</span><span class="block text-[10px] text-stone-500 dark:text-slate-400">Acumulado: <span class="font-mono font-bold">${daySpend.toFixed(2)} €</span></span></div></div><div class="flex items-center gap-1.5"><input id="dailyReviewExpAmt" type="text" inputmode="decimal" placeholder="€" class="w-16 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none focus:border-theme-main" /><input id="dailyReviewExpConcept" type="text" placeholder="Concepto rápido..." onkeydown="if(event.key==='Enter'){event.preventDefault(); app.addQuickExpenseFromDailyReview(${dIdx});}" class="flex-1 min-w-0 input-bg border rounded-lg px-2 py-1 text-xs outline-none focus:border-theme-main" /><button type="button" onclick="app.addQuickExpenseFromDailyReview(${dIdx})" class="px-2.5 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main font-bold text-[11px] shrink-0 cursor-pointer">+ Añadir</button></div></div>`);
           }
 
           const customHabits = (state.customHabits || []).filter(h => !h.archived && !h.isReminderOnly);
           if (customHabits.length > 0) {
-            blocks.push(`<div class="space-y-1.5 pt-1"><span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Hábitos de hoy</span><div class="grid grid-cols-2 gap-1.5">${customHabits.map(h => {
+            const habitBtns = customHabits.map(h => {
               const raw = (w.customHabitsData && Array.isArray(w.customHabitsData[h.id])) ? w.customHabitsData[h.id][dIdx] : null;
               const isDone = Array.isArray(raw) ? raw.some(Boolean) : (raw === true || (typeof raw === 'number' && raw > 0));
               return `<button type="button" onclick="app.toggleHabitSlotCheck('${escapeHtml(h.id)}', ${dIdx}, 0); app.openDailyReviewModal();" class="px-2.5 py-1.5 rounded-xl border text-left text-[11px] font-semibold flex items-center justify-between gap-1.5 cursor-pointer ${isDone ? 'bg-theme-soft border-theme-main text-theme-main' : 'subpanel-bg text-stone-600 dark:text-slate-300'}"><span class="truncate">${escapeHtml(h.name || 'Hábito')}</span><span class="font-mono text-[10px]">${isDone ? 'OK' : '—'}</span></button>`;
-            }).join('')}</div></div>`);
+            }).join('');
+            pendingBlocks.push(`<div class="space-y-1.5 pt-1"><span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Hábitos de hoy</span><div class="grid grid-cols-2 gap-1.5">${habitBtns}</div></div>`);
           }
 
-          bodyEl.innerHTML = blocks.join('') || '<div class="p-4 text-center text-stone-400">No hay áreas activas hoy. Activa alguna en Áreas Activas.</div>';
+          const todayIso = new Date().toISOString().split('T')[0];
+          const dueEntregas = ((state.lists && state.lists.entregas) || []).filter(e => e && e.status !== 'completed' && !e.archived && e.date && e.date <= todayIso);
+          if (dueEntregas.length > 0) {
+            pendingBlocks.push(`<div class="space-y-1.5 pt-1"><span class="text-[10px] font-bold uppercase tracking-wider text-theme-accent block">Entregas hoy o vencidas</span>${dueEntregas.slice(0, 4).map(it => `<div class="p-2 rounded-xl bg-theme-accent-soft border border-theme-accent/40 flex items-center justify-between gap-2"><span class="truncate font-semibold text-[11px]">${escapeHtml(it.title)}</span><button type="button" onclick="app.completeDeliveryFromDailyReview('${escapeHtml(it.id)}')" class="px-2 py-0.5 rounded-lg bg-theme-main text-[10.5px] font-bold shrink-0 cursor-pointer">✓ Hecha</button></div>`).join('')}</div>`);
+          }
 
-          if (pillEl && typeof calculateWeekMetrics === 'function') {
-            const m = calculateWeekMetrics(w);
-            pillEl.textContent = `Score Semanal: ${Math.round(m.score || 0)}/100`;
+          let htmlOut = '';
+          if (pendingBlocks.length > 0) {
+            htmlOut += `<div class="space-y-2"><span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Pendientes y registro de hoy</span>${pendingBlocks.join('')}</div>`;
+          }
+          if (completedBlocks.length > 0) {
+            htmlOut += `<div class="space-y-2 pt-2 border-t border-theme/20"><span class="text-[10px] font-bold uppercase tracking-wider text-theme-positive block">Completado hoy</span>${completedBlocks.join('')}</div>`;
+          }
+          bodyEl.innerHTML = htmlOut || '<div class="p-4 text-center text-stone-400">No hay áreas activas hoy. Activa alguna en Áreas Activas.</div>';
+
+          if (pillEl) {
+            const delta = curScore - (this._dailyReviewBaselineScore ?? curScore);
+            const deltaStr = delta > 0 ? ` <span class="text-theme-positive">(+${delta} pts)</span>` : '';
+            pillEl.innerHTML = `Score Semanal: <span class="font-mono">${curScore}/100</span>${deltaStr}`;
           }
           this.openModal('modalDailyReview');
         },
 
+        addQuickExpenseFromDailyReview(dIdx) {
+          const amtEl = document.getElementById('dailyReviewExpAmt');
+          const conEl = document.getElementById('dailyReviewExpConcept');
+          const expr = (amtEl?.value || '').trim().replace(',', '.');
+          const amt = (typeof safeEvalMath === 'function') ? safeEvalMath(expr) : parseFloat(expr);
+          const concept = (conEl?.value || '').trim();
+          if (isNaN(amt) || amt <= 0 || !concept) {
+            return this.showToast('Introduce importe y concepto para el gasto.', 'warning');
+          }
+          const w = getActiveWeek();
+          if (!w) return;
+          if (!Array.isArray(w.expenses)) w.expenses = [];
+          const cat = (typeof inferExpenseCategory === 'function') ? inferExpenseCategory(concept) : '📦 Otros';
+          w.expenses.push({
+            id: 'exp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            dayIndex: dIdx,
+            amount: parseFloat(amt.toFixed(2)),
+            concept,
+            category: cat,
+            timestamp: Date.now()
+          });
+          saveState();
+          this.openDailyReviewModal();
+          this.showToast(`Gasto añadido: ${amt.toFixed(2)} €`, 'success', 1800);
+        },
+
+        completeDeliveryFromDailyReview(itemId) {
+          const arr = state.lists && state.lists.entregas;
+          const item = Array.isArray(arr) ? arr.find(e => e && e.id === itemId) : null;
+          if (!item) return;
+          item.status = 'completed';
+          item.completedAt = Date.now();
+          saveState();
+          this.openDailyReviewModal();
+          this.showToast(`Entrega completada: "${item.title}"`, 'success', 1800);
+        },
+
         finishDailyReview() {
+          this._dailyReviewBaselineScore = null;
           this.closeModal('modalDailyReview');
           renderApp();
           saveState();
@@ -11944,8 +12367,17 @@
         } else if (e.key.toLowerCase() === 't' && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
           if (isShortcutsOpen) app.closeModal('modalShortcuts');
-          app.returnToActiveWeek();
-          app.scrollToToday();
+          if (e.shiftKey) {
+            app.toggleTheme();
+          } else {
+            app.returnToActiveWeek();
+            app.scrollToToday();
+          }
+        } else if (e.key.toLowerCase() === 'v' && !e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
+          if (isShortcutsOpen) app.closeModal('modalShortcuts');
+          if (typeof app.openViewGalleryModal === 'function') app.openViewGalleryModal();
+          else app.toggleViewSwitcherPopover();
         } else if (e.key.toLowerCase() === 'b' && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
           if (isShortcutsOpen) app.closeModal('modalShortcuts');
@@ -11968,7 +12400,8 @@
           app.toggleDockExpense();
         } else if (e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
-          app.toggleTheme();
+          if (isShortcutsOpen) app.closeModal('modalShortcuts');
+          app.openDailyReviewModal();
         } else if (e.key.toLowerCase() === 'z' && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
           if (isShortcutsOpen) app.closeModal('modalShortcuts');
@@ -11990,44 +12423,9 @@
         } else if (e.key === 'Escape') {
           if (selectedListItemIds.size > 0 || selectionModeActive) {
             app.clearListSelection();
+            return;
           }
-          app.closeAllContextMenus();
-          app.closePiggyModal();
-          app.closeModal('modalShortcuts');
-          app.closeModal('modalAddFixedItem');
-          app.closeModal('modalCustomConfirm');
-          app.closeModal('modalCustomPrompt');
-          app.closeModal('modalSubjectStudyStats');
-          app.closeModal('modalKpi1Blocks');
-          app.closeModal('modalKpi3Attendance');
-          app.closeModal('modalKpi4Budget');
-          app.closeModal('modalBulkEditListItems');
-          app.toggleZen(false);
-          if (app.closeDockSidebar) app.closeDockSidebar();
-          if (app.closeWidgetsDrawer) app.closeWidgetsDrawer();
-          if (state.ui && state.ui.isBoardEditMode && app.toggleBoardEdit) {
-            app.toggleBoardEdit();
-          }
-          app.closeModal('closeWeekModal');
-          app.closeModal('backupModal');
-          app.closeModal('customMuscleModal');
-          app.closeModal('modalAddClassSchedule');
-          app.closeModal('modalMuscleInspector');
-          app.closeModal('modalEditExpense');
-          app.closeModal('modalEditListItem');
-          app.closeModal('calendarImportModal');
-          app.closeModal('modalCustomRun');
-          app.closeModal('modalSubjectPrompt');
-          app.closeModal('modalSubtaskPrompt');
-          app.closeModal('modalSubtaskSeriesPrompt');
-          app.closeModal('modalSmartDuplicate');
-          app.closeModal('modalCommandPalette');
-          app.closeModal('modalDailyReview');
-          app.closeModal('modalActiveAreas');
-          app.closeModal('modalDeviceProfiles');
-          app.closePalettePicker();
-          app.closeViewSwitcherPopover();
-          app.closeHeaderUtilitiesPopover();
+          app.closeTopOverlay();
         }
       });
 
@@ -12154,7 +12552,7 @@
             if (!h.icon && h.iconId) h.icon = h.iconId;
           });
         }
-        applyAccentPalette(state.themePalette || 'emerald');
+        applyAccentPalette(state.themePalette || 'blue_red');
         app.switchTab(state.activeTab || 1);
         renderApp();
         if (typeof app.renderViewSwitcherUI === 'function') app.renderViewSwitcherUI();
@@ -12195,6 +12593,14 @@
         _resizeBackdropTimer = setTimeout(() => {
           if (typeof app !== 'undefined' && typeof app.updateMobileSheetBackdrop === 'function') {
             app.updateMobileSheetBackdrop();
+          }
+          if (window.innerWidth >= 1024 && window.innerWidth < 1440 && typeof app !== 'undefined') {
+            const leftSb = document.getElementById('workspaceSidebar');
+            const rightSb = document.getElementById('dockRightSidebar');
+            const bothOpen = leftSb && !leftSb.classList.contains('hidden') && !leftSb.classList.contains('sidebar-collapsed') && rightSb && !rightSb.classList.contains('hidden');
+            if (bothOpen && typeof app.toggleSidebar === 'function') {
+              app.toggleSidebar(false);
+            }
           }
         }, 80);
       });

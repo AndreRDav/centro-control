@@ -26,6 +26,7 @@ const PolymorphicCards = (function() {
       }
 
       el.setAttribute('data-card-aspect', aspect);
+      this.updateCardWidthTier(el);
 
       // Adaptación específica para el panel de 4 KPIs
       if (cardId === 'kpiGridContainer' || cardId === 'topKpisWrapper') {
@@ -107,6 +108,17 @@ const PolymorphicCards = (function() {
       const rowPitch = 52; // 40px fila + 12px gap
       const calculated = Math.ceil((naturalHeight + 12) / rowPitch);
       return Math.max(2, calculated);
+    },
+
+    // Sincroniza el nivel real de anchura en píxeles (narrow / medium / wide)
+    updateCardWidthTier(cardEl) {
+      if (!cardEl || !cardEl.getBoundingClientRect) return 'wide';
+      const w = cardEl.clientWidth || cardEl.getBoundingClientRect().width || 0;
+      let tier = 'wide';
+      if (w > 0 && w <= 420) tier = 'narrow';
+      else if (w > 420 && w <= 720) tier = 'medium';
+      cardEl.setAttribute('data-card-width-tier', tier);
+      return tier;
     },
 
     // Aplica distribución vertical armónica cuando una tarjeta tiene altura extra

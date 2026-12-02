@@ -2186,6 +2186,9 @@ var GridEngine = {
             };
             container.appendChild(pill);
           });
+          if (typeof app !== 'undefined' && typeof app.syncDockActivePills === 'function') {
+            app.syncDockActivePills();
+          }
         },
 
         toggleDockCustomWindow(widgetId) {
@@ -3035,6 +3038,9 @@ var GridEngine = {
               const nextW = entry ? Math.round(entry.contentRect.width) : (gridEl.clientWidth || 0);
               if (Math.abs(nextW - lastWidth) >= 2) {
                 lastWidth = nextW;
+                if (window.PolymorphicCards && typeof window.PolymorphicCards.updateCardWidthTier === 'function') {
+                  gridEl.querySelectorAll('.editorial-card').forEach(c => window.PolymorphicCards.updateCardWidthTier(c));
+                }
                 if (typeof app !== 'undefined' && typeof app.updateTodayDensityTier === 'function') {
                   try { app.updateTodayDensityTier(); } catch (_) {}
                 }
