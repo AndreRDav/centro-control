@@ -228,6 +228,72 @@
         }
       }
 
+      // CÁLCULO CONTABLE REAL UNIFICADO (Disponible del mes, Hucha Libre, Metas y Ahorro Neto)
+      function computeFinancialSummary(st, activeWeek) {
+        const s = (st && st.financeSettings) || {};
+        const now = new Date();
+        const curYear = now.getFullYear();
+        const curMonth = now.getMonth();
+
+        const freePiggy = Number(st && st.piggyBank && st.piggyBank.balance) || 0;
+        const goalsTotal = ((st && st.savingsGoals) || []).reduce((acc, g) => acc + (Number(g && g.saved) || 0), 0);
+        const totalSavings = Number((freePiggy + goalsTotal).toFixed(2));
+
+        const history = (st && st.piggyBank && Array.isArray(st.piggyBank.history)) ? st.piggyBank.history : [];
+        let monthDeposits = 0;
+        let monthWithdrawals = 0;
+        history.forEach(h => {
+          if (!h || !h.date) return;
+          const d = new Date(h.date);
+          if (d.getFullYear() !== curYear || d.getMonth() !== curMonth) return;
+          // Las transferencias internas Hucha <-> Meta no alteran el ahorro neto mensual
+          if (h.type === 'transfer_to_goal' || h.type === 'transfer_from_goal') return;
+          const netVal = (h.type === 'goal_direct') ? (Number(h.goalDelta) || 0) : (Number(h.amount) || 0);
+          if (netVal >= 0) monthDeposits += netVal;
+          else monthWithdrawals += Math.abs(netVal);
+        });
+        const monthNetSavings = Number((monthDeposits - monthWithdrawals).toFixed(2));
+
+        const fixedItems = (st && Array.isArray(st.monthlyFixedItems)) ? st.monthlyFixedItems : [];
+        const fixedTotal = Number(fixedItems.reduce((acc, it) => acc + (Number(it && it.amount) || 0), 0).toFixed(2));
+
+        let monthExpenses = 0;
+        const weeksObj = (st && st.weeks) || {};
+        Object.values(weeksObj).forEach(wk => {
+          if (!wk || !Array.isArray(wk.expenses)) return;
+          wk.expenses.forEach(e => {
+            if (!e) return;
+            if (e.timestamp) {
+              const ed = new Date(e.timestamp);
+              if (ed.getFullYear() === curYear && ed.getMonth() === curMonth) {
+                monthExpenses += Number(e.amount) || 0;
+              }
+            } else if (activeWeek && wk.weekNum === activeWeek.weekNum) {
+              monthExpenses += Number(e.amount) || 0;
+            }
+          });
+        });
+        monthExpenses = Number(monthExpenses.toFixed(2));
+
+        const monthlyIncome = Number(s.monthlyIncome) || 0;
+        const monthAvailable = monthlyIncome > 0
+          ? Number((monthlyIncome - fixedTotal - monthExpenses - Math.max(0, monthNetSavings)).toFixed(2))
+          : null;
+
+        return {
+          freePiggy: Number(freePiggy.toFixed(2)),
+          goalsTotal: Number(goalsTotal.toFixed(2)),
+          totalSavings,
+          monthDeposits: Number(monthDeposits.toFixed(2)),
+          monthWithdrawals: Number(monthWithdrawals.toFixed(2)),
+          monthNetSavings,
+          fixedTotal,
+          monthExpenses,
+          monthlyIncome,
+          monthAvailable
+        };
+      }
+
       // RENDER PESTAÑA 3: FINANZAS PRO
       function renderTab3() {
         const w = getActiveWeek();
@@ -247,21 +313,32 @@
         const antThInp = document.getElementById('tab3AntThreshold');
         if (antThInp) antThInp.value = s.antThreshold;
 
-        // Saldo, Meta Mensual de Ahorro y Evolución de Fondo (Hucha)
-        const piggyBal = Number(state.piggyBank.balance) || 0;
+        // Resumen Contable Real: Disponible del mes, Hucha Libre, Patrimonio Total y Ahorro Neto
+        const finSum = computeFinancialSummary(state, w);
+        const piggyBal = finSum.freePiggy;
         const piggyBalDisplay = document.getElementById('tab3PiggyBalanceDisplay');
         if (piggyBalDisplay) piggyBalDisplay.textContent = `${piggyBal.toFixed(2)} €`;
 
-        const savingsGoal = Number(s.monthlySavingsGoal) || 100;
-        const now = new Date();
-        const curYear = now.getFullYear();
-        const curMonth = now.getMonth();
-        const monthDeposits = (state.piggyBank.history || []).filter(h => {
-          const d = new Date(h.date);
-          return d.getFullYear() === curYear && d.getMonth() === curMonth && h.amount > 0;
-        }).reduce((sum, h) => sum + h.amount, 0);
+        const availEl = document.getElementById('tab3FinAvailableDisplay');
+        const availFormEl = document.getElementById('tab3FinAvailableFormula');
+        if (availEl) {
+          if (finSum.monthAvailable === null) {
+            availEl.textContent = 'Sin ingreso';
+            availEl.className = 'text-base font-extrabold font-mono text-stone-400 dark:text-slate-500';
+            if (availFormEl) availFormEl.textContent = 'Configura tus ingresos mensuales abajo';
+          } else {
+            availEl.textContent = `${finSum.monthAvailable.toFixed(2)} €`;
+            availEl.className = `text-xl font-extrabold font-mono ${finSum.monthAvailable >= 0 ? 'text-stone-900 dark:text-white' : 'text-theme-negative'}`;
+            if (availFormEl) availFormEl.textContent = `${finSum.monthlyIncome.toFixed(0)}€ − ${finSum.fixedTotal.toFixed(0)}€ fijos − ${finSum.monthExpenses.toFixed(0)}€ gastos − ${Math.max(0, finSum.monthNetSavings).toFixed(0)}€ ahorro`;
+          }
+        }
+        const totalSavEl = document.getElementById('tab3TotalSavingsDisplay');
+        if (totalSavEl) totalSavEl.textContent = `${finSum.totalSavings.toFixed(2)} €`;
+        const goalsTotEl = document.getElementById('tab3GoalsTotalDisplay');
+        if (goalsTotEl) goalsTotEl.textContent = `${finSum.freePiggy.toFixed(2)} € Hucha + ${finSum.goalsTotal.toFixed(2)} € Metas`;
 
-        const goalPct = savingsGoal > 0 ? Math.min(100, Math.round((monthDeposits / savingsGoal) * 100)) : 0;
+        const savingsGoal = Number(s.monthlySavingsGoal) || 100;
+        const goalPct = savingsGoal > 0 ? Math.max(0, Math.min(100, Math.round((finSum.monthNetSavings / savingsGoal) * 100))) : 0;
         const goalPctEl = document.getElementById('tab3PiggyGoalPct');
         const progBarEl = document.getElementById('tab3PiggyProgressBar');
         const monthSavingsEl = document.getElementById('tab3PiggyMonthSavings');
@@ -271,11 +348,50 @@
 
         if (goalPctEl) goalPctEl.textContent = `${goalPct}%`;
         if (progBarEl) progBarEl.style.width = `${goalPct}%`;
-        if (monthSavingsEl) monthSavingsEl.textContent = `${monthDeposits.toFixed(2)} € acumulados`;
+        if (monthSavingsEl) {
+          const sign = finSum.monthNetSavings > 0 ? '+' : '';
+          monthSavingsEl.textContent = `${sign}${finSum.monthNetSavings.toFixed(2)} € netos (+${finSum.monthDeposits.toFixed(0)}€ / −${finSum.monthWithdrawals.toFixed(0)}€)`;
+        }
         if (goalTargetEl) goalTargetEl.textContent = `Meta: ${savingsGoal.toFixed(2)} €`;
 
         const historyCount = (state.piggyBank.history || []).length;
         if (histCountEl) histCountEl.textContent = `${historyCount} movimientos`;
+
+        // Historial trazable unificado (últimos 8 movimientos)
+        const ledgerEl = document.getElementById('tab3PiggyLedgerList');
+        if (ledgerEl) {
+          if (historyCount === 0) {
+            ledgerEl.innerHTML = `<span class="text-[11px] text-stone-400 dark:text-slate-500 italic block py-1">Aún no hay movimientos en la hucha ni en tus metas.</span>`;
+          } else {
+            const typeMeta = {
+              deposit: { label: 'Ingreso', cls: 'bg-theme-positive-soft text-theme-positive' },
+              withdraw: { label: 'Retiro', cls: 'bg-theme-negative-soft text-theme-negative' },
+              transfer_to_goal: { label: 'Hucha → Meta', cls: 'bg-theme-soft text-theme-main' },
+              transfer_from_goal: { label: 'Meta → Hucha', cls: 'bg-theme-soft text-theme-main' },
+              goal_direct: { label: 'Meta directo', cls: 'bg-theme-positive-soft text-theme-positive' }
+            };
+            ledgerEl.innerHTML = [...state.piggyBank.history].reverse().slice(0, 8).map(h => {
+              const tKey = h.type || ((Number(h.amount) || 0) >= 0 ? 'deposit' : 'withdraw');
+              const tm = typeMeta[tKey] || typeMeta.deposit;
+              const displayAmt = (tKey === 'goal_direct') ? (Number(h.goalDelta) || 0) : (tKey === 'transfer_to_goal' ? Math.abs(Number(h.amount) || 0) : (Number(h.amount) || 0));
+              const dStr = h.date ? new Date(h.date).toLocaleDateString('es-ES', { day: '2-digit', month: 'short' }) : '';
+              const signStr = (tKey === 'transfer_to_goal' || tKey === 'transfer_from_goal') ? '' : (displayAmt >= 0 ? '+' : '');
+              return `
+                <div class="hairline-row flex items-center justify-between gap-2 py-1.5 px-1 text-[11px]">
+                  <div class="flex items-center gap-1.5 min-w-0">
+                    <span class="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold shrink-0 ${tm.cls}">${tm.label}</span>
+                    <span class="truncate font-semibold text-stone-800 dark:text-slate-200">${escapeHtml(h.note || 'Movimiento')}</span>
+                    <span class="text-[9.5px] font-mono text-stone-400 shrink-0">${dStr}</span>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span class="font-mono font-bold ${displayAmt < 0 ? 'text-theme-negative' : 'text-theme-positive'}">${signStr}${displayAmt.toFixed(2)} €</span>
+                    <button type="button" onclick="app.deletePiggyHistoryEntry('${escapeHtml(h.id)}')" class="text-stone-400 hover:text-theme-negative text-[10px] px-1 cursor-pointer" title="Eliminar y revertir movimiento">✕</button>
+                  </div>
+                </div>
+              `;
+            }).join('');
+          }
+        }
 
         if (sparkContainer) {
           if (historyCount === 0) {
@@ -566,5 +682,6 @@
 
 
 if (typeof window !== 'undefined') {
-  window.FinanceModule = { renderQuickExpensesUI, findLearnedCategoryForConcept, applyLearnedCategoryToSelect, getMatchingExpenseConcepts, renderDockExpenseDaySummary, renderDockExpenseUI, updateBulkToolbar, renderTab3, renderSavingsGoals };
+  window.computeFinancialSummary = computeFinancialSummary;
+  window.FinanceModule = { computeFinancialSummary, renderQuickExpensesUI, findLearnedCategoryForConcept, applyLearnedCategoryToSelect, getMatchingExpenseConcepts, renderDockExpenseDaySummary, renderDockExpenseUI, updateBulkToolbar, renderTab3, renderSavingsGoals };
 }

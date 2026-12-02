@@ -164,7 +164,7 @@ const WorkspacesManager = (function() {
           order: 1,
           grid: {
             topKpisWrapper: { col: 1, colSpan: 12, row: 1, rowSpan: 2, minRows: 2, isPinned: false, compact: false },
-            todayFocusContainer: { col: 1, colSpan: 12, row: 3, rowSpan: 14, minRows: 12, isPinned: false, compact: false }
+            todayFocusContainer: { col: 1, colSpan: 12, row: 3, rowSpan: 11, minRows: 10, isPinned: false, compact: false }
           },
           sidebarWidgets: [],
           dockWidgets: []
@@ -175,9 +175,9 @@ const WorkspacesManager = (function() {
           iconSvg: ICONS.list,
           order: 2,
           grid: {
-            notesMiniCalendarPanel: { col: 1, colSpan: 6, row: 1, rowSpan: 6, isPinned: false, compact: false },
-            interactiveListsPanel: { col: 7, colSpan: 6, row: 1, rowSpan: 7, isPinned: false, compact: false },
-            tab1RecentExpensesBar: { col: 1, colSpan: 6, row: 7, rowSpan: 3, isPinned: false, compact: false }
+            interactiveListsPanel: { col: 1, colSpan: 7, row: 1, rowSpan: 10, isPinned: false, compact: false },
+            notesMiniCalendarPanel: { col: 8, colSpan: 5, row: 1, rowSpan: 6, isPinned: false, compact: false },
+            tab1RecentExpensesBar: { col: 8, colSpan: 5, row: 7, rowSpan: 4, isPinned: false, compact: false }
           },
           sidebarWidgets: [],
           dockWidgets: []
@@ -188,10 +188,10 @@ const WorkspacesManager = (function() {
           iconSvg: ICONS.finance,
           order: 3,
           grid: {
-            tab3BudgetConfigCard: { col: 1, colSpan: 6, row: 1, rowSpan: 6, isPinned: false, compact: false },
-            tab3SavingsGoalsCard: { col: 7, colSpan: 6, row: 1, rowSpan: 6, isPinned: false, compact: false },
-            tab3ExpensesTableCard: { col: 1, colSpan: 12, row: 7, rowSpan: 5, isPinned: false, compact: false },
-            tab3PiggyCard: { col: 1, colSpan: 12, row: 12, rowSpan: 6, isPinned: false, compact: false }
+            tab3PiggyCard: { col: 1, colSpan: 12, row: 1, rowSpan: 7, isPinned: false, compact: false },
+            tab3BudgetConfigCard: { col: 1, colSpan: 6, row: 8, rowSpan: 6, isPinned: false, compact: false },
+            tab3SavingsGoalsCard: { col: 7, colSpan: 6, row: 8, rowSpan: 6, isPinned: false, compact: false },
+            tab3ExpensesTableCard: { col: 1, colSpan: 12, row: 14, rowSpan: 6, isPinned: false, compact: false }
           },
           sidebarWidgets: [],
           dockWidgets: []
@@ -210,8 +210,8 @@ const WorkspacesManager = (function() {
           dockWidgets: []
         }
       ],
-      globalSidebar: { isOpen: false, position: 'left', widgets: ['interactiveListsPanel'] },
-      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill', 'interactiveListsPanel', 'notesMiniCalendarPanel'] }
+      globalSidebar: { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: ['interactiveListsPanel', 'notesMiniCalendarPanel'] },
+      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill'] }
     },
     student: {
       id: 'student',
@@ -260,8 +260,8 @@ const WorkspacesManager = (function() {
           dockWidgets: []
         }
       ],
-      globalSidebar: { isOpen: true, position: 'left', widgets: ['interactiveListsPanel'] },
-      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill', 'notesMiniCalendarPanel', 'tab4StudyAuditSection'] }
+      globalSidebar: { isOpen: true, position: 'left', width: 320, boxStates: {}, widgets: ['interactiveListsPanel', 'notesMiniCalendarPanel'] },
+      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill'] }
     },
     athlete: {
       id: 'athlete',
@@ -310,8 +310,8 @@ const WorkspacesManager = (function() {
           dockWidgets: []
         }
       ],
-      globalSidebar: { isOpen: true, position: 'left', widgets: ['tab4AnatomyCard'] },
-      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill', 'tab4RunningRadarCard', 'notesMiniCalendarPanel'] }
+      globalSidebar: { isOpen: true, position: 'left', width: 320, boxStates: {}, widgets: ['tab4AnatomyCard', 'notesMiniCalendarPanel'] },
+      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill'] }
     },
     finance: {
       id: 'finance',
@@ -361,8 +361,8 @@ const WorkspacesManager = (function() {
           dockWidgets: []
         }
       ],
-      globalSidebar: { isOpen: true, position: 'left', widgets: ['tab1RecentExpensesBar'] },
-      globalDock: { widgets: ['dockExpensePill', 'tab3PiggyCard', 'tab3SavingsGoalsCard'] }
+      globalSidebar: { isOpen: true, position: 'left', width: 320, boxStates: {}, widgets: ['tab1RecentExpensesBar', 'notesMiniCalendarPanel'] },
+      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill'] }
     },
     minimal: {
       id: 'minimal',
@@ -410,8 +410,8 @@ const WorkspacesManager = (function() {
       suggestedModules: { gym: true, run: true, study: true, academic: true, nutri: true, budget: true },
       workspacesDesktop: FACTORY_WORKSPACES_DESKTOP,
       workspacesMobile: FACTORY_WORKSPACES_MOBILE,
-      globalSidebar: { isOpen: true, position: 'left', widgets: ['interactiveListsPanel'] },
-      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill', 'notesMiniCalendarPanel', 'tab1RecentExpensesBar'] }
+      globalSidebar: { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: ['interactiveListsPanel', 'notesMiniCalendarPanel'] },
+      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill'] }
     }
   };
 
@@ -482,7 +482,7 @@ const WorkspacesManager = (function() {
         state.views.items = {};
       }
 
-      const needsTemplateV2Refresh = state.views.layoutVersion !== 3;
+      const needsTemplateV2Refresh = state.views.layoutVersion !== 4;
 
       // Asegurar todas las plantillas de serie presentes en la biblioteca de Vistas
       Object.keys(VISTA_TEMPLATES).forEach(key => {
@@ -498,7 +498,7 @@ const WorkspacesManager = (function() {
       });
 
       if (needsTemplateV2Refresh) {
-        state.views.layoutVersion = 3;
+        state.views.layoutVersion = 4;
         const curView = state.views.items[state.views.activeViewId || 'base'] || state.views.items.base;
         if (curView) {
           state.workspaces = JSON.parse(JSON.stringify(curView.workspaces || []));
@@ -1112,25 +1112,82 @@ const WorkspacesManager = (function() {
 
       const sidebarContainer = document.getElementById('sidebarWidgetsContainer');
       const sidebar = document.getElementById('workspaceSidebar');
+      if (sidebar && state.globalSidebar) {
+        const sbW = Math.max(260, Math.min(480, Number(state.globalSidebar.width) || 320));
+        document.documentElement.style.setProperty('--sidebar-width', sbW + 'px');
+      }
       if (sidebarContainer) {
+        // Desempaquetar widgets reales alojados dentro de .sidebar-box-shell antes de re-montar
+        Array.from(sidebarContainer.querySelectorAll('.sidebar-box-body > *')).forEach(inner => {
+          if (inner.getAttribute('data-is-clone') === 'true') {
+            inner.remove();
+          } else if (inner.id && window.WidgetsRegistry) {
+            window.WidgetsRegistry.parkWidget(inner.id);
+          }
+        });
         Array.from(sidebarContainer.children).forEach(child => {
-          if (child.getAttribute('data-is-clone') === 'true') {
+          if (child.classList.contains('sidebar-box-shell')) {
+            child.remove();
+          } else if (child.getAttribute('data-is-clone') === 'true') {
             child.remove();
           } else if (child.id && (!sidebarWidgets.includes(child.id) || activeWidgets[child.id])) {
             window.WidgetsRegistry.parkWidget(child.id);
           }
         });
 
-        sidebarWidgets.forEach(widgetId => {
+        const boxStates = (state.globalSidebar && state.globalSidebar.boxStates) || {};
+        sidebarWidgets.forEach((widgetId, idx) => {
+          const def = (window.WidgetsRegistry && window.WidgetsRegistry.getWidgetDef) ? window.WidgetsRegistry.getWidgetDef(widgetId) : { name: widgetId };
+          const bs = boxStates[widgetId] || { collapsed: (idx > 0 && sidebarWidgets.length > 1), size: 'auto', heightPx: null };
+
+          const shell = document.createElement('div');
+          shell.className = 'sidebar-box-shell';
+          shell.setAttribute('data-sb-widget', widgetId);
+          shell.setAttribute('data-sb-collapsed', bs.collapsed ? 'true' : 'false');
+          shell.setAttribute('data-sb-size', bs.heightPx ? 'custom' : (bs.size || 'auto'));
+
+          const bar = document.createElement('div');
+          bar.className = 'px-2.5 py-1.5 flex items-center justify-between gap-1.5 border-b border-theme/15 text-[10.5px] select-none';
+          const sz = bs.heightPx ? 'custom' : (bs.size || 'auto');
+          bar.innerHTML = `
+            <button type="button" onclick="app.toggleSidebarBoxCollapse('${widgetId}')" class="flex items-center gap-1.5 font-bold text-stone-700 dark:text-slate-200 truncate cursor-pointer hover:text-theme-main">
+              <span class="font-mono text-[10px] opacity-70">${bs.collapsed ? '▸' : '▾'}</span>
+              <span class="truncate">${def.name || widgetId}</span>
+            </button>
+            <div class="flex items-center gap-0.5 shrink-0 font-mono text-[9px]">
+              <button type="button" onclick="app.setSidebarBoxSize('${widgetId}', 's')" class="px-1.5 py-0.5 rounded ${sz === 's' ? 'bg-theme-main text-white font-bold' : 'text-stone-500 dark:text-slate-400 hover:bg-theme-soft'} cursor-pointer" title="Altura compacta">S</button>
+              <button type="button" onclick="app.setSidebarBoxSize('${widgetId}', 'm')" class="px-1.5 py-0.5 rounded ${sz === 'm' ? 'bg-theme-main text-white font-bold' : 'text-stone-500 dark:text-slate-400 hover:bg-theme-soft'} cursor-pointer" title="Altura media">M</button>
+              <button type="button" onclick="app.setSidebarBoxSize('${widgetId}', 'auto')" class="px-1.5 py-0.5 rounded ${sz === 'auto' ? 'bg-theme-main text-white font-bold' : 'text-stone-500 dark:text-slate-400 hover:bg-theme-soft'} cursor-pointer" title="Altura automática">Auto</button>
+            </div>
+          `;
+
+          const body = document.createElement('div');
+          body.className = 'sidebar-box-body';
+          if (bs.heightPx && !bs.collapsed) {
+            body.style.height = bs.heightPx + 'px';
+          }
+
           let sEl;
           if (activeWidgets[widgetId] && window.WidgetsRegistry.mountWidgetClone) {
-            sEl = window.WidgetsRegistry.mountWidgetClone(widgetId, sidebarContainer, 'sidebar');
+            sEl = window.WidgetsRegistry.mountWidgetClone(widgetId, body, 'sidebar');
           } else {
-            sEl = window.WidgetsRegistry.mountWidget(widgetId, sidebarContainer);
+            sEl = window.WidgetsRegistry.mountWidget(widgetId, body);
           }
           if (sEl) {
             sEl.setAttribute('data-cols', '3');
           }
+
+          const vHandle = document.createElement('div');
+          vHandle.className = 'sidebar-box-vresize';
+          vHandle.title = 'Arrastra para ajustar la altura de esta caja';
+          vHandle.onpointerdown = (ev) => {
+            if (typeof app !== 'undefined' && app.startSidebarBoxVResize) app.startSidebarBoxVResize(ev, widgetId);
+          };
+
+          shell.appendChild(bar);
+          shell.appendChild(body);
+          shell.appendChild(vHandle);
+          sidebarContainer.appendChild(shell);
         });
         if (window.WidgetsRegistry && window.WidgetsRegistry.syncAllClones) {
           window.WidgetsRegistry.syncAllClones();

@@ -177,6 +177,14 @@ var GridEngine = {
           const prevManualCompactAttr = cardEl.getAttribute('data-manual-compact');
           if (prevManualCompactAttr !== null) cardEl.removeAttribute('data-manual-compact');
 
+          // Congelar la altura del grid padre y el scrollY para evitar saltos al medir desde el fondo
+          const savedScrollY = (typeof window !== 'undefined') ? window.scrollY : 0;
+          const parentGrid = (cardEl.parentElement && (cardEl.parentElement.id === 'workspaceGrid' || cardEl.parentElement.id === 'tab1MainGrid')) ? cardEl.parentElement : null;
+          const prevParentMinH = parentGrid ? parentGrid.style.minHeight : '';
+          if (parentGrid && parentGrid.offsetHeight > 0) {
+            parentGrid.style.minHeight = parentGrid.offsetHeight + 'px';
+          }
+
           const prevGridRow = cardEl.style.gridRow;
           const prevAlignSelf = cardEl.style.alignSelf;
           const prevHeight = cardEl.style.height;
@@ -266,6 +274,13 @@ var GridEngine = {
           cardEl.style.maxHeight = prevMaxHeight;
           cardEl.style.overflowY = prevOverflowY;
           prevOverlayDisplay.forEach(item => { item.el.style.display = item.d; });
+
+          if (parentGrid) {
+            parentGrid.style.minHeight = prevParentMinH;
+          }
+          if (typeof window !== 'undefined' && Math.abs(window.scrollY - savedScrollY) > 1) {
+            window.scrollTo(window.scrollX, savedScrollY);
+          }
 
           // En grid-auto-rows:40px + gap:12px, N filas = 52*N - 12px. Sumar +10 (<=12) evita oscilaciones de +1 fila.
           const requiredRows = Math.ceil(Math.max(0, naturalHeightPx + 10) / 52);
@@ -749,20 +764,24 @@ var GridEngine = {
               this.resolveGridCollisions(layout, null);
             }
 
+            // Nivelación armónica de alturas en bandas compartidas y relleno de huecos sin vecina (fuera de Modo Diseño)
+            const balancedExtras = this.balanceGridRows(layout, !this.isBoardEditMode());
+
             Object.keys(layout).forEach(id => {
               const el = document.getElementById(id);
               if (el) {
                 const cfg = layout[id];
-                const validCol = Math.max(1, Math.min(12, parseInt(cfg.col, 10) || 1));
-                const validColSpan = Math.max(3, Math.min(13 - validCol, parseInt(cfg.colSpan, 10) || 6));
+                const bInfo = balancedExtras[id] || {};
+                const validCol = Math.max(1, Math.min(12, parseInt(bInfo.renderCol || cfg.col, 10) || 1));
+                const validColSpan = Math.max(3, Math.min(13 - validCol, parseInt(bInfo.renderColSpan || cfg.colSpan, 10) || 6));
                 const validRow = Math.max(1, parseInt(cfg.row, 10) || 1);
                 const st = rowStates[id] || this.computeEffectiveRowState(id, cfg, cfg.minRows);
-                const validRowSpan = st.rowSpan;
+                const validRowSpan = bInfo.renderRowSpan || st.rowSpan;
 
-                cfg.col = validCol;
-                cfg.colSpan = validColSpan;
+                cfg.col = Math.max(1, Math.min(12, parseInt(cfg.col, 10) || 1));
+                cfg.colSpan = Math.max(3, Math.min(13 - cfg.col, parseInt(cfg.colSpan, 10) || 6));
                 cfg.row = validRow;
-                cfg.rowSpan = validRowSpan;
+                cfg.rowSpan = st.rowSpan;
 
                 const isManualRows = (st.manualRows !== null);
                 el.setAttribute('data-manual-rows', isManualRows ? 'true' : 'false');
@@ -785,8 +804,8 @@ var GridEngine = {
                 }
 
                 if (window.PolymorphicCards) {
-                  window.PolymorphicCards.updateCardAspect(id, cfg.colSpan, validRowSpan);
-                  window.PolymorphicCards.applyVerticalJustification(el, !!st.hasExtra);
+                  window.PolymorphicCards.updateCardAspect(id, validColSpan, validRowSpan);
+                  window.PolymorphicCards.applyVerticalJustification(el, !!(st.hasExtra || bInfo.expandedVertically));
                 }
               }
             });
@@ -807,6 +826,63 @@ var GridEngine = {
           } finally {
             setTimeout(() => { this._isApplyingGridLayout = false; }, 0);
           }
+        },
+
+        // NIVELACIÓN ARMÓNICA DE FILAS Y RELLENO DE HUECOS HUÉRFANOS (ZERO-GAP LAYOUT)
+        balanceGridRows(layout, allowFill = true) {
+          const result = {};
+          if (!layout || !allowFill) return result;
+          const entries = Object.keys(layout).map(id => ({ id, cfg: layout[id] }));
+          if (entries.length === 0) return result;
+
+          // 1. Rellenar filas huérfanas (si una tarjeta no manual queda sola en su banda vertical con colSpan < 12)
+          entries.forEach(item => {
+            const c = item.cfg;
+            const rStart = c.row || 1;
+            const rEnd = rStart + (c.rowSpan || 4);
+            const hasVerticalNeighbor = entries.some(other => {
+              if (other.id === item.id) return false;
+              const oStart = other.cfg.row || 1;
+              const oEnd = oStart + (other.cfg.rowSpan || 4);
+              return Math.max(rStart, oStart) < Math.min(rEnd, oEnd);
+            });
+            if (!hasVerticalNeighbor && !c.manualColSpan && !c.isPinned && (c.colSpan || 12) < 12) {
+              result[item.id] = Object.assign(result[item.id] || {}, { renderCol: 1, renderColSpan: 12 });
+            }
+          });
+
+          // 2. Nivelar alturas de tarjetas que arrancan en la misma fila y no tienen obstáculo debajo
+          const byStartRow = {};
+          entries.forEach(item => {
+            const r = item.cfg.row || 1;
+            if (!byStartRow[r]) byStartRow[r] = [];
+            byStartRow[r].push(item);
+          });
+          Object.values(byStartRow).forEach(group => {
+            if (group.length < 2) return;
+            const maxSpan = Math.max(...group.map(g => g.cfg.rowSpan || 4));
+            group.forEach(item => {
+              const curSpan = item.cfg.rowSpan || 4;
+              if (curSpan >= maxSpan) return;
+              const cStart = item.cfg.col || 1;
+              const cEnd = cStart + (item.cfg.colSpan || 6);
+              const targetEnd = (item.cfg.row || 1) + maxSpan;
+              const blockedBelow = entries.some(other => {
+                if (other.id === item.id) return false;
+                const oCStart = other.cfg.col || 1;
+                const oCEnd = oCStart + (other.cfg.colSpan || 6);
+                const colsOverlap = Math.max(cStart, oCStart) < Math.min(cEnd, oCEnd);
+                if (!colsOverlap) return false;
+                const oRStart = other.cfg.row || 1;
+                return oRStart >= (item.cfg.row || 1) + curSpan && oRStart < targetEnd;
+              });
+              if (!blockedBelow) {
+                result[item.id] = Object.assign(result[item.id] || {}, { renderRowSpan: maxSpan, expandedVertically: true });
+              }
+            });
+          });
+
+          return result;
         },
 
         isBoardEditMode() {
@@ -2990,38 +3066,46 @@ var GridEngine = {
         scheduleGridAutoFit() {
           if (this._isApplyingGridLayout || this._isDraggingOrResizing || this.isBoardEditMode()) return;
           if (typeof window !== 'undefined' && window.innerWidth < 1024) return;
-          if (this._autoFitRafId) return;
+          if (this._autoFitDebounceTimer) clearTimeout(this._autoFitDebounceTimer);
 
-          this._autoFitRafId = requestAnimationFrame(() => {
-            this._autoFitRafId = null;
-            if (this._isApplyingGridLayout || this._isDraggingOrResizing || this.isBoardEditMode()) return;
-            if (typeof window !== 'undefined' && window.innerWidth < 1024) return;
+          this._autoFitDebounceTimer = setTimeout(() => {
+            this._autoFitDebounceTimer = null;
+            if (this._autoFitRafId) return;
+            this._autoFitRafId = requestAnimationFrame(() => {
+              this._autoFitRafId = null;
+              if (this._isApplyingGridLayout || this._isDraggingOrResizing || this.isBoardEditMode()) return;
+              if (typeof window !== 'undefined' && window.innerWidth < 1024) return;
 
-            const tabKey = 'tab' + (state.activeTab || 1);
-            const layout = this.getGridLayout(tabKey);
-            if (!layout) return;
+              const tabKey = 'tab' + (state.activeTab || 1);
+              const layout = this.getGridLayout(tabKey);
+              if (!layout) return;
 
-            let needsRelayout = false;
-            Object.keys(layout).forEach(id => {
-              const el = document.getElementById(id);
-              if (el && el.offsetParent !== null) {
-                const natural = this.measureNaturalRows(el);
-                if (natural > 0) {
-                  const st = this.computeEffectiveRowState(id, layout[id], natural);
-                  if (layout[id].minRows !== natural || layout[id].rowSpan !== st.rowSpan) {
-                    layout[id].minRows = natural;
-                    layout[id].rowSpan = st.rowSpan;
-                    layout[id].manualRows = st.manualRows;
-                    needsRelayout = true;
+              const savedY = window.scrollY;
+              let needsRelayout = false;
+              Object.keys(layout).forEach(id => {
+                const el = document.getElementById(id);
+                if (el && el.offsetParent !== null) {
+                  const natural = this.measureNaturalRows(el);
+                  if (natural > 0) {
+                    const st = this.computeEffectiveRowState(id, layout[id], natural);
+                    if (layout[id].minRows !== natural || layout[id].rowSpan !== st.rowSpan) {
+                      layout[id].minRows = natural;
+                      layout[id].rowSpan = st.rowSpan;
+                      layout[id].manualRows = st.manualRows;
+                      needsRelayout = true;
+                    }
                   }
+                }
+              });
+
+              if (needsRelayout) {
+                this.applyGridLayout(tabKey);
+                if (Math.abs(window.scrollY - savedY) > 1) {
+                  window.scrollTo(window.scrollX, savedY);
                 }
               }
             });
-
-            if (needsRelayout) {
-              this.applyGridLayout(tabKey);
-            }
-          });
+          }, 120);
         },
 
         initGridAutoObservers() {
@@ -3062,9 +3146,12 @@ var GridEngine = {
                 )) {
                   return false;
                 }
-                // Ignorar cambios directos de atributos en las tarjetas raíz hechos por GridEngine
-                if (m.type === 'attributes' && t && t.classList && t.classList.contains('editorial-card') && t.parentElement === gridEl) {
-                  return false;
+                // Ignorar cambios directos de atributos en tarjetas raíz, barras de progreso o timers
+                if (m.type === 'attributes') {
+                  if (m.attributeName === 'style') return false;
+                  if (t && t.classList && t.classList.contains('editorial-card') && t.parentElement === gridEl) {
+                    return false;
+                  }
                 }
                 return true;
               });
@@ -3076,7 +3163,7 @@ var GridEngine = {
               childList: true,
               subtree: true,
               attributes: true,
-              attributeFilter: ['class', 'style']
+              attributeFilter: ['class']
             });
           }
         },

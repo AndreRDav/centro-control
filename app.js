@@ -1753,38 +1753,77 @@
         if (zenSub) zenSub.innerHTML = subHtml;
 
         const dockTaskSel = document.getElementById('dockPomoTaskSelect');
-        if (dockTaskSel) {
+        const focusTaskSel = document.getElementById('focusStageTaskSelect');
+        if (dockTaskSel || focusTaskSel) {
           const pendingTasks = [];
           ['entregas', 'objetivos', 'notas'].forEach(listKey => {
             const arr = (state.lists && Array.isArray(state.lists[listKey])) ? state.lists[listKey] : [];
             arr.forEach(it => {
               if (it && it.status !== 'completed' && !it.archived) {
-                pendingTasks.push({ listKey, id: it.id, title: it.title || 'Tarea' });
+                pendingTasks.push({ listKey, id: it.id, title: it.title || 'Tarea', item: it });
               }
             });
           });
           const curVal = (p.linkedTaskList && p.linkedTaskId) ? `${p.linkedTaskList}:${p.linkedTaskId}` : '';
-          dockTaskSel.innerHTML = `<option value="">Sin tarea vinculada</option>` + pendingTasks.map(t => {
+          const optHtml = `<option value="">Sin tarea vinculada</option>` + pendingTasks.map(t => {
             const val = `${t.listKey}:${t.id}`;
             return `<option value="${escapeHtml(val)}" ${val === curVal ? 'selected' : ''}>${escapeHtml(t.title)}</option>`;
           }).join('');
+          if (dockTaskSel) dockTaskSel.innerHTML = optHtml;
+          if (focusTaskSel) focusTaskSel.innerHTML = optHtml;
+
+          const activeEntry = pendingTasks.find(t => `${t.listKey}:${t.id}` === curVal);
           const doneBtn = document.getElementById('dockPomoCompleteTaskBtn');
-          if (doneBtn) {
-            if (curVal && pendingTasks.some(t => `${t.listKey}:${t.id}` === curVal)) doneBtn.classList.remove('hidden');
-            else doneBtn.classList.add('hidden');
+          const stageDoneBtn = document.getElementById('focusStageCompleteTaskBtn');
+          if (doneBtn) doneBtn.classList.toggle('hidden', !activeEntry);
+          if (stageDoneBtn) stageDoneBtn.classList.toggle('hidden', !activeEntry);
+
+          // Render detalle + subtareas interactivas en Escenario de Foco
+          const detailBox = document.getElementById('focusStageTaskDetail');
+          const addSubRow = document.getElementById('focusStageAddSubtaskRow');
+          if (detailBox) {
+            if (!activeEntry) {
+              detailBox.innerHTML = `<p class="text-[11px] text-stone-400 dark:text-slate-500 italic">Elige una tarea o entrega arriba para fijarla como objetivo de este bloque y tachar pasos sin salir del enfoque.</p>`;
+              if (addSubRow) addSubRow.classList.add('hidden');
+            } else {
+              const it = activeEntry.item;
+              const children = Array.isArray(it.children) ? it.children : [];
+              const doneKids = children.filter(c => c && c.status === 'completed').length;
+              detailBox.innerHTML = `
+                <div class="space-y-2">
+                  <div>
+                    <div class="font-bold text-sm text-stone-900 dark:text-white leading-snug">${escapeHtml(it.title)}</div>
+                    ${it.note ? `<p class="text-[11px] text-stone-500 dark:text-slate-400 mt-0.5">${escapeHtml(it.note)}</p>` : ''}
+                    ${it.date ? `<span class="inline-block mt-1 px-2 py-0.5 rounded-full bg-theme-soft text-theme-main font-mono text-[10px] font-bold">Fecha: ${escapeHtml(it.date)}</span>` : ''}
+                  </div>
+                  <div class="pt-2 border-t border-theme/15 space-y-1.5">
+                    <div class="flex items-center justify-between text-[10px] font-mono text-stone-500 dark:text-slate-400">
+                      <span class="uppercase font-bold">Subtareas / Pasos</span>
+                      <span>${doneKids}/${children.length}</span>
+                    </div>
+                    ${children.length === 0
+                      ? `<p class="text-[10.5px] text-stone-400 italic">Sin pasos todavía. Añade uno abajo para dividir la sesión.</p>`
+                      : `<div class="space-y-1 max-h-44 overflow-y-auto pr-1">${children.map(ch => {
+                          const isDone = ch.status === 'completed';
+                          return `<button type="button" onclick="app.toggleFocusSubtask('${escapeHtml(ch.id)}')" class="w-full px-2.5 py-1.5 rounded-lg border text-left text-[11px] flex items-center gap-2 transition cursor-pointer ${isDone ? 'bg-theme-positive-soft border-theme-positive/40 text-theme-positive line-through opacity-80' : 'panel-bg border-theme/20 text-stone-800 dark:text-slate-200 hover:border-theme-main'}"><span class="font-mono text-[10px] font-bold shrink-0">${isDone ? '✓' : '○'}</span><span class="truncate">${escapeHtml(ch.title || 'Paso')}</span></button>`;
+                        }).join('')}</div>`
+                    }
+                  </div>
+                </div>
+              `;
+              if (addSubRow) addSubRow.classList.remove('hidden');
+            }
           }
         }
 
-        const focusBtn = document.getElementById('dockPomoFocusToggle');
-        if (focusBtn) {
-          if (p.focusModeActive) {
-            focusBtn.className = 'px-2 py-0.5 rounded-lg border text-[10.5px] font-bold transition cursor-pointer bg-theme-main border-theme-main';
-          } else {
-            focusBtn.className = 'px-2 py-0.5 rounded-lg border text-[10.5px] font-bold transition cursor-pointer subpanel-bg text-stone-600 dark:text-slate-300 hover:border-theme-main';
-          }
-        }
-        if (typeof document !== 'undefined' && document.body) {
-          document.body.classList.toggle('focus-mode-active', !!(p.focusModeActive && p.isRunning));
+        // Actualizar Anillo SVG del Escenario de Foco
+        const ringEl = document.getElementById('focusStageRingProgress');
+        if (ringEl) {
+          const totalSecs = Math.max(60, ((p.phase === 'work' ? p.studyMin : p.restMin) || 25) * 60);
+          const ratio = Math.max(0, Math.min(1, p.timeLeft / totalSecs));
+          const circ = 2 * Math.PI * 120; // 753.98
+          ringEl.style.strokeDashoffset = String((circ * (1 - ratio)).toFixed(2));
+          ringEl.style.stroke = p.phase === 'work' ? 'var(--theme-main, #2563EB)' : 'var(--theme-accent, #EF4444)';
         }
 
         const w = getActiveWeek();
@@ -3729,6 +3768,101 @@
           if (typeof saveState === 'function') saveState();
         },
 
+        startSidebarWidthResize(e) {
+          if (!e || window.innerWidth < 1024) return;
+          e.preventDefault();
+          const startX = e.clientX;
+          const curW = Math.max(260, Math.min(480, Number(state.globalSidebar?.width) || 320));
+          document.body.style.cursor = 'ew-resize';
+          document.body.style.userSelect = 'none';
+
+          const onMove = (ev) => {
+            const nextW = Math.max(260, Math.min(480, Math.round(curW + (ev.clientX - startX))));
+            document.documentElement.style.setProperty('--sidebar-width', nextW + 'px');
+            if (state.globalSidebar) state.globalSidebar.width = nextW;
+          };
+          const onUp = () => {
+            document.body.style.cursor = '';
+            document.body.style.userSelect = '';
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            if (window.GridEngine && window.GridEngine.applyGridLayout) window.GridEngine.applyGridLayout();
+            if (typeof saveUiOnly === 'function') saveUiOnly();
+            else saveState();
+          };
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+        },
+
+        resetSidebarWidth() {
+          if (state.globalSidebar) state.globalSidebar.width = 320;
+          document.documentElement.style.setProperty('--sidebar-width', '320px');
+          if (window.GridEngine && window.GridEngine.applyGridLayout) window.GridEngine.applyGridLayout();
+          if (typeof saveUiOnly === 'function') saveUiOnly();
+          else saveState();
+          this.showToast('Ancho del panel lateral restablecido a 320px.', 'info', 1600);
+        },
+
+        toggleSidebarBoxCollapse(widgetId) {
+          if (!state.globalSidebar) state.globalSidebar = { isOpen: true, width: 320, boxStates: {}, widgets: [] };
+          if (!state.globalSidebar.boxStates) state.globalSidebar.boxStates = {};
+          const cur = state.globalSidebar.boxStates[widgetId] || { collapsed: false, size: 'auto', heightPx: null };
+          cur.collapsed = !cur.collapsed;
+          state.globalSidebar.boxStates[widgetId] = cur;
+          if (window.WorkspacesManager && window.WorkspacesManager.mountActiveWorkspace) {
+            window.WorkspacesManager.mountActiveWorkspace({ skipGridApply: true });
+          }
+          if (typeof saveUiOnly === 'function') saveUiOnly();
+          else saveState();
+        },
+
+        setSidebarBoxSize(widgetId, size) {
+          if (!state.globalSidebar) state.globalSidebar = { isOpen: true, width: 320, boxStates: {}, widgets: [] };
+          if (!state.globalSidebar.boxStates) state.globalSidebar.boxStates = {};
+          const cur = state.globalSidebar.boxStates[widgetId] || { collapsed: false, size: 'auto', heightPx: null };
+          cur.collapsed = false;
+          cur.size = size;
+          cur.heightPx = null;
+          state.globalSidebar.boxStates[widgetId] = cur;
+          if (window.WorkspacesManager && window.WorkspacesManager.mountActiveWorkspace) {
+            window.WorkspacesManager.mountActiveWorkspace({ skipGridApply: true });
+          }
+          if (typeof saveUiOnly === 'function') saveUiOnly();
+          else saveState();
+        },
+
+        startSidebarBoxVResize(e, widgetId) {
+          if (!e) return;
+          e.preventDefault();
+          const shell = document.querySelector(`.sidebar-box-shell[data-sb-widget="${widgetId}"]`);
+          const body = shell ? shell.querySelector('.sidebar-box-body') : null;
+          if (!shell || !body) return;
+          const startY = e.clientY;
+          const startH = body.getBoundingClientRect().height || 260;
+          document.body.style.cursor = 'ns-resize';
+          document.body.style.userSelect = 'none';
+
+          const onMove = (ev) => {
+            const nextH = Math.max(140, Math.min(760, Math.round(startH + (ev.clientY - startY))));
+            shell.setAttribute('data-sb-size', 'custom');
+            body.style.height = nextH + 'px';
+            if (state.globalSidebar) {
+              if (!state.globalSidebar.boxStates) state.globalSidebar.boxStates = {};
+              state.globalSidebar.boxStates[widgetId] = { collapsed: false, size: 'custom', heightPx: nextH };
+            }
+          };
+          const onUp = () => {
+            document.body.style.cursor = '';
+            document.body.style.userSelect = '';
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            if (typeof saveUiOnly === 'function') saveUiOnly();
+            else saveState();
+          };
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+        },
+
         syncPeripheralPanels(openingPanel) {
           const w = window.innerWidth;
           if (w >= 1440) return; // En pantallas amplias (>=1440px) conviven libremente ambos laterales
@@ -3756,6 +3890,8 @@
             document.getElementById('dockPomoPill')?.classList.add('dock-pill-active');
           } else if (this.activeDockTool === 'expense') {
             document.getElementById('dockExpensePill')?.classList.add('dock-pill-active');
+          } else if (this.activeDockTool === 'task') {
+            document.getElementById('dockQuickTaskPill')?.classList.add('dock-pill-active');
           } else {
             dock.querySelector(`[data-dock-pill-id="${this.activeDockTool}"]`)?.classList.add('dock-pill-active');
           }
@@ -5088,6 +5224,7 @@
           const iconEl = document.getElementById('dockRightSidebarIcon');
           const pomoWin = document.getElementById('dockPomoWindow');
           const expWin = document.getElementById('dockExpenseWindow');
+          const taskWin = document.getElementById('dockQuickTaskWindow');
           const customBox = document.getElementById('dockRightSidebarCustomContent');
           if (!sidebar) return;
 
@@ -5101,6 +5238,7 @@
           // Ocultar todos los paneles internos por defecto y aparcar widgets de forma segura sin destruir elementos del tablero
           if (pomoWin) pomoWin.classList.add('hidden');
           if (expWin) expWin.classList.add('hidden');
+          if (taskWin) taskWin.classList.add('hidden');
           if (customBox) {
             customBox.classList.add('hidden');
             Array.from(customBox.children).forEach(child => {
@@ -5139,6 +5277,15 @@
             renderDockExpenseUI();
             setTimeout(() => {
               const inp = document.getElementById('dockExpenseAmount');
+              if (inp) inp.focus();
+            }, 60);
+          } else if (mode === 'task') {
+            if (taskWin) taskWin.classList.remove('hidden');
+            if (titleEl) titleEl.textContent = 'Nueva Tarea Rápida';
+            if (iconEl) iconEl.innerHTML = `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`;
+            this.syncDockActivePills();
+            setTimeout(() => {
+              const inp = document.getElementById('dockQuickTaskTitle');
               if (inp) inp.focus();
             }, 60);
           } else {
@@ -5192,8 +5339,10 @@
           this.syncDockActivePills();
           const pomoWin = document.getElementById('dockPomoWindow');
           const expWin = document.getElementById('dockExpenseWindow');
+          const taskWin = document.getElementById('dockQuickTaskWindow');
           if (pomoWin) pomoWin.classList.add('hidden');
           if (expWin) expWin.classList.add('hidden');
+          if (taskWin) taskWin.classList.add('hidden');
           const customBox = document.getElementById('dockRightSidebarCustomContent');
           if (customBox) {
             customBox.classList.add('hidden');
@@ -5233,6 +5382,48 @@
           } else if (forceOpen === true || (forceOpen === null && (!isVisible || this.activeDockTool !== 'pomo'))) {
             this.openDockSidebar('pomo');
           }
+        },
+
+        toggleDockQuickTask(forceOpen = null) {
+          const sidebar = document.getElementById('dockRightSidebar');
+          const isVisible = sidebar && !sidebar.classList.contains('hidden');
+          if (forceOpen === false || (forceOpen === null && isVisible && this.activeDockTool === 'task')) {
+            this.closeDockSidebar();
+          } else {
+            this.openDockSidebar('task');
+          }
+        },
+
+        submitDockQuickTask() {
+          const listKey = document.getElementById('dockQuickTaskList')?.value || 'entregas';
+          const titleEl = document.getElementById('dockQuickTaskTitle');
+          const dateEl = document.getElementById('dockQuickTaskDate');
+          const noteEl = document.getElementById('dockQuickTaskNote');
+          const title = (titleEl?.value || '').trim();
+          if (!title) {
+            this.showToast('Escribe un título para la tarea.', 'warning');
+            if (titleEl) titleEl.focus();
+            return;
+          }
+          pushUndo('Añadir tarea rápida');
+          if (!state.lists || typeof state.lists !== 'object') state.lists = { entregas: [], notas: [], compras: [], objetivos: [] };
+          if (!Array.isArray(state.lists[listKey])) state.lists[listKey] = [];
+          state.lists[listKey].unshift({
+            id: 'li_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            title,
+            note: (noteEl?.value || '').trim(),
+            date: (dateEl?.value || '').trim() || '',
+            pinned: false,
+            status: 'pending',
+            children: []
+          });
+          if (titleEl) titleEl.value = '';
+          if (noteEl) noteEl.value = '';
+          if (dateEl) dateEl.value = '';
+          renderApp();
+          saveState();
+          this.showToast(`Tarea añadida: "${title}"`, 'success', 3000, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
+          if (titleEl) titleEl.focus();
         },
 
         toggleDockExpense(forceOpen = null) {
@@ -5340,13 +5531,58 @@
         },
 
         // Pomodoro Timer
-        togglePomoFocusMode() {
-          const p = state.pomo;
-          if (!p) return;
-          p.focusModeActive = !p.focusModeActive;
+        openFocusStage() {
+          if (this.closeDockSidebar) this.closeDockSidebar();
+          if (state && state.pomo) state.pomo.focusModeActive = true;
+          this.toggleZen(true);
           renderPomodoroUI();
+        },
+
+        togglePomoFocusMode() {
+          const zenModal = document.getElementById('zenModal');
+          const isOpen = zenModal && !zenModal.classList.contains('hidden');
+          if (isOpen) {
+            if (state && state.pomo) state.pomo.focusModeActive = false;
+            this.toggleZen(false);
+          } else {
+            this.openFocusStage();
+          }
+        },
+
+        toggleFocusSubtask(subId) {
+          const p = state.pomo;
+          if (!p || !p.linkedTaskList || !p.linkedTaskId) return;
+          const arr = state.lists && state.lists[p.linkedTaskList];
+          const parent = Array.isArray(arr) ? arr.find(it => it && it.id === p.linkedTaskId) : null;
+          if (!parent || !Array.isArray(parent.children)) return;
+          const child = parent.children.find(c => c && c.id === subId);
+          if (!child) return;
+          child.status = child.status === 'completed' ? 'pending' : 'completed';
+          renderPomodoroUI();
+          if (typeof renderListsTree === 'function') renderListsTree();
           saveState();
-          this.showToast(p.focusModeActive ? 'Modo Enfoque activado: se atenuará el ruido al iniciar el reloj.' : 'Modo Enfoque desactivado.', 'info', 2000);
+        },
+
+        addFocusSubtask() {
+          const inp = document.getElementById('focusStageNewSubtaskInput');
+          const title = (inp?.value || '').trim();
+          const p = state.pomo;
+          if (!title || !p || !p.linkedTaskList || !p.linkedTaskId) return;
+          const arr = state.lists && state.lists[p.linkedTaskList];
+          const parent = Array.isArray(arr) ? arr.find(it => it && it.id === p.linkedTaskId) : null;
+          if (!parent) return;
+          if (!Array.isArray(parent.children)) parent.children = [];
+          parent.children.push({
+            id: 'sub_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+            title,
+            status: 'pending',
+            children: []
+          });
+          if (inp) inp.value = '';
+          renderPomodoroUI();
+          if (typeof renderListsTree === 'function') renderListsTree();
+          saveState();
+          if (inp) inp.focus();
         },
 
         linkPomoTask(compositeVal) {
@@ -8913,7 +9149,12 @@
 
           const submitBtn = document.getElementById('piggyModalSubmitBtn');
           submitBtn.textContent = isDeposit ? 'Ingresar en Hucha' : 'Retirar de Hucha';
-          submitBtn.className = isDeposit ? 'px-5 py-2 rounded-xl bg-theme-main hover:opacity-95 text-white font-bold shadow-md border border-theme/60 active:translate-y-0.5 transition' : 'px-5 py-2 rounded-xl bg-theme-accent hover:opacity-95 text-white font-bold shadow-md border border-theme-accent/60 active:translate-y-0.5 transition';
+          submitBtn.className = isDeposit ? 'px-5 py-2 rounded-xl bg-theme-main hover:opacity-95 text-white font-bold shadow-md border border-theme/60 active:translate-y-0.5 transition' : 'px-5 py-2 rounded-xl bg-theme-accent hover:opacity-95 font-bold shadow-md border border-theme-accent/60 active:translate-y-0.5 transition';
+
+          const expWrap = document.getElementById('piggyWithdrawAsExpenseWrap');
+          const expChk = document.getElementById('piggyWithdrawAsExpense');
+          if (expWrap) expWrap.classList.toggle('hidden', isDeposit);
+          if (expChk) expChk.checked = false;
 
           document.getElementById('modalPiggyAction').classList.remove('hidden');
           setTimeout(() => calcInput.focus(), 50);
@@ -8991,19 +9232,56 @@
           const note = (document.getElementById('piggyModalNoteInput')?.value || '').trim() || (piggyModalCurrentType === 'deposit' ? 'Ahorro' : 'Retiro');
           const delta = piggyModalCurrentType === 'deposit' ? amount : -amount;
 
-          state.piggyBank.balance += delta;
+          state.piggyBank.balance = Number((Number(state.piggyBank.balance || 0) + delta).toFixed(2));
           if (!Array.isArray(state.piggyBank.history)) state.piggyBank.history = [];
           state.piggyBank.history.push({
             id: 'pig_' + Date.now(),
             date: new Date().toISOString(),
-            amount: delta,
-            note
+            type: piggyModalCurrentType === 'deposit' ? 'deposit' : 'withdraw',
+            amount: Number(delta.toFixed(2)),
+            note,
+            balanceAfter: state.piggyBank.balance
           });
 
+          const registerAsExpense = piggyModalCurrentType === 'withdraw' && !!document.getElementById('piggyWithdrawAsExpense')?.checked;
+          if (registerAsExpense) {
+            const w = getActiveWeek();
+            if (w) {
+              if (!Array.isArray(w.expenses)) w.expenses = [];
+              const dIdx = (new Date().getDay() + 6) % 7;
+              w.expenses.push({
+                id: 'exp_' + Date.now() + '_pig',
+                dayIndex: dIdx,
+                amount: Number(amount.toFixed(2)),
+                concept: `${note} (desde Hucha)`,
+                category: (typeof inferExpenseCategory === 'function') ? inferExpenseCategory(note) : '📦 Otros',
+                timestamp: Date.now()
+              });
+            }
+          }
+
           this.closePiggyModal();
-          this.showToast(`${piggyModalCurrentType === 'deposit' ? 'Ingreso' : 'Retiro'} de ${amount.toFixed(2)} € guardado en la hucha.`, 'success');
-          renderTab3();
+          this.showToast(`${piggyModalCurrentType === 'deposit' ? 'Ingreso' : 'Retiro'} de ${amount.toFixed(2)} € registrado.`, 'success', 3000, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
+          renderApp();
           saveState();
+        },
+
+        deletePiggyHistoryEntry(entryId) {
+          const hist = state.piggyBank && state.piggyBank.history;
+          if (!Array.isArray(hist)) return;
+          const idx = hist.findIndex(h => h && h.id === entryId);
+          if (idx === -1) return;
+          const entry = hist[idx];
+          pushUndo('Revertir movimiento de ahorro');
+          state.piggyBank.balance = Number(Math.max(0, (Number(state.piggyBank.balance) || 0) - (Number(entry.amount) || 0)).toFixed(2));
+          if (entry.goalId && entry.goalDelta) {
+            const g = (state.savingsGoals || []).find(item => item && item.id === entry.goalId);
+            if (g) g.saved = Number(Math.max(0, (Number(g.saved) || 0) - Number(entry.goalDelta)).toFixed(2));
+          }
+          hist.splice(idx, 1);
+          renderApp();
+          saveState();
+          this.showToast('Movimiento eliminado y saldos recalculados.', 'info', 3000, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
         },
 
         // GASTOS FIJOS MENSUALES
@@ -10118,10 +10396,15 @@
 
           const titleEl = document.getElementById('contributeGoalName');
           const savedEl = document.getElementById('contributeGoalCurrentSaved');
+          const piggyAvailEl = document.getElementById('contributeGoalPiggyAvail');
+          const srcSel = document.getElementById('contributeGoalSourceSelect');
           const amtInp = document.getElementById('contributeGoalAmountInput');
 
+          const freeBal = Number(state.piggyBank?.balance) || 0;
           if (titleEl) titleEl.textContent = goal.title;
           if (savedEl) savedEl.textContent = `${Number(goal.saved || 0).toFixed(2)} € (de ${Number(goal.target || 0).toFixed(2)} €)`;
+          if (piggyAvailEl) piggyAvailEl.textContent = `${freeBal.toFixed(2)} €`;
+          if (srcSel) srcSel.value = freeBal > 0 ? 'piggy' : 'external';
           if (amtInp) amtInp.value = '';
 
           this.openModal('modalContributeSavingsGoal');
@@ -10134,14 +10417,56 @@
           if (!goal) return;
 
           const amt = parseFloat(document.getElementById('contributeGoalAmountInput')?.value || '0');
+          const source = document.getElementById('contributeGoalSourceSelect')?.value || 'external';
           if (isNaN(amt) || amt === 0) return this.showToast('Introduce un importe diferente de 0.', 'error');
 
+          const curGoal = Number(goal.saved) || 0;
+          const curPiggy = Number(state.piggyBank?.balance) || 0;
+
+          if (amt < 0 && Math.abs(amt) > curGoal) {
+            return this.showToast(`Solo tienes ${curGoal.toFixed(2)} € ahorrados en "${goal.title}".`, 'error');
+          }
+          if (source === 'piggy' && amt > 0 && amt > curPiggy) {
+            return this.showToast(`Saldo insuficiente en Hucha Libre (${curPiggy.toFixed(2)} €). Usa "Aporte directo" o ingresa primero en la Hucha.`, 'warning', 4000);
+          }
+
           pushUndo('Movimiento en meta de ahorro');
-          const cur = Number(goal.saved) || 0;
-          goal.saved = Math.max(0, cur + amt);
+          if (!Array.isArray(state.piggyBank.history)) state.piggyBank.history = [];
+          goal.saved = Number(Math.max(0, curGoal + amt).toFixed(2));
+
+          if (source === 'piggy') {
+            const piggyDelta = Number((-amt).toFixed(2));
+            state.piggyBank.balance = Number(Math.max(0, curPiggy + piggyDelta).toFixed(2));
+            state.piggyBank.history.push({
+              id: 'trf_' + Date.now(),
+              date: new Date().toISOString(),
+              type: amt > 0 ? 'transfer_to_goal' : 'transfer_from_goal',
+              amount: piggyDelta,
+              goalDelta: Number(amt.toFixed(2)),
+              goalId: goal.id,
+              goalTitle: goal.title,
+              note: amt > 0 ? `Transferencia a ${goal.title}` : `Devuelto desde ${goal.title}`,
+              balanceAfter: state.piggyBank.balance
+            });
+          } else {
+            state.piggyBank.history.push({
+              id: 'gdir_' + Date.now(),
+              date: new Date().toISOString(),
+              type: 'goal_direct',
+              amount: 0,
+              goalDelta: Number(amt.toFixed(2)),
+              goalId: goal.id,
+              goalTitle: goal.title,
+              note: amt > 0 ? `Aporte directo a ${goal.title}` : `Retiro directo de ${goal.title}`,
+              balanceAfter: curPiggy
+            });
+          }
 
           this.closeModal('modalContributeSavingsGoal');
-          this.showToast(amt > 0 ? `+${amt.toFixed(2)} € aportados a "${goal.title}".` : `${amt.toFixed(2)} € retirados de "${goal.title}".`, 'success');
+          const msg = source === 'piggy'
+            ? (amt > 0 ? `${amt.toFixed(2)} € transferidos de Hucha Libre → "${goal.title}".` : `${Math.abs(amt).toFixed(2)} € devueltos de "${goal.title}" → Hucha Libre.`)
+            : (amt > 0 ? `+${amt.toFixed(2)} € aportados directamente a "${goal.title}".` : `${amt.toFixed(2)} € retirados de "${goal.title}".`);
+          this.showToast(msg, 'success', 3500, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
           renderTab3();
           saveState();
         },
@@ -11256,14 +11581,16 @@
         _buildCommandPaletteCatalog() {
           const items = [
             { id: 'act_expense', title: 'Registrar gasto rápido', meta: 'Atajo N · Dock', action: () => this.toggleDockExpense(true) },
-            { id: 'act_review', title: 'Cierre del Día (Checklist 30s)', meta: 'Resumen de hoy', action: () => this.openDailyReviewModal() },
+            { id: 'act_quick_task', title: 'Añadir tarea rápida', meta: 'Atajo Q · Dock', action: () => this.toggleDockQuickTask(true) },
+            { id: 'act_review', title: 'Cierre del Día Pro', meta: 'Atajo D · Score en vivo', action: () => this.openDailyReviewModal() },
+            { id: 'act_view_gallery', title: 'Galería Visual de Vistas', meta: 'Atajo V', action: () => this.openViewGalleryModal() },
             { id: 'act_design', title: 'Activar / Salir de Modo Diseño', meta: 'Atajo E', action: () => this.toggleBoardEdit() },
-            { id: 'act_pomo', title: 'Enfoque Pomodoro / Zen', meta: 'Atajo Z', action: () => this.toggleDockPomo(true) },
+            { id: 'act_pomo', title: 'Escenario de Foco Pomodoro', meta: 'Atajo Z', action: () => this.openFocusStage() },
             { id: 'act_areas', title: 'Configurar Áreas Activas', meta: 'Módulos y densidad', action: () => this.openActiveAreasModal() },
             { id: 'act_vistas', title: 'Gestor de Vistas y Perfiles', meta: 'Carpetas y dispositivos', action: () => this.openDeviceProfilesModal() },
             { id: 'act_sync', title: 'Sincronizar con Google Drive', meta: 'Nube', action: () => this.refreshAppAndSync() },
             { id: 'act_sidebar', title: 'Abrir / Cerrar Panel Lateral', meta: 'Atajo B', action: () => this.toggleSidebar() },
-            { id: 'act_theme', title: 'Cambiar Tema Claro / Oscuro', meta: 'Atajo D', action: () => this.toggleTheme() },
+            { id: 'act_theme', title: 'Cambiar Tema Claro / Oscuro', meta: 'Atajo L', action: () => this.toggleTheme() },
             { id: 'act_save', title: 'Guardar ahora', meta: 'Ctrl+S', action: () => this.manualQuickSave() },
             { id: 'act_backup', title: 'Copias de Seguridad y Respaldos', meta: 'Local / Drive', action: () => this.openBackupModal() }
           ];
@@ -12279,6 +12606,30 @@
         undoTimeout = setTimeout(() => toast.classList.add('hidden'), 5000);
       }
 
+      // REGISTRO ÚNICO DE ATAJOS DE TECLADO (FUENTE DE VERDAD SIN COLISIONES)
+      const SHORTCUTS_REGISTRY = [
+        { combo: 'Ctrl+K', label: 'Paleta de Comandos 2.0', category: 'global' },
+        { combo: 'Ctrl+S', label: 'Guardar / Sincronizar ahora', category: 'global' },
+        { combo: 'Ctrl+Z', label: 'Deshacer última acción', category: 'global' },
+        { combo: '1-9', label: 'Cambiar de Ventana', category: 'nav' },
+        { combo: 'ArrowLeft/ArrowRight', label: 'Semana anterior / siguiente', category: 'nav' },
+        { combo: 'T', label: 'Ir a semana actual (Hoy)', category: 'nav' },
+        { combo: 'B', label: 'Abrir / Cerrar Panel Lateral', category: 'nav' },
+        { combo: 'V', label: 'Galería Visual de Vistas', category: 'nav' },
+        { combo: 'E', label: 'Modo Edición / Diseño', category: 'nav' },
+        { combo: 'N', label: 'Nuevo gasto rápido', category: 'action' },
+        { combo: 'Q', label: 'Nueva tarea rápida', category: 'action' },
+        { combo: 'D', label: 'Cierre del Día Pro', category: 'action' },
+        { combo: 'L', label: 'Alternar Tema Claro / Oscuro', category: 'action' },
+        { combo: 'G', label: 'Gestionar hábitos y metas', category: 'action' },
+        { combo: 'Z', label: 'Escenario de Foco Pomodoro', category: 'focus' },
+        { combo: 'Shift+Z', label: 'Panel Pomodoro en Dock', category: 'focus' },
+        { combo: 'P', label: 'Iniciar / Pausar Pomodoro', category: 'focus' },
+        { combo: '?', label: 'Mostrar mapa de atajos', category: 'help' },
+        { combo: 'Escape', label: 'Cerrar capa superior (LIFO)', category: 'help' }
+      ];
+      if (typeof window !== 'undefined') window.SHORTCUTS_REGISTRY = SHORTCUTS_REGISTRY;
+
       // ATAJOS DE TECLADO
       window.addEventListener('keydown', (e) => {
         const tag = (e.target.tagName || '').toLowerCase();
@@ -12311,18 +12662,7 @@
         if (tag === 'input' || tag === 'select' || tag === 'textarea') {
           if (e.key === 'Escape') {
             e.target.blur();
-            app.toggleDockPomo(false);
-            app.toggleDockExpense(false);
-            app.closeModal('modalEditExpense');
-            app.closeModal('modalEditListItem');
-            app.closeModal('modalMuscleInspector');
-            app.closeModal('modalAddClassSchedule');
-            app.closeModal('modalCustomRun');
-            app.closeModal('modalSubjectPrompt');
-            app.closeModal('modalSubtaskPrompt');
-            app.closeModal('modalSubtaskSeriesPrompt');
-            app.closeModal('modalSmartDuplicate');
-            app.closeModal('modalShortcuts');
+            app.closeTopOverlay();
           } else if (e.key === 'Enter') {
             if (id === 'quickAmount' || id === 'quickConcept') {
               e.preventDefault();
@@ -12349,9 +12689,38 @@
 
         const shortcutsModal = document.getElementById('modalShortcuts');
         const isShortcutsOpen = shortcutsModal && !shortcutsModal.classList.contains('hidden');
+        const zenModalEl = document.getElementById('zenModal');
+        const isZenOpen = zenModalEl && !zenModalEl.classList.contains('hidden');
 
+        // Escape siempre funciona sobre cualquier capa (orden LIFO)
+        if (e.key === 'Escape') {
+          if (selectedListItemIds.size > 0 || selectionModeActive) {
+            app.clearListSelection();
+            return;
+          }
+          app.closeTopOverlay();
+          return;
+        }
+
+        // Espacio controla Iniciar/Pausar dentro del Escenario de Foco
+        if (e.code === 'Space' && isZenOpen) {
+          e.preventDefault();
+          app.togglePomo();
+          return;
+        }
+
+        // Bloquear atajos de una sola tecla mientras haya un modal abierto (salvo cerrar modalShortcuts con ?)
+        const hasBlockingModal = !!document.querySelector('.fixed[id^="modal"]:not(.hidden), #closeWeekModal:not(.hidden), #backupModal:not(.hidden), #customMuscleModal:not(.hidden), #calendarImportModal:not(.hidden), #zenModal:not(.hidden), #customDatePickerModal:not(.hidden)');
+        if (hasBlockingModal) {
+          if ((e.key === '?' || (e.key === '/' && e.shiftKey)) && isShortcutsOpen) {
+            e.preventDefault();
+            app.closeModal('modalShortcuts');
+          }
+          return;
+        }
+
+        const k = e.key.toLowerCase();
         if (!e.ctrlKey && !e.altKey && !e.metaKey && e.key >= '1' && e.key <= '9') {
-          if (isShortcutsOpen) app.closeModal('modalShortcuts');
           const targetIdx = parseInt(e.key, 10) - 1;
           if (window.WorkspacesManager && window.WorkspacesManager.switchWorkspaceByIndex) {
             window.WorkspacesManager.switchWorkspaceByIndex(targetIdx);
@@ -12364,68 +12733,50 @@
         } else if (e.key === 'ArrowRight') {
           e.preventDefault();
           app.navWeek(1);
-        } else if (e.key.toLowerCase() === 't' && !e.ctrlKey && !e.metaKey) {
+        } else if (k === 't' && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
           e.preventDefault();
-          if (isShortcutsOpen) app.closeModal('modalShortcuts');
-          if (e.shiftKey) {
-            app.toggleTheme();
-          } else {
-            app.returnToActiveWeek();
-            app.scrollToToday();
-          }
-        } else if (e.key.toLowerCase() === 'v' && !e.ctrlKey && !e.metaKey) {
+          app.returnToActiveWeek();
+          app.scrollToToday();
+        } else if (k === 'l' && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
-          if (isShortcutsOpen) app.closeModal('modalShortcuts');
+          app.toggleTheme();
+        } else if (k === 'v' && !e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
           if (typeof app.openViewGalleryModal === 'function') app.openViewGalleryModal();
           else app.toggleViewSwitcherPopover();
-        } else if (e.key.toLowerCase() === 'b' && !e.ctrlKey && !e.metaKey) {
+        } else if (k === 'b' && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
-          if (isShortcutsOpen) app.closeModal('modalShortcuts');
           app.toggleSidebar();
-        } else if (e.key.toLowerCase() === 'e' && !e.ctrlKey && !e.metaKey) {
+        } else if (k === 'e' && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
-          if (isShortcutsOpen) app.closeModal('modalShortcuts');
           app.toggleBoardEdit();
-        } else if (e.key.toLowerCase() === 'p' && !e.ctrlKey && !e.metaKey) {
+        } else if (k === 'p' && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
-          if (isShortcutsOpen) app.closeModal('modalShortcuts');
           app.togglePomo();
-        } else if (e.key.toLowerCase() === 'g' && !e.ctrlKey && !e.metaKey) {
+        } else if (k === 'g' && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
-          if (isShortcutsOpen) app.closeModal('modalShortcuts');
           app.openManageHabitsModal();
-        } else if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey) {
+        } else if (k === 'n' && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
-          if (isShortcutsOpen) app.closeModal('modalShortcuts');
           app.toggleDockExpense();
-        } else if (e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey) {
+        } else if (k === 'q' && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
-          if (isShortcutsOpen) app.closeModal('modalShortcuts');
+          app.toggleDockQuickTask();
+        } else if (k === 'd' && !e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
           app.openDailyReviewModal();
-        } else if (e.key.toLowerCase() === 'z' && !e.ctrlKey && !e.metaKey) {
+        } else if (k === 'z' && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
-          if (isShortcutsOpen) app.closeModal('modalShortcuts');
           if (e.shiftKey) {
             app.toggleDockPomo();
+          } else if (typeof app.openFocusStage === 'function') {
+            app.openFocusStage();
           } else {
-            const zenModal = document.getElementById('zenModal');
-            const isOpen = zenModal && !zenModal.classList.contains('hidden');
-            app.toggleZen(!isOpen);
+            app.toggleZen(true);
           }
         } else if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
           e.preventDefault();
           app.openShortcutsModal();
-        } else if (e.code === 'Space') {
-          if (!document.getElementById('zenModal').classList.contains('hidden')) {
-            e.preventDefault();
-            app.togglePomo();
-          }
-        } else if (e.key === 'Escape') {
-          if (selectedListItemIds.size > 0 || selectionModeActive) {
-            app.clearListSelection();
-            return;
-          }
-          app.closeTopOverlay();
         }
       });
 
@@ -12664,6 +13015,12 @@
       window.addEventListener('scroll', () => {
         if (window.innerWidth >= 640) return; // Solo en móviles
         const currentScrollY = window.scrollY;
+        const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+        // Evitar rebote de cabecera al llegar al límite inferior del documento
+        if (maxScroll > 0 && currentScrollY >= maxScroll - 48) {
+          lastScrollY = currentScrollY;
+          return;
+        }
         const diff = currentScrollY - lastScrollY;
         const header = document.getElementById('mainAppHeader');
         if (!header) return;

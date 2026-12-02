@@ -920,7 +920,7 @@
         activeTab: 1,
         activeWorkspaceId: 'ws-1',
         workspaces: [],
-        globalSidebar: { isOpen: false, position: 'right', widgets: [] },
+        globalSidebar: { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: [] },
         globalDock: { widgets: ['dockPomoPill', 'dockExpensePill'] },
         startDate: new Date().toISOString().split('T')[0],
         piggyBank: { balance: 0.00, history: [] },
@@ -2479,7 +2479,9 @@ var pendingCloudMergeResult = null;
         }
         if (!Array.isArray(s.workspaces)) s.workspaces = [];
         if (!s.activeWorkspaceId) s.activeWorkspaceId = 'ws-1';
-        if (!s.globalSidebar || typeof s.globalSidebar !== 'object') s.globalSidebar = { isOpen: false, position: 'right', widgets: [] };
+        if (!s.globalSidebar || typeof s.globalSidebar !== 'object') s.globalSidebar = { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: [] };
+        s.globalSidebar.width = Math.max(260, Math.min(480, Number(s.globalSidebar.width) || 320));
+        if (!s.globalSidebar.boxStates || typeof s.globalSidebar.boxStates !== 'object') s.globalSidebar.boxStates = {};
         if (!s.globalDock || typeof s.globalDock !== 'object') s.globalDock = { widgets: ['dockPomoPill', 'dockExpensePill'] };
         s.uiPreferences = Object.assign({
           activePreset: 'balanced',

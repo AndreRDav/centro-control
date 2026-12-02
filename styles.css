@@ -717,7 +717,7 @@
       container-name: modulecard hoypanel;
     }
     .editorial-card:hover {
-      transform: translateY(-2px);
+      border-color: var(--theme-border);
     }
     html.dark .editorial-card:hover {
       border-color: var(--theme-border, rgba(59, 130, 246, 0.32));
@@ -1309,7 +1309,9 @@
        SIDEBAR LATERAL IZQUIERDO DE PANTALLA COMPLETA (100% VH)
        ======================================================== */
     #workspaceSidebar {
-      width: 320px !important;
+      width: var(--sidebar-width, 320px) !important;
+      min-width: 260px;
+      max-width: 480px;
       flex-shrink: 0 !important;
       position: sticky !important;
       top: 0 !important;
@@ -1339,16 +1341,56 @@
       flex: 1 1 0% !important;
       min-height: 0 !important;
       justify-content: flex-start !important;
-;
       overflow-y: auto !important;
     }
     #sidebarWidgetsContainer > *:not(.hidden) {
-;
-;
       width: 100% !important;
       flex-shrink: 0 !important;
-      max-height: calc(100vh - 110px) !important;
-      overflow-y: auto !important;
+    }
+    .sidebar-box-shell {
+      border-radius: 1rem;
+      border: 1px solid var(--theme-border-soft, var(--color-border));
+      background: var(--surface-2, var(--theme-subpanel));
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .sidebar-box-shell[data-sb-collapsed="true"] .sidebar-box-body,
+    .sidebar-box-shell[data-sb-collapsed="true"] .sidebar-box-vresize {
+      display: none !important;
+    }
+    .sidebar-box-body {
+      overflow-y: auto;
+      min-height: 0;
+    }
+    .sidebar-box-body > .editorial-card {
+      border: none !important;
+      box-shadow: none !important;
+      border-radius: 0 !important;
+      max-height: none !important;
+    }
+    .sidebar-box-shell[data-sb-size="s"] .sidebar-box-body { max-height: 220px; }
+    .sidebar-box-shell[data-sb-size="m"] .sidebar-box-body { max-height: 380px; }
+    .sidebar-box-shell[data-sb-size="auto"] .sidebar-box-body { max-height: none; }
+    .sidebar-box-vresize {
+      height: 8px;
+      cursor: ns-resize;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: transparent;
+      border-top: 1px solid var(--theme-border-soft, var(--color-border));
+      transition: background-color var(--motion-fast) ease;
+    }
+    .sidebar-box-vresize:hover {
+      background: var(--theme-100);
+    }
+    .sidebar-box-vresize::after {
+      content: '';
+      width: 28px;
+      height: 2px;
+      border-radius: 9999px;
+      background: var(--theme-border);
     }
 
     /* CABECERAS Y CONTROLES ADAPTATIVOS EN PANEL LATERAL, DOCK Y CUADROS ESTRECHOS (<= 4 COLS) */
@@ -3517,10 +3559,13 @@
 ;
 ;
     }
-    #workspaceSidebar #listItemsTree,
     #dockRightSidebar #listItemsTree {
       max-height: calc(100vh - 310px) !important;
       overflow-y: auto !important;
+    }
+    #workspaceSidebar #listItemsTree {
+      max-height: none !important;
+      overflow-y: visible !important;
     }
 
     /* INVARIANTE UNIVERSAL DE CONTENCIÓN HORIZONTAL EN TARJETAS Y CONTROLES */
@@ -3534,6 +3579,10 @@
     .today-habit-card button {
       min-width: 0 !important;
       max-width: 100% !important;
+    }
+
+    #workspaceGrid, #tab1MainGrid {
+      overflow-anchor: none;
     }
 
     /* REESCALADO UNIVERSAL POR CONTENEDOR (@container modulecard: Estrecho / Medio / Amplio) */

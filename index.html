@@ -36,7 +36,7 @@
       }
     }
   </script>
-  <link rel="stylesheet" href="styles.css?v=2.9.0-4b688409" />
+  <link rel="stylesheet" href="styles.css?v=2.9.0-7ee12a19" />
 </head>
 <body class="min-h-screen text-slate-100 antialiased selection:bg-theme-main selection:text-white transition-colors duration-200">
   <!-- BARRA INTEGRADA MODO EDICIÓN DE TABLERO 12xH (EN FLUJO NORMAL, CERO SOLAPAMIENTO) -->
@@ -86,19 +86,29 @@
        MODALES Y VENTANAS FLOTANTES
        ======================================================== -->
 
-  <!-- MODAL MODO ZEN POMODORO -->
-  <div id="zenModal" class="fixed inset-0 z-[10000] hidden bg-[#FBF7F0]/95 dark:bg-[#070B14]/95 backdrop-blur-md flex flex-col items-center justify-between sm:justify-center py-4 px-4 text-center select-none text-stone-900 dark:text-white transition-colors duration-200 overflow-y-auto overscroll-contain">
-    <div class="absolute top-6 right-6 flex items-center gap-3">
-      <button onclick="app.toggleZen(false)" class="px-3 py-1.5 rounded-xl subpanel-bg border border-stone-300 dark:border-slate-700 text-stone-700 dark:text-slate-300 hover:text-stone-950 dark:hover:text-white text-xs font-bold tracking-wide flex items-center gap-1.5 transition">
+  <!-- ESCENARIO DE FOCO INMERSIVO UNIFICADO (POMODORO + TAREA ACTIVA) -->
+  <div id="zenModal" class="fixed inset-0 z-[10000] hidden bg-[#FBF7F0]/96 dark:bg-[#070B14]/96 backdrop-blur-xl flex flex-col items-center justify-center py-6 px-4 text-center select-none text-stone-900 dark:text-white transition-all duration-200 overflow-y-auto overscroll-contain">
+    <div class="w-full max-w-4xl flex items-center justify-between pb-4 mb-2 border-b border-theme/20">
+      <div class="flex items-center gap-2.5 text-left">
+        <div class="vector-seal bg-theme-main text-white shadow-xs">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+        </div>
+        <div>
+          <span class="text-[10px] font-bold tracking-widest uppercase text-theme-main font-mono block">Escenario de Foco</span>
+          <h2 class="font-serif font-bold text-base sm:text-lg leading-tight">Sesión de <span class="italic font-normal">Trabajo Profundo</span></h2>
+        </div>
+      </div>
+      <button type="button" onclick="app.toggleZen(false)" class="px-3.5 py-1.5 rounded-xl subpanel-bg border border-theme/40 text-stone-700 dark:text-slate-200 hover:border-theme-main hover:text-theme-main text-xs font-bold tracking-wide flex items-center gap-1.5 transition cursor-pointer">
         <span>✕</span>
-        <span>Salir (Esc)</span>
+        <span>Salir de Enfoque (Esc)</span>
       </button>
     </div>
 
-    <div class="max-w-lg w-full flex flex-col items-center space-y-4">
+    <div class="max-w-4xl w-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+      <!-- COLUMNA IZQUIERDA: CRONÓGRAFO CON ANILLO SVG EN VIVO -->
+      <div class="lg:col-span-7 flex flex-col items-center space-y-4">
       <!-- Selector de Materia y Preset -->
       <div class="flex flex-wrap items-center justify-center gap-2">
-        <span class="text-[10px] font-bold tracking-widest uppercase text-theme-main dark:text-theme-main font-mono">Modo Enfoque Profundo</span>
         <div class="flex items-center gap-2">
           <select id="zenSubjectSelect" onchange="app.changePomoSubject(this.value)" class="input-bg border border-stone-300 dark:border-slate-700 rounded-xl px-3 py-1 text-xs font-bold text-stone-900 dark:text-white outline-none cursor-pointer"></select>
           <select id="zenPresetSelect" onchange="app.setPomoPreset(this.value)" class="input-bg border border-stone-300 dark:border-slate-700 rounded-xl px-3 py-1 text-xs text-stone-700 dark:text-slate-300 font-semibold outline-none cursor-pointer">
@@ -118,10 +128,13 @@
         <label class="text-stone-600 dark:text-slate-400">Descanso: <input id="zenFreeRestMin" type="number" min="1" max="60" class="w-14 input-bg border border-stone-300 dark:border-slate-700 rounded px-1.5 py-0.5 text-center text-stone-900 dark:text-white font-mono font-bold" oninput="app.updateFreeRestMin(this.value)" onchange="app.updateFreeRestMin(this.value)" />m</label>
       </div>
 
-      <!-- Dial de Cronógrafo Concéntrico -->
-      <div class="relative w-[220px] h-[220px] sm:w-[260px] sm:h-[260px] rounded-full border border-stone-300/60 dark:border-slate-800/80 flex flex-col items-center justify-center shadow-inner my-1">
-        <!-- Anillo concéntrico interior -->
-        <div class="absolute inset-3 sm:inset-5 rounded-full border border-dashed border-stone-300/50 dark:border-slate-800/60 pointer-events-none"></div>
+      <!-- Dial de Cronógrafo Concéntrico con Anillo SVG de Progreso -->
+      <div class="relative w-[236px] h-[236px] sm:w-[272px] sm:h-[272px] rounded-full flex flex-col items-center justify-center shadow-inner my-1">
+        <svg class="absolute inset-0 w-full h-full -rotate-90 pointer-events-none" viewBox="0 0 260 260" aria-hidden="true">
+          <circle cx="130" cy="130" r="120" fill="none" stroke="currentColor" stroke-opacity="0.12" stroke-width="6" />
+          <circle id="focusStageRingProgress" cx="130" cy="130" r="120" fill="none" stroke="var(--theme-main, #2563EB)" stroke-width="6.5" stroke-linecap="round" stroke-dasharray="753.98" stroke-dashoffset="0" style="transition: stroke-dashoffset 0.6s ease;" />
+        </svg>
+        <div class="absolute inset-5 rounded-full border border-dashed border-stone-300/40 dark:border-slate-800/70 pointer-events-none"></div>
 
         <div id="zenPhaseLabel" class="text-xs sm:text-sm font-extrabold uppercase tracking-widest text-theme-main font-mono z-10">BLOQUE DE ENFOQUE</div>
         <div id="zenTimerDisplay" onclick="app.editPomoTimeInline(event)" class="text-4xl sm:text-6xl font-black tracking-tight font-mono text-stone-900 dark:text-white cursor-pointer select-none hover:text-theme-main transition duration-150 my-1 z-10" title="Haz clic para escribir los minutos exactos">25:00</div>
@@ -212,10 +225,35 @@
           <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
           <span id="zenPlayBtnLabel">Iniciar (Espacio)</span>
         </button>
-        <button onclick="app.commitStudyToToday()" class="px-6 py-3 rounded-xl bg-theme-main hover:bg-theme-main text-white font-bold text-sm shadow-md border border-theme-main active:translate-y-0.5 transition flex items-center gap-2">
+        <button onclick="app.commitStudyToToday()" class="px-6 py-3 rounded-xl bg-theme-main hover:bg-theme-main text-white font-bold text-sm shadow-md border border-theme-main active:translate-y-0.5 transition flex items-center gap-2 cursor-pointer">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>
           <span>Volcar a Hoy</span>
         </button>
+      </div>
+      </div>
+
+      <!-- COLUMNA DERECHA: PANEL DE TAREA ACTIVA Y SUBTAREAS EN VIVO -->
+      <div id="focusStageTaskPanel" class="lg:col-span-5 panel-bg border border-theme/40 rounded-2xl p-4 shadow-2xl text-left space-y-3 text-xs self-stretch flex flex-col justify-between">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between border-b border-theme/20 pb-2">
+            <div>
+              <span class="text-[9.5px] font-mono font-bold uppercase tracking-widest text-theme-main block">Objetivo de la sesión</span>
+              <h3 class="font-serif font-bold text-sm sm:text-base">Tarea <span class="italic font-normal">Activa</span></h3>
+            </div>
+            <button id="focusStageCompleteTaskBtn" type="button" onclick="app.completeLinkedPomoTask()" class="hidden px-2.5 py-1 rounded-xl bg-theme-positive-soft border border-theme-positive text-theme-positive font-bold text-[11px] hover:opacity-90 transition cursor-pointer">✓ Completar</button>
+          </div>
+
+          <select id="focusStageTaskSelect" onchange="app.linkPomoTask(this.value)" class="w-full input-bg border rounded-xl px-2.5 py-2 text-xs font-semibold outline-none focus:border-theme-main cursor-pointer"></select>
+
+          <div id="focusStageTaskDetail" class="p-3 rounded-xl subpanel-bg border border-theme/20 space-y-2 min-h-[120px]">
+            <p class="text-[11px] text-stone-400 italic">Elige una tarea o entrega para ver sus pasos aquí y marcarlos sin salir del enfoque.</p>
+          </div>
+        </div>
+
+        <div id="focusStageAddSubtaskRow" class="hidden pt-2 border-t border-theme/20 flex items-center gap-1.5">
+          <input id="focusStageNewSubtaskInput" type="text" placeholder="Añadir paso o subtarea..." onkeydown="if(event.key==='Enter'){event.preventDefault(); app.addFocusSubtask();}" class="flex-1 min-w-0 input-bg border rounded-xl px-2.5 py-1.5 text-xs outline-none focus:border-theme-main" autocomplete="off" />
+          <button type="button" onclick="app.addFocusSubtask()" class="px-3 py-1.5 rounded-xl bg-theme-soft border border-theme text-theme-main font-bold text-xs shrink-0 hover:opacity-90 cursor-pointer">+ Paso</button>
+        </div>
       </div>
     </div>
   </div>
@@ -2321,13 +2359,13 @@
       <kbd class="px-1.5 py-0.5 rounded border text-[9px] font-mono">Ctrl+K</kbd>
     </button>
     <button type="button" onclick="app.closeHeaderUtilitiesPopover(); app.openDailyReviewModal();" class="w-full px-2.5 py-2 rounded-xl hover:bg-theme-soft flex items-center justify-between text-theme-accent font-bold cursor-pointer">
-      <span>Cierre del Día</span>
-      <span class="text-[9.5px] font-mono">30s</span>
+      <span>Cierre del Día Pro</span>
+      <kbd class="px-1.5 py-0.5 rounded border text-[9px] font-mono">D</kbd>
     </button>
     <div class="border-t border-theme/20 my-1"></div>
     <button type="button" onclick="app.closeHeaderUtilitiesPopover(); app.toggleTheme();" class="w-full px-2.5 py-1.5 rounded-xl hover:bg-theme-soft flex items-center justify-between text-stone-700 dark:text-slate-200 font-semibold cursor-pointer">
       <span class="flex items-center gap-2"><span id="themeToggleIcon" class="flex items-center justify-center"></span><span id="themeToggleText">Tema Claro / Oscuro</span></span>
-      <kbd class="px-1.5 py-0.5 rounded border text-[9px] font-mono">D</kbd>
+      <kbd class="px-1.5 py-0.5 rounded border text-[9px] font-mono">L</kbd>
     </button>
     <button type="button" onclick="app.closeHeaderUtilitiesPopover(); app.togglePalettePicker(event);" class="w-full px-2.5 py-1.5 rounded-xl hover:bg-theme-soft flex items-center justify-between text-stone-700 dark:text-slate-200 font-semibold cursor-pointer">
       <span class="flex items-center gap-2">
@@ -2409,15 +2447,12 @@
               <kbd class="kbd px-1.5 py-0.5 rounded font-mono text-[10px] font-bold">B</kbd>
             </div>
             <div class="flex items-center justify-between">
-              <span class="text-stone-700 dark:text-slate-300">Gasto Rápido Flotante</span>
-              <kbd class="kbd px-1.5 py-0.5 rounded font-mono text-[10px] font-bold">N</kbd>
+              <span class="text-stone-700 dark:text-slate-300">Galería de Vistas</span>
+              <kbd class="kbd px-1.5 py-0.5 rounded font-mono text-[10px] font-bold">V</kbd>
             </div>
             <div class="flex items-center justify-between">
-              <span class="text-stone-700 dark:text-slate-300">Temporizador Pomodoro</span>
-              <div class="flex items-center gap-1">
-                <kbd class="kbd px-1 py-0.5 rounded font-mono text-[9px] font-bold">Shift</kbd>
-                <kbd class="kbd px-1 py-0.5 rounded font-mono text-[9px] font-bold">Z</kbd>
-              </div>
+              <span class="text-stone-700 dark:text-slate-300">Escenario de Foco Pomodoro</span>
+              <kbd class="kbd px-1.5 py-0.5 rounded font-mono text-[10px] font-bold">Z</kbd>
             </div>
           </div>
         </div>
@@ -2456,6 +2491,10 @@
               <kbd class="kbd px-1.5 py-0.5 rounded font-mono text-[10px] font-bold">N</kbd>
             </div>
             <div class="flex items-center justify-between">
+              <span class="text-stone-700 dark:text-slate-300">Nueva tarea rápida</span>
+              <kbd class="kbd px-1.5 py-0.5 rounded font-mono text-[10px] font-bold">Q</kbd>
+            </div>
+            <div class="flex items-center justify-between">
               <span class="text-stone-700 dark:text-slate-300 font-bold text-theme-main">Paleta de Comandos 2.0</span>
               <div class="flex items-center gap-1">
                 <kbd class="kbd px-1.5 py-0.5 rounded font-mono text-[10px] font-bold">Ctrl</kbd>
@@ -2467,15 +2506,8 @@
               <kbd class="kbd px-1.5 py-0.5 rounded font-mono text-[10px] font-bold">D</kbd>
             </div>
             <div class="flex items-center justify-between">
-              <span class="text-stone-700 dark:text-slate-300">Galería de Vistas</span>
-              <kbd class="kbd px-1.5 py-0.5 rounded font-mono text-[10px] font-bold">V</kbd>
-            </div>
-            <div class="flex items-center justify-between">
               <span class="text-stone-700 dark:text-slate-300">Alternar tema (Crema/Dark)</span>
-              <div class="flex items-center gap-1">
-                <kbd class="kbd px-1 py-0.5 rounded font-mono text-[9px] font-bold">Shift</kbd>
-                <kbd class="kbd px-1.5 py-0.5 rounded font-mono text-[10px] font-bold">T</kbd>
-              </div>
+              <kbd class="kbd px-1.5 py-0.5 rounded font-mono text-[10px] font-bold">L</kbd>
             </div>
             <div class="flex items-center justify-between">
               <span class="text-stone-700 dark:text-slate-300 font-bold text-theme-positive dark:text-theme-positive">Modo Edición / Diseño</span>
@@ -2609,6 +2641,12 @@
         <input id="piggyModalNoteInput" type="text" placeholder="Ej. Ahorro semanal, Capricho..." class="w-full input-bg border rounded-xl px-3 py-2 text-xs font-semibold focus:border-theme outline-none" />
       </div>
 
+      <!-- Opción al retirar: reflejar como gasto semanal -->
+      <label id="piggyWithdrawAsExpenseWrap" class="hidden flex items-center gap-2 p-2 rounded-xl subpanel-bg border cursor-pointer select-none">
+        <input id="piggyWithdrawAsExpense" type="checkbox" class="rounded accent-theme-main" />
+        <span class="text-[11px] font-medium text-stone-700 dark:text-slate-300">Registrar también este retiro como gasto de hoy</span>
+      </label>
+
       <!-- Botones de Acción -->
       <div class="flex justify-end gap-2 pt-2 border-t border-stone-200/80 dark:border-slate-800">
         <button type="button" onclick="app.closePiggyModal()" class="px-4 py-2 rounded-xl subpanel-bg font-semibold text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white">Cancelar</button>
@@ -2673,13 +2711,24 @@
           <span id="contributeGoalName" class="font-bold text-stone-900 dark:text-white"></span>
         </div>
         <div class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between text-xs">
-          <span class="text-stone-500 dark:text-slate-400">Ahorrado actualmente:</span>
+          <span class="text-stone-500 dark:text-slate-400">Ahorrado en esta meta:</span>
           <span id="contributeGoalCurrentSaved" class="font-mono font-bold text-theme-main"></span>
+        </div>
+        <div class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between text-xs">
+          <span class="text-stone-500 dark:text-slate-400">Hucha Libre disponible:</span>
+          <span id="contributeGoalPiggyAvail" class="font-mono font-bold text-stone-800 dark:text-slate-200">0.00 €</span>
+        </div>
+        <div class="space-y-1">
+          <label class="block text-stone-700 dark:text-slate-300 font-semibold text-[11px]">Origen / Destino del dinero:</label>
+          <select id="contributeGoalSourceSelect" class="w-full input-bg border rounded-xl px-2.5 py-1.5 text-xs font-semibold outline-none focus:border-theme-main cursor-pointer">
+            <option value="piggy">Transferir desde / hacia Hucha Libre</option>
+            <option value="external">Aporte / Retiro directo (Disponible del mes)</option>
+          </select>
         </div>
         <div class="space-y-1">
           <label class="block text-stone-700 dark:text-slate-300 font-semibold text-[11px]">Importe a sumar o restar (€):</label>
           <input id="contributeGoalAmountInput" type="number" step="5" placeholder="50.00" class="w-full input-bg border rounded-xl px-3 py-2 font-mono font-bold text-base text-theme-main focus:border-theme outline-none" />
-          <span class="text-[9.5px] text-stone-400 dark:text-slate-500 block">Introduce un valor positivo para aportar o negativo para retirar fondos.</span>
+          <span class="text-[9.5px] text-stone-400 dark:text-slate-500 block">Positivo (+) para aportar a la meta · Negativo (-) para retirar fondos.</span>
         </div>
       </div>
 
@@ -2901,22 +2950,36 @@
        DOCK FLOTANTE INFERIOR CENTRADO (macOS STYLE)
        ======================================================== -->
   <div id="floatingDock" class="fixed bottom-16 sm:bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-1rem)] flex items-center justify-center pointer-events-auto select-none print:hidden">
-    <div class="flex items-center gap-2 max-w-full overflow-x-auto no-scrollbar px-1">
+    <div class="flex items-center gap-1.5 sm:gap-2 max-w-full overflow-x-auto no-scrollbar px-1">
       <!-- Pastilla Pomodoro -->
-      <button onclick="app.toggleDockPomo()" id="dockPomoPill" class="dock-glass border px-3 py-1.5 rounded-full flex items-center gap-2 text-xs font-bold shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0 whitespace-nowrap" title="Abrir temporizador en panel lateral">
+      <button onclick="app.toggleDockPomo()" id="dockPomoPill" class="dock-glass border px-2.5 sm:px-3 py-1.5 rounded-full flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-bold shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0 whitespace-nowrap" title="Abrir temporizador en panel lateral">
         <span class="relative flex h-2 w-2">
           <span id="dockPomoLivePing" class="hidden animate-ping absolute inline-flex h-full w-full rounded-full bg-theme-main opacity-75"></span>
           <span id="dockPomoLiveDot" class="relative inline-flex rounded-full h-2 w-2 bg-slate-400"></span>
         </span>
         <span id="dockPomoPillTime" class="font-mono">25:00</span>
-        <span id="dockPomoPillSubject" class="text-[11px] opacity-75 max-w-[85px] truncate">Estudio</span>
+        <span id="dockPomoPillSubject" class="hidden sm:inline text-[11px] opacity-75 max-w-[85px] truncate">Estudio</span>
       </button>
 
       <!-- Pastilla Gasto Rápido -->
-      <button onclick="app.toggleDockExpense()" id="dockExpensePill" class="dock-glass border px-3 py-1.5 rounded-full flex items-center gap-1.5 text-xs font-bold shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0 whitespace-nowrap" title="Registrar un gasto rápido">
+      <button onclick="app.toggleDockExpense()" id="dockExpensePill" class="dock-glass border px-2.5 sm:px-3 py-1.5 rounded-full flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-bold shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0 whitespace-nowrap" title="Registrar un gasto rápido [N]">
         <svg class="w-3.5 h-3.5 text-theme-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
         <span>+ Gasto</span>
         <span class="text-[10px] opacity-60 font-mono hidden sm:inline">[N]</span>
+      </button>
+
+      <!-- Pastilla Tarea Rápida -->
+      <button onclick="app.toggleDockQuickTask()" id="dockQuickTaskPill" class="dock-glass border px-2.5 sm:px-3 py-1.5 rounded-full flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-bold shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0 whitespace-nowrap" title="Añadir tarea o entrega rápida [Q]">
+        <svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        <span>+ Tarea</span>
+        <span class="text-[10px] opacity-60 font-mono hidden sm:inline">[Q]</span>
+      </button>
+
+      <!-- Pastilla Cierre del Día -->
+      <button onclick="app.openDailyReviewModal()" id="dockDailyReviewPill" class="dock-glass border px-2.5 sm:px-3 py-1.5 rounded-full flex items-center gap-1 sm:gap-1.5 text-[11px] sm:text-xs font-bold shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0 whitespace-nowrap" title="Cierre del Día Pro [D]">
+        <svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <span>Cierre</span>
+        <span class="text-[10px] opacity-60 font-mono hidden sm:inline">[D]</span>
       </button>
     </div>
   </div>
@@ -2955,19 +3018,23 @@
     <aside id="widgetsDrawer" class="hidden w-80 shrink-0 sticky top-0 h-screen overflow-y-auto z-50 border-r border-theme panel-bg shadow-2xl flex flex-col"></aside>
 
     <!-- COLUMNA IZQUIERDA 2: PANEL LATERAL FIJO DE ARRIBA A ABAJO (100% VH) -->
-    <aside id="workspaceSidebar" class="hidden w-80 shrink-0 sticky top-0 h-screen overflow-y-auto z-40 border-r border-theme panel-bg p-3 space-y-3 shadow-xl flex flex-col" aria-label="Panel Lateral Fijo">
-      <div class="flex items-center justify-between pb-2 border-b border-stone-200 dark:border-slate-800">
+    <aside id="workspaceSidebar" class="hidden shrink-0 sticky top-0 h-screen overflow-y-auto z-40 border-r border-theme panel-bg p-3 space-y-3 shadow-xl flex flex-col relative" aria-label="Panel Lateral Fijo">
+      <div class="flex items-center justify-between pb-2 border-b border-stone-200 dark:border-slate-800 shrink-0">
         <div class="flex items-center gap-2">
           <span class="vector-seal w-6 h-6 bg-theme-main text-white text-[11px]">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
           </span>
           <span class="font-serif font-bold text-xs">Panel Lateral</span>
         </div>
-        <button onclick="app.toggleSidebar()" class="w-6 h-6 rounded-lg subpanel-bg border text-[11px] flex items-center justify-center text-stone-400 hover:text-stone-800 dark:hover:text-white cursor-pointer" title="Cerrar Panel Lateral">✕</button>
+        <div class="flex items-center gap-1">
+          <button type="button" onclick="app.resetSidebarWidth()" class="hidden lg:flex px-1.5 h-6 rounded-lg subpanel-bg border text-[9.5px] font-mono text-stone-500 dark:text-slate-400 hover:text-theme-main items-center justify-center cursor-pointer" title="Restablecer ancho del panel lateral (320px)">320px</button>
+          <button type="button" onclick="app.toggleSidebar()" class="w-6 h-6 rounded-lg subpanel-bg border text-[11px] flex items-center justify-center text-stone-400 hover:text-stone-800 dark:hover:text-white cursor-pointer" title="Cerrar Panel Lateral [B]">✕</button>
+        </div>
       </div>
-      <div id="sidebarWidgetsContainer" class="space-y-3 min-h-[100px]">
+      <div id="sidebarWidgetsContainer" class="space-y-3 min-h-[100px] pb-6">
         <!-- Widgets del sidebar -->
       </div>
+      <div id="sidebarResizeHandle" onpointerdown="app.startSidebarWidthResize(event)" ondblclick="app.resetSidebarWidth()" class="hidden lg:block absolute top-0 right-0 bottom-0 w-1.5 cursor-ew-resize hover:bg-theme-main/40 active:bg-theme-main/70 transition z-50" title="Arrastra para ajustar el ancho (doble clic para restablecer)"></div>
     </aside>
 
     <!-- PESTAÑA FLOTANTE LATERAL IZQUIERDA (PULL-TAB) -->
@@ -3931,57 +3998,71 @@
         </div>
       </div>
 
-      <!-- HUCHA GLOBAL (ANCHURA COMPLETA COMPACTA O CON SUS CONTROLES) -->
+      <!-- RESUMEN REAL DE FINANZAS, AHORROS Y HUCHA -->
       <div id="tab3PiggyCard" class="editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-3 text-xs relative overflow-hidden">
         <div class="pointer-events-none select-none blueprint-dots absolute top-0 right-0 w-36 h-28 opacity-70"></div>
-        <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4 border-b pb-3">
+        <div class="relative z-10 flex flex-wrap items-center justify-between gap-3 border-b pb-3">
           <div class="flex items-center gap-2">
             <div class="vector-seal bg-theme-main text-white shadow-xs">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><path d="M12 6v12M8 10h8"></path></svg>
             </div>
             <div>
-              <h3 class="font-serif font-bold text-sm sm:text-base tracking-tight">Hucha de Ahorro <span class="italic font-normal">Global</span></h3>
-              <span class="text-[10px] text-slate-400 font-mono">Fondo Acumulado de Reserva</span>
+              <h3 class="font-serif font-bold text-sm sm:text-base tracking-tight">Resumen de Ahorros y <span class="italic font-normal">Hucha</span></h3>
+              <span class="text-[10px] text-slate-400 font-mono">Patrimonio real = Hucha Libre (reserva) + Metas (sobres)</span>
             </div>
           </div>
 
-          <div class="flex items-baseline gap-2">
-            <span class="text-xs text-slate-400 font-semibold">Saldo Disponible:</span>
-            <div id="tab3PiggyBalanceDisplay" class="text-2xl sm:text-3xl font-extrabold text-theme-main font-mono">0.00 €</div>
-          </div>
-
           <div class="flex items-center gap-2">
-            <button onclick="app.openPiggyModal('deposit')" class="px-4 py-2 rounded-xl bg-theme-main hover:opacity-95 text-white font-bold shadow-md border border-theme active:translate-y-0.5 transition flex items-center justify-center gap-1.5">
+            <button type="button" onclick="app.openPiggyModal('deposit')" class="px-3.5 py-1.5 rounded-xl bg-theme-main hover:opacity-95 text-white font-bold shadow-md border border-theme active:translate-y-0.5 transition flex items-center justify-center gap-1.5 cursor-pointer">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              <span>Ingresar</span>
+              <span>Ingresar en Hucha</span>
             </button>
-            <button onclick="app.openPiggyModal('withdraw')" class="px-4 py-2 rounded-xl bg-theme-accent hover:opacity-95 text-white font-bold shadow-md border border-theme-accent/60 active:translate-y-0.5 transition flex items-center justify-center gap-1.5">
+            <button type="button" onclick="app.openPiggyModal('withdraw')" class="px-3.5 py-1.5 rounded-xl bg-theme-accent hover:opacity-95 font-bold shadow-md border border-theme-accent/60 active:translate-y-0.5 transition flex items-center justify-center gap-1.5 cursor-pointer">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"/></svg>
               <span>Retirar</span>
             </button>
           </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-          <!-- Progreso Meta Mensual de Ahorro -->
+        <!-- 3 KPIs Reales y Claros: Disponible del Mes | Hucha Libre | Patrimonio Total -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div class="p-2.5 rounded-xl subpanel-bg border space-y-0.5">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Disponible este mes</span>
+            <div id="tab3FinAvailableDisplay" class="text-xl font-extrabold font-mono text-stone-900 dark:text-white">0.00 €</div>
+            <span id="tab3FinAvailableFormula" class="text-[9.5px] text-stone-500 dark:text-slate-400 block truncate">Ingresos − Fijos − Gastos − Ahorro</span>
+          </div>
+          <div class="p-2.5 rounded-xl subpanel-bg border space-y-0.5">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Hucha Libre (Reserva)</span>
+            <div id="tab3PiggyBalanceDisplay" class="text-xl font-extrabold font-mono text-theme-main">0.00 €</div>
+            <span class="text-[9.5px] text-stone-500 dark:text-slate-400 block truncate">Dinero ahorrado sin asignar a metas</span>
+          </div>
+          <div class="p-2.5 rounded-xl subpanel-bg border space-y-0.5">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Patrimonio Ahorrado Total</span>
+            <div id="tab3TotalSavingsDisplay" class="text-xl font-extrabold font-mono text-theme-positive">0.00 €</div>
+            <span id="tab3GoalsTotalDisplay" class="text-[9.5px] text-stone-500 dark:text-slate-400 font-mono block truncate">0.00 € en Hucha + 0.00 € en Metas</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-0.5">
+          <!-- Progreso Meta Mensual de Ahorro Neto -->
           <div class="p-2.5 rounded-xl subpanel-bg border space-y-1.5">
             <div class="flex justify-between items-center text-[11px]">
-              <span class="text-slate-400 font-semibold">Meta Mensual de Ahorro:</span>
+              <span class="text-slate-400 font-semibold">Ahorro Neto del Mes (Aportes − Retiros):</span>
               <span id="tab3PiggyGoalPct" class="font-bold text-theme-main font-mono">0%</span>
             </div>
             <div class="h-2 w-full bg-slate-900 border border-slate-700/60 rounded-full overflow-hidden flex">
               <div id="tab3PiggyProgressBar" class="bg-theme-main h-full rounded-full transition-all duration-500" style="width: 0%"></div>
             </div>
             <div class="flex justify-between text-[10px] text-slate-400 font-mono">
-              <span id="tab3PiggyMonthSavings">0.00 € acumulados</span>
+              <span id="tab3PiggyMonthSavings">0.00 € netos este mes</span>
               <span id="tab3PiggyGoalTarget">Meta: 0.00 €</span>
             </div>
           </div>
 
-          <!-- Mini Sparkline / Histórico de Balance Reciente -->
+          <!-- Mini Sparkline / Evolución del Fondo -->
           <div class="p-2.5 rounded-xl subpanel-bg border space-y-1">
             <div class="flex justify-between items-center text-[10px] text-slate-400 px-0.5">
-              <span class="font-semibold">Evolución del Fondo:</span>
+              <span class="font-semibold">Evolución de la Hucha Libre:</span>
               <span id="tab3PiggyHistoryCount" class="font-mono">0 movimientos</span>
             </div>
             <div id="tab3PiggySparkline" class="h-9 w-full rounded-lg subpanel-bg border flex items-center justify-center overflow-hidden p-1">
@@ -3990,7 +4071,14 @@
           </div>
         </div>
 
-        
+        <!-- Historial Trazable Unificado (Ahorros, Retiros y Transferencias) -->
+        <div class="space-y-1.5 pt-1 border-t border-theme/20">
+          <div class="flex items-center justify-between text-[10.5px]">
+            <span class="font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Historial de Ahorros y Transferencias</span>
+            <span class="text-[10px] text-stone-400 font-mono">Últimos movimientos trazables</span>
+          </div>
+          <div id="tab3PiggyLedgerList" class="space-y-1 max-h-36 overflow-y-auto pr-1"></div>
+        </div>
       </div>
 
       
@@ -4403,10 +4491,10 @@
         <div id="dockPomoWindow" class="hidden space-y-3">
           <div class="flex items-center justify-between pb-1.5 border-b border-theme/40">
             <span id="dockPomoPhaseBadge" class="text-[9px] font-mono uppercase font-extrabold px-1.5 py-0.5 rounded bg-theme-soft text-theme-main border border-theme">ENFOQUE</span>
-            <div class="flex items-center gap-1.5">
-              <button id="dockPomoFocusToggle" type="button" onclick="app.togglePomoFocusMode()" class="px-2 py-0.5 rounded-lg border text-[10.5px] font-bold transition cursor-pointer subpanel-bg text-stone-600 dark:text-slate-300 hover:border-theme-main" title="Atenuar distracciones mientras corre el temporizador">Enfoque</button>
-              <button type="button" onclick="app.toggleZen(true)" class="px-2 py-0.5 rounded text-stone-500 hover:text-theme-main text-xs font-semibold cursor-pointer" title="Modo Zen Pantalla Completa">Modo Zen</button>
-            </div>
+            <button id="dockPomoFocusToggle" type="button" onclick="app.openFocusStage()" class="px-2.5 py-1 rounded-lg bg-theme-main font-bold text-[10.5px] shadow-xs hover:opacity-90 transition cursor-pointer flex items-center gap-1" title="Abrir Escenario de Foco inmersivo [Z]">
+              <span>Escenario de Foco</span>
+              <span class="font-mono text-[9.5px] opacity-80">[Z]</span>
+            </button>
           </div>
 
           <!-- Selector Asignatura Dock + Tarea Vinculada + Modo Pomodoro -->
@@ -4563,6 +4651,36 @@
         </div>
 
         <!-- CONTENEDOR PARA WIDGETS DINÁMICOS DEL DOCK -->
+        <div id="dockQuickTaskWindow" class="hidden space-y-3 text-xs">
+          <div class="p-3 rounded-xl subpanel-bg border space-y-2.5">
+            <div class="space-y-1">
+              <label class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Lista destino</label>
+              <select id="dockQuickTaskList" class="w-full input-bg border rounded-xl px-2.5 py-1.5 text-xs font-semibold outline-none focus:border-theme-main cursor-pointer">
+                <option value="entregas">Entregas y Plazos</option>
+                <option value="notas">Notas y Tareas</option>
+                <option value="compras">Compras</option>
+                <option value="objetivos">Objetivos</option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Título</label>
+              <input id="dockQuickTaskTitle" type="text" placeholder="Ej. Entregar práctica, comprar café..." onkeydown="if(event.key==='Enter'){event.preventDefault(); app.submitDockQuickTask();}" class="w-full input-bg border rounded-xl px-2.5 py-2 text-xs font-semibold outline-none focus:border-theme-main" autocomplete="off" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="space-y-1">
+                <label class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Fecha (opc.)</label>
+                <input id="dockQuickTaskDate" type="text" readonly onclick="app.openDatePicker(this.value, (val)=>{ const el=document.getElementById('dockQuickTaskDate'); if(el) el.value=val||''; })" placeholder="Sin fecha" class="w-full input-bg border rounded-xl px-2.5 py-1.5 text-xs font-mono outline-none cursor-pointer" />
+              </div>
+              <div class="space-y-1">
+                <label class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Nota breve</label>
+                <input id="dockQuickTaskNote" type="text" placeholder="Detalle..." onkeydown="if(event.key==='Enter'){event.preventDefault(); app.submitDockQuickTask();}" class="w-full input-bg border rounded-xl px-2.5 py-1.5 text-xs outline-none focus:border-theme-main" autocomplete="off" />
+              </div>
+            </div>
+            <button type="button" onclick="app.submitDockQuickTask()" class="w-full py-2 rounded-xl bg-theme-accent font-bold text-xs shadow-md hover:opacity-95 transition cursor-pointer">Guardar Tarea</button>
+          </div>
+          <p class="text-[10.5px] text-stone-500 dark:text-slate-400 px-1">Atajo <kbd class="px-1 py-0.5 rounded border font-mono text-[9.5px]">Q</kbd> · Se añade al instante a tus listas sin cambiar de ventana.</p>
+        </div>
+
         <div id="dockRightSidebarCustomContent" class="hidden space-y-3 min-h-0"></div>
       </div>
     </aside>
@@ -4654,16 +4772,16 @@
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="state-sync.js?v=2.9.0-4b688409"></script>
-  <script src="widgets-registry.js?v=2.9.0-4b688409"></script>
-  <script src="polymorphic-cards.js?v=2.9.0-4b688409"></script>
-  <script src="workspaces.js?v=2.9.0-4b688409"></script>
-  <script src="grid-engine.js?v=2.9.0-4b688409"></script>
-  <script src="metrics-engine.js?v=2.9.0-4b688409"></script>
-  <script src="analytics-charts.js?v=2.9.0-4b688409"></script>
-  <script src="lists-calendar.js?v=2.9.0-4b688409"></script>
-  <script src="finance-module.js?v=2.9.0-4b688409"></script>
-  <script src="app.js?v=2.9.0-4b688409"></script>
+  <script src="state-sync.js?v=2.9.0-7ee12a19"></script>
+  <script src="widgets-registry.js?v=2.9.0-7ee12a19"></script>
+  <script src="polymorphic-cards.js?v=2.9.0-7ee12a19"></script>
+  <script src="workspaces.js?v=2.9.0-7ee12a19"></script>
+  <script src="grid-engine.js?v=2.9.0-7ee12a19"></script>
+  <script src="metrics-engine.js?v=2.9.0-7ee12a19"></script>
+  <script src="analytics-charts.js?v=2.9.0-7ee12a19"></script>
+  <script src="lists-calendar.js?v=2.9.0-7ee12a19"></script>
+  <script src="finance-module.js?v=2.9.0-7ee12a19"></script>
+  <script src="app.js?v=2.9.0-7ee12a19"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->
