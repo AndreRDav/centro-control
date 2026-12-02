@@ -719,9 +719,32 @@ var GridEngine = {
             const layout = this.getGridLayout(tabKey);
 
           if (isDesktop) {
+            const isReadMode = !this.isBoardEditMode();
+            const layoutIds = Object.keys(layout);
+
+            // Paso previo en modo lectura: detectar huérfanas antes de medir para que el ancho 12c reduzca filas naturales
+            const preOrphanFullWidth = new Set();
+            if (isReadMode) {
+              layoutIds.forEach(id => {
+                const c = layout[id];
+                if (!c || c.manualColSpan || c.isPinned || (c.colSpan || 12) >= 12) return;
+                const rStart = c.row || 1;
+                const rEnd = rStart + (c.rowSpan || c.minRows || 4);
+                const hasNeighbor = layoutIds.some(otherId => {
+                  if (otherId === id) return false;
+                  const o = layout[otherId];
+                  if (!o) return false;
+                  const oStart = o.row || 1;
+                  const oEnd = oStart + (o.rowSpan || o.minRows || 4);
+                  return Math.max(rStart, oStart) < Math.min(rEnd, oEnd);
+                });
+                if (!hasNeighbor) preOrphanFullWidth.add(id);
+              });
+            }
+
             let rowSpanChanged = false;
             const rowStates = {};
-            Object.keys(layout).forEach(id => {
+            layoutIds.forEach(id => {
               const el = document.getElementById(id);
               if (el) {
                 const cfg = layout[id];
@@ -740,10 +763,12 @@ var GridEngine = {
                 }
 
                 const prevRowSpan = cfg.rowSpan || this.getMinStructuralRows(id);
-                const validCol = Math.max(1, Math.min(12, parseInt(cfg.col, 10) || 1));
-                const validColSpan = Math.max(minCols, Math.min(13 - validCol, parseInt(cfg.colSpan, 10) || minCols));
-                cfg.col = validCol;
-                cfg.colSpan = validColSpan;
+                const validCol = preOrphanFullWidth.has(id) ? 1 : Math.max(1, Math.min(12, parseInt(cfg.col, 10) || 1));
+                const validColSpan = preOrphanFullWidth.has(id) ? 12 : Math.max(minCols, Math.min(13 - validCol, parseInt(cfg.colSpan, 10) || minCols));
+                if (!preOrphanFullWidth.has(id)) {
+                  cfg.col = validCol;
+                  cfg.colSpan = validColSpan;
+                }
                 el.style.gridColumn = validCol + ' / span ' + validColSpan;
                 el.setAttribute('data-cols', String(validColSpan));
 
@@ -764,23 +789,23 @@ var GridEngine = {
               this.resolveGridCollisions(layout, null);
             }
 
-            // Nivelación armónica de alturas en bandas compartidas y relleno de huecos sin vecina (fuera de Modo Diseño)
-            const balancedExtras = this.balanceGridRows(layout, !this.isBoardEditMode());
+            // Nivelación armónica por bandas, cierre de borde inferior y relleno de huérfanas (fuera de Modo Diseño)
+            const balancedExtras = this.balanceGridRows(layout, isReadMode);
 
-            Object.keys(layout).forEach(id => {
+            layoutIds.forEach(id => {
               const el = document.getElementById(id);
               if (el) {
                 const cfg = layout[id];
                 const bInfo = balancedExtras[id] || {};
                 const validCol = Math.max(1, Math.min(12, parseInt(bInfo.renderCol || cfg.col, 10) || 1));
                 const validColSpan = Math.max(3, Math.min(13 - validCol, parseInt(bInfo.renderColSpan || cfg.colSpan, 10) || 6));
-                const validRow = Math.max(1, parseInt(cfg.row, 10) || 1);
+                const validRow = Math.max(1, parseInt(bInfo.renderRow || cfg.row, 10) || 1);
                 const st = rowStates[id] || this.computeEffectiveRowState(id, cfg, cfg.minRows);
                 const validRowSpan = bInfo.renderRowSpan || st.rowSpan;
 
                 cfg.col = Math.max(1, Math.min(12, parseInt(cfg.col, 10) || 1));
                 cfg.colSpan = Math.max(3, Math.min(13 - cfg.col, parseInt(cfg.colSpan, 10) || 6));
-                cfg.row = validRow;
+                cfg.row = Math.max(1, parseInt(cfg.row, 10) || 1);
                 cfg.rowSpan = st.rowSpan;
 
                 const isManualRows = (st.manualRows !== null);
@@ -810,7 +835,7 @@ var GridEngine = {
               }
             });
           } else {
-            // MÓVIL (<1024px): desactivar posicionamiento por celdas y permitir apilado vertical limpio
+            // MÓVIL (<1024px): desactivar posicionamiento por celdas y permitir apilado vertical limpio con data-cols real
             const mobList = (state.uiPreferences && state.uiPreferences.gridLayouts && state.uiPreferences.gridLayouts.mobile && state.uiPreferences.gridLayouts.mobile[tabKey]) || Object.keys(layout);
             mobList.forEach((id, idx) => {
               const el = document.getElementById(id);
@@ -818,8 +843,14 @@ var GridEngine = {
                 el.style.gridColumn = '';
                 el.style.gridRow = '';
                 el.style.height = '';
+                el.style.minHeight = '';
                 el.style.width = '100%';
                 el.style.order = String(idx);
+                el.setAttribute('data-cols', '4');
+                el.classList.remove('card-has-extra-height');
+                if (window.PolymorphicCards) {
+                  window.PolymorphicCards.updateCardAspect(id, 4, 4);
+                }
               }
             });
           }
@@ -828,58 +859,158 @@ var GridEngine = {
           }
         },
 
-        // NIVELACIÓN ARMÓNICA DE FILAS Y RELLENO DE HUECOS HUÉRFANOS (ZERO-GAP LAYOUT)
+        // NIVELACIÓN ARMÓNICA POR BANDAS, CIERRE DE BORDE INFERIOR Y ZERO-GAP LAYOUT
         balanceGridRows(layout, allowFill = true) {
           const result = {};
           if (!layout || !allowFill) return result;
-          const entries = Object.keys(layout).map(id => ({ id, cfg: layout[id] }));
-          if (entries.length === 0) return result;
+          const ids = Object.keys(layout);
+          if (ids.length === 0) return result;
 
-          // 1. Rellenar filas huérfanas (si una tarjeta no manual queda sola en su banda vertical con colSpan < 12)
-          entries.forEach(item => {
-            const c = item.cfg;
-            const rStart = c.row || 1;
-            const rEnd = rStart + (c.rowSpan || 4);
-            const hasVerticalNeighbor = entries.some(other => {
-              if (other.id === item.id) return false;
-              const oStart = other.cfg.row || 1;
-              const oEnd = oStart + (other.cfg.rowSpan || 4);
-              return Math.max(rStart, oStart) < Math.min(rEnd, oEnd);
-            });
-            if (!hasVerticalNeighbor && !c.manualColSpan && !c.isPinned && (c.colSpan || 12) < 12) {
-              result[item.id] = Object.assign(result[item.id] || {}, { renderCol: 1, renderColSpan: 12 });
+          // Clon visual de trabajo (no corrompe geometría editable en Modo Diseño)
+          const vis = {};
+          ids.forEach(id => {
+            const c = layout[id];
+            vis[id] = {
+              id,
+              col: Math.max(1, Math.min(12, parseInt(c.col, 10) || 1)),
+              colSpan: Math.max(3, Math.min(12, parseInt(c.colSpan, 10) || 6)),
+              row: Math.max(1, parseInt(c.row, 10) || 1),
+              rowSpan: Math.max(2, parseInt(c.rowSpan || c.minRows, 10) || 4),
+              baseRowSpan: Math.max(2, parseInt(c.rowSpan || c.minRows, 10) || 4),
+              isPinned: !!c.isPinned,
+              manualColSpan: !!c.manualColSpan,
+              hasManualRows: c.manualRows !== null && c.manualRows !== undefined && !isNaN(Number(c.manualRows))
+            };
+          });
+
+          const list = Object.values(vis);
+          const colsOverlap = (a, b) => Math.max(a.col, b.col) < Math.min(a.col + a.colSpan, b.col + b.colSpan);
+          const rowsOverlap = (a, b) => Math.max(a.row, b.row) < Math.min(a.row + a.rowSpan, b.row + b.rowSpan);
+
+          // 1. Expandir tarjetas huérfanas sin vecina en su banda vertical al 100% (12 columnas)
+          list.forEach(item => {
+            if (item.isPinned || item.manualColSpan || item.colSpan >= 12) return;
+            const hasVerticalNeighbor = list.some(other => other.id !== item.id && rowsOverlap(item, other));
+            if (!hasVerticalNeighbor) {
+              item.col = 1;
+              item.colSpan = 12;
             }
           });
 
-          // 2. Nivelar alturas de tarjetas que arrancan en la misma fila y no tienen obstáculo debajo
-          const byStartRow = {};
-          entries.forEach(item => {
-            const r = item.cfg.row || 1;
-            if (!byStartRow[r]) byStartRow[r] = [];
-            byStartRow[r].push(item);
-          });
-          Object.values(byStartRow).forEach(group => {
-            if (group.length < 2) return;
-            const maxSpan = Math.max(...group.map(g => g.cfg.rowSpan || 4));
-            group.forEach(item => {
-              const curSpan = item.cfg.rowSpan || 4;
-              if (curSpan >= maxSpan) return;
-              const cStart = item.cfg.col || 1;
-              const cEnd = cStart + (item.cfg.colSpan || 6);
-              const targetEnd = (item.cfg.row || 1) + maxSpan;
-              const blockedBelow = entries.some(other => {
-                if (other.id === item.id) return false;
-                const oCStart = other.cfg.col || 1;
-                const oCEnd = oCStart + (other.cfg.colSpan || 6);
-                const colsOverlap = Math.max(cStart, oCStart) < Math.min(cEnd, oCEnd);
-                if (!colsOverlap) return false;
-                const oRStart = other.cfg.row || 1;
-                return oRStart >= (item.cfg.row || 1) + curSpan && oRStart < targetEnd;
+          // Helper de empaquetado sobre vis usando rowSpan visual actual de cada tarjeta
+          const repackVis = () => {
+            const pinned = list.filter(c => c.isPinned);
+            const unpinned = list.filter(c => !c.isPinned)
+              .sort((a, b) => a.row - b.row || a.col - b.col);
+            const placed = [...pinned];
+            unpinned.forEach(item => {
+              let cand = 1;
+              let fits = false;
+              while (!fits) {
+                fits = true;
+                for (let p = 0; p < placed.length; p++) {
+                  const pl = placed[p];
+                  if (colsOverlap(item, pl) && Math.max(cand, pl.row) < Math.min(cand + item.rowSpan, pl.row + pl.rowSpan)) {
+                    cand = pl.row + pl.rowSpan;
+                    fits = false;
+                    break;
+                  }
+                }
+              }
+              item.row = cand;
+              placed.push(item);
+            });
+          };
+
+          // 2. Eliminar escalones por desfase entre tarjetas emparejadas en banda horizontal
+          for (let pass = 0; pass < 4; pass++) {
+            let bandChanged = false;
+            const byRow = {};
+            list.forEach(it => {
+              if (!byRow[it.row]) byRow[it.row] = [];
+              byRow[it.row].push(it);
+            });
+            const rowKeys = Object.keys(byRow).map(Number).sort((a, b) => a - b);
+
+            for (let rIdx = 0; rIdx < rowKeys.length; rIdx++) {
+              const group = byRow[rowKeys[rIdx]].filter(g => !g.isPinned);
+              if (group.length < 2) continue;
+
+              const maxEnd = Math.max(...group.map(g => g.row + g.rowSpan));
+              group.forEach(item => {
+                if (item.hasManualRows) return;
+                const curEnd = item.row + item.rowSpan;
+                if (curEnd >= maxEnd) return;
+                const gapSpan = maxEnd - curEnd;
+
+                // Si existe una tarjeta apilada debajo exclusivamente en esta columna y otra hermana tiene hueco libre debajo, no estirar esta banda aún
+                const hasExclusiveStackedChild = list.some(other => {
+                  if (other.id === item.id || other.isPinned || other.row < curEnd) return false;
+                  return colsOverlap(other, item) && !group.some(sib => sib.id !== item.id && colsOverlap(other, sib));
+                });
+                const tallerSibHasRoomBelow = group.some(sib => {
+                  if (sib.id === item.id) return false;
+                  const sibEnd = sib.row + sib.rowSpan;
+                  if (sibEnd <= curEnd) return false;
+                  return !list.some(other => other.id !== sib.id && colsOverlap(other, sib) && other.row >= sibEnd);
+                });
+                if (hasExclusiveStackedChild && tallerSibHasRoomBelow) return;
+
+                item.rowSpan += gapSpan;
+                bandChanged = true;
               });
-              if (!blockedBelow) {
-                result[item.id] = Object.assign(result[item.id] || {}, { renderRowSpan: maxSpan, expandedVertically: true });
+
+              if (bandChanged) {
+                repackVis();
+                break;
+              }
+            }
+            if (!bandChanged) break;
+          }
+
+          // 3. Cierre de borde inferior para columnas con tarjetas apiladas junto a una vecina alta (ej. Calendario+Recientes vs Listas)
+          const sortedForClosure = [...list].filter(c => !c.isPinned).sort((a, b) => (a.row + a.rowSpan) - (b.row + b.rowSpan) || a.col - b.col);
+          sortedForClosure.forEach(item => {
+            if (item.hasManualRows) return;
+            const curEnd = item.row + item.rowSpan;
+            // Vecinas activas que solapan el borde inferior de item pero terminan más abajo
+            const tallerSiblings = list.filter(other => {
+              if (other.id === item.id || colsOverlap(item, other)) return false;
+              const oStart = other.row;
+              const oEnd = other.row + other.rowSpan;
+              return oStart < curEnd && oEnd > curEnd;
+            });
+            if (tallerSiblings.length === 0) return;
+
+            const desiredEnd = Math.max(...tallerSiblings.map(s => s.row + s.rowSpan));
+            // Limitar la expansión si hay otra tarjeta debajo en estas columnas antes de desiredEnd
+            let limitEnd = desiredEnd;
+            list.forEach(other => {
+              if (other.id === item.id) return;
+              if (colsOverlap(item, other) && other.row >= curEnd && other.row < limitEnd) {
+                limitEnd = other.row;
               }
             });
+            if (limitEnd > curEnd) {
+              item.rowSpan = limitEnd - item.row;
+            }
+          });
+
+          // 4. Emitir diferencias visuales respecto al layout base
+          list.forEach(item => {
+            const orig = layout[item.id];
+            const diffCol = item.col !== (orig.col || 1) || item.colSpan !== (orig.colSpan || 6);
+            const diffRow = item.row !== (orig.row || 1);
+            const diffSpan = item.rowSpan !== item.baseRowSpan;
+            if (diffCol || diffRow || diffSpan) {
+              result[item.id] = {
+                renderCol: item.col,
+                renderColSpan: item.colSpan,
+                renderRow: item.row,
+                renderRowSpan: item.rowSpan,
+                expandedVertically: item.rowSpan > item.baseRowSpan
+              };
+            }
           });
 
           return result;

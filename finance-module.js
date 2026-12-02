@@ -15,7 +15,10 @@
 
         const catSelect = document.getElementById('quickCategory');
         if (catSelect) {
-          catSelect.innerHTML = (state.financeSettings.customCategories || []).map(c => `<option value="${c.emoji} ${c.name}">${c.emoji} ${c.name}</option>`).join('');
+          catSelect.innerHTML = (state.financeSettings.customCategories || []).map(c => {
+            const cleanN = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(c.name) : c.name;
+            return `<option value="${escapeHtml(cleanN)}">${escapeHtml(cleanN)}</option>`;
+          }).join('');
         }
 
         const daySelect = document.getElementById('quickDaySelect');
@@ -31,18 +34,19 @@
             recentBox.innerHTML = `<span class="text-[11px] text-stone-400 dark:text-slate-500 italic block py-2 text-center">Sin movimientos registrados esta semana.</span>`;
           } else {
             recentBox.innerHTML = recentExpenses.map(e => {
-              const emoji = (e.category || '📦').split(' ')[0] || '📦';
-              const cleanCategory = (e.category || '').replace(/^[^\s]+\s*/, '');
+              const cleanCategory = (typeof stripCategoryEmoji === 'function') ? (stripCategoryEmoji(e.category) || 'Otros') : (e.category || 'Otros');
+              const catSvg = (typeof renderCategoryIcon === 'function') ? renderCategoryIcon(cleanCategory, 'w-3.5 h-3.5 text-theme-main shrink-0') : '';
               return `
                 <div data-expense-id="${e.id}" oncontextmenu="app.openExpenseActionsMenu(event, '${e.id}'); return false;" class="hairline-row flex items-center justify-between text-xs py-1.5 px-1 hover:bg-stone-200/40 dark:hover:bg-slate-800/40 rounded-lg transition cursor-pointer">
                   <div class="flex items-center gap-2 truncate min-w-0">
                     <span class="px-1.5 py-0.5 rounded font-mono font-bold text-[10px] bg-stone-200 dark:bg-slate-800 text-stone-700 dark:text-slate-300 border border-stone-300 dark:border-slate-700 shrink-0">${DAYS[e.dayIndex] || 'LUN'}</span>
-                    <span class="emoji-sticker text-[11px] shrink-0">${emoji}</span>
+                    ${catSvg}
                     <span class="font-bold text-stone-900 dark:text-white truncate">${escapeHtml(e.concept)}</span>
-                    ${cleanCategory ? `<span class="text-[10px] text-stone-400 dark:text-slate-500 truncate hidden sm:inline">• ${cleanCategory}</span>` : ''}
+                    ${cleanCategory ? `<span class="text-[10px] text-stone-500 dark:text-slate-400 truncate hidden sm:inline">• ${escapeHtml(cleanCategory)}</span>` : ''}
+                    ${e.excludeFromWeeklyLimit ? `<button type="button" onclick="event.stopPropagation(); app.toggleExpenseWeeklyExclusion('${e.id}')" class="px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-theme-accent-soft text-theme-accent border border-theme-accent/30 shrink-0 cursor-pointer" title="Puntual: fuera del límite semanal (clic para incluir)">Fuera límite</button>` : ''}
                   </div>
-                  <div class="flex items-center gap-2.5 shrink-0 ml-2">
-                    <span class="font-mono font-extrabold text-theme-accent">${Number(e.amount).toFixed(2)} €</span>
+                  <div class="flex items-center gap-2 shrink-0 ml-2">
+                    <span class="font-mono font-extrabold ${e.excludeFromWeeklyLimit ? 'text-stone-600 dark:text-slate-300' : 'text-theme-accent'}">${Number(e.amount).toFixed(2)} €</span>
                     <div class="hairline-actions flex items-center gap-1">
                       <button onclick="app.openEditExpenseModal('${e.id}')" class="p-1 rounded text-stone-400 hover:text-theme-main transition" title="Editar gasto">
                         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
@@ -165,21 +169,33 @@
           listEl.innerHTML = `<div class="text-[10.5px] text-stone-400 dark:text-slate-500 italic py-1">Sin gastos aún en ${DAYS[dIdx] || 'este día'}.</div>`;
           return;
         }
-        listEl.innerHTML = dayExps.slice().reverse().map(e => `
-          <div class="flex items-center justify-between gap-2 px-2 py-1 rounded-lg panel-bg border border-theme/20 text-[10.5px]">
-            <div class="min-w-0">
-              <span class="font-semibold text-stone-800 dark:text-slate-200 truncate block">${escapeHtml(e.concept || 'Gasto')}</span>
-              <span class="text-[9.5px] text-stone-400 truncate block">${escapeHtml(String(e.category || '').replace(/^[^\s]+\s*/, ''))}</span>
+        listEl.innerHTML = dayExps.slice().reverse().map(e => {
+          const cleanCat = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(e.category) : String(e.category || '').replace(/^[^\s]+\s*/, '');
+          return `
+            <div class="flex items-center justify-between gap-2 px-2 py-1 rounded-lg panel-bg border border-theme/20 text-[10.5px]">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1 min-w-0">
+                  <span class="font-semibold text-stone-800 dark:text-slate-200 truncate block">${escapeHtml(e.concept || 'Gasto')}</span>
+                  ${e.excludeFromWeeklyLimit ? '<span class="px-1 py-0.2 rounded font-mono text-[8.5px] font-bold bg-theme-accent-soft text-theme-accent shrink-0">Puntual</span>' : ''}
+                </div>
+                <span class="text-[9.5px] text-stone-500 dark:text-slate-400 truncate block">${escapeHtml(cleanCat || 'Otros')}</span>
+              </div>
+              <span class="font-mono font-bold text-stone-900 dark:text-white shrink-0">${Number(e.amount).toFixed(2)} €</span>
             </div>
-            <span class="font-mono font-bold text-stone-900 dark:text-white shrink-0">${Number(e.amount).toFixed(2)} €</span>
-          </div>
-        `).join('');
+          `;
+        }).join('');
       }
 
       function renderDockExpenseUI(filterQuery = '') {
         const catSelect = document.getElementById('dockExpenseCategory');
         if (catSelect) {
-          catSelect.innerHTML = (state.financeSettings.customCategories || []).map(c => `<option value="${c.emoji} ${c.name}">${c.emoji} ${c.name}</option>`).join('');
+          catSelect.innerHTML = (state.financeSettings.customCategories || []).map(c => {
+            const cleanN = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(c.name) : c.name;
+            return `<option value="${escapeHtml(cleanN)}">${escapeHtml(cleanN)}</option>`;
+          }).join('');
+          if (typeof app !== 'undefined' && typeof app.syncCategoryDefaultExclusion === 'function') {
+            app.syncCategoryDefaultExclusion('dockExpenseCategory', 'dockExpenseExcludeWeekly');
+          }
         }
         const daySelect = document.getElementById('dockExpenseDay');
         const defaultDayIdx = (state.ui && typeof state.ui.lastExpenseDayIdx === 'number' && state.ui.lastExpenseDayIdx >= 0 && state.ui.lastExpenseDayIdx <= 6)
@@ -291,7 +307,7 @@
               month: curMonthStr,
               chargedAt: nowDate.toISOString(),
               mode: 'auto',
-              category: item.category || '📦 Otros'
+              category: (typeof stripCategoryEmoji === 'function' ? stripCategoryEmoji(item.category) : item.category) || 'Otros'
             });
             result.autoChargedCount++;
             result.autoChargedNames.push(item.name || 'Gasto fijo');
@@ -642,9 +658,9 @@
                     ${statusBadge}
                     <span class="font-mono font-extrabold text-theme-main">${Number(item.amount).toFixed(2)} €</span>
                     <div class="hairline-actions flex items-center gap-0.5">
-                      <button type="button" onclick="app.toggleFixedPaused('${escapeHtml(item.id)}')" class="p-1 rounded text-stone-400 hover:text-theme-warning transition cursor-pointer text-[10px] font-mono" title="${item.paused ? 'Reanudar recibo' : 'Pausar recibo'}">${item.paused ? '▶' : '⏸'}</button>
-                      <button type="button" onclick="app.openAddFixedItemModal('${escapeHtml(item.id)}')" class="p-1 rounded text-stone-400 hover:text-theme-main transition cursor-pointer text-[10px]" title="Editar recibo">✎</button>
-                      <button type="button" onclick="app.deleteFixedItem('${escapeHtml(item.id)}')" class="p-1 rounded text-stone-400 hover:text-theme-negative transition cursor-pointer text-[10px]" title="Eliminar recibo">✕</button>
+                      <button type="button" onclick="app.toggleFixedPaused('${escapeHtml(item.id)}')" class="p-1 rounded text-stone-600 dark:text-slate-300 hover:text-theme-warning transition cursor-pointer text-[10px] font-mono" title="${item.paused ? 'Reanudar recibo' : 'Pausar recibo'}">${item.paused ? '▶' : '⏸'}</button>
+                      <button type="button" onclick="app.openAddFixedItemModal('${escapeHtml(item.id)}')" class="p-1 rounded text-stone-600 dark:text-slate-300 hover:text-theme-main transition cursor-pointer text-[10px]" title="Editar recibo">✎</button>
+                      <button type="button" onclick="app.deleteFixedItem('${escapeHtml(item.id)}')" class="p-1 rounded text-stone-600 dark:text-slate-300 hover:text-theme-negative transition cursor-pointer text-[10px]" title="Eliminar recibo">✕</button>
                     </div>
                   </div>
                 </div>
@@ -697,8 +713,8 @@
                   <div class="flex items-center gap-1.5 shrink-0">
                     <span class="font-mono font-extrabold text-theme-accent">${Number(p.amount).toFixed(2)} €</span>
                     <button type="button" onclick="app.executePlannedExpense('${escapeHtml(p.id)}')" class="px-2 py-0.5 rounded-lg bg-theme-positive-soft border border-theme-positive/40 text-theme-positive font-bold text-[10px] hover:opacity-90 cursor-pointer" title="Ejecutar pago real ahora">✓ Pagar</button>
-                    <button type="button" onclick="app.openAddPlannedExpenseModal('${escapeHtml(p.id)}')" class="p-1 rounded text-stone-400 hover:text-theme-main text-[10px] cursor-pointer" title="Editar previsión">✎</button>
-                    <button type="button" onclick="app.deletePlannedExpense('${escapeHtml(p.id)}')" class="p-1 rounded text-stone-400 hover:text-theme-negative text-[10px] cursor-pointer" title="Cancelar previsión">✕</button>
+                    <button type="button" onclick="app.openAddPlannedExpenseModal('${escapeHtml(p.id)}')" class="p-1 rounded text-stone-600 dark:text-slate-300 hover:text-theme-main text-[10px] cursor-pointer" title="Editar previsión">✎</button>
+                    <button type="button" onclick="app.deletePlannedExpense('${escapeHtml(p.id)}')" class="p-1 rounded text-stone-600 dark:text-slate-300 hover:text-theme-negative text-[10px] cursor-pointer" title="Cancelar previsión">✕</button>
                   </div>
                 </div>
               `;
@@ -712,10 +728,22 @@
         const plannedTotEl = document.getElementById('tab3PlannedTotalDisplay');
         if (plannedTotEl) plannedTotEl.textContent = `${finSum.plannedAllUpcomingTotal.toFixed(2)} €`;
 
-        // Gastos Semanales (Líneas Editoriales Hairline)
-        const totalSpend = (w.expenses || []).reduce((acc, it) => acc + (Number(it.amount) || 0), 0);
+        // Gastos Semanales (Diferenciando los incluidos en el límite semanal vs puntuales/extraordinarios)
+        const weekExps = Array.isArray(w.expenses) ? w.expenses : [];
+        const spentInLimit = Number(weekExps.filter(e => e && !e.excludeFromWeeklyLimit).reduce((acc, it) => acc + (Number(it.amount) || 0), 0).toFixed(2));
+        const spentExcluded = Number(weekExps.filter(e => e && e.excludeFromWeeklyLimit).reduce((acc, it) => acc + (Number(it.amount) || 0), 0).toFixed(2));
+        const totalSpend = Number((spentInLimit + spentExcluded).toFixed(2));
         const weekTotalSpend = document.getElementById('tab3WeekTotalSpend');
-        if (weekTotalSpend) weekTotalSpend.textContent = `Total Gastado: ${totalSpend.toFixed(2)} € de ${Number(w.budgetLimit).toFixed(2)} €`;
+        if (weekTotalSpend) {
+          const exclPart = spentExcluded > 0 ? ` · Puntuales fuera de límite: ${spentExcluded.toFixed(2)} €` : '';
+          weekTotalSpend.textContent = `En límite semanal: ${spentInLimit.toFixed(2)} € de ${Number(w.budgetLimit).toFixed(2)} €${exclPart}`;
+        }
+        const weekExclNoteEl = document.getElementById('tab3WeekExclusionSubnote');
+        if (weekExclNoteEl) {
+          weekExclNoteEl.textContent = spentExcluded > 0
+            ? `Total real gastado: ${totalSpend.toFixed(2)} € (los puntuales no consumen tope semanal pero sí restan del Disponible del mes).`
+            : 'Marca un gasto como puntual si no quieres que consuma tu límite semanal de ocio/café (sí resta del Disponible del mes).';
+        }
 
         const expContainer = document.getElementById('tab3ExpensesTableContainer');
         if (expContainer) {
@@ -724,23 +752,29 @@
             expContainer.innerHTML = `<div class="py-5 px-3 text-center space-y-2"><span class="text-stone-400 dark:text-slate-500 block text-xs italic">No hay gastos registrados en esta semana.</span><button type="button" onclick="const el=document.getElementById('tab3InlineAmount'); if(el){el.focus();} else {app.toggleDockExpense(true);}" class="px-3 py-1.5 rounded-xl bg-theme-soft border border-theme text-theme-main text-[11px] font-bold hover:opacity-90 transition cursor-pointer">+ Registrar primer gasto</button></div>`;
           } else {
             expContainer.innerHTML = [...w.expenses].reverse().map(e => {
-              const emoji = (e.category || '📦').split(' ')[0] || '📦';
+              const cleanCat = (typeof stripCategoryEmoji === 'function') ? (stripCategoryEmoji(e.category) || 'Otros') : (e.category || 'Otros');
+              const catSvg = (typeof renderCategoryIcon === 'function') ? renderCategoryIcon(cleanCat, 'w-3.5 h-3.5 text-theme-main shrink-0') : '';
+              const isExcl = Boolean(e.excludeFromWeeklyLimit);
               return `
-                <div data-expense-id="${e.id}" oncontextmenu="app.openExpenseActionsMenu(event, '${e.id}'); return false;" class="hairline-row flex items-center justify-between text-xs py-2 px-1 cursor-pointer">
-                  <div class="flex items-center gap-2 truncate">
-                    <span class="px-1.5 py-0.5 rounded font-mono font-bold text-[10px] bg-stone-200 dark:bg-slate-800 text-stone-700 dark:text-theme-main border border-stone-300 dark:border-slate-700 shrink-0">${DAYS[e.dayIndex] || 'LUN'}</span>
-                    <span class="emoji-sticker text-[11px] shrink-0">${emoji}</span>
-                    <span class="font-bold text-slate-100 dark:text-white truncate">${escapeHtml(e.concept)}</span>
-                    <span class="text-[10px] text-stone-400 dark:text-slate-400 truncate hidden sm:inline">${escapeHtml((e.category || '').replace(/^[^\s]+\s*/, ''))}</span>
+                <div data-expense-id="${e.id}" oncontextmenu="app.openExpenseActionsMenu(event, '${e.id}'); return false;" class="hairline-row flex flex-nowrap items-start sm:items-center justify-between gap-2 text-xs py-2 px-1 cursor-pointer">
+                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 flex-1">
+                    <div class="flex items-center gap-2 min-w-0 flex-1 sm:flex-initial">
+                      <span class="px-1.5 py-0.5 rounded font-mono font-bold text-[10px] bg-stone-200 dark:bg-slate-800 text-stone-700 dark:text-theme-main border border-stone-300 dark:border-slate-700 shrink-0">${DAYS[e.dayIndex] || 'LUN'}</span>
+                      ${catSvg}
+                      <span class="font-bold text-stone-900 dark:text-white truncate">${escapeHtml(e.concept)}</span>
+                      <span class="text-[10px] text-stone-500 dark:text-slate-400 truncate hidden sm:inline">${escapeHtml(cleanCat)}</span>
+                    </div>
+                    ${isExcl ? `<div class="basis-full sm:basis-auto flex items-center pl-11 sm:pl-0"><button type="button" onclick="event.stopPropagation(); app.toggleExpenseWeeklyExclusion('${e.id}')" class="px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-theme-accent-soft text-theme-accent border border-theme-accent/30 shrink-0 cursor-pointer" title="Excluido del límite semanal (clic para volver a incluir)">Puntual · fuera límite</button></div>` : ''}
                   </div>
-                  <div class="flex items-center gap-2.5 shrink-0">
-                    <span class="font-mono font-extrabold text-theme-positive dark:text-theme-positive">${Number(e.amount).toFixed(2)} €</span>
+                  <div class="flex items-center gap-2 shrink-0 ml-auto">
+                    <span class="font-mono font-extrabold ${isExcl ? 'text-stone-700 dark:text-slate-200' : 'text-theme-positive dark:text-theme-positive'}">${Number(e.amount).toFixed(2)} €</span>
                     <div class="hairline-actions flex items-center gap-1">
-                      <button onclick="app.openEditExpenseModal('${e.id}')" class="p-1 rounded text-stone-400 hover:text-theme-main transition" title="Editar gasto">
+                      <button type="button" onclick="event.stopPropagation(); app.toggleExpenseWeeklyExclusion('${e.id}')" class="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold subpanel-bg border ${isExcl ? 'border-theme-accent/50 text-theme-accent' : 'border-stone-300/70 dark:border-slate-700/70 text-stone-700 dark:text-slate-300 hover:text-theme-main'} transition cursor-pointer" title="${isExcl ? 'Incluir en el límite semanal' : 'Excluir del límite semanal (puntual)'}">${isExcl ? 'Incluir' : 'Puntual'}</button>
+                      <button onclick="app.openEditExpenseModal('${e.id}')" class="p-1 rounded text-stone-600 dark:text-slate-300 hover:text-theme-main transition" title="Editar gasto">
                         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                       </button>
-                      <button onclick="app.deleteExpense('${e.id}')" class="p-1 rounded text-stone-400 hover:text-theme-negative transition" title="Eliminar gasto">✕</button>
-                      <button type="button" onclick="app.openExpenseActionsMenu(event, '${e.id}')" oncontextmenu="app.openExpenseActionsMenu(event, '${e.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
+                      <button onclick="app.deleteExpense('${e.id}')" class="p-1 rounded text-stone-600 dark:text-slate-300 hover:text-theme-negative transition" title="Eliminar gasto">✕</button>
+                      <button type="button" onclick="app.openExpenseActionsMenu(event, '${e.id}')" oncontextmenu="app.openExpenseActionsMenu(event, '${e.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/70 dark:border-slate-700/70 hover:border-theme-main text-stone-700 dark:text-slate-200 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
                     </div>
                   </div>
                 </div>
@@ -753,7 +787,13 @@
         // Formulario inline categorías, selector de día y sugerencias frecuentes en Pestaña 3
         const inlineCat = document.getElementById('tab3InlineCategory');
         if (inlineCat) {
-          inlineCat.innerHTML = (state.financeSettings.customCategories || []).map(c => `<option value="${c.emoji} ${c.name}">${c.emoji} ${c.name}</option>`).join('');
+          inlineCat.innerHTML = (state.financeSettings.customCategories || []).map(c => {
+            const cleanN = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(c.name) : c.name;
+            return `<option value="${escapeHtml(cleanN)}">${escapeHtml(cleanN)}</option>`;
+          }).join('');
+          if (typeof app !== 'undefined' && typeof app.syncCategoryDefaultExclusion === 'function') {
+            app.syncCategoryDefaultExclusion('tab3InlineCategory', 'tab3InlineExcludeWeekly');
+          }
         }
         const inlineDay = document.getElementById('tab3InlineDaySelect');
         if (inlineDay) {
@@ -772,20 +812,21 @@
           renderDailyExpenseChart(w, totalSpend);
         }
 
-        // Analítica Gastos Hormiga por Categoría y Concepto
+        // Analítica Gastos Hormiga por Categoría y Concepto (solo sobre gastos regulares en límite semanal)
         const antTh = Number(s.antThreshold) || 5.0;
-        const antExpenses = (w.expenses || []).filter(e => Number(e.amount) <= antTh);
+        const regularExps = weekExps.filter(e => e && !e.excludeFromWeeklyLimit);
+        const antExpenses = regularExps.filter(e => Number(e.amount) <= antTh);
         const antSum = antExpenses.reduce((a, b) => a + Number(b.amount), 0);
         const antBadge = document.getElementById('tab3AntPercentageBadge');
-        if (antBadge) antBadge.textContent = `${antSum.toFixed(2)} € (${totalSpend > 0 ? ((antSum/totalSpend)*100).toFixed(1) : 0}% del gasto)`;
+        if (antBadge) antBadge.textContent = `${antSum.toFixed(2)} € (${spentInLimit > 0 ? ((antSum/spentInLimit)*100).toFixed(1) : 0}% del gasto)`;
 
         const antCards = document.getElementById('tab3AntSummaryCards');
         if (antCards) {
           antCards.innerHTML = `
             <div class="p-3 rounded-xl subpanel-bg border">
               <span class="text-stone-500 dark:text-slate-400 text-[11px]">Micro-pagos Hormiga:</span>
-              <div class="text-xl font-extrabold font-mono text-stone-900 dark:text-white">${antExpenses.length} <span class="text-xs text-stone-500 dark:text-slate-400 font-normal">de ${(w.expenses || []).length} compras</span></div>
-              <div class="text-[10px] text-theme-main font-semibold">${((antExpenses.length / ((w.expenses && w.expenses.length) || 1)) * 100).toFixed(0)}% del volumen total</div>
+              <div class="text-xl font-extrabold font-mono text-stone-900 dark:text-white">${antExpenses.length} <span class="text-xs text-stone-500 dark:text-slate-400 font-normal">de ${regularExps.length} compras</span></div>
+              <div class="text-[10px] text-theme-main font-semibold">${((antExpenses.length / (regularExps.length || 1)) * 100).toFixed(0)}% del volumen en límite</div>
             </div>
             <div class="p-3 rounded-xl subpanel-bg border">
               <span class="text-stone-500 dark:text-slate-400 text-[11px]">Impacto Económico:</span>
@@ -803,7 +844,7 @@
         // 1. Fuga de Dinero por Categoría
         const catMap = {};
         antExpenses.forEach(e => {
-          const cat = e.category || 'Otros';
+          const cat = (typeof stripCategoryEmoji === 'function' ? stripCategoryEmoji(e.category) : e.category) || 'Otros';
           if (!catMap[cat]) catMap[cat] = { count: 0, sum: 0 };
           catMap[cat].count++;
           catMap[cat].sum += Number(e.amount);
@@ -812,15 +853,16 @@
         const sortedCats = Object.entries(catMap).sort((a, b) => b[1].sum - a[1].sum);
         const antCategoryEl = document.getElementById('tab3AntCategoryBreakdown');
         if (antCategoryEl) {
-          antCategoryEl.innerHTML = sortedCats.length === 0 ? `<span class="text-slate-400 text-xs">Sin micro-gastos registrados.</span>` : sortedCats.map(([cat, info]) => {
+          antCategoryEl.innerHTML = sortedCats.length === 0 ? `<span class="text-stone-500 dark:text-slate-400 text-xs">Sin micro-gastos registrados.</span>` : sortedCats.map(([cat, info]) => {
             const pct = antSum > 0 ? (info.sum / antSum) * 100 : 0;
+            const catSvg = (typeof renderCategoryIcon === 'function') ? renderCategoryIcon(cat, 'w-3.5 h-3.5 text-theme-main shrink-0') : '';
             return `
               <div class="p-2 rounded-xl subpanel-bg border space-y-1">
                 <div class="flex justify-between items-center text-xs">
-                  <span class="font-bold text-stone-900 dark:text-white">${cat}</span>
-                  <span class="font-mono font-extrabold text-theme-accent">${info.sum.toFixed(2)} € (${pct.toFixed(0)}%)</span>
+                  <span class="font-bold text-stone-900 dark:text-white flex items-center gap-1.5 min-w-0 truncate">${catSvg}<span class="truncate">${escapeHtml(cat)}</span></span>
+                  <span class="font-mono font-extrabold text-theme-accent shrink-0">${info.sum.toFixed(2)} € (${pct.toFixed(0)}%)</span>
                 </div>
-                <div class="h-2 w-full bg-slate-900 rounded-full overflow-hidden border border-slate-800">
+                <div class="h-2 w-full bg-stone-200 dark:bg-slate-900 rounded-full overflow-hidden border border-stone-300 dark:border-slate-800">
                   <div style="width: ${pct}%" class="h-full bg-theme-accent rounded-full"></div>
                 </div>
               </div>
@@ -841,18 +883,19 @@
         const antRankingEl = document.getElementById('tab3AntRanking');
         if (antRankingEl) {
           antRankingEl.innerHTML = sortedRanking.length === 0 ? `<span class="text-stone-400 dark:text-slate-500 text-xs py-2 block italic">No hay micro-gastos registrados.</span>` : sortedRanking.map((item, idx) => {
-            const emoji = (item.category || '📦').split(' ')[0] || '📦';
+            const cleanCat = (typeof stripCategoryEmoji === 'function') ? (stripCategoryEmoji(item.category) || 'Otros') : (item.category || 'Otros');
+            const catSvg = (typeof renderCategoryIcon === 'function') ? renderCategoryIcon(cleanCat, 'w-3.5 h-3.5 text-theme-main shrink-0') : '';
             return `
-              <div class="hairline-row flex items-center justify-between text-xs py-2 px-1 cursor-pointer" oncontextmenu="app.toggleFixedPaid('${item.id}'); return false;">
-                <div class="flex items-center gap-2.5 truncate">
-                  <span class="catalog-idx w-5">${String(idx + 1).padStart(2, '0')}</span>
-                  <span class="emoji-sticker text-[11px] shrink-0">${emoji}</span>
-                  <span class="font-bold text-slate-100 dark:text-white truncate">${escapeHtml(item.label)}</span>
+              <div class="hairline-row flex items-center justify-between gap-2 text-xs py-2 px-1">
+                <div class="flex items-center gap-2 min-w-0 flex-1">
+                  <span class="catalog-idx w-5 shrink-0">${String(idx + 1).padStart(2, '0')}</span>
+                  ${catSvg}
+                  <span class="font-bold text-stone-900 dark:text-white truncate">${escapeHtml(item.label)}</span>
                   <span class="px-1.5 py-0.2 rounded font-mono text-[9px] bg-stone-200 dark:bg-slate-800 text-theme-main dark:text-theme-main font-bold border border-stone-300 dark:border-slate-700 shrink-0">x${item.count}</span>
                 </div>
-                <div class="flex items-center gap-3 shrink-0">
+                <div class="flex items-center gap-2.5 shrink-0 ml-2">
                   <span class="font-mono font-bold text-theme-negative dark:text-theme-negative">${item.sum.toFixed(2)} €</span>
-                  <button type="button" onclick="app.fillTab3Concept('${item.label.replace(/'/g, "\\'")}')" class="w-6 h-6 rounded-full subpanel-bg border border-stone-300 dark:border-slate-700 hover:border-theme text-stone-400 hover:text-theme-main flex items-center justify-center font-bold text-xs transition" title="Registrar otro gasto de este concepto">↗</button>
+                  <button type="button" onclick="app.fillTab3Concept('${item.label.replace(/'/g, "\\'")}')" class="w-6 h-6 rounded-full subpanel-bg border border-stone-300 dark:border-slate-700 hover:border-theme text-stone-600 dark:text-slate-300 hover:text-theme-main flex items-center justify-center font-bold text-xs transition cursor-pointer" title="Registrar otro gasto de este concepto">↗</button>
                 </div>
               </div>
             `;

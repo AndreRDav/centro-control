@@ -1410,12 +1410,12 @@
     .editorial-card[data-cols="2"] .compact-hide,
     .editorial-card[data-cols="3"] .compact-hide,
     .editorial-card[data-cols="4"] .compact-hide,
-    #sidebarWidgetsContainer .editorial-card h3 + span,
-    #dockRightSidebar .editorial-card h3 + span,
-    .editorial-card[data-cols="1"] h3 + span,
-    .editorial-card[data-cols="2"] h3 + span,
-    .editorial-card[data-cols="3"] h3 + span,
-    .editorial-card[data-cols="4"] h3 + span {
+    #sidebarWidgetsContainer .editorial-card h3 + span:not(#tab3WeekTotalSpend),
+    #dockRightSidebar .editorial-card h3 + span:not(#tab3WeekTotalSpend),
+    .editorial-card[data-cols="1"] h3 + span:not(#tab3WeekTotalSpend),
+    .editorial-card[data-cols="2"] h3 + span:not(#tab3WeekTotalSpend),
+    .editorial-card[data-cols="3"] h3 + span:not(#tab3WeekTotalSpend),
+    .editorial-card[data-cols="4"] h3 + span:not(#tab3WeekTotalSpend) {
       display: none !important;
     }
 
@@ -1878,7 +1878,6 @@
       transform: translateX(-50%) !important;
       align-items: center !important;
       z-index: 800 !important;
-;
     }
     #floatingDock.dock-drop-highlight {
       box-shadow: 0 0 25px var(--theme-main, #10b981) !important;
@@ -1886,28 +1885,53 @@
       transform: translateX(-50%) scale(1.06) !important;
     }
 
-    @media (max-width: 639px) {
+    @media (max-width: 767px) {
       #floatingDock {
-        bottom: 4.25rem !important;
-        max-width: calc(100vw - 1rem) !important;
+        display: none !important;
       }
-      #floatingDock > div {
-        max-width: 100%;
-        overflow-x: auto;
-        scrollbar-width: none;
-        -ms-overflow-style: none;
-      }
-      #floatingDock > div::-webkit-scrollbar {
-        display: none;
-      }
-      #floatingDock button,
-      #floatingDock [data-dock-widget] {
-        flex-shrink: 0;
-        white-space: nowrap;
+      html,
+      body,
+      #appRootLayout,
+      #appMainViewport {
+        overflow-x: clip !important;
+        max-width: 100vw !important;
       }
       #appMainViewport {
-;
-;
+        padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)) !important;
+      }
+    }
+
+    @media (max-width: 639px) {
+      #appHeaderLogo {
+        width: 2.125rem !important;
+        height: 2.125rem !important;
+      }
+      #tab3ExpensesTableContainer .hairline-row,
+      #tab3FixedItemsList .hairline-row,
+      #tab3PlannedItemsList .hairline-row,
+      #quickRecentExpenses .hairline-row {
+        flex-wrap: wrap !important;
+        row-gap: 0.35rem !important;
+      }
+      #tab3ExpensesTableContainer .hairline-actions,
+      #tab3FixedItemsList .hairline-actions,
+      #tab3PlannedItemsList .hairline-actions,
+      #quickRecentExpenses .hairline-actions {
+        opacity: 1 !important;
+        pointer-events: auto !important;
+      }
+      #tab3ExpensesTableContainer .hairline-actions button,
+      #tab3FixedItemsList .hairline-actions button,
+      #tab3PlannedItemsList .hairline-actions button,
+      #quickRecentExpenses .hairline-actions button {
+        min-height: 30px;
+        min-width: 28px;
+      }
+      body > div[id*="modal"][class*="fixed"]:not(#zenModal) > div,
+      body > div[id*="Modal"][class*="fixed"]:not(#zenModal) > div {
+        max-width: calc(100vw - 1rem) !important;
+        max-height: 88dvh !important;
+        overflow-y: auto !important;
       }
     }
 
@@ -2435,7 +2459,12 @@
     .editorial-card[data-cols="2"]#tab3ExpenseChartsSection .grid,
     .editorial-card[data-cols="3"]#tab3ExpenseChartsSection .grid,
     .editorial-card[data-cols="4"]#tab3ExpenseChartsSection .grid,
-    .editorial-card[data-cols="5"]#tab3ExpenseChartsSection .grid {
+    .editorial-card[data-cols="5"]#tab3ExpenseChartsSection .grid,
+    .editorial-card[data-cols="1"]#tab3AntExpensesCard .lg\:grid-cols-2,
+    .editorial-card[data-cols="2"]#tab3AntExpensesCard .lg\:grid-cols-2,
+    .editorial-card[data-cols="3"]#tab3AntExpensesCard .lg\:grid-cols-2,
+    .editorial-card[data-cols="4"]#tab3AntExpensesCard .lg\:grid-cols-2,
+    .editorial-card[data-cols="5"]#tab3AntExpensesCard .lg\:grid-cols-2 {
       grid-template-columns: 1fr !important;
     }
     .editorial-card[data-cols="1"]#tab4EvolutionSection .grid,
@@ -2911,22 +2940,53 @@
 
     /* Topología B: Listas y tablas contables */
     .editorial-card.card-has-extra-height#interactiveListsPanel,
-    .editorial-card.card-has-extra-height #interactiveListsPanel {
+    .editorial-card.card-has-extra-height #interactiveListsPanel,
+    .editorial-card.card-has-extra-height#tab3ExpensesTableCard,
+    .editorial-card.card-has-extra-height#tab3FixedExpensesCard,
+    .editorial-card.card-has-extra-height#tab1RecentExpensesBar,
+    .editorial-card.card-has-extra-height#tab3AntExpensesCard {
       display: flex !important;
       flex-direction: column !important;
+    }
+    .editorial-card.card-has-extra-height#tab3FixedExpensesCard > div:first-child,
+    .editorial-card.card-has-extra-height#tab3SavingsGoalsCard > div:first-child {
+      flex: 1 1 0% !important;
+      min-height: 0 !important;
+      display: flex !important;
+      flex-direction: column !important;
+    }
+    .editorial-card.card-has-extra-height#tab3FixedExpensesCard #tab3FixedTabPanel,
+    .editorial-card.card-has-extra-height#tab3FixedExpensesCard #tab3PlannedTabPanel {
+      flex: 1 1 0% !important;
+      min-height: 0 !important;
+      display: flex !important;
+      flex-direction: column !important;
+    }
+    .editorial-card.card-has-extra-height#tab3FixedExpensesCard #tab3FixedTabPanel.hidden,
+    .editorial-card.card-has-extra-height#tab3FixedExpensesCard #tab3PlannedTabPanel.hidden {
+      display: none !important;
     }
     .editorial-card.card-has-extra-height #interactiveListsPanel #listItemsContainer,
     .editorial-card.card-has-extra-height#interactiveListsPanel #listItemsContainer,
     .editorial-card.card-has-extra-height #interactiveListsPanel #listItemsTree,
     .editorial-card.card-has-extra-height#interactiveListsPanel #listItemsTree,
-    .editorial-card.card-has-extra-height #tab3ExpensesTableCard #tab3ExpensesListContainer,
-    .editorial-card.card-has-extra-height#tab3ExpensesTableCard #tab3ExpensesListContainer {
+    .editorial-card.card-has-extra-height#tab3ExpensesTableCard #tab3ExpensesTableContainer,
+    .editorial-card.card-has-extra-height#tab3FixedExpensesCard #tab3FixedItemsList,
+    .editorial-card.card-has-extra-height#tab3FixedExpensesCard #tab3PlannedItemsList,
+    .editorial-card.card-has-extra-height#tab3SavingsGoalsCard #tab3SavingsGoalsGrid,
+    .editorial-card.card-has-extra-height#tab1RecentExpensesBar #quickRecentExpenses,
+    .editorial-card.card-has-extra-height#tab3AntExpensesCard #tab3AntRanking {
       flex: 1 1 0% !important;
       min-height: 0 !important;
       max-height: none !important;
     }
 
-    /* Topología C: Diagramas y pedestales SVG */
+    /* Topología C: Diagramas, gráficas y pedestales SVG */
+    .editorial-card.card-has-extra-height#tab3ExpenseChartsSection {
+      display: flex !important;
+      flex-direction: column !important;
+      justify-content: space-between !important;
+    }
     .editorial-card.card-has-extra-height #anatomySvgContainer,
     .editorial-card.card-has-extra-height #runningRadarSvgContainer,
     .editorial-card.card-has-extra-height #evolutionChartContainer {
@@ -3587,11 +3647,11 @@
 
     /* REESCALADO UNIVERSAL POR CONTENEDOR (@container modulecard: Estrecho / Medio / Amplio) */
     @container modulecard (max-width: 420px) {
-      .editorial-card > div:first-child {
+      .editorial-card:not(#mainAppHeader) > div:first-child {
         flex-wrap: wrap;
         gap: 0.5rem;
       }
-      .editorial-card .grid.grid-cols-2,
+      .editorial-card .grid.grid-cols-2:not(.segmented-tabs-2),
       .editorial-card .grid.grid-cols-3,
       .editorial-card .grid.grid-cols-4,
       .editorial-card .grid.sm\:grid-cols-2,

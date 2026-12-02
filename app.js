@@ -38,22 +38,22 @@
         const banner = document.getElementById('historicalBanner');
 
         if (isPastWeek && state.isReadOnlyLocked) {
-          if (lockIcon) lockIcon.innerHTML = '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+          if (lockIcon) lockIcon.innerHTML = '<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
           lockText.textContent = 'Solo Lectura';
-          lockBtn.className = 'px-2 py-0.5 rounded text-[10px] font-bold border border-theme-accent bg-theme-accent-soft text-theme-accent';
+          lockBtn.className = 'px-2 py-0.5 rounded text-[10px] font-bold border border-theme-accent bg-theme-accent-soft text-theme-accent transition flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0';
           banner.classList.add('hidden');
           document.getElementById('tab1').classList.add('readonly-locked');
         } else if (isPastWeek && !state.isReadOnlyLocked) {
-          if (lockIcon) lockIcon.innerHTML = '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>';
+          if (lockIcon) lockIcon.innerHTML = '<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>';
           lockText.textContent = 'Modo Edición';
-          lockBtn.className = 'px-2 py-0.5 rounded text-[10px] font-bold border border-theme bg-theme-soft text-theme-main';
+          lockBtn.className = 'px-2 py-0.5 rounded text-[10px] font-bold border border-theme bg-theme-soft text-theme-main transition flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0';
           banner.classList.remove('hidden');
           document.getElementById('tab1').classList.remove('readonly-locked');
         } else {
           // Semana actual siempre editable
-          if (lockIcon) lockIcon.innerHTML = '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>';
+          if (lockIcon) lockIcon.innerHTML = '<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>';
           lockText.textContent = 'Activa';
-          lockBtn.className = 'px-2 py-0.5 rounded text-[10px] font-bold border border-theme bg-theme-soft text-theme-main';
+          lockBtn.className = 'px-2 py-0.5 rounded text-[10px] font-bold border border-theme bg-theme-soft text-theme-main transition flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0';
           banner.classList.add('hidden');
           document.getElementById('tab1').classList.remove('readonly-locked');
         }
@@ -208,7 +208,7 @@
           <span class="text-stone-400 dark:text-slate-500 flex items-center gap-0.5"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg> ${pendCount}</span>
         `;
 
-        // KPI 4 & Pacing Diario
+        // KPI 4 & Pacing Diario (evalúa límite semanal sobre gastos regulares; puntuales se muestran aparte)
         document.getElementById('kpi4Numbers').textContent = `${m.spent.toFixed(2)} / ${m.budget.toFixed(2)} €`;
         const spendPct = m.budget > 0 ? (m.spent / m.budget) * 100 : 0;
         const thermo = document.getElementById('kpi4Thermo');
@@ -228,7 +228,10 @@
 
         const projected = (m.spent / (todayDayIndex + 1)) * 7;
         const projEl = document.getElementById('kpi4Projection');
-        if (projected > m.budget) {
+        if (m.spentExcluded > 0) {
+          projEl.textContent = `+${m.spentExcluded.toFixed(0)}€ punt. · Proy: ~${projected.toFixed(0)}€`;
+          projEl.className = projected > m.budget ? 'text-theme-negative font-medium font-mono' : 'text-theme-main font-medium font-mono';
+        } else if (projected > m.budget) {
           projEl.textContent = `Proy: ~${projected.toFixed(0)}€ (Exceso)`;
           projEl.className = 'text-theme-negative font-medium font-mono';
         } else {
@@ -279,7 +282,7 @@
         const expBudget = document.getElementById('kpiSlimExpensesBudget');
         if (expBudget) {
           const rem = Math.max(0, budgetVal - spentVal);
-          expBudget.textContent = `Restan: ${rem.toFixed(0)}€`;
+          expBudget.textContent = m.spentExcluded > 0 ? `Restan: ${rem.toFixed(0)}€ (+${m.spentExcluded.toFixed(0)}€ punt.)` : `Restan: ${rem.toFixed(0)}€`;
         }
         const expBar = document.getElementById('kpiSlimExpensesBar');
         if (expBar) {
@@ -1739,11 +1742,16 @@
         const zenPhase = document.getElementById('zenPhaseLabel');
         if (zenPhase) zenPhase.textContent = `BLOQUE DE ${phaseText}`;
 
-        const playText = p.isRunning ? '⏸️ Pausar' : '▶️ Iniciar';
+        const playText = p.isRunning ? 'Pausar' : 'Iniciar';
         const elPlay = document.getElementById('pomoMainBtn');
         if (elPlay) elPlay.textContent = playText;
         const zenPlay = document.getElementById('zenPlayBtn');
         if (zenPlay) zenPlay.textContent = `${playText} (Espacio)`;
+
+        const mobQuickTime = document.getElementById('mobileQuickPomoTime');
+        if (mobQuickTime) mobQuickTime.textContent = timeStr;
+        const mobQuickDot = document.getElementById('mobileQuickPomoDot');
+        if (mobQuickDot) mobQuickDot.classList.toggle('hidden', !p.isRunning);
 
         const subjects = ['Estudio General', ...Object.keys(state.subjectRules)];
         const subHtml = subjects.map(s => `<option value="${s}" ${s === p.selectedSubject ? 'selected' : ''}>${s}</option>`).join('');
@@ -2818,7 +2826,10 @@
         if (pacingEl) pacingEl.textContent = `~${dailyPacing}€/d`;
 
         const spentPctEl = document.getElementById('modalKpi4SpentPct');
-        if (spentPctEl) spentPctEl.textContent = `Consumo: ${spendPct.toFixed(1)}%`;
+        if (spentPctEl) {
+          const exclInfo = m.spentExcluded > 0 ? ` · Puntuales fuera límite: +${m.spentExcluded.toFixed(2)} €` : '';
+          spentPctEl.textContent = `Consumo en límite: ${spendPct.toFixed(1)}%${exclInfo}`;
+        }
 
         const projEl = document.getElementById('modalKpi4Projected');
         if (projEl) {
@@ -2908,13 +2919,13 @@
               <div class="space-y-1.5 pt-0.5">
                 ${sortedCats.map(([cat, amt]) => {
                   const pct = grp.total > 0 ? (amt / grp.total) * 100 : 0;
-                  const emoji = cat.split(' ')[0] || '📦';
-                  const cleanName = cat.replace(/^[^\s]+\s*/, '');
+                  const cleanName = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(cat) : cat.replace(/^[^\s]+\s*/, '');
+                  const catSvg = (typeof renderCategoryIcon === 'function') ? renderCategoryIcon(cat, 'w-3 h-3 text-theme-main') : '';
                   return `
                     <div class="space-y-0.5">
                       <div class="flex items-center justify-between text-[11px]">
-                        <span class="text-stone-700 dark:text-slate-300 truncate flex items-center gap-1">
-                          <span class="emoji-sticker text-[10px]">${emoji}</span>
+                        <span class="text-stone-700 dark:text-slate-300 truncate flex items-center gap-1.5">
+                          ${catSvg}
                           <span>${escapeHtml(cleanName || cat)}</span>
                         </span>
                         <span class="font-mono font-bold text-stone-800 dark:text-slate-200">${amt.toFixed(2)} € <span class="text-[9px] text-stone-400 font-normal">(${pct.toFixed(0)}%)</span></span>
@@ -3720,14 +3731,48 @@
           const isDrawerOpen = document.getElementById('widgetsDrawer')?.classList.contains('drawer-open') && !document.getElementById('widgetsDrawer')?.classList.contains('hidden');
           const isSidebarOpen = document.getElementById('workspaceSidebar')?.classList.contains('sidebar-open') && !document.getElementById('workspaceSidebar')?.classList.contains('hidden');
           const isDockOpen = document.getElementById('dockRightSidebar') && !document.getElementById('dockRightSidebar')?.classList.contains('hidden');
-          if (isDrawerOpen || isSidebarOpen || isDockOpen) {
+          const isQuickActionsOpen = document.getElementById('mobileQuickActionsSheet') && !document.getElementById('mobileQuickActionsSheet')?.classList.contains('hidden');
+          if (isDrawerOpen || isSidebarOpen || isDockOpen || isQuickActionsOpen) {
             backdrop.classList.remove('hidden');
           } else {
             backdrop.classList.add('hidden');
           }
         },
 
+        toggleMobileQuickActions(forceOpen = null) {
+          const sheet = document.getElementById('mobileQuickActionsSheet');
+          if (!sheet) return;
+          const isCurrentlyOpen = !sheet.classList.contains('hidden');
+          const shouldOpen = forceOpen !== null ? forceOpen : !isCurrentlyOpen;
+
+          if (shouldOpen) {
+            this.closeMobileSheets();
+            const customBox = document.getElementById('mobileQuickDockWidgetsList');
+            if (customBox) {
+              const ws = window.WorkspacesManager ? window.WorkspacesManager.getActiveWorkspace() : null;
+              const dockIds = (ws && Array.isArray(ws.dockWidgets)) ? ws.dockWidgets : [];
+              if (dockIds.length > 0 && window.WidgetsRegistry) {
+                customBox.classList.remove('hidden');
+                customBox.innerHTML = dockIds.map(id => {
+                  const def = window.WidgetsRegistry.getWidgetDef(id) || { name: id };
+                  return `<button type="button" onclick="app.toggleMobileQuickActions(false); app.openDockSidebar('${escapeHtml(id)}');" class="px-2.5 py-2 rounded-xl subpanel-bg border border-theme/30 text-[11px] font-bold text-stone-800 dark:text-slate-100 flex items-center gap-1.5 cursor-pointer">${def.iconSvg || ''}<span>${escapeHtml(def.name || id)}</span></button>`;
+                }).join('');
+              } else {
+                customBox.classList.add('hidden');
+                customBox.innerHTML = '';
+              }
+            }
+            if (typeof renderPomodoroUI === 'function') renderPomodoroUI();
+            sheet.classList.remove('hidden');
+          } else {
+            sheet.classList.add('hidden');
+          }
+          this.updateMobileSheetBackdrop();
+        },
+
         closeMobileSheets() {
+          const sheet = document.getElementById('mobileQuickActionsSheet');
+          if (sheet) sheet.classList.add('hidden');
           if (this.toggleSidebar) this.toggleSidebar(false);
           if (this.closeDockSidebar) this.closeDockSidebar();
           if (window.GridEngine && window.GridEngine.closeWidgetsDrawer) {
@@ -3920,7 +3965,12 @@
             return true;
           }
 
-          // 3. Panel lateral del Dock
+          // 3. Hoja rápida móvil y Panel lateral del Dock
+          const mobSheet = document.getElementById('mobileQuickActionsSheet');
+          if (mobSheet && !mobSheet.classList.contains('hidden')) {
+            this.toggleMobileQuickActions(false);
+            return true;
+          }
           const dockSb = document.getElementById('dockRightSidebar');
           if (dockSb && !dockSb.classList.contains('hidden') && this.closeDockSidebar) {
             this.closeDockSidebar();
@@ -4675,7 +4725,7 @@
           const { hits, logs } = getMuscleStimulusHits();
           const count = hits[mId] || 0;
 
-          document.getElementById('inspectorMuscleName').textContent = `${muscleObj.icon} ${muscleObj.label}`;
+          document.getElementById('inspectorMuscleName').textContent = muscleObj.label;
           document.getElementById('inspectorMuscleCount').textContent = `${count.toFixed(1)} estímulos`;
           document.getElementById('inspectorMuscleDesc').textContent = muscleObj.desc;
 
@@ -5073,11 +5123,40 @@
         },
 
         // Gasto Rápido
+        syncCategoryDefaultExclusion(selectId, checkboxId) {
+          const sel = document.getElementById(selectId);
+          const chk = document.getElementById(checkboxId);
+          if (!sel || !chk) return;
+          const meta = (typeof resolveCategoryMeta === 'function') ? resolveCategoryMeta(sel.value) : null;
+          chk.checked = Boolean(meta && meta.excludeFromWeeklyByDefault);
+        },
+
+        toggleExpenseWeeklyExclusion(id) {
+          const w = getActiveWeek();
+          if (!w || !Array.isArray(w.expenses)) return;
+          const exp = w.expenses.find(e => e && e.id === id);
+          if (!exp) return;
+          pushUndo('Cambiar exclusión de límite semanal');
+          exp.excludeFromWeeklyLimit = !exp.excludeFromWeeklyLimit;
+          renderApp();
+          saveState();
+          this.showToast(
+            exp.excludeFromWeeklyLimit
+              ? `"${exp.concept}" marcado como puntual (excluido del límite semanal).`
+              : `"${exp.concept}" incluido de nuevo en el límite semanal.`,
+            'info',
+            2600,
+            { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() }
+          );
+        },
+
         submitQuickExpense() {
           const amt = parseFloat(document.getElementById('quickAmount').value);
           const concept = document.getElementById('quickConcept').value.trim();
           const cat = document.getElementById('quickCategory').value;
           const dayIdx = parseInt(document.getElementById('quickDaySelect').value, 10);
+          const exclEl = document.getElementById('quickExcludeWeekly');
+          const excludeFromWeeklyLimit = exclEl ? Boolean(exclEl.checked) : Boolean(typeof resolveCategoryMeta === 'function' && resolveCategoryMeta(cat).excludeFromWeeklyByDefault);
 
           if (isNaN(amt) || amt <= 0 || !concept) return this.showToast('Introduce un importe válido y concepto.', 'error');
 
@@ -5088,6 +5167,7 @@
             amount: amt,
             concept: concept,
             category: cat,
+            excludeFromWeeklyLimit,
             timestamp: new Date().toISOString()
           };
 
@@ -5120,8 +5200,8 @@
           if (conceptInp) conceptInp.value = c;
           app.renderTab3ConceptChips(c);
           const learnedCat = findLearnedCategoryForConcept(c);
-          if (learnedCat) {
-            applyLearnedCategoryToSelect(document.getElementById('tab3InlineCategory'), learnedCat);
+          if (learnedCat && applyLearnedCategoryToSelect(document.getElementById('tab3InlineCategory'), learnedCat)) {
+            this.syncCategoryDefaultExclusion('tab3InlineCategory', 'tab3InlineExcludeWeekly');
           }
           const amtInp = document.getElementById('tab3InlineAmount');
           if (amtInp) amtInp.focus();
@@ -5131,8 +5211,8 @@
           app.renderTab3ConceptChips(val);
           if (val && val.trim().length >= 2) {
             const learnedCat = findLearnedCategoryForConcept(val);
-            if (learnedCat) {
-              applyLearnedCategoryToSelect(document.getElementById('tab3InlineCategory'), learnedCat);
+            if (learnedCat && applyLearnedCategoryToSelect(document.getElementById('tab3InlineCategory'), learnedCat)) {
+              this.syncCategoryDefaultExclusion('tab3InlineCategory', 'tab3InlineExcludeWeekly');
             }
           }
         },
@@ -5147,7 +5227,8 @@
           } else {
             tab3Chips.innerHTML = filtered.slice(0, 10).map(item => {
               const c = item.concept;
-              const catLabel = item.category ? `<span class="opacity-60 text-[9px] ml-1">(${escapeHtml(item.category.replace(/^[^\s]+\s*/, ''))})</span>` : '';
+              const cleanCat = item.category ? ((typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(item.category) : item.category.replace(/^[^\s]+\s*/, '')) : '';
+              const catLabel = cleanCat ? `<span class="opacity-60 text-[9px] ml-1">(${escapeHtml(cleanCat)})</span>` : '';
               return `
                 <button type="button" onclick="app.fillTab3Concept('${escapeHtml(c)}')" class="inline-flex items-center px-2 py-0.5 rounded-lg subpanel-bg border hover:border-theme text-[11px] font-medium text-theme-main transition active:scale-95">
                   <span>${escapeHtml(c)}</span>${catLabel}
@@ -5165,15 +5246,21 @@
           document.getElementById('editExpenseConcept').value = exp.concept || '';
           document.getElementById('editExpenseAmount').value = exp.amount || '';
 
+          const expCleanCat = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(exp.category || '') : (exp.category || '');
           const catSelect = document.getElementById('editExpenseCategory');
-          catSelect.innerHTML = (state.financeSettings.customCategories || []).map(c => `
-            <option value="${c.emoji} ${c.name}" ${(exp.category === `${c.emoji} ${c.name}` || exp.category === c.name) ? 'selected' : ''}>${c.emoji} ${c.name}</option>
-          `).join('');
+          catSelect.innerHTML = (state.financeSettings.customCategories || []).map(c => {
+            const cleanN = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(c.name) : c.name;
+            const isSel = cleanN.toLowerCase() === expCleanCat.toLowerCase();
+            return `<option value="${escapeHtml(cleanN)}" ${isSel ? 'selected' : ''}>${escapeHtml(cleanN)}</option>`;
+          }).join('');
 
           const daySelect = document.getElementById('editExpenseDay');
           daySelect.innerHTML = DAYS.map((d, i) => `
             <option value="${i}" ${i === Number(exp.dayIndex) ? 'selected' : ''}>${d}</option>
           `).join('');
+
+          const exclChk = document.getElementById('editExpenseExcludeWeekly');
+          if (exclChk) exclChk.checked = Boolean(exp.excludeFromWeeklyLimit);
 
           document.getElementById('modalEditExpense').classList.remove('hidden');
         },
@@ -5184,6 +5271,7 @@
           const amt = parseNumericExpression(document.getElementById('editExpenseAmount')?.value);
           const cat = document.getElementById('editExpenseCategory').value;
           const dayIdx = parseInt(document.getElementById('editExpenseDay').value, 10);
+          const excludeFromWeeklyLimit = Boolean(document.getElementById('editExpenseExcludeWeekly')?.checked);
 
           if (!concept || isNaN(amt) || amt <= 0) return this.showToast('Introduce un importe válido y concepto.', 'error');
 
@@ -5195,6 +5283,7 @@
             exp.amount = amt;
             exp.category = cat;
             exp.dayIndex = dayIdx;
+            exp.excludeFromWeeklyLimit = excludeFromWeeklyLimit;
             if (!state.dictionary.frequentConcepts.includes(concept)) state.dictionary.frequentConcepts.push(concept);
           }
           app.closeModal('modalEditExpense');
@@ -5461,12 +5550,14 @@
           const catSelect = document.getElementById('dockExpenseCategory');
           const daySelect = document.getElementById('dockExpenseDay');
           const bulkChk = document.getElementById('dockExpenseBulkMode');
+          const exclChk = document.getElementById('dockExpenseExcludeWeekly');
 
           const amt = parseNumericExpression(amtInp ? amtInp.value : '');
           const concept = conceptInp ? conceptInp.value.trim() : '';
           const cat = catSelect ? catSelect.value : 'Otros';
           const dayIdx = parseInt(daySelect ? daySelect.value : 0, 10);
           const keepOpen = !!(bulkChk && bulkChk.checked);
+          const excludeFromWeeklyLimit = exclChk ? Boolean(exclChk.checked) : Boolean(typeof resolveCategoryMeta === 'function' && resolveCategoryMeta(cat).excludeFromWeeklyByDefault);
 
           if (isNaN(amt) || amt <= 0 || !concept) return this.showToast('Introduce un importe válido (o cálculo como 15.6-2.3) y concepto.', 'error');
 
@@ -5480,6 +5571,7 @@
             amount: amt,
             concept: concept,
             category: cat,
+            excludeFromWeeklyLimit,
             timestamp: new Date().toISOString()
           };
 
@@ -5503,7 +5595,16 @@
             if (dSel) dSel.value = String(dayIdx);
             renderDockExpenseDaySummary(dayIdx);
             setTimeout(() => { if (amtInp) amtInp.focus(); }, 25);
-            this.showToast(`Añadido (${amt.toFixed(2)} €) a ${DAYS[dayIdx] || 'día'}. Listo para el siguiente.`, 'success', 1800);
+            this.showToast(`Añadido (${amt.toFixed(2)} €${excludeFromWeeklyLimit ? ' · puntual' : ''}) a ${DAYS[dayIdx] || 'día'}. Listo para el siguiente.`, 'success', 1800);
+          } else {
+            this.showToast(
+              excludeFromWeeklyLimit
+                ? `Gasto puntual añadido (${amt.toFixed(2)} € · fuera de límite semanal)`
+                : `Gasto añadido: ${amt.toFixed(2)} €`,
+              'success',
+              2600,
+              { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() }
+            );
           }
           saveState();
         },
@@ -5512,8 +5613,8 @@
           renderDockExpenseUI(val);
           if (val && val.trim().length >= 2) {
             const learnedCat = findLearnedCategoryForConcept(val);
-            if (learnedCat) {
-              applyLearnedCategoryToSelect(document.getElementById('dockExpenseCategory'), learnedCat);
+            if (learnedCat && applyLearnedCategoryToSelect(document.getElementById('dockExpenseCategory'), learnedCat)) {
+              this.syncCategoryDefaultExclusion('dockExpenseCategory', 'dockExpenseExcludeWeekly');
             }
           }
         },
@@ -5524,8 +5625,8 @@
           if (conceptInp) conceptInp.value = c;
           renderDockExpenseUI(c);
           const learnedCat = findLearnedCategoryForConcept(c);
-          if (learnedCat) {
-            applyLearnedCategoryToSelect(document.getElementById('dockExpenseCategory'), learnedCat);
+          if (learnedCat && applyLearnedCategoryToSelect(document.getElementById('dockExpenseCategory'), learnedCat)) {
+            this.syncCategoryDefaultExclusion('dockExpenseCategory', 'dockExpenseExcludeWeekly');
           }
           if (amtInp) amtInp.focus();
         },
@@ -7099,7 +7200,7 @@
           let html = `
             <button type="button" onclick="app.executeMoveItem('root')" class="w-full text-left p-2.5 rounded-xl border border-stone-300 dark:border-slate-700/80 hover:border-theme hover:border-theme subpanel-bg hover:bg-stone-200/60 hover:bg-theme-soft transition flex items-center justify-between group">
               <div class="flex items-center gap-2">
-                <span class="text-base">📂</span>
+                <svg class="w-4 h-4 text-theme-main shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
                 <div>
                   <div class="font-bold text-stone-900 dark:text-white group-hover:text-theme-main dark:group-hover:text-theme-main">Nivel Raíz Principal</div>
                   <div class="text-[10px] text-stone-500 dark:text-slate-400">Mover fuera de cualquier carpeta al listado principal</div>
@@ -7338,6 +7439,12 @@
           this.closeAllContextMenus();
           activeExpenseMenuContext = { expenseId };
 
+          const exp = getActiveWeek()?.expenses?.find(e => e && e.id === expenseId);
+          const exclLbl = document.getElementById('expenseActionExcludeLabel');
+          if (exclLbl && exp) {
+            exclLbl.textContent = exp.excludeFromWeeklyLimit ? 'Incluir en límite semanal' : 'Marcar fuera de límite semanal';
+          }
+
           this.positionPopoverMenu(popover, event);
           return false;
         },
@@ -7352,6 +7459,8 @@
           this.closeExpenseActionsMenu();
           if (action === 'edit') {
             this.openEditExpenseModal(expenseId);
+          } else if (action === 'toggle_exclude') {
+            this.toggleExpenseWeeklyExclusion(expenseId);
           } else if (action === 'delete') {
             this.deleteExpense(expenseId);
           }
@@ -8065,7 +8174,7 @@
 
           renderListsTree();
           saveState();
-          this.showToast(`${selectedListItemIds.size} notas ${newPinned ? 'fijadas 📌' : 'desfijadas'}.`, 'amber');
+          this.showToast(`${selectedListItemIds.size} notas ${newPinned ? 'fijadas' : 'desfijadas'}.`, 'amber');
         },
 
         async bulkDelete() {
@@ -8126,11 +8235,11 @@
           // Población de carpetas de destino (excluyendo seleccionadas para evitar ciclos)
           const destSelect = document.getElementById('bulkDestinationSelect');
           if (destSelect) {
-            let opts = '<option value="__root__">📁 Nivel Principal (Raíz)</option>';
+            let opts = '<option value="__root__">Nivel Principal (Raíz)</option>';
             function scanContainers(nodes, indent = '') {
               nodes.forEach(n => {
                 if (n.isContainer && !selectedListItemIds.has(n.id)) {
-                  opts += `<option value="${n.id}">${indent}📁 ${escapeHtml(n.title)}</option>`;
+                  opts += `<option value="${n.id}">${indent}${escapeHtml(n.title)}</option>`;
                   if (Array.isArray(n.children)) scanContainers(n.children, indent + '  ');
                 }
               });
@@ -8740,18 +8849,36 @@
 
         // GESTIÓN DE CATEGORÍAS DE GASTOS
         ensureCategoryIds() {
-          if (!state.financeSettings || !Array.isArray(state.financeSettings.customCategories)) {
-            state.financeSettings.customCategories = [
-              { id: 'cat_super', name: 'Súper', emoji: '🛒' },
-              { id: 'cat_cafe', name: 'Café', emoji: '☕' },
-              { id: 'cat_ocio', name: 'Ocio', emoji: '🍻' },
-              { id: 'cat_otros', name: 'Otros', emoji: '📦' }
-            ];
+          if (!state.financeSettings) state.financeSettings = {};
+          if (!Array.isArray(state.financeSettings.customCategories) || state.financeSettings.customCategories.length === 0) {
+            state.financeSettings.customCategories = JSON.parse(JSON.stringify(
+              (typeof DEFAULT_FINANCE_CATEGORIES !== 'undefined') ? DEFAULT_FINANCE_CATEGORIES : [
+                { id: 'cat_super', name: 'Súper', iconId: 'cart', excludeFromWeeklyByDefault: false },
+                { id: 'cat_cafe', name: 'Café', iconId: 'coffee', excludeFromWeeklyByDefault: false },
+                { id: 'cat_ocio', name: 'Ocio', iconId: 'beer', excludeFromWeeklyByDefault: false },
+                { id: 'cat_transporte', name: 'Transporte', iconId: 'car', excludeFromWeeklyByDefault: false },
+                { id: 'cat_compras', name: 'Compras', iconId: 'tag', excludeFromWeeklyByDefault: false },
+                { id: 'cat_salud', name: 'Salud', iconId: 'heart', excludeFromWeeklyByDefault: true },
+                { id: 'cat_regalos', name: 'Regalos', iconId: 'gift', excludeFromWeeklyByDefault: true },
+                { id: 'cat_otros', name: 'Otros', iconId: 'layers', excludeFromWeeklyByDefault: false }
+              ]
+            ));
           }
           state.financeSettings.customCategories.forEach((c, idx) => {
             if (!c.id) {
               c.id = 'cat_' + idx + '_' + Math.random().toString(36).substr(2, 6);
             }
+            const cleanName = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(c.name) : String(c.name || '').trim();
+            c.name = cleanName || 'Otros';
+            if (!c.iconId || !SVG_ICON_LIBRARY[c.iconId]) {
+              c.iconId = (typeof inferIconIdForCategory === 'function') ? inferIconIdForCategory(c.emoji || c.name) : 'layers';
+            }
+            if (c.excludeFromWeeklyByDefault === undefined) {
+              c.excludeFromWeeklyByDefault = /^(salud|regalos?|extraordinari[oa]s?|viajes?)$/i.test(c.name);
+            } else {
+              c.excludeFromWeeklyByDefault = Boolean(c.excludeFromWeeklyByDefault);
+            }
+            if ('emoji' in c) delete c.emoji;
           });
         },
 
@@ -8848,7 +8975,7 @@
         renderCategoryQuickIcons() {
           const row = document.getElementById('quickCategoryIconRow');
           if (!row) return;
-          const recIcons = ['cart', 'coffee', 'beer', 'fuel', 'utensils', 'pill', 'home', 'book', 'tag', 'gift', 'smartphone', 'gamepad'];
+          const recIcons = ['cart', 'coffee', 'beer', 'car', 'tag', 'heart', 'gift', 'layers', 'home', 'book', 'smartphone', 'utensils'];
           row.innerHTML = recIcons.map(id => {
             const it = SVG_ICON_LIBRARY[id];
             if (!it) return '';
@@ -8878,48 +9005,52 @@
           Object.values(state.weeks || {}).forEach(w => {
             if (w && Array.isArray(w.expenses)) {
               w.expenses.forEach(e => {
-                const eCat = (e.category || '').trim();
-                usageMap[eCat] = (usageMap[eCat] || 0) + 1;
+                const rawCat = (e.category || '').trim();
+                const cleanCat = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(rawCat) : rawCat;
+                usageMap[cleanCat] = (usageMap[cleanCat] || 0) + 1;
               });
             }
           });
 
           if (cats.length === 0) {
-            listContainer.innerHTML = `<span class="text-slate-400 text-xs block py-2 text-center">No hay categorías configuradas.</span>`;
+            listContainer.innerHTML = `<span class="text-stone-500 dark:text-slate-400 text-xs block py-2 text-center">No hay categorías configuradas.</span>`;
             return;
           }
 
           listContainer.innerHTML = cats.map((c, idx) => {
-            const formatted = `${c.emoji} ${c.name}`.trim();
-            const count = (usageMap[formatted] || 0) + (usageMap[c.name] || 0);
+            const count = usageMap[c.name] || 0;
             const isFirst = idx === 0;
             const isLast = idx === cats.length - 1;
+            const iconId = c.iconId || (typeof inferIconIdForCategory === 'function' ? inferIconIdForCategory(c.name) : 'layers');
             return `
-              <div class="p-2.5 rounded-xl subpanel-bg border border-slate-800/80 hover:border-slate-700 flex items-center justify-between text-xs transition shadow-xs gap-2">
+              <div class="p-2.5 rounded-xl subpanel-bg border border-stone-200 dark:border-slate-800/80 hover:border-theme/40 flex items-center justify-between text-xs transition shadow-xs gap-2">
                 <div class="flex items-center gap-2 min-w-0 flex-1">
                   <!-- Flechas para reordenar categorías -->
                   <div class="flex flex-col gap-0.5 shrink-0">
-                    <button onclick="app.moveCategoryOrder('${c.id}', -1)" ${isFirst ? 'disabled class="opacity-20 cursor-not-allowed"' : 'class="hover:text-theme-main transition text-slate-400 active:scale-90"'} title="Mover arriba">
+                    <button onclick="app.moveCategoryOrder('${c.id}', -1)" ${isFirst ? 'disabled class="opacity-20 cursor-not-allowed"' : 'class="hover:text-theme-main transition text-stone-400 dark:text-slate-400 active:scale-90"'} title="Mover arriba">
                       <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"/></svg>
                     </button>
-                    <button onclick="app.moveCategoryOrder('${c.id}', 1)" ${isLast ? 'disabled class="opacity-20 cursor-not-allowed"' : 'class="hover:text-theme-main transition text-slate-400 active:scale-90"'} title="Mover abajo">
+                    <button onclick="app.moveCategoryOrder('${c.id}', 1)" ${isLast ? 'disabled class="opacity-20 cursor-not-allowed"' : 'class="hover:text-theme-main transition text-stone-400 dark:text-slate-400 active:scale-90"'} title="Mover abajo">
                       <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
                     </button>
                   </div>
-                  <span class="w-8 h-8 rounded-lg subpanel-bg border border-theme/20 flex items-center justify-center text-theme-main shrink-0">
-                    ${renderItemIcon(c.iconId || c.emoji || 'cart', 'w-4 h-4 text-theme-main')}
+                  <span class="w-8 h-8 rounded-lg panel-bg border border-theme/20 flex items-center justify-center text-theme-main shrink-0">
+                    ${renderItemIcon(iconId, 'w-4 h-4 text-theme-main', 'layers')}
                   </span>
-                  <div class="truncate">
-                    <span class="font-bold text-white text-xs block truncate">${c.name}</span>
-                    <span class="text-[10px] text-slate-400 font-mono">${count} compra${count === 1 ? '' : 's'}</span>
+                  <div class="min-w-0 truncate">
+                    <div class="flex items-center gap-1.5">
+                      <span class="font-bold text-stone-900 dark:text-white text-xs truncate">${escapeHtml(c.name)}</span>
+                      ${c.excludeFromWeeklyByDefault ? '<span class="px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-theme-accent-soft text-theme-accent border border-theme-accent/30 shrink-0">Fuera límite</span>' : ''}
+                    </div>
+                    <span class="text-[10px] text-stone-500 dark:text-slate-400 font-mono">${count} compra${count === 1 ? '' : 's'}</span>
                   </div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  <button onclick="app.editCategory('${c.id}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg subpanel-bg border hover:border-theme text-slate-300 hover:text-theme-main font-semibold text-[11px] transition" title="Modificar nombre o emoji">
+                  <button onclick="app.editCategory('${c.id}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg panel-bg border hover:border-theme text-stone-700 dark:text-slate-300 hover:text-theme-main font-semibold text-[11px] transition" title="Modificar categoría">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                     <span>Editar</span>
                   </button>
-                  <button onclick="app.deleteCategory('${c.id}')" class="px-2.5 py-1 rounded-lg subpanel-bg border hover:border-theme-negative text-slate-400 hover:text-theme-negative font-semibold text-[11px] transition" title="Eliminar categoría">✕</button>
+                  <button onclick="app.deleteCategory('${c.id}')" class="px-2.5 py-1 rounded-lg panel-bg border hover:border-theme-negative text-stone-500 dark:text-slate-400 hover:text-theme-negative font-semibold text-[11px] transition" title="Eliminar categoría">✕</button>
                 </div>
               </div>
             `;
@@ -8944,26 +9075,22 @@
           saveState();
         },
 
-        pickCategoryEmoji(emoji) {
-          const input = document.getElementById('manageCatEmojiInput');
-          if (input) input.value = emoji;
-        },
-
         editCategory(catId) {
           app.ensureCategoryIds();
           const cat = state.financeSettings.customCategories.find(x => x.id === catId);
           if (!cat) return;
 
           document.getElementById('manageCatEditId').value = cat.id;
-          const iconId = cat.iconId || (SVG_ICON_LIBRARY[cat.emoji] ? cat.emoji : 'cart');
+          const iconId = cat.iconId || (typeof inferIconIdForCategory === 'function' ? inferIconIdForCategory(cat.name) : 'cart');
           const catIconInp = document.getElementById('manageCatIconInput');
           if (catIconInp) catIconInp.value = iconId;
           const preview = document.getElementById('manageCatIconPreview');
           if (preview) {
-            preview.innerHTML = renderItemIcon(cat.iconId || cat.emoji || 'cart', 'w-4 h-4 text-theme-main');
+            preview.innerHTML = renderItemIcon(iconId, 'w-4 h-4 text-theme-main', 'layers');
           }
-          document.getElementById('manageCatEmojiInput').value = cat.emoji || '📦';
           document.getElementById('manageCatNameInput').value = cat.name || '';
+          const exclChk = document.getElementById('manageCatExcludeWeeklyInput');
+          if (exclChk) exclChk.checked = Boolean(cat.excludeFromWeeklyByDefault);
           document.getElementById('catFormTitle').textContent = `Editar Categoría: "${cat.name}"`;
           document.getElementById('catSubmitBtn').textContent = 'Guardar';
           document.getElementById('catCancelEditBtn').classList.remove('hidden');
@@ -8976,10 +9103,11 @@
           if (catIconInp) catIconInp.value = 'cart';
           const preview = document.getElementById('manageCatIconPreview');
           if (preview) {
-            preview.innerHTML = renderItemIcon('cart', 'w-4 h-4 text-theme-main');
+            preview.innerHTML = renderItemIcon('cart', 'w-4 h-4 text-theme-main', 'layers');
           }
-          document.getElementById('manageCatEmojiInput').value = '📦';
           document.getElementById('manageCatNameInput').value = '';
+          const exclChk = document.getElementById('manageCatExcludeWeeklyInput');
+          if (exclChk) exclChk.checked = false;
           document.getElementById('catFormTitle').textContent = 'Añadir Nueva Categoría';
           document.getElementById('catSubmitBtn').textContent = '+ Añadir';
           document.getElementById('catCancelEditBtn').classList.add('hidden');
@@ -8989,8 +9117,9 @@
           app.ensureCategoryIds();
           const editId = document.getElementById('manageCatEditId').value;
           const iconId = document.getElementById('manageCatIconInput')?.value || 'cart';
-          const emoji = (document.getElementById('manageCatEmojiInput').value || '').trim() || '📦';
-          const name = (document.getElementById('manageCatNameInput').value || '').trim();
+          const rawName = (document.getElementById('manageCatNameInput').value || '').trim();
+          const name = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(rawName) : rawName;
+          const excludeFromWeeklyByDefault = Boolean(document.getElementById('manageCatExcludeWeeklyInput')?.checked);
 
           if (!name) {
             return this.showToast('Por favor introduce el nombre de la categoría.', 'error');
@@ -9002,26 +9131,23 @@
             const cat = cats.find(x => x.id === editId);
             if (!cat) return;
 
-            const oldFormatted = `${cat.emoji} ${cat.name}`.trim();
             const oldName = cat.name.trim();
-            const newFormatted = `${emoji} ${name}`.trim();
-
             cat.iconId = iconId;
-            cat.emoji = emoji;
             cat.name = name;
+            cat.excludeFromWeeklyByDefault = excludeFromWeeklyByDefault;
+            if ('emoji' in cat) delete cat.emoji;
 
-            if (oldFormatted !== newFormatted) {
-              Object.values(state.weeks || {}).forEach(w => {
-                if (w && Array.isArray(w.expenses)) {
-                  w.expenses.forEach(e => {
-                    const eCat = (e.category || '').trim();
-                    if (eCat === oldFormatted || eCat === oldName || eCat === `${cat.emoji} ${oldName}`) {
-                      e.category = newFormatted;
-                    }
-                  });
-                }
-              });
-            }
+            Object.values(state.weeks || {}).forEach(w => {
+              if (w && Array.isArray(w.expenses)) {
+                w.expenses.forEach(e => {
+                  const rawCat = (e.category || '').trim();
+                  const cleanExpCat = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(rawCat) : rawCat;
+                  if (cleanExpCat.toLowerCase() === oldName.toLowerCase()) {
+                    e.category = name;
+                  }
+                });
+              }
+            });
           } else {
             const exists = cats.some(c => c.name.toLowerCase() === name.toLowerCase());
             if (exists) {
@@ -9032,7 +9158,7 @@
               id: 'cat_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
               name,
               iconId,
-              emoji
+              excludeFromWeeklyByDefault
             });
           }
 
@@ -9053,13 +9179,13 @@
           const cat = cats.find(x => x.id === catId);
           if (!cat) return;
 
-          const targetFormatted = `${cat.emoji} ${cat.name}`.trim();
+          const targetName = cat.name;
           let usageCount = 0;
           Object.values(state.weeks || {}).forEach(w => {
             if (w && Array.isArray(w.expenses)) {
               w.expenses.forEach(e => {
-                const eCat = (e.category || '').trim();
-                if (eCat === targetFormatted || eCat === cat.name || eCat === `${cat.emoji} ${cat.name}`) {
+                const cleanExpCat = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(e.category || '') : (e.category || '').trim();
+                if (cleanExpCat.toLowerCase() === targetName.toLowerCase()) {
                   usageCount++;
                 }
               });
@@ -9068,10 +9194,10 @@
 
           if (usageCount > 0) {
             const fallback = cats.find(x => x.id !== catId);
-            const fallbackFormatted = `${fallback.emoji} ${fallback.name}`;
+            const fallbackName = fallback.name;
             const confirmed = await this.showConfirm({
               title: 'Reasignar categoría de gastos',
-              message: `La categoría "${targetFormatted}" está asignada a ${usageCount} gasto(s) en tu histórico.\n\n¿Deseas eliminarla y reasignar automáticamente esos gastos a "${fallbackFormatted}"?`,
+              message: `La categoría "${targetName}" está asignada a ${usageCount} gasto(s) en tu histórico.\n\n¿Deseas eliminarla y reasignar automáticamente esos gastos a "${fallbackName}"?`,
               confirmText: 'Reasignar y Eliminar',
               isDanger: true
             });
@@ -9080,9 +9206,9 @@
             Object.values(state.weeks || {}).forEach(w => {
               if (w && Array.isArray(w.expenses)) {
                 w.expenses.forEach(e => {
-                  const eCat = (e.category || '').trim();
-                  if (eCat === targetFormatted || eCat === cat.name || eCat === `${cat.emoji} ${cat.name}`) {
-                    e.category = fallbackFormatted;
+                  const cleanExpCat = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(e.category || '') : (e.category || '').trim();
+                  if (cleanExpCat.toLowerCase() === targetName.toLowerCase()) {
+                    e.category = fallbackName;
                   }
                 });
               }
@@ -9090,7 +9216,7 @@
           } else {
             const confirmed = await this.showConfirm({
               title: 'Eliminar categoría',
-              message: `¿Eliminar definitivamente la categoría "${targetFormatted}"?`,
+              message: `¿Eliminar definitivamente la categoría "${targetName}"?`,
               confirmText: 'Eliminar',
               isDanger: true
             });
@@ -9104,23 +9230,29 @@
           app.renderCategoriesManagerList();
           renderApp();
           saveState();
-          this.showToast(`Categoría "${targetFormatted}" eliminada.`, 'info');
+          this.showToast(`Categoría "${targetName}" eliminada.`, 'info');
         },
 
         async resetDefaultCategories() {
           const ok = await this.showConfirm({
             title: 'Restablecer categorías',
-            message: '¿Restablecer las categorías a las predeterminadas de fábrica?\n\n(Súper 🛒, Café ☕, Ocio 🍻, Otros 📦)',
+            message: '¿Restablecer las categorías predeterminadas sin emojis? (Súper, Café, Ocio, Transporte, Compras, Salud [fuera de límite], Regalos [fuera de límite], Otros)',
             confirmText: 'Restablecer',
             isDanger: true
           });
           if (!ok) return;
-          state.financeSettings.customCategories = [
-            { id: 'cat_super', name: 'Súper', emoji: '🛒' },
-            { id: 'cat_cafe', name: 'Café', emoji: '☕' },
-            { id: 'cat_ocio', name: 'Ocio', emoji: '🍻' },
-            { id: 'cat_otros', name: 'Otros', emoji: '📦' }
-          ];
+          state.financeSettings.customCategories = JSON.parse(JSON.stringify(
+            (typeof DEFAULT_FINANCE_CATEGORIES !== 'undefined') ? DEFAULT_FINANCE_CATEGORIES : [
+              { id: 'cat_super', name: 'Súper', iconId: 'cart', excludeFromWeeklyByDefault: false },
+              { id: 'cat_cafe', name: 'Café', iconId: 'coffee', excludeFromWeeklyByDefault: false },
+              { id: 'cat_ocio', name: 'Ocio', iconId: 'beer', excludeFromWeeklyByDefault: false },
+              { id: 'cat_transporte', name: 'Transporte', iconId: 'car', excludeFromWeeklyByDefault: false },
+              { id: 'cat_compras', name: 'Compras', iconId: 'tag', excludeFromWeeklyByDefault: false },
+              { id: 'cat_salud', name: 'Salud', iconId: 'heart', excludeFromWeeklyByDefault: true },
+              { id: 'cat_regalos', name: 'Regalos', iconId: 'gift', excludeFromWeeklyByDefault: true },
+              { id: 'cat_otros', name: 'Otros', iconId: 'layers', excludeFromWeeklyByDefault: false }
+            ]
+          ));
           app.cancelCategoryEdit();
           app.renderCategoriesManagerList();
           renderApp();
@@ -9249,12 +9381,15 @@
             if (w) {
               if (!Array.isArray(w.expenses)) w.expenses = [];
               const dIdx = (new Date().getDay() + 6) % 7;
+              const catName = (typeof inferExpenseCategory === 'function') ? inferExpenseCategory(note) : 'Otros';
+              const cleanCat = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(catName) : catName;
               w.expenses.push({
                 id: 'exp_' + Date.now() + '_pig',
                 dayIndex: dIdx,
                 amount: Number(amount.toFixed(2)),
                 concept: `${note} (desde Hucha)`,
-                category: (typeof inferExpenseCategory === 'function') ? inferExpenseCategory(note) : '📦 Otros',
+                category: cleanCat || 'Otros',
+                excludeFromWeeklyLimit: true,
                 timestamp: Date.now()
               });
             }
@@ -9333,7 +9468,7 @@
           document.getElementById('newFixedItemDueDay').value = item ? (item.dueDay || 1) : 1;
           const freq = item ? (item.frequency || 'monthly') : 'monthly';
           document.getElementById('newFixedItemFreq').value = freq;
-          document.getElementById('newFixedItemCategory').value = item ? (item.category || '📦 Otros') : '📦 Otros';
+          document.getElementById('newFixedItemCategory').value = item ? ((typeof stripCategoryEmoji === 'function' ? stripCategoryEmoji(item.category) : item.category) || 'Otros') : 'Otros';
           document.getElementById('newFixedItemStartMonth').value = String(item ? (item.startMonth || (new Date().getMonth() + 1)) : (new Date().getMonth() + 1));
           document.getElementById('newFixedStartMonthWrap')?.classList.toggle('hidden', freq === 'monthly');
           document.getElementById('newFixedItemAutoCharge').checked = !!(item && item.autoCharge);
@@ -9349,7 +9484,7 @@
           const amt = parseFloat(amountInput.value);
           const dueDay = Math.max(1, Math.min(31, parseInt(document.getElementById('newFixedItemDueDay')?.value, 10) || 1));
           const frequency = document.getElementById('newFixedItemFreq')?.value || 'monthly';
-          const category = document.getElementById('newFixedItemCategory')?.value || '📦 Otros';
+          const category = document.getElementById('newFixedItemCategory')?.value || 'Otros';
           const startMonth = Math.max(1, Math.min(12, parseInt(document.getElementById('newFixedItemStartMonth')?.value, 10) || (new Date().getMonth() + 1)));
           const autoCharge = !!document.getElementById('newFixedItemAutoCharge')?.checked;
 
@@ -9412,7 +9547,7 @@
                   month: curMonthStr,
                   chargedAt: new Date().toISOString(),
                   mode: 'manual',
-                  category: item.category || '📦 Otros'
+                  category: item.category || 'Otros'
                 });
               }
             } else {
@@ -9434,7 +9569,11 @@
 
         deleteFixedItem(id) {
           pushUndo('Eliminar recibo fijo');
+          const curMonthStr = new Date().toISOString().slice(0, 7);
           state.monthlyFixedItems = (state.monthlyFixedItems || []).filter(x => x.id !== id);
+          if (Array.isArray(state.fixedChargeHistory)) {
+            state.fixedChargeHistory = state.fixedChargeHistory.filter(h => !(h && h.fixedId === id && h.month === curMonthStr));
+          }
           renderApp();
           saveState();
         },
@@ -9453,7 +9592,7 @@
             goalSel.innerHTML = (state.savingsGoals || []).map(g => `<option value="${escapeHtml(g.id)}" ${item && item.goalId === g.id ? 'selected' : ''}>${escapeHtml(g.title)} (${Number(g.saved || 0).toFixed(2)} €)</option>`).join('') || '<option value="">Sin metas creadas</option>';
           }
           document.getElementById('plannedGoalSelectWrap')?.classList.toggle('hidden', src !== 'goal');
-          document.getElementById('plannedCategorySelect').value = item ? (item.category || '📦 Otros') : '📦 Otros';
+          document.getElementById('plannedCategorySelect').value = item ? ((typeof stripCategoryEmoji === 'function' ? stripCategoryEmoji(item.category) : item.category) || 'Otros') : 'Otros';
           document.getElementById('plannedNoteInput').value = item ? (item.note || '') : '';
           document.getElementById('modalAddPlannedExpense').classList.remove('hidden');
           setTimeout(() => document.getElementById('plannedTitleInput').focus(), 50);
@@ -9466,7 +9605,7 @@
           const dueDate = (document.getElementById('plannedDueDateInput')?.value || '').trim();
           const source = document.getElementById('plannedSourceSelect')?.value || 'available';
           const goalId = source === 'goal' ? (document.getElementById('plannedGoalIdSelect')?.value || null) : null;
-          const category = document.getElementById('plannedCategorySelect')?.value || '📦 Otros';
+          const category = document.getElementById('plannedCategorySelect')?.value || 'Otros';
           const note = (document.getElementById('plannedNoteInput')?.value || '').trim();
 
           if (!title) return this.showToast('Introduce un concepto para el gasto futuro.', 'error');
@@ -9547,12 +9686,15 @@
             if (w) {
               if (!Array.isArray(w.expenses)) w.expenses = [];
               const dIdx = (new Date().getDay() + 6) % 7;
+              const cleanCat = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(item.category) : item.category;
               w.expenses.push({
                 id: 'exp_' + Date.now() + '_pln',
                 dayIndex: dIdx,
                 amount: Number(amt.toFixed(2)),
                 concept: item.title,
-                category: item.category || '📦 Otros',
+                category: cleanCat || 'Otros',
+                excludeFromWeeklyLimit: true,
+                fromPlannedId: item.id,
                 timestamp: Date.now()
               });
             }
@@ -9562,7 +9704,14 @@
           item.executedAt = new Date().toISOString();
           renderApp();
           saveState();
-          this.showToast(`Pago ejecutado: "${item.title}" (${amt.toFixed(2)} €)`, 'success', 3500, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
+          this.showToast(
+            src === 'available'
+              ? `Pago ejecutado: "${item.title}" (${amt.toFixed(2)} €) — registrado como puntual fuera de límite semanal.`
+              : `Pago ejecutado: "${item.title}" (${amt.toFixed(2)} €)`,
+            'success',
+            3500,
+            { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() }
+          );
         },
 
         deletePlannedExpense(id) {
@@ -9606,9 +9755,10 @@
           });
           const varTotal = Number(varExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0).toFixed(2));
 
-          // Fijos históricos cargados en ese mes + pendientes si es el mes actual
-          const histFixed = (state.fixedChargeHistory || []).filter(h => h && h.month === moStr);
+          // Fijos históricos cargados en ese mes + pendientes si es el mes actual (filtrando huérfanos eliminados en mes actual)
           const curMoStr = new Date().toISOString().slice(0, 7);
+          const activeFixedIds = new Set((state.monthlyFixedItems || []).filter(Boolean).map(fx => fx.id));
+          const histFixed = (state.fixedChargeHistory || []).filter(h => h && h.month === moStr && (moStr !== curMoStr || activeFixedIds.has(h.fixedId)));
           let fixedTotal = histFixed.reduce((s, h) => s + (Number(h.amount) || 0), 0);
           if (moStr === curMoStr) {
             (state.monthlyFixedItems || []).forEach(fx => {
@@ -9638,7 +9788,7 @@
 
           const catMap = {};
           varExpenses.forEach(e => {
-            const c = e.category || '📦 Otros';
+            const c = (typeof stripCategoryEmoji === 'function' ? stripCategoryEmoji(e.category) : e.category) || 'Otros';
             catMap[c] = (catMap[c] || 0) + (Number(e.amount) || 0);
           });
 
@@ -9812,7 +9962,10 @@
         addTab3BatchRow(amount = '', concept = '', cat = '') {
           const rowsBox = document.getElementById('tab3BatchExpenseRows');
           if (!rowsBox) return;
-          const catsHtml = (state.financeSettings.customCategories || []).map(c => `<option value="${escapeHtml(c.emoji + ' ' + c.name)}">${escapeHtml(c.emoji + ' ' + c.name)}</option>`).join('');
+          const catsHtml = (state.financeSettings.customCategories || []).map(c => {
+            const cleanN = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(c.name) : c.name;
+            return `<option value="${escapeHtml(cleanN)}">${escapeHtml(cleanN)}</option>`;
+          }).join('');
           const row = document.createElement('div');
           row.className = 'tab3-batch-row grid grid-cols-12 gap-1.5 items-center';
           row.innerHTML = `
@@ -9886,12 +10039,14 @@
           const baseTime = Date.now();
 
           items.forEach((it, idx) => {
+            const meta = (typeof resolveCategoryMeta === 'function') ? resolveCategoryMeta(it.cat) : null;
             wk.expenses.push({
               id: `exp_${baseTime}_${idx}_${Math.random().toString(36).slice(2, 5)}`,
               dayIndex: dayIdx,
               amount: it.amt,
               concept: it.concept,
               category: it.cat,
+              excludeFromWeeklyLimit: Boolean(meta && meta.excludeFromWeeklyByDefault),
               timestamp: new Date().toISOString()
             });
             totalAdded += it.amt;
@@ -9915,6 +10070,8 @@
           const concept = document.getElementById('tab3InlineConcept').value.trim();
           const cat = document.getElementById('tab3InlineCategory').value;
           const daySel = document.getElementById('tab3InlineDaySelect');
+          const exclChk = document.getElementById('tab3InlineExcludeWeekly');
+          const excludeFromWeeklyLimit = exclChk ? Boolean(exclChk.checked) : Boolean(typeof resolveCategoryMeta === 'function' && resolveCategoryMeta(cat).excludeFromWeeklyByDefault);
           if (isNaN(amt) || amt <= 0 || !concept) return this.showToast('Introduce un importe válido (o cálculo) y concepto.', 'error');
 
           const dayIdx = (daySel && daySel.value !== '') ? parseInt(daySel.value, 10) : ((state.ui && typeof state.ui.lastExpenseDayIdx === 'number') ? state.ui.lastExpenseDayIdx : (new Date().getDay() + 6) % 7);
@@ -9928,6 +10085,7 @@
             amount: amt,
             concept,
             category: cat,
+            excludeFromWeeklyLimit,
             timestamp: new Date().toISOString()
           });
 
@@ -9938,6 +10096,7 @@
 
           document.getElementById('tab3InlineAmount').value = '';
           document.getElementById('tab3InlineConcept').value = '';
+          this.syncCategoryDefaultExclusion('tab3InlineCategory', 'tab3InlineExcludeWeekly');
           document.getElementById('tab3InlineAddExpenseBox').classList.add('hidden');
           renderApp();
           saveState();
@@ -12158,13 +12317,16 @@
           if (cmd.type === 'expense') {
             if (typeof pushUndo === 'function') pushUndo('Gasto rápido');
             if (!Array.isArray(w.expenses)) w.expenses = [];
-            const cat = (typeof inferExpenseCategory === 'function') ? inferExpenseCategory(cmd.concept) : '📦 Otros';
+            const rawCat = (typeof inferExpenseCategory === 'function') ? inferExpenseCategory(cmd.concept) : 'Otros';
+            const cleanCat = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(rawCat) : rawCat;
+            const meta = (typeof resolveCategoryMeta === 'function') ? resolveCategoryMeta(cleanCat) : null;
             w.expenses.push({
               id: 'exp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
               dayIndex: dIdx,
               amount: cmd.amount,
               concept: cmd.concept,
-              category: cat,
+              category: cleanCat || 'Otros',
+              excludeFromWeeklyLimit: Boolean(meta && meta.excludeFromWeeklyByDefault),
               timestamp: Date.now()
             });
             renderApp();
@@ -12348,13 +12510,16 @@
           const w = getActiveWeek();
           if (!w) return;
           if (!Array.isArray(w.expenses)) w.expenses = [];
-          const cat = (typeof inferExpenseCategory === 'function') ? inferExpenseCategory(concept) : '📦 Otros';
+          const rawCat = (typeof inferExpenseCategory === 'function') ? inferExpenseCategory(concept) : 'Otros';
+          const cleanCat = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(rawCat) : rawCat;
+          const meta = (typeof resolveCategoryMeta === 'function') ? resolveCategoryMeta(cleanCat) : null;
           w.expenses.push({
             id: 'exp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
             dayIndex: dIdx,
             amount: parseFloat(amt.toFixed(2)),
             concept,
-            category: cat,
+            category: cleanCat || 'Otros',
+            excludeFromWeeklyLimit: Boolean(meta && meta.excludeFromWeeklyByDefault),
             timestamp: Date.now()
           });
           saveState();
@@ -13400,13 +13565,15 @@
       }
 
       let _resizeBackdropTimer = null;
+      let _lastDesktopViewport = (typeof window !== 'undefined') ? (window.innerWidth >= 1024) : true;
       window.addEventListener('resize', () => {
         if (_resizeBackdropTimer) clearTimeout(_resizeBackdropTimer);
         _resizeBackdropTimer = setTimeout(() => {
+          const isNowDesktop = window.innerWidth >= 1024;
           if (typeof app !== 'undefined' && typeof app.updateMobileSheetBackdrop === 'function') {
             app.updateMobileSheetBackdrop();
           }
-          if (window.innerWidth >= 1024 && window.innerWidth < 1440 && typeof app !== 'undefined') {
+          if (isNowDesktop && window.innerWidth < 1440 && typeof app !== 'undefined') {
             const leftSb = document.getElementById('workspaceSidebar');
             const rightSb = document.getElementById('dockRightSidebar');
             const bothOpen = leftSb && !leftSb.classList.contains('hidden') && !leftSb.classList.contains('sidebar-collapsed') && rightSb && !rightSb.classList.contains('hidden');
@@ -13414,7 +13581,13 @@
               app.toggleSidebar(false);
             }
           }
-        }, 80);
+          if (window.GridEngine && typeof window.GridEngine.applyGridLayout === 'function') {
+            if (isNowDesktop !== _lastDesktopViewport || isNowDesktop) {
+              _lastDesktopViewport = isNowDesktop;
+              try { window.GridEngine.applyGridLayout(); } catch (_) {}
+            }
+          }
+        }, 100);
       });
 
       document.addEventListener('visibilitychange', () => {

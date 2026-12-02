@@ -20,20 +20,20 @@
       const RUN_TYPES = ['Rodaje', 'Series', 'Tirada Larga', 'Cross', 'Recuperación', 'Personalizado...'];
 
       const ALL_MUSCLE_GROUPS = [
-        { id: 'chest', label: 'Pectoral / Pecho', icon: '🛡️', desc: 'Presión pectoral, flexiones, press con mancuerna o barra.' },
-        { id: 'delts', label: 'Hombros / Deltoides', icon: '🏹', desc: 'Elevaciones laterales, press militar, pájaros.' },
-        { id: 'biceps', label: 'Bíceps', icon: '💪', desc: 'Curl con barra, dominadas supinas, curl martillo.' },
-        { id: 'triceps', label: 'Tríceps', icon: '⚡', desc: 'Fondos, press francés, extensiones en polea.' },
-        { id: 'forearms', label: 'Antebrazos', icon: '✊', desc: 'Paseo del granjero, agarre de barra, flexión de muñeca.' },
-        { id: 'abs', label: 'Abdomen / Core', icon: '🧱', desc: 'Planchas, elevaciones de piernas, rueda abdominal.' },
-        { id: 'obliques', label: 'Oblicuos / Serratos', icon: '🌀', desc: 'Giros rusos, plancha lateral, leñador en polea.' },
-        { id: 'lats', label: 'Dorsal / Espalda Alta', icon: '🦅', desc: 'Dominadas, remo con barra, jalón al pecho.' },
-        { id: 'traps', label: 'Trapecio', icon: '🏔️', desc: 'Encogimientos con mancuernas, remo al mentón.' },
-        { id: 'lower_back', label: 'Lumbar / Espalda Baja', icon: '🌲', desc: 'Hiperextensiones, peso muerto rumano, bird-dog.' },
-        { id: 'glutes', label: 'Glúteos', icon: '🍑', desc: 'Hip thrust, sentadilla profunda, zancadas búlgaras.' },
-        { id: 'quads', label: 'Cuádriceps', icon: '🦵', desc: 'Sentadilla, prensa de piernas, extensiones de cuádriceps.' },
-        { id: 'hams', label: 'Isquiotibiales', icon: '🦿', desc: 'Curl femoral, peso muerto rumano, buenos días.' },
-        { id: 'calves', label: 'Gemelos / Sóleo', icon: '👟', desc: 'Elevación de talones de pie y sentado, carrera de impacto.' }
+        { id: 'chest', label: 'Pectoral / Pecho', iconId: 'shield', desc: 'Presión pectoral, flexiones, press con mancuerna o barra.' },
+        { id: 'delts', label: 'Hombros / Deltoides', iconId: 'target', desc: 'Elevaciones laterales, press militar, pájaros.' },
+        { id: 'biceps', label: 'Bíceps', iconId: 'dumbbell', desc: 'Curl con barra, dominadas supinas, curl martillo.' },
+        { id: 'triceps', label: 'Tríceps', iconId: 'zap', desc: 'Fondos, press francés, extensiones en polea.' },
+        { id: 'forearms', label: 'Antebrazos', iconId: 'activity', desc: 'Paseo del granjero, agarre de barra, flexión de muñeca.' },
+        { id: 'abs', label: 'Abdomen / Core', iconId: 'layers', desc: 'Planchas, elevaciones de piernas, rueda abdominal.' },
+        { id: 'obliques', label: 'Oblicuos / Serratos', iconId: 'activity', desc: 'Giros rusos, plancha lateral, leñador en polea.' },
+        { id: 'lats', label: 'Dorsal / Espalda Alta', iconId: 'dumbbell', desc: 'Dominadas, remo con barra, jalón al pecho.' },
+        { id: 'traps', label: 'Trapecio', iconId: 'shield', desc: 'Encogimientos con mancuernas, remo al mentón.' },
+        { id: 'lower_back', label: 'Lumbar / Espalda Baja', iconId: 'activity', desc: 'Hiperextensiones, peso muerto rumano, bird-dog.' },
+        { id: 'glutes', label: 'Glúteos', iconId: 'flame', desc: 'Hip thrust, sentadilla profunda, zancadas búlgaras.' },
+        { id: 'quads', label: 'Cuádriceps', iconId: 'run', desc: 'Sentadilla, prensa de piernas, extensiones de cuádriceps.' },
+        { id: 'hams', label: 'Isquiotibiales', iconId: 'run', desc: 'Curl femoral, peso muerto rumano, buenos días.' },
+        { id: 'calves', label: 'Gemelos / Sóleo', iconId: 'footsteps', desc: 'Elevación de talones de pie y sentado, carrera de impacto.' }
       ];
 
       const ACCENT_PALETTES = {
@@ -804,6 +804,8 @@
         'tag': { name: 'Ropa / Moda / Tag', cat: 'finance', tags: 'ropa compras zara moda estilo compras calzado', svg: '<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>' },
         'gift': { name: 'Regalo / Cumple', cat: 'finance', tags: 'regalo sorpresa fiesta detalle cumpleano amigo', svg: '<polyline points="20 12 20 22 4 22 4 12"/><rect width="20" height="5" x="2" y="7"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/>' },
         'beer': { name: 'Ocio / Bares / Fiesta', cat: 'finance', tags: 'cerveza copa bar bares fiesta caña ocio salir noche amigos', svg: '<path d="M17 11h1a3 3 0 0 1 0 6h-1M9 12v6M13 12v6M5 8h12v11a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V8Z"/><path d="M5 8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/>' },
+        'car': { name: 'Coche / Transporte', cat: 'finance', tags: 'coche auto transporte bus metro taxi uber tren desplazamiento', svg: '<path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/>' },
+        'layers': { name: 'Varios / Otros', cat: 'finance', tags: 'otros varios miscelanea general caja capas categoria', svg: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>' },
 
         // --- 5. ESTILO DE VIDA, TECNOLOGÍA & OCIO ---
         'smartphone': { name: 'Móvil / Pantalla', cat: 'lifestyle', tags: 'movil telefono redes instagram tiktok pantalla limite tiempo', svg: '<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/>' },
@@ -971,17 +973,21 @@
           monthlySavingsGoal: 200.00,
           antThreshold: 5.00,
           customCategories: [
-            { id: 'cat_super', name: 'Súper', emoji: '🛒' },
-            { id: 'cat_cafe', name: 'Café', emoji: '☕' },
-            { id: 'cat_ocio', name: 'Ocio', emoji: '🍻' },
-            { id: 'cat_otros', name: 'Otros', emoji: '📦' }
+            { id: 'cat_super', name: 'Súper', iconId: 'cart', excludeFromWeeklyByDefault: false },
+            { id: 'cat_cafe', name: 'Café', iconId: 'coffee', excludeFromWeeklyByDefault: false },
+            { id: 'cat_ocio', name: 'Ocio', iconId: 'beer', excludeFromWeeklyByDefault: false },
+            { id: 'cat_transporte', name: 'Transporte', iconId: 'car', excludeFromWeeklyByDefault: false },
+            { id: 'cat_compras', name: 'Compras', iconId: 'tag', excludeFromWeeklyByDefault: false },
+            { id: 'cat_salud', name: 'Salud', iconId: 'heart', excludeFromWeeklyByDefault: true },
+            { id: 'cat_regalos', name: 'Regalos', iconId: 'gift', excludeFromWeeklyByDefault: true },
+            { id: 'cat_otros', name: 'Otros', iconId: 'layers', excludeFromWeeklyByDefault: false }
           ]
         },
         lastFixedResetMonth: new Date().toISOString().slice(0, 7),
         monthlyFixedItems: [
-          { id: 'f1', name: 'Gimnasio', amount: 35.00, paid: true, dueDay: 1, frequency: 'monthly', startMonth: new Date().getMonth() + 1, category: '🏋️ Salud/Gym', autoCharge: false, paused: false, lastChargedMonth: null },
-          { id: 'f2', name: 'Móvil', amount: 15.00, paid: false, dueDay: 5, frequency: 'monthly', startMonth: new Date().getMonth() + 1, category: '📱 Suscripciones', autoCharge: false, paused: false, lastChargedMonth: null },
-          { id: 'f3', name: 'Transporte', amount: 20.00, paid: true, dueDay: 1, frequency: 'monthly', startMonth: new Date().getMonth() + 1, category: '🚇 Transporte', autoCharge: false, paused: false, lastChargedMonth: null }
+          { id: 'f1', name: 'Gimnasio', amount: 35.00, paid: true, dueDay: 1, frequency: 'monthly', startMonth: new Date().getMonth() + 1, category: 'Salud/Gym', autoCharge: false, paused: false, lastChargedMonth: null },
+          { id: 'f2', name: 'Móvil', amount: 15.00, paid: false, dueDay: 5, frequency: 'monthly', startMonth: new Date().getMonth() + 1, category: 'Suscripciones', autoCharge: false, paused: false, lastChargedMonth: null },
+          { id: 'f3', name: 'Transporte', amount: 20.00, paid: true, dueDay: 1, frequency: 'monthly', startMonth: new Date().getMonth() + 1, category: 'Transporte', autoCharge: false, paused: false, lastChargedMonth: null }
         ],
         plannedExpenses: [],
         fixedChargeHistory: [],
@@ -1028,6 +1034,74 @@
           selectedMuscle: null
         }
       };
+
+      const DEFAULT_FINANCE_CATEGORIES = [
+        { id: 'cat_super', name: 'Súper', iconId: 'cart', excludeFromWeeklyByDefault: false },
+        { id: 'cat_cafe', name: 'Café', iconId: 'coffee', excludeFromWeeklyByDefault: false },
+        { id: 'cat_ocio', name: 'Ocio', iconId: 'beer', excludeFromWeeklyByDefault: false },
+        { id: 'cat_transporte', name: 'Transporte', iconId: 'car', excludeFromWeeklyByDefault: false },
+        { id: 'cat_compras', name: 'Compras', iconId: 'tag', excludeFromWeeklyByDefault: false },
+        { id: 'cat_salud', name: 'Salud', iconId: 'heart', excludeFromWeeklyByDefault: true },
+        { id: 'cat_regalos', name: 'Regalos', iconId: 'gift', excludeFromWeeklyByDefault: true },
+        { id: 'cat_otros', name: 'Otros', iconId: 'layers', excludeFromWeeklyByDefault: false }
+      ];
+
+      function stripCategoryEmoji(raw) {
+        if (!raw) return '';
+        return String(raw)
+          .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0E}\u{FE0F}\u{200D}]/gu, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+      }
+
+      function inferIconIdForCategory(rawCat) {
+        const str = String(rawCat || '');
+        const clean = stripCategoryEmoji(str).toLowerCase();
+        if (typeof SVG_ICON_LIBRARY !== 'undefined' && SVG_ICON_LIBRARY[clean]) return clean;
+        if (str.includes('🛒') || /super|mercado|aliment|comida|despensa/.test(clean)) return 'cart';
+        if (str.includes('☕') || /caf[eé]|desayuno|merienda|barista/.test(clean)) return 'coffee';
+        if (str.includes('🍻') || str.includes('🍺') || /ocio|fiesta|cine|copa|salid/.test(clean)) return 'beer';
+        if (str.includes('🚗') || str.includes('🚇') || /transporte|metro|bus|gasolina|coche|uber|taxi|tren/.test(clean)) return 'car';
+        if (str.includes('🏥') || str.includes('💊') || str.includes('🏋') || /salud|dentista|m[eé]dic|farmac|gym|fisio/.test(clean)) return 'heart';
+        if (str.includes('🎁') || /regal|cumple|sorpresa|detalle/.test(clean)) return 'gift';
+        if (str.includes('✈') || /viaje|vuelo|hotel|escapad/.test(clean)) return 'plane';
+        if (str.includes('🏠') || /hogar|casa|alquiler|luz|agua|piso/.test(clean)) return 'home';
+        if (str.includes('📱') || /suscrip|m[oó]vil|app|stream|internet/.test(clean)) return 'smartphone';
+        if (/compra|ropa|moda|tech|puntual|extra/.test(clean)) return 'tag';
+        if (/restaurante|cena|almuerzo|taper/.test(clean)) return 'utensils';
+        return 'layers';
+      }
+
+      function resolveCategoryMeta(catName, stOverride = null) {
+        const refState = stOverride || (typeof state !== 'undefined' ? state : null);
+        const clean = stripCategoryEmoji(catName) || 'Otros';
+        const cats = (refState && refState.financeSettings && Array.isArray(refState.financeSettings.customCategories))
+          ? refState.financeSettings.customCategories
+          : DEFAULT_FINANCE_CATEGORIES;
+        const found = cats.find(c => c && stripCategoryEmoji(c.name).toLowerCase() === clean.toLowerCase());
+        if (found) {
+          const validIcon = found.iconId && (typeof SVG_ICON_LIBRARY === 'undefined' || SVG_ICON_LIBRARY[found.iconId]);
+          return {
+            id: found.id || null,
+            name: stripCategoryEmoji(found.name) || clean,
+            iconId: validIcon ? found.iconId : inferIconIdForCategory(found.emoji || found.name),
+            excludeFromWeeklyByDefault: Boolean(found.excludeFromWeeklyByDefault)
+          };
+        }
+        const lower = clean.toLowerCase();
+        const autoExcl = /^(salud|dentista|m[eé]dico|farmacia|regalos?|extraordinari[oa]s?|viajes?)$/i.test(lower);
+        return {
+          id: null,
+          name: clean,
+          iconId: inferIconIdForCategory(catName),
+          excludeFromWeeklyByDefault: autoExcl
+        };
+      }
+
+      function renderCategoryIcon(catName, className = 'w-3.5 h-3.5 text-theme-main', stOverride = null) {
+        const meta = resolveCategoryMeta(catName, stOverride);
+        return typeof renderItemIcon === 'function' ? renderItemIcon(meta.iconId || 'layers', className, 'layers') : '';
+      }
 
       // ESTADO DEL MINI-CALENDARIO DE NOTAS
       let miniCalendarState = {
@@ -1275,7 +1349,7 @@
         // 4. Notificación de escritorio si está en segundo plano
         if ('Notification' in window && Notification.permission === 'granted') {
           try {
-            new Notification('⏱️ Centro de Control - Pomodoro', {
+            new Notification('Centro de Control - Pomodoro', {
               body: phase === 'work' ? '¡Bloque de enfoque completado! Tómate un respiro merecido.' : '¡Descanso terminado! Volvamos al bloque de enfoque.',
               icon: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"%3E%3Ccircle cx="12" cy="12" r="10" fill="%231D4ED8"/%3E%3C/svg%3E'
             });
@@ -2544,8 +2618,17 @@ var pendingCloudMergeResult = null;
         } else {
           s.financeSettings.customCategories.forEach((c, idx) => {
             if (!c.id) c.id = 'cat_' + idx + '_' + Math.random().toString(36).substr(2, 6);
-            if (!c.emoji) c.emoji = '📦';
-            if (!c.name) c.name = 'Otros';
+            const legacyIconRef = c.iconId || c.emoji || c.name;
+            c.name = stripCategoryEmoji(c.name) || 'Otros';
+            if (!c.iconId || (typeof SVG_ICON_LIBRARY !== 'undefined' && !SVG_ICON_LIBRARY[c.iconId])) {
+              c.iconId = inferIconIdForCategory(legacyIconRef);
+            }
+            if (c.excludeFromWeeklyByDefault === undefined) {
+              c.excludeFromWeeklyByDefault = /^(salud|regalos?|extraordinari[oa]s?|viajes?)$/i.test(c.name);
+            } else {
+              c.excludeFromWeeklyByDefault = Boolean(c.excludeFromWeeklyByDefault);
+            }
+            if ('emoji' in c) delete c.emoji;
           });
         }
         s.customWorkoutMuscles = Object.assign({}, DEFAULT_STATE.customWorkoutMuscles, s.customWorkoutMuscles);
@@ -2689,7 +2772,7 @@ var pendingCloudMergeResult = null;
           item.dueDay = Math.max(1, Math.min(31, parseInt(item.dueDay, 10) || 1));
           if (!['monthly', 'bimonthly', 'quarterly', 'annual'].includes(item.frequency)) item.frequency = 'monthly';
           item.startMonth = Math.max(1, Math.min(12, parseInt(item.startMonth, 10) || currentMonthNum));
-          if (!item.category) item.category = '📦 Otros';
+          item.category = stripCategoryEmoji(item.category) || 'Otros';
           item.autoCharge = !!item.autoCharge;
           item.paused = !!item.paused;
           if (item.lastChargedMonth === undefined) item.lastChargedMonth = item.paid ? currentMonth : null;
@@ -2699,7 +2782,7 @@ var pendingCloudMergeResult = null;
           if (!p || typeof p !== 'object') return;
           if (!['planned', 'executed', 'cancelled'].includes(p.status)) p.status = 'planned';
           if (!['available', 'piggy', 'goal'].includes(p.source)) p.source = 'available';
-          if (!p.category) p.category = '📦 Otros';
+          p.category = stripCategoryEmoji(p.category) || 'Otros';
         });
         if (!Array.isArray(s.fixedChargeHistory)) s.fixedChargeHistory = [];
         if (!s.monthlyPaydayLog || typeof s.monthlyPaydayLog !== 'object') s.monthlyPaydayLog = {};
@@ -2823,6 +2906,14 @@ var pendingCloudMergeResult = null;
             const todayIdx = (new Date().getDay() + 6) % 7;
             const curVal = Number(wk.studyRealHours[todayIdx]) || 0;
             wk.studyRealHours[todayIdx] = parseFloat((curVal + diff).toFixed(1));
+          }
+          if (!Array.isArray(wk.expenses)) {
+            wk.expenses = [];
+          } else {
+            wk.expenses.forEach(exp => {
+              if (!exp || typeof exp !== 'object') return;
+              exp.excludeFromWeeklyLimit = Boolean(exp.excludeFromWeeklyLimit);
+            });
           }
         });
 
@@ -3476,7 +3567,8 @@ var pendingCloudMergeResult = null;
             } else if (le && ce) {
               const sameExp = Math.abs((Number(le.amount) || 0) - (Number(ce.amount) || 0)) < 0.01 &&
                 (le.concept || '') === (ce.concept || '') &&
-                (le.category || '') === (ce.category || '') &&
+                (stripCategoryEmoji(le.category) || '') === (stripCategoryEmoji(ce.category) || '') &&
+                Boolean(le.excludeFromWeeklyLimit) === Boolean(ce.excludeFromWeeklyLimit) &&
                 Number(le.dayIndex) === Number(ce.dayIndex);
               mergedExps.push(JSON.parse(JSON.stringify(le)));
               if (!sameExp) {
@@ -3716,6 +3808,11 @@ var pendingCloudMergeResult = null;
       window.mergeStatesByField = mergeStatesByField;
       window.applyMergeDecisions = applyMergeDecisions;
       window.saveLastSyncSnapshot = saveLastSyncSnapshot;
+      window.DEFAULT_FINANCE_CATEGORIES = DEFAULT_FINANCE_CATEGORIES;
+      window.stripCategoryEmoji = stripCategoryEmoji;
+      window.inferIconIdForCategory = inferIconIdForCategory;
+      window.resolveCategoryMeta = resolveCategoryMeta;
+      window.renderCategoryIcon = renderCategoryIcon;
       window.resetGdriveSyncLock = () => {
         isGdriveSyncing = false;
         isDriveRequestActive = false;

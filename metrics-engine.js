@@ -142,7 +142,7 @@
 
       // MOTOR DE CÁLCULO DE MÉTRICAS (ADAPTABLE / MODULAR)
       function calculateWeekMetrics(w) {
-        if (!w) return { score: 0, gymPct: 0, runPct: 0, studyPct: 0, attPct: 0, nutriPct: 0, finPct: 0, spent: 0, budget: 60, customHabitsPct: {}, totalActiveBlocks: 6, blocksMetCount: 0 };
+        if (!w) return { score: 0, gymPct: 0, runPct: 0, studyPct: 0, attPct: 0, nutriPct: 0, finPct: 0, spent: 0, spentInLimit: 0, spentExcluded: 0, spentTotal: 0, budget: 60, customHabitsPct: {}, totalActiveBlocks: 6, blocksMetCount: 0 };
         const g = w.goals;
         const enabled = getWeekEnabledModules(w);
 
@@ -198,8 +198,12 @@
         const nutriGoal = Math.max(1, g.nutri?.minDays || 6);
         const nutriPct = (nutriSuccess / nutriGoal) * 100;
 
-        // 6. Finanzas
-        const spent = (w.expenses || []).reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
+        // 6. Finanzas (el tope semanal y el Score evalúan solo gastos regulares; los puntuales excluidos mantienen trazabilidad real)
+        const allWeekExpenses = Array.isArray(w.expenses) ? w.expenses : [];
+        const spentInLimit = Number(allWeekExpenses.filter(e => e && !e.excludeFromWeeklyLimit).reduce((acc, e) => acc + (Number(e.amount) || 0), 0).toFixed(2));
+        const spentExcluded = Number(allWeekExpenses.filter(e => e && e.excludeFromWeeklyLimit).reduce((acc, e) => acc + (Number(e.amount) || 0), 0).toFixed(2));
+        const spentTotal = Number((spentInLimit + spentExcluded).toFixed(2));
+        const spent = spentInLimit;
         const budget = Number(w.budgetLimit) || 60;
         let finPct = 100;
         if (budget > 0) {
@@ -306,7 +310,7 @@
           studyReal, studyGoal, studyPct,
           attPresent, attTotal, attPct,
           nutriSuccess, nutriGoal, nutriPct,
-          spent, budget, finPct,
+          spent, spentInLimit, spentExcluded, spentTotal, budget, finPct,
           customHabitsPct,
           customHabitsStats
         };

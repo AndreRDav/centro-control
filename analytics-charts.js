@@ -486,20 +486,27 @@
       // RENDER GRÁFICA DE GASTOS DIARIOS POR CATEGORÍA
       function renderDailyExpenseChart(w, totalSpend) {
         if (!w) w = getActiveWeek();
+        const normCat = (raw) => {
+          const clean = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(raw) : String(raw || '').trim();
+          return clean || 'Otros';
+        };
+        const allWeekExps = Array.isArray(w.expenses) ? w.expenses : [];
+        const spentInLimit = allWeekExps.filter(e => e && !e.excludeFromWeeklyLimit).reduce((acc, it) => acc + (Number(it.amount) || 0), 0);
+        const spentExcluded = allWeekExps.filter(e => e && e.excludeFromWeeklyLimit).reduce((acc, it) => acc + (Number(it.amount) || 0), 0);
         if (totalSpend === undefined) {
-          totalSpend = (w.expenses || []).reduce((acc, it) => acc + (Number(it.amount) || 0), 0);
+          totalSpend = spentInLimit + spentExcluded;
         }
         const dateRange = getWeekDateRange(w.weekNum);
         const todayIdx = (new Date().getDay() + 6) % 7;
         
         // Datos por día (0 = LUN ... 6 = DOM)
         const daysData = [0, 1, 2, 3, 4, 5, 6].map(dIdx => {
-          const dayExpenses = (w.expenses || []).filter(e => Number(e.dayIndex) === dIdx);
+          const dayExpenses = allWeekExps.filter(e => Number(e.dayIndex) === dIdx);
           const dayTotal = dayExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
           
           const catMap = {};
           dayExpenses.forEach(e => {
-            const cat = (e.category || '📦 Otros').trim();
+            const cat = normCat(e.category);
             if (!catMap[cat]) catMap[cat] = { cat, sum: 0, count: 0, items: [] };
             catMap[cat].sum += Number(e.amount);
             catMap[cat].count++;
@@ -532,12 +539,11 @@
         }
         const budgetEl = document.getElementById('tab3DailyBudgetBadge');
         if (budgetEl) {
-          const wTop = w.weeklyLimit || 60;
-          const pct = Math.round((totalSpend / wTop) * 100);
-          budgetEl.textContent = `Tope: ${totalSpend.toFixed(2)} / ${wTop}€ (${pct}%)`;
-          if (pct >= 100) {
-            budgetEl.className = 'px-2.5 py-1 rounded-xl bg-theme-accent-soft border border-theme-accent font-mono font-bold text-theme-accent text-[11px]';
-          } else if (pct >= 80) {
+          const wTop = Number(w.budgetLimit) || 60;
+          const pct = Math.round((spentInLimit / wTop) * 100);
+          const exclNote = spentExcluded > 0 ? ` (+${spentExcluded.toFixed(2)}€ punt.)` : '';
+          budgetEl.textContent = `Tope: ${spentInLimit.toFixed(2)} / ${wTop}€ (${pct}%)${exclNote}`;
+          if (pct >= 80) {
             budgetEl.className = 'px-2.5 py-1 rounded-xl bg-theme-accent-soft border border-theme-accent font-mono font-bold text-theme-accent text-[11px]';
           } else {
             budgetEl.className = 'px-2.5 py-1 rounded-xl bg-theme-soft border border-theme font-mono font-bold text-theme-main text-[11px]';
@@ -546,8 +552,8 @@
 
         // Leyenda de Categorías de toda la semana
         const weekCatMap = {};
-        (w.expenses || []).forEach(e => {
-          const cat = (e.category || '📦 Otros').trim();
+        allWeekExps.forEach(e => {
+          const cat = normCat(e.category);
           if (!weekCatMap[cat]) weekCatMap[cat] = { cat, sum: 0, count: 0 };
           weekCatMap[cat].sum += Number(e.amount);
           weekCatMap[cat].count++;
@@ -561,10 +567,12 @@
             legendContainer.innerHTML = sortedWeekCats.map(c => {
               const color = getCategoryColor(c.cat);
               const pct = totalSpend > 0 ? (c.sum / totalSpend) * 100 : 0;
+              const catSvg = (typeof renderCategoryIcon === 'function') ? renderCategoryIcon(c.cat, 'w-3 h-3 text-theme-main') : '';
               return `
                 <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl subpanel-bg border border-stone-200/80 dark:border-slate-800/80 shadow-sm text-xs">
                   <span class="w-2.5 h-2.5 rounded-full shrink-0 shadow-sm" style="background-color: ${color}"></span>
-                  <span class="font-bold text-stone-800 dark:text-slate-100">${c.cat}</span>
+                  ${catSvg}
+                  <span class="font-bold text-stone-800 dark:text-slate-100">${escapeHtml(c.cat)}</span>
                   <span class="font-mono font-extrabold text-theme-accent ml-1">${c.sum.toFixed(2)} €</span>
                   <span class="text-[10px] text-stone-500 dark:text-slate-400">(${pct.toFixed(0)}%)</span>
                 </div>
@@ -735,14 +743,15 @@
 
           if (selectedDay.expenses.length === 0) {
             detailHtml += `
-              <div class="py-3 text-center text-slate-400 font-medium text-xs flex items-center justify-center gap-2">
-                <span>✨</span> Sin gastos registrados este día. ¡Día de ahorro perfecto! (0.00 €)
+              <div class="py-3 text-center text-stone-500 dark:text-slate-400 font-medium text-xs flex items-center justify-center gap-2">
+                <svg class="w-3.5 h-3.5 text-theme-positive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                <span>Sin gastos registrados este día. (0.00 €)</span>
               </div>
             `;
           } else {
             detailHtml += `
               <div class="space-y-1.5 pt-1">
-                <span class="font-bold text-[11px] block text-slate-300">Gasto por Categorías en ${selectedDay.fullName}:</span>
+                <span class="font-bold text-[11px] block text-stone-700 dark:text-slate-300">Gasto por Categorías en ${selectedDay.fullName}:</span>
                 <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
                   ${selectedDay.catSegments.map(seg => {
                     const color = getCategoryColor(seg.cat);
@@ -752,9 +761,9 @@
                         <div class="flex items-center justify-between text-[11px]">
                           <div class="flex items-center gap-1.5 truncate">
                             <span class="w-2.5 h-2.5 rounded-full shrink-0 shadow-sm" style="background-color: ${color}"></span>
-                            <span class="font-bold truncate text-slate-200">${seg.cat}</span>
+                            <span class="font-bold truncate text-stone-800 dark:text-slate-200">${escapeHtml(seg.cat)}</span>
                           </div>
-                          <span class="text-[10px] text-slate-400 font-mono">${pct.toFixed(0)}%</span>
+                          <span class="text-[10px] text-stone-500 dark:text-slate-400 font-mono">${pct.toFixed(0)}%</span>
                         </div>
                         <div class="text-xs font-mono font-extrabold" style="color: ${color}">${seg.sum.toFixed(2)} €</div>
                       </div>
@@ -765,23 +774,25 @@
 
               <!-- Listado de compras individuales de este día -->
               <div class="pt-2 border-t space-y-1.5">
-                <span class="font-bold text-[11px] block text-slate-300">Compras registradas (${selectedDay.expenses.length}):</span>
+                <span class="font-bold text-[11px] block text-stone-700 dark:text-slate-300">Compras registradas (${selectedDay.expenses.length}):</span>
                 <div class="space-y-1 max-h-44 overflow-y-auto pr-1">
                   ${selectedDay.expenses.map(e => {
-                    const color = getCategoryColor(e.category);
+                    const cleanCat = normCat(e.category);
+                    const color = getCategoryColor(cleanCat);
                     return `
-                      <div class="p-2 rounded-xl subpanel-bg border flex items-center justify-between text-xs hover:border-theme transition">
-                        <div class="flex items-center gap-2 truncate">
+                      <div class="p-2 rounded-xl subpanel-bg border flex items-center justify-between gap-2 text-xs hover:border-theme transition">
+                        <div class="flex items-center gap-2 min-w-0 truncate">
                           <span class="w-2.5 h-2.5 rounded-full shrink-0 shadow-sm" style="background-color: ${color}"></span>
-                          <span class="font-bold truncate">${e.concept}</span>
-                          <span class="text-[10px] text-slate-400 truncate">(${e.category || ''})</span>
+                          <span class="font-bold text-stone-900 dark:text-white truncate">${escapeHtml(e.concept)}</span>
+                          <span class="text-[10px] text-stone-500 dark:text-slate-400 truncate">(${escapeHtml(cleanCat)})</span>
+                          ${e.excludeFromWeeklyLimit ? '<span class="px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-theme-accent-soft text-theme-accent shrink-0">Fuera límite</span>' : ''}
                         </div>
                         <div class="flex items-center gap-2 shrink-0">
                           <span class="font-mono font-extrabold text-theme-main">${Number(e.amount).toFixed(2)} €</span>
-                          <button onclick="app.openEditExpenseModal('${e.id}')" class="text-slate-400 hover:text-theme-main p-1 transition" title="Editar gasto">
+                          <button onclick="app.openEditExpenseModal('${e.id}')" class="text-stone-400 hover:text-theme-main p-1 transition" title="Editar gasto">
                             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                           </button>
-                          <button onclick="app.deleteExpense('${e.id}')" class="text-slate-400 hover:text-theme-negative font-bold px-1" title="Eliminar gasto">✕</button>
+                          <button onclick="app.deleteExpense('${e.id}')" class="text-stone-400 hover:text-theme-negative font-bold px-1" title="Eliminar gasto">✕</button>
                         </div>
                       </div>
                     `;

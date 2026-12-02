@@ -36,7 +36,7 @@
       }
     }
   </script>
-  <link rel="stylesheet" href="styles.css?v=2.9.0-a8731583" />
+  <link rel="stylesheet" href="styles.css?v=2.9.0-422910d7" />
 </head>
 <body class="min-h-screen text-slate-100 antialiased selection:bg-theme-main selection:text-white transition-colors duration-200">
   <!-- BARRA INTEGRADA MODO EDICIÓN DE TABLERO 12xH (EN FLUJO NORMAL, CERO SOLAPAMIENTO) -->
@@ -711,7 +711,10 @@
       <div class="p-2.5 rounded-xl subpanel-bg border border-slate-700/60 space-y-2">
         <label class="flex items-center gap-2 cursor-pointer">
           <input type="checkbox" id="customWorkoutHasCardio" onchange="document.getElementById('customGymCardioDetails').classList.toggle('hidden', !this.checked)" class="accent-theme-main w-4 h-4 rounded" />
-          <span class="font-bold text-slate-200">🏃 Incluir Cardio en esta sesión (Aporta al Tri-Sistema)</span>
+          <span class="font-bold text-stone-800 dark:text-slate-200 flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-theme-main shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+            <span>Incluir Cardio en esta sesión (Aporta al Tri-Sistema)</span>
+          </span>
         </label>
         <div id="customGymCardioDetails" class="hidden space-y-2 pt-1 border-t border-slate-800">
           <div class="space-y-1">
@@ -1062,7 +1065,10 @@
   <div id="modalAddClassSchedule" onclick="if(event.target===this)app.closeModal('modalAddClassSchedule')" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="panel-bg border rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl text-xs">
       <div class="flex justify-between items-center border-b pb-2">
-        <h3 id="modalAddClassTitle" class="font-bold text-sm flex items-center gap-1.5"><span>🏫</span> Añadir Asignatura a Horario</h3>
+        <h3 id="modalAddClassTitle" class="font-bold text-sm flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-theme-main shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5zM6 12v5c0 2 3 3 6 3s6-1 6-3v-5"/></svg>
+          <span>Añadir Asignatura a Horario</span>
+        </h3>
         <button onclick="app.closeModal('modalAddClassSchedule')" class="text-slate-400 hover:text-white">✕</button>
       </div>
       
@@ -1113,9 +1119,11 @@
     <div class="panel-bg border rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl text-xs">
       <div class="flex justify-between items-center border-b pb-2">
         <div class="flex items-center gap-2">
-          <span class="text-xl">🧬</span>
+          <div class="vector-seal bg-theme-main text-white w-7 h-7 shadow-xs shrink-0">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          </div>
           <div>
-            <h3 id="inspectorMuscleName" class="font-extrabold text-base text-white">Músculo</h3>
+            <h3 id="inspectorMuscleName" class="font-extrabold text-base text-stone-900 dark:text-white">Músculo</h3>
             <span id="inspectorMuscleLevelBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold font-mono">Estado</span>
           </div>
         </div>
@@ -1137,9 +1145,12 @@
       </div>
 
       <!-- Ejercicios sugeridos -->
-      <div class="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 space-y-1">
-        <span class="font-bold text-theme-main text-[11px]">💡 Ejercicios clave sugeridos:</span>
-        <div id="inspectorSuggestedExercises" class="text-[11px] text-slate-300"></div>
+      <div class="p-2.5 rounded-xl subpanel-bg border space-y-1">
+        <span class="font-bold text-theme-main text-[11px] flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4"/></svg>
+          <span>Ejercicios clave sugeridos:</span>
+        </span>
+        <div id="inspectorSuggestedExercises" class="text-[11px] text-stone-700 dark:text-slate-300"></div>
       </div>
 
       <!-- Ajuste manual directo -->
@@ -1206,11 +1217,18 @@
       </div>
       <div class="space-y-1">
         <div class="flex items-center justify-between">
-          <label class="block text-slate-300 font-semibold">Categoría:</label>
+          <label class="block text-stone-700 dark:text-slate-300 font-semibold">Categoría:</label>
           <button type="button" onclick="app.openManageCategoriesModal()" class="text-[10px] text-theme-main hover:underline font-bold flex items-center gap-1">Gestionar</button>
         </div>
-        <select id="editExpenseCategory" class="w-full input-bg border rounded-xl px-2.5 py-2 text-xs focus:border-theme outline-none"></select>
+        <select id="editExpenseCategory" onchange="app.syncCategoryDefaultExclusion('editExpenseCategory', 'editExpenseExcludeWeekly')" class="w-full input-bg border rounded-xl px-2.5 py-2 text-xs focus:border-theme outline-none"></select>
       </div>
+      <label class="flex items-center justify-between gap-2 p-2.5 rounded-xl subpanel-bg border border-theme/25 cursor-pointer select-none">
+        <div>
+          <span class="font-bold text-stone-800 dark:text-slate-200 block text-[11px]">Excluir del límite semanal (gasto puntual)</span>
+          <span class="text-[10px] text-stone-500 dark:text-slate-400 block">No consume el tope semanal ni penaliza el Score, pero sí resta del Disponible del mes.</span>
+        </div>
+        <input id="editExpenseExcludeWeekly" type="checkbox" class="accent-theme-main w-4 h-4 rounded shrink-0 cursor-pointer" />
+      </label>
       <div class="flex justify-end gap-2 pt-2 border-t">
         <button onclick="app.closeModal('modalEditExpense')" class="px-4 py-2 rounded-xl subpanel-bg font-semibold text-xs text-stone-700 dark:text-slate-300">Cancelar</button>
         <button onclick="app.saveEditedExpense()" class="px-5 py-2 rounded-xl bg-theme-main hover:opacity-90 text-white border border-theme/60 font-bold text-xs shadow-md active:translate-y-0.5 transition">Guardar Cambios</button>
@@ -1237,10 +1255,10 @@
         </div>
         <input type="hidden" id="manageCatEditId" value="" />
 
-        <!-- Selector visual de Iconos Vectoriales SVG y Emojis -->
+        <!-- Selector visual de Iconos Vectoriales SVG -->
         <div class="space-y-1.5">
           <div class="flex items-center justify-between">
-            <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Icono de la Categoría:</span>
+            <span class="text-[10px] font-bold text-stone-500 dark:text-slate-400 uppercase tracking-wider">Icono de la Categoría:</span>
             <button type="button" onclick="app.openIconPicker('category')" class="text-[10px] text-theme-main font-bold hover:underline flex items-center gap-1">
               <span>Biblioteca SVG Completa</span>
               <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
@@ -1255,21 +1273,24 @@
         <div class="grid grid-cols-12 gap-2 items-center">
           <div class="col-span-4 sm:col-span-3">
             <input type="hidden" id="manageCatIconInput" value="cart" />
-            <input type="hidden" id="manageCatEmojiInput" value="📦" />
             <button type="button" onclick="app.openIconPicker('category')" class="w-full py-1.5 px-2 input-bg border rounded-xl font-bold flex items-center justify-center gap-1.5 hover:border-theme transition" title="Elegir icono SVG">
               <span id="manageCatIconPreview" class="flex items-center justify-center text-theme-main">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
               </span>
-              <span class="text-[9px] text-stone-400 truncate">Elegir</span>
+              <span class="text-[9px] text-stone-500 dark:text-stone-400 truncate">Elegir</span>
             </button>
           </div>
           <div class="col-span-5 sm:col-span-6">
-            <input id="manageCatNameInput" type="text" placeholder="Nombre (ej. Supermercado, Ocio...)" onkeydown="if(event.key==='Enter')app.saveCategory()" class="w-full input-bg border rounded-xl px-3 py-2 text-xs focus:border-theme outline-none font-bold" autocomplete="off" />
+            <input id="manageCatNameInput" type="text" placeholder="Nombre (ej. Salud, Ocio...)" onkeydown="if(event.key==='Enter')app.saveCategory()" class="w-full input-bg border rounded-xl px-3 py-2 text-xs focus:border-theme outline-none font-bold" autocomplete="off" />
           </div>
           <div class="col-span-3">
             <button id="catSubmitBtn" onclick="app.saveCategory()" class="w-full py-2 bg-theme-main hover:opacity-90 text-white font-bold rounded-xl text-xs shadow-md border border-theme/60 active:translate-y-0.5 transition">+ Añadir</button>
           </div>
         </div>
+        <label class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl panel-bg border border-theme/20 cursor-pointer select-none">
+          <span class="text-[11px] font-semibold text-stone-700 dark:text-slate-300">Excluir del límite semanal por defecto (ej. Salud, Regalos)</span>
+          <input id="manageCatExcludeWeeklyInput" type="checkbox" class="accent-theme-main w-4 h-4 rounded shrink-0 cursor-pointer" />
+        </label>
       </div>
 
       <!-- Lista de Categorías Existentes -->
@@ -1413,11 +1434,11 @@
         </div>
         <div id="iconCategoryTabs" class="flex flex-wrap gap-1 text-[11px]">
           <button type="button" onclick="app.setIconCategoryFilter('all')" class="icon-cat-btn px-2.5 py-1 rounded-lg font-bold bg-theme-main text-white" data-cat="all">Todos</button>
-          <button type="button" onclick="app.setIconCategoryFilter('fitness')" class="icon-cat-btn px-2.5 py-1 rounded-lg font-semibold subpanel-bg border text-stone-600 dark:text-slate-300 hover:border-theme" data-cat="fitness">🏋️ Deporte</button>
-          <button type="button" onclick="app.setIconCategoryFilter('study')" class="icon-cat-btn px-2.5 py-1 rounded-lg font-semibold subpanel-bg border text-stone-600 dark:text-slate-300 hover:border-theme" data-cat="study">📚 Estudio</button>
-          <button type="button" onclick="app.setIconCategoryFilter('health')" class="icon-cat-btn px-2.5 py-1 rounded-lg font-semibold subpanel-bg border text-stone-600 dark:text-slate-300 hover:border-theme" data-cat="health">🥗 Salud</button>
-          <button type="button" onclick="app.setIconCategoryFilter('finance')" class="icon-cat-btn px-2.5 py-1 rounded-lg font-semibold subpanel-bg border text-stone-600 dark:text-slate-300 hover:border-theme" data-cat="finance">💶 Finanzas</button>
-          <button type="button" onclick="app.setIconCategoryFilter('lifestyle')" class="icon-cat-btn px-2.5 py-1 rounded-lg font-semibold subpanel-bg border text-stone-600 dark:text-slate-300 hover:border-theme" data-cat="lifestyle">✨ Estilo & Ocio</button>
+          <button type="button" onclick="app.setIconCategoryFilter('fitness')" class="icon-cat-btn px-2.5 py-1 rounded-lg font-semibold subpanel-bg border text-stone-600 dark:text-slate-300 hover:border-theme" data-cat="fitness">Deporte</button>
+          <button type="button" onclick="app.setIconCategoryFilter('study')" class="icon-cat-btn px-2.5 py-1 rounded-lg font-semibold subpanel-bg border text-stone-600 dark:text-slate-300 hover:border-theme" data-cat="study">Estudio</button>
+          <button type="button" onclick="app.setIconCategoryFilter('health')" class="icon-cat-btn px-2.5 py-1 rounded-lg font-semibold subpanel-bg border text-stone-600 dark:text-slate-300 hover:border-theme" data-cat="health">Salud</button>
+          <button type="button" onclick="app.setIconCategoryFilter('finance')" class="icon-cat-btn px-2.5 py-1 rounded-lg font-semibold subpanel-bg border text-stone-600 dark:text-slate-300 hover:border-theme" data-cat="finance">Finanzas</button>
+          <button type="button" onclick="app.setIconCategoryFilter('lifestyle')" class="icon-cat-btn px-2.5 py-1 rounded-lg font-semibold subpanel-bg border text-stone-600 dark:text-slate-300 hover:border-theme" data-cat="lifestyle">Estilo & Ocio</button>
         </div>
       </div>
 
@@ -1483,9 +1504,9 @@
       </div>
       <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
         <div class="flex items-center gap-1.5">
-          <button type="button" onclick="app.duplicateFromEditModal()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border hover:border-theme text-theme-main font-bold text-xs flex items-center gap-1" title="Crear una copia idéntica"><span>📑</span> Duplicar</button>
-          <button type="button" onclick="app.openMoveModalFromEdit()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border hover:border-theme text-slate-300 font-bold text-xs flex items-center gap-1" title="Mover a otra carpeta o a la raíz"><span>📁</span> Mover...</button>
-          <button type="button" onclick="app.deleteFromEditModal()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border border-theme-negative hover:bg-theme-negative-soft text-theme-negative font-bold text-xs flex items-center gap-1 transition" title="Eliminar este elemento"><span>🗑️</span> Eliminar</button>
+          <button type="button" onclick="app.duplicateFromEditModal()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border hover:border-theme text-theme-main font-bold text-xs flex items-center gap-1" title="Crear una copia idéntica"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span>Duplicar</span></button>
+          <button type="button" onclick="app.openMoveModalFromEdit()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border hover:border-theme text-stone-700 dark:text-slate-300 font-bold text-xs flex items-center gap-1" title="Mover a otra carpeta o a la raíz"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg><span>Mover...</span></button>
+          <button type="button" onclick="app.deleteFromEditModal()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border border-theme-negative hover:bg-theme-negative-soft text-theme-negative font-bold text-xs flex items-center gap-1 transition" title="Eliminar este elemento"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span>Eliminar</span></button>
         </div>
         <div class="flex items-center gap-2">
           <button onclick="app.closeModal('modalEditListItem')" class="px-3.5 py-1.5 rounded-xl subpanel-bg font-semibold text-xs">Cancelar</button>
@@ -1525,7 +1546,7 @@
       <div id="modalStudySubjectsList" class="space-y-2"></div>
 
       <div class="flex justify-between items-center pt-3 border-t">
-        <span class="text-[10px] text-slate-400">💡 Los ajustes impactan en vivo en el cronómetro Pomodoro y en los registros.</span>
+        <span class="text-[10px] text-stone-500 dark:text-slate-400">Los ajustes impactan en vivo en el cronómetro Pomodoro y en los registros.</span>
         <button onclick="app.closeModal('modalSubjectStudyStats')" class="px-5 py-2 rounded-xl bg-theme-main hover:opacity-90 text-white font-bold text-xs shadow-md border border-theme/60 active:translate-y-0.5 transition">Cerrar</button>
       </div>
     </div>
@@ -2099,7 +2120,7 @@
           </label>
           <div id="bulkMoveFieldBox" class="opacity-40 transition-opacity pl-6">
             <select id="bulkDestinationSelect" class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-theme">
-              <option value="__root__">📁 Nivel Principal (Raíz)</option>
+              <option value="__root__">Nivel Principal (Raíz)</option>
             </select>
           </div>
         </div>
@@ -2781,11 +2802,11 @@
           <div class="space-y-1">
             <label class="block text-stone-700 dark:text-slate-300 font-semibold text-[11px]">Categoría:</label>
             <select id="newFixedItemCategory" class="w-full input-bg border rounded-xl px-2.5 py-2 text-xs font-semibold outline-none cursor-pointer">
-              <option value="📦 Otros">📦 Otros</option>
-              <option value="📱 Suscripciones">📱 Suscripciones</option>
-              <option value="🏋️ Salud/Gym">🏋️ Salud/Gym</option>
-              <option value="🚇 Transporte">🚇 Transporte</option>
-              <option value="🏠 Hogar">🏠 Hogar</option>
+              <option value="Otros">Otros</option>
+              <option value="Suscripciones">Suscripciones</option>
+              <option value="Salud/Gym">Salud / Gym</option>
+              <option value="Transporte">Transporte</option>
+              <option value="Hogar">Hogar</option>
             </select>
           </div>
         </div>
@@ -2856,11 +2877,12 @@
           <div class="space-y-1">
             <label class="block text-stone-700 dark:text-slate-300 font-semibold text-[11px]">Categoría:</label>
             <select id="plannedCategorySelect" class="w-full input-bg border rounded-xl px-2.5 py-1.5 text-xs font-semibold outline-none cursor-pointer">
-              <option value="📦 Otros">📦 Otros</option>
-              <option value="✈️ Viajes">✈️ Viajes</option>
-              <option value="🛒 Compras">🛒 Compras</option>
-              <option value="🚗 Transporte">🚗 Transporte</option>
-              <option value="🏥 Salud">🏥 Salud</option>
+              <option value="Otros">Otros</option>
+              <option value="Viajes">Viajes</option>
+              <option value="Compras">Compras</option>
+              <option value="Transporte">Transporte</option>
+              <option value="Salud">Salud</option>
+              <option value="Regalos">Regalos</option>
             </select>
           </div>
           <div class="space-y-1">
@@ -2988,10 +3010,14 @@
   </div>
 
   <!-- MENÚ CONTEXTUAL FLOTANTE (••• / CLIC DERECHO) PARA GASTOS -->
-  <div id="expenseActionMenuPopover" class="fixed z-[100] hidden panel-bg border rounded-2xl p-1.5 shadow-2xl backdrop-blur-md text-xs w-48 space-y-0.5 border-stone-300 dark:border-slate-700">
+  <div id="expenseActionMenuPopover" class="fixed z-[100] hidden panel-bg border rounded-2xl p-1.5 shadow-2xl backdrop-blur-md text-xs w-56 space-y-0.5 border-stone-300 dark:border-slate-700">
     <button type="button" onclick="app.triggerExpenseMenuAction('edit')" class="w-full text-left px-3 py-2 rounded-xl subpanel-hover text-stone-800 dark:text-slate-200 hover:text-theme-main flex items-center gap-2.5 transition font-medium">
       <svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
       <span>Editar gasto</span>
+    </button>
+    <button type="button" onclick="app.triggerExpenseMenuAction('toggle_exclude')" class="w-full text-left px-3 py-2 rounded-xl subpanel-hover text-stone-800 dark:text-slate-200 hover:text-theme-accent flex items-center gap-2.5 transition font-medium">
+      <svg class="w-3.5 h-3.5 text-theme-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
+      <span id="expenseActionExcludeLabel">Marcar fuera de límite semanal</span>
     </button>
     <div class="border-t border-stone-200 dark:border-slate-800/80 my-1"></div>
     <button type="button" onclick="app.triggerExpenseMenuAction('delete')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-theme-negative-soft text-theme-negative dark:text-theme-negative hover:text-theme-negative hover:text-theme-negative flex items-center gap-2.5 transition font-semibold">
@@ -3122,9 +3148,9 @@
   </div>
 
   <!-- ========================================================
-       DOCK FLOTANTE INFERIOR CENTRADO (macOS STYLE)
+       DOCK FLOTANTE INFERIOR CENTRADO (DESKTOP >= 768px)
        ======================================================== -->
-  <div id="floatingDock" class="fixed bottom-16 sm:bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-1rem)] flex items-center justify-center pointer-events-auto select-none print:hidden">
+  <div id="floatingDock" class="hidden md:flex fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-1rem)] items-center justify-center pointer-events-auto select-none print:hidden">
     <div class="flex items-center gap-1.5 sm:gap-2 max-w-full overflow-x-auto no-scrollbar px-1">
       <!-- Pastilla Pomodoro -->
       <button onclick="app.toggleDockPomo()" id="dockPomoPill" class="dock-glass border px-2.5 sm:px-3 py-1.5 rounded-full flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-bold shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0 whitespace-nowrap" title="Abrir temporizador en panel lateral">
@@ -3160,9 +3186,62 @@
   </div>
 
   <!-- ========================================================
-       BARRA INFERIOR FIJA DE NAVEGACIÓN EN MÓVIL (BOTTOM TAB BAR)
+       HOJA DE ACCIONES RÁPIDAS DEL DOCK EN MÓVIL (< 768px)
        ======================================================== -->
-  <nav id="mobileBottomTabBar" class="sm:hidden fixed bottom-0 left-0 right-0 z-50 panel-bg border-t border-stone-200 dark:border-slate-800 px-3 py-1.5 flex items-center justify-around shadow-2xl backdrop-blur-lg">
+  <div id="mobileQuickActionsSheet" class="md:hidden hidden fixed left-2.5 right-2.5 bottom-[4.65rem] z-[9995] panel-bg border border-theme rounded-2xl p-3.5 shadow-2xl space-y-3 print:hidden">
+    <div class="flex items-center justify-between border-b border-theme/20 pb-2">
+      <div class="flex items-center gap-2">
+        <div class="vector-seal bg-theme-accent text-white w-6 h-6 shadow-xs">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </div>
+        <div>
+          <h4 class="font-serif font-bold text-sm text-stone-900 dark:text-white leading-tight">Acciones <span class="italic font-normal">Rápidas</span></h4>
+          <span class="text-[10px] text-stone-500 dark:text-slate-400">Acceso táctil directo al centro de mando</span>
+        </div>
+      </div>
+      <button type="button" onclick="app.toggleMobileQuickActions(false)" class="w-8 h-8 rounded-xl subpanel-bg border text-stone-500 dark:text-slate-300 flex items-center justify-center font-bold text-xs cursor-pointer" title="Cerrar">✕</button>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2 text-xs">
+      <button type="button" onclick="app.toggleMobileQuickActions(false); app.toggleDockPomo(true);" class="min-h-[46px] px-3 py-2 rounded-xl subpanel-bg border border-theme/30 hover:border-theme-main flex items-center justify-between gap-2 font-bold text-stone-800 dark:text-slate-100 active:scale-95 transition cursor-pointer">
+        <span class="flex items-center gap-2 min-w-0">
+          <svg class="w-4 h-4 text-theme-main shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span class="truncate">Pomodoro</span>
+        </span>
+        <span id="mobileQuickPomoTime" class="font-mono text-[11px] text-theme-main shrink-0">25:00</span>
+      </button>
+
+      <button type="button" onclick="app.toggleMobileQuickActions(false); app.toggleDockExpense(true);" class="min-h-[46px] px-3 py-2 rounded-xl bg-theme-accent-soft border border-theme-accent/40 flex items-center gap-2 font-bold text-theme-accent active:scale-95 transition cursor-pointer">
+        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        <span class="truncate">+ Gasto rápido</span>
+      </button>
+
+      <button type="button" onclick="app.toggleMobileQuickActions(false); app.toggleDockQuickTask(true);" class="min-h-[46px] px-3 py-2 rounded-xl subpanel-bg border border-theme/30 hover:border-theme-main flex items-center gap-2 font-bold text-stone-800 dark:text-slate-100 active:scale-95 transition cursor-pointer">
+        <svg class="w-4 h-4 text-theme-main shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        <span class="truncate">+ Tarea rápida</span>
+      </button>
+
+      <button type="button" onclick="app.toggleMobileQuickActions(false); app.openDailyReviewModal();" class="min-h-[46px] px-3 py-2 rounded-xl subpanel-bg border border-theme/30 hover:border-theme-main flex items-center gap-2 font-bold text-stone-800 dark:text-slate-100 active:scale-95 transition cursor-pointer">
+        <svg class="w-4 h-4 text-theme-main shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <span class="truncate">Cierre del día</span>
+      </button>
+    </div>
+
+    <button type="button" onclick="app.toggleMobileQuickActions(false); app.toggleSidebar();" class="w-full min-h-[42px] px-3 py-2 rounded-xl panel-bg border border-theme/30 flex items-center justify-between text-xs font-bold text-stone-700 dark:text-slate-200 active:scale-95 transition cursor-pointer">
+      <span class="flex items-center gap-2">
+        <svg class="w-4 h-4 text-theme-main shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+        <span>Abrir Panel Lateral Fijo</span>
+      </span>
+      <svg class="w-3.5 h-3.5 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+    </button>
+
+    <div id="mobileQuickDockWidgetsList" class="hidden pt-1 border-t border-theme/20 flex flex-wrap gap-1.5"></div>
+  </div>
+
+  <!-- ========================================================
+       BARRA INFERIOR FIJA UNIFICADA EN MÓVIL (< 768px)
+       ======================================================== -->
+  <nav id="mobileBottomTabBar" class="md:hidden fixed bottom-0 left-0 right-0 z-50 panel-bg border-t border-stone-200 dark:border-slate-800 px-2 py-1.5 flex items-center justify-around gap-1 shadow-2xl backdrop-blur-lg print:hidden">
     <button onclick="app.switchTab(1)" id="mobileTabNav1" class="flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition text-theme-main font-bold">
       <svg class="w-4 h-4 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
       <span class="text-[10px] tracking-tight">Diario</span>
@@ -3212,8 +3291,8 @@
       <div id="sidebarResizeHandle" onpointerdown="app.startSidebarWidthResize(event)" ondblclick="app.resetSidebarWidth()" class="hidden lg:block absolute top-0 right-0 bottom-0 w-1.5 cursor-ew-resize hover:bg-theme-main/40 active:bg-theme-main/70 transition z-50" title="Arrastra para ajustar el ancho (doble clic para restablecer)"></div>
     </aside>
 
-    <!-- PESTAÑA FLOTANTE LATERAL IZQUIERDA (PULL-TAB) -->
-    <button id="sidebarPullTab" onclick="app.toggleSidebar()" class="fixed left-0 top-1/2 -translate-y-1/2 z-45 py-3 px-1.5 rounded-r-xl panel-bg border border-l-0 border-theme shadow-lg text-theme-main hover:pl-2.5 transition-all cursor-pointer flex flex-col items-center gap-1 print:hidden" title="Abrir Panel Lateral [B]">
+    <!-- PESTAÑA FLOTANTE LATERAL IZQUIERDA (PULL-TAB DESKTOP) -->
+    <button id="sidebarPullTab" onclick="app.toggleSidebar()" class="hidden md:flex fixed left-0 top-1/2 -translate-y-1/2 z-45 py-3 px-1.5 rounded-r-xl panel-bg border border-l-0 border-theme shadow-lg text-theme-main hover:pl-2.5 transition-all cursor-pointer flex-col items-center gap-1 print:hidden" title="Abrir Panel Lateral [B]">
       <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
       <span class="text-[9px] font-bold">▶</span>
     </button>
@@ -3222,9 +3301,9 @@
     <div id="appMainViewport" class="flex-1 min-w-0 w-full p-2 sm:p-4 md:p-6 pb-32 sm:pb-24 space-y-4 transition-all duration-200">
 
     <!-- CABECERA PRINCIPAL -->
-    <header id="mainAppHeader" class="editorial-card panel-bg border rounded-2xl p-3 sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-xl sticky top-2 z-40 backdrop-blur-md">
+    <header id="mainAppHeader" class="editorial-card panel-bg border rounded-2xl p-2.5 sm:p-4 flex flex-wrap items-center justify-between gap-2 sm:gap-3 shadow-xl md:sticky md:top-2 z-40 backdrop-blur-md">
       <!-- Logo + Título + Navegación Semanas + Candado -->
-      <div class="flex items-center gap-3 w-full sm:w-auto">
+      <div class="flex items-center gap-2.5 sm:gap-3 w-full sm:w-auto flex-nowrap">
         <div id="appHeaderLogo" class="w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-md transition-all duration-300 shrink-0">
           <svg class="w-5 h-5 drop-shadow-xs" viewBox="0 0 24 24" fill="#ffffff"><polygon points="13 2 4 14 11 14 9 22 20 10 13 10 13 2"></polygon></svg>
         </div>
@@ -3269,7 +3348,7 @@
           <svg class="w-3 h-3 opacity-60 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
 
-        <nav id="workspacesNavBar" class="hidden sm:flex items-center gap-1 subpanel-bg p-1 rounded-xl border text-xs font-bold overflow-x-auto max-w-full no-scrollbar">
+        <nav id="workspacesNavBar" class="hidden md:flex items-center gap-1 subpanel-bg p-1 rounded-xl border text-xs font-bold overflow-x-auto max-w-full no-scrollbar">
           <button onclick="app.switchTab(1)" id="tabNav1" class="px-3 py-1.5 rounded-lg transition whitespace-nowrap cursor-pointer"><span class="font-mono text-[10px] opacity-70 mr-1.5">01</span>Panel Diario</button>
           <button onclick="app.switchTab(2)" id="tabNav2" class="px-3 py-1.5 rounded-lg transition text-slate-400 hover:text-slate-200 whitespace-nowrap cursor-pointer"><span class="font-mono text-[10px] opacity-70 mr-1.5">02</span>Metas y Horario</button>
           <button onclick="app.switchTab(3)" id="tabNav3" class="px-3 py-1.5 rounded-lg transition text-slate-400 hover:text-slate-200 whitespace-nowrap cursor-pointer"><span class="font-mono text-[10px] opacity-70 mr-1.5">03</span>Finanzas Pro</button>
@@ -3446,7 +3525,7 @@
           </div>
 
           <!-- 03. Asistencia a Clase -->
-          <div onclick="event.stopPropagation(); app.openAttendanceModal()" class="kpi-slim-card p-2 sm:p-2.5 rounded-xl subpanel-bg border border-theme/40 hover:border-theme-main flex flex-col justify-between gap-1.5 transition cursor-pointer shadow-2xs group" title="Haz clic para ver registro de asistencia a clases">
+          <div onclick="event.stopPropagation(); app.openKpi3AttendanceModal()" class="kpi-slim-card p-2 sm:p-2.5 rounded-xl subpanel-bg border border-theme/40 hover:border-theme-main flex flex-col justify-between gap-1.5 transition cursor-pointer shadow-2xs group" title="Haz clic para ver registro de asistencia a clases">
             <div class="flex items-center justify-between">
               <span class="text-[10px] font-bold text-stone-500 dark:text-slate-400 uppercase tracking-wider">Asistencia</span>
               <span class="catalog-idx font-mono text-[9.5px] text-theme-main">03</span>
@@ -3461,7 +3540,7 @@
           </div>
 
           <!-- 04. Gasto Semanal -->
-          <div onclick="event.stopPropagation(); app.openExpensesModal()" class="kpi-slim-card p-2 sm:p-2.5 rounded-xl subpanel-bg border border-theme/40 hover:border-theme-main flex flex-col justify-between gap-1.5 transition cursor-pointer shadow-2xs group" title="Haz clic para ver balance y registro financiero">
+          <div onclick="event.stopPropagation(); app.openKpi4BudgetModal()" class="kpi-slim-card p-2 sm:p-2.5 rounded-xl subpanel-bg border border-theme/40 hover:border-theme-main flex flex-col justify-between gap-1.5 transition cursor-pointer shadow-2xs group" title="Haz clic para ver balance y registro financiero">
             <div class="flex items-center justify-between">
               <span class="text-[10px] font-bold text-stone-500 dark:text-slate-400 uppercase tracking-wider">Gastos</span>
               <span class="catalog-idx font-mono text-[9.5px] text-theme-main">04</span>
@@ -4159,8 +4238,8 @@
         </div>
 
         <!-- Metas de Ahorro Individuales (Lado a lado con Configuración del Presupuesto) -->
-        <div id="tab3SavingsGoalsCard" class="lg:col-span-6 editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-3 text-xs flex flex-col justify-between">
-          <div class="space-y-3">
+        <div id="tab3SavingsGoalsCard" class="lg:col-span-6 editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-3 text-xs flex flex-col">
+          <div class="space-y-3 flex-1 min-h-0 flex flex-col">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
               <div class="flex items-center gap-2">
                 <div class="vector-seal bg-theme-main text-white shadow-xs">
@@ -4273,8 +4352,8 @@
       <!-- GASTOS FIJOS MENSUALES + REGISTRO RÁPIDO EN PESTAÑA FINANZAS -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
         <!-- Módulo Maestro: Gastos Fijos Automáticos + Previsión de Gastos Futuros -->
-        <div id="tab3FixedExpensesCard" class="lg:col-span-6 editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-3 text-xs flex flex-col justify-between">
-          <div class="space-y-2.5">
+        <div id="tab3FixedExpensesCard" class="lg:col-span-6 editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-3 text-xs flex flex-col">
+          <div class="space-y-2.5 flex-1 min-h-0 flex flex-col">
             <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-2">
               <div class="flex items-center gap-2">
                 <div class="vector-seal bg-theme-main text-white shadow-xs">
@@ -4289,7 +4368,7 @@
             </div>
 
             <!-- Pestañas con contadores claros -->
-            <div class="grid grid-cols-2 gap-1.5 subpanel-bg p-1 rounded-xl border border-theme/20">
+            <div class="segmented-tabs-2 grid grid-cols-2 gap-1.5 subpanel-bg p-1 rounded-xl border border-theme/20">
               <button id="tab3SubTabFixedBtn" type="button" onclick="app.switchFixedPlannedTab('fixed')" class="py-1 px-2 rounded-lg font-bold text-[11px] bg-theme-main text-white shadow-xs transition cursor-pointer flex items-center justify-center gap-1.5">
                 <span>Fijos</span>
                 <span id="tab3FixedTabCount" class="font-mono text-[9.5px] opacity-90">0 pend.</span>
@@ -4311,11 +4390,11 @@
             </div>
           </div>
 
-          <div id="tab3FixedFooterBar" class="flex flex-wrap justify-between items-center gap-2 pt-2 border-t font-mono text-[11px]">
+          <div id="tab3FixedFooterBar" class="flex flex-wrap justify-between items-center gap-2 pt-2 border-t font-mono text-[11px] mt-auto shrink-0">
             <span id="tab3FixedBreakdownText" class="text-stone-500 dark:text-slate-400">Cargados: 0.00 € · Pendientes: 0.00 €</span>
             <span id="tab3FixedTotalDisplay" class="font-bold text-stone-900 dark:text-white">0.00 €</span>
           </div>
-          <div id="tab3PlannedFooterBar" class="hidden flex-wrap justify-between items-center gap-2 pt-2 border-t font-mono text-[11px]">
+          <div id="tab3PlannedFooterBar" class="hidden flex-wrap justify-between items-center gap-2 pt-2 border-t font-mono text-[11px] mt-auto shrink-0">
             <span id="tab3PlannedBreakdownText" class="text-stone-500 dark:text-slate-400">Este mes: 0.00 € · Hucha: 0.00 €</span>
             <span id="tab3PlannedTotalDisplay" class="font-bold text-stone-900 dark:text-white">0.00 €</span>
           </div>
@@ -4330,7 +4409,8 @@
               </div>
               <div>
                 <h3 class="font-serif font-bold text-sm sm:text-base tracking-tight">Gastos de Esta <span class="italic font-normal">Semana</span></h3>
-                <span id="tab3WeekTotalSpend" class="text-[11px] text-slate-400 font-mono">Total: 0.00 €</span>
+                <span id="tab3WeekTotalSpend" class="text-[11px] text-stone-500 dark:text-slate-400 font-mono block">En límite semanal: 0.00 €</span>
+                <span id="tab3WeekExclusionSubnote" class="text-[10px] text-stone-500 dark:text-slate-400 block">Marca un gasto como puntual si no quieres que consuma tu límite semanal de ocio/café (sí resta del Disponible del mes).</span>
               </div>
             </div>
             <div class="flex items-center gap-1.5">
@@ -4366,16 +4446,23 @@
             <div id="tab3FrequentConceptChips" class="flex flex-wrap items-center gap-1.5 pb-0.5"></div>
 
             <!-- Modo 1: Gasto individual -->
-            <div id="tab3InlineSingleRow" class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-              <input id="tab3InlineAmount" type="text" inputmode="decimal" placeholder="Importe € (o ej: 15.6-2.3)" onkeydown="if(event.key==='Enter')app.submitTab3InlineExpense()" class="sm:col-span-3 input-bg border rounded-lg px-2.5 py-1.5 font-mono font-bold outline-none focus:border-theme-main" autocomplete="off" />
-              <input id="tab3InlineConcept" type="text" placeholder="Concepto (ej. Mercadona)" oninput="app.onTab3ConceptInput(this.value)" onkeydown="if(event.key==='Enter')app.submitTab3InlineExpense()" class="sm:col-span-4 input-bg border rounded-lg px-2.5 py-1.5 outline-none focus:border-theme-main" autocomplete="off" />
-              <div class="sm:col-span-3 flex items-center gap-1">
-                <select id="tab3InlineCategory" class="w-full input-bg border rounded-lg px-2 py-1.5 outline-none focus:border-theme-main"></select>
-                <button type="button" onclick="app.openManageCategoriesModal()" class="p-1.5 rounded-lg subpanel-bg border hover:border-theme-main text-stone-400 hover:text-theme-main transition shrink-0 cursor-pointer" title="Gestionar categorías de gastos">
-                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                </button>
+            <div id="tab3InlineSingleRow" class="space-y-2">
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                <input id="tab3InlineAmount" type="text" inputmode="decimal" placeholder="Importe € (o ej: 15.6-2.3)" onkeydown="if(event.key==='Enter')app.submitTab3InlineExpense()" class="sm:col-span-3 input-bg border rounded-lg px-2.5 py-1.5 font-mono font-bold outline-none focus:border-theme-main" autocomplete="off" />
+                <input id="tab3InlineConcept" type="text" placeholder="Concepto (ej. Mercadona)" oninput="app.onTab3ConceptInput(this.value)" onkeydown="if(event.key==='Enter')app.submitTab3InlineExpense()" class="sm:col-span-4 input-bg border rounded-lg px-2.5 py-1.5 outline-none focus:border-theme-main" autocomplete="off" />
+                <div class="sm:col-span-3 flex items-center gap-1">
+                  <select id="tab3InlineCategory" onchange="app.syncCategoryDefaultExclusion('tab3InlineCategory', 'tab3InlineExcludeWeekly')" class="w-full input-bg border rounded-lg px-2 py-1.5 outline-none focus:border-theme-main"></select>
+                  <button type="button" onclick="app.openManageCategoriesModal()" class="p-1.5 rounded-lg subpanel-bg border hover:border-theme-main text-stone-400 hover:text-theme-main transition shrink-0 cursor-pointer" title="Gestionar categorías de gastos">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                  </button>
+                </div>
+                <button onclick="app.submitTab3InlineExpense()" class="sm:col-span-2 py-1.5 bg-theme-accent hover:opacity-90 text-white font-bold rounded-lg shadow border border-theme-accent active:translate-y-0.5 transition cursor-pointer">Guardar</button>
               </div>
-              <button onclick="app.submitTab3InlineExpense()" class="sm:col-span-2 py-1.5 bg-theme-accent hover:opacity-90 text-white font-bold rounded-lg shadow border border-theme-accent active:translate-y-0.5 transition cursor-pointer">Guardar</button>
+              <label class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg panel-bg border border-theme/20 cursor-pointer select-none text-[11px]">
+                <input id="tab3InlineExcludeWeekly" type="checkbox" class="accent-theme-main w-3.5 h-3.5 rounded shrink-0 cursor-pointer" />
+                <span class="font-semibold text-stone-700 dark:text-slate-300">Puntual · fuera de límite semanal</span>
+                <span class="text-[10px] text-stone-500 dark:text-slate-400 hidden sm:inline">(ej. dentista, compra grande, regalo; sigue restando del Disponible del mes)</span>
+              </label>
             </div>
 
             <!-- Modo 2: Carga múltiple (Varios gastos para el día seleccionado) -->
@@ -4408,7 +4495,7 @@
             </div>
             <div>
               <h2 class="text-base sm:text-lg font-serif font-bold tracking-tight">Distribución de Gastos Diarios por <span class="italic font-normal">Categoría</span></h2>
-              <p class="text-xs text-slate-400">Gasto diario de Lunes a Domingo clasificado por categorías. Haz clic en una columna para inspeccionar el día.</p>
+              <p class="text-xs text-stone-500 dark:text-slate-400">Gasto diario de Lunes a Domingo clasificado por categorías. Haz clic en una columna para inspeccionar el día.</p>
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -4836,8 +4923,13 @@
 
             <div>
               <label class="block text-[10px] font-bold text-stone-500 dark:text-slate-400 uppercase tracking-wider mb-1">Categoría:</label>
-              <select id="dockExpenseCategory" class="w-full input-bg border rounded-xl px-2.5 py-1.5 text-xs font-semibold focus:border-theme-main outline-none"></select>
+              <select id="dockExpenseCategory" onchange="app.syncCategoryDefaultExclusion('dockExpenseCategory', 'dockExpenseExcludeWeekly')" class="w-full input-bg border rounded-xl px-2.5 py-1.5 text-xs font-semibold focus:border-theme-main outline-none"></select>
             </div>
+
+            <label class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl subpanel-bg border border-theme/25 cursor-pointer text-[11px]">
+              <span class="font-semibold text-stone-700 dark:text-slate-200">Puntual · fuera de límite semanal</span>
+              <input id="dockExpenseExcludeWeekly" type="checkbox" class="accent-theme-main w-3.5 h-3.5 rounded cursor-pointer" />
+            </label>
 
             <!-- Chips frecuentes en dock (sin scroll interno, aprovecha el alto del dock) -->
             <div id="dockExpenseChips" class="flex flex-wrap gap-1.5 py-0.5"></div>
@@ -4986,16 +5078,16 @@
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="state-sync.js?v=2.9.0-a8731583"></script>
-  <script src="widgets-registry.js?v=2.9.0-a8731583"></script>
-  <script src="polymorphic-cards.js?v=2.9.0-a8731583"></script>
-  <script src="workspaces.js?v=2.9.0-a8731583"></script>
-  <script src="grid-engine.js?v=2.9.0-a8731583"></script>
-  <script src="metrics-engine.js?v=2.9.0-a8731583"></script>
-  <script src="analytics-charts.js?v=2.9.0-a8731583"></script>
-  <script src="lists-calendar.js?v=2.9.0-a8731583"></script>
-  <script src="finance-module.js?v=2.9.0-a8731583"></script>
-  <script src="app.js?v=2.9.0-a8731583"></script>
+  <script src="state-sync.js?v=2.9.0-422910d7"></script>
+  <script src="widgets-registry.js?v=2.9.0-422910d7"></script>
+  <script src="polymorphic-cards.js?v=2.9.0-422910d7"></script>
+  <script src="workspaces.js?v=2.9.0-422910d7"></script>
+  <script src="grid-engine.js?v=2.9.0-422910d7"></script>
+  <script src="metrics-engine.js?v=2.9.0-422910d7"></script>
+  <script src="analytics-charts.js?v=2.9.0-422910d7"></script>
+  <script src="lists-calendar.js?v=2.9.0-422910d7"></script>
+  <script src="finance-module.js?v=2.9.0-422910d7"></script>
+  <script src="app.js?v=2.9.0-422910d7"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->

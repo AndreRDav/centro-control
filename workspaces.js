@@ -1031,7 +1031,7 @@ const WorkspacesManager = (function() {
       return false;
     },
 
-    // Render dinámico de barra inferior móvil sincronizada con la Vista activa
+    // Render dinámico de barra inferior móvil unificada (Ventanas + Botón rápido + Vista)
     renderMobileNavBar() {
       const mobileBar = document.getElementById('mobileBottomTabBar');
       if (!mobileBar) return;
@@ -1042,22 +1042,31 @@ const WorkspacesManager = (function() {
         const isActive = ws.id === activeWsId;
         const icon = ws.iconSvg || ICONS.layers;
         return `
-          <button type="button" onclick="app.switchWorkspace('${ws.id}')" class="flex-1 min-w-0 flex flex-col items-center justify-center py-1 px-1.5 rounded-xl transition ${isActive ? 'text-theme-main bg-theme-soft/70 font-bold' : 'text-stone-500 dark:text-slate-400 font-semibold'}">
-            <span class="w-4 h-4 mb-0.5 flex items-center justify-center">${icon}</span>
-            <span class="text-[10px] tracking-tight truncate max-w-full">${typeof escapeHtml === 'function' ? escapeHtml(ws.name) : ws.name}</span>
+          <button type="button" onclick="app.switchWorkspace('${ws.id}')" class="flex-1 min-w-0 min-h-[42px] flex flex-col items-center justify-center py-1 px-1 rounded-xl transition ${isActive ? 'text-theme-main bg-theme-soft/75 font-bold' : 'text-stone-500 dark:text-slate-400 font-semibold'}">
+            <span class="w-4 h-4 mb-0.5 flex items-center justify-center shrink-0">${icon}</span>
+            <span class="text-[9.5px] tracking-tight truncate max-w-full">${typeof escapeHtml === 'function' ? escapeHtml(ws.name) : ws.name}</span>
           </button>
         `;
       }).join('');
 
-      const activeView = this.getActiveView();
-      const viewBtnHtml = `
-        <button type="button" onclick="app.openViewSwitcherPopover(event)" class="shrink-0 flex flex-col items-center justify-center py-1 px-2.5 rounded-xl border border-theme/30 subpanel-bg text-theme-main font-bold" title="Cambiar Vista">
-          <span class="w-4 h-4 mb-0.5 flex items-center justify-center">${activeView?.iconSvg || ICONS.layers}</span>
-          <span class="text-[9px] tracking-tight truncate max-w-[54px]">Vista</span>
+      const pomoRunning = !!(state && state.pomo && state.pomo.isRunning);
+      const quickBtnHtml = `
+        <button id="mobileQuickActionsBtn" type="button" onclick="app.toggleMobileQuickActions()" class="shrink-0 min-w-[44px] min-h-[42px] px-2.5 py-1 rounded-xl bg-theme-accent text-white font-bold shadow-md flex flex-col items-center justify-center relative active:scale-95 transition cursor-pointer" title="Acciones rápidas (Pomodoro, Gasto, Tarea, Cierre)">
+          <span id="mobileQuickPomoDot" class="${pomoRunning ? '' : 'hidden'} absolute top-1 right-1 w-2 h-2 rounded-full bg-white animate-pulse"></span>
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span class="text-[8.5px] tracking-tight leading-none mt-0.5">Más</span>
         </button>
       `;
 
-      mobileBar.innerHTML = buttonsHtml + viewBtnHtml;
+      const activeView = this.getActiveView();
+      const viewBtnHtml = `
+        <button type="button" onclick="app.openViewSwitcherPopover(event)" class="shrink-0 min-h-[42px] flex flex-col items-center justify-center py-1 px-2 rounded-xl border border-theme/30 subpanel-bg text-theme-main font-bold cursor-pointer" title="Cambiar Vista">
+          <span class="w-4 h-4 mb-0.5 flex items-center justify-center">${activeView?.iconSvg || ICONS.layers}</span>
+          <span class="text-[9px] tracking-tight truncate max-w-[46px]">Vista</span>
+        </button>
+      `;
+
+      mobileBar.innerHTML = buttonsHtml + quickBtnHtml + viewBtnHtml;
     },
 
     // Monta los widgets de la ventana activa en el grid principal mediante Reparenting

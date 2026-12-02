@@ -454,8 +454,10 @@
             }
           }
 
+          const totalEventsOnDate = notesOnDate.length + paymentsOnDate.length;
+          const doneCount = Math.max(0, totalEventsOnDate - pendingCount);
           html += `
-            <div onclick="app.selectCalendarDate('${dateStr}')" class="${cellClass}" style="${cellStyle}" title="${d} ${monthNames[mo]}${isToday ? ' (HOY)' : ''}${hasNotes ? ` • ${pendingCount} pendientes, ${notesOnDate.length - pendingCount} hechas` : ''}">
+            <div onclick="app.selectCalendarDate('${dateStr}')" class="${cellClass}" style="${cellStyle}" title="${d} ${monthNames[mo]}${isToday ? ' (HOY)' : ''}${hasNotes ? ` • ${pendingCount} pendientes, ${doneCount} hechas` : ''}">
               <span class="text-[11px] leading-tight ${isToday ? 'font-black underline decoration-2 decoration-theme-main underline-offset-2' : ''}">${d}</span>
               ${dotBadge}
             </div>
