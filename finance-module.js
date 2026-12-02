@@ -658,9 +658,9 @@
                     ${statusBadge}
                     <span class="font-mono font-extrabold text-theme-main">${Number(item.amount).toFixed(2)} €</span>
                     <div class="hairline-actions flex items-center gap-0.5">
-                      <button type="button" onclick="app.toggleFixedPaused('${escapeHtml(item.id)}')" class="p-1 rounded text-stone-600 dark:text-slate-300 hover:text-theme-warning transition cursor-pointer text-[10px] font-mono" title="${item.paused ? 'Reanudar recibo' : 'Pausar recibo'}">${item.paused ? '▶' : '⏸'}</button>
-                      <button type="button" onclick="app.openAddFixedItemModal('${escapeHtml(item.id)}')" class="p-1 rounded text-stone-600 dark:text-slate-300 hover:text-theme-main transition cursor-pointer text-[10px]" title="Editar recibo">✎</button>
-                      <button type="button" onclick="app.deleteFixedItem('${escapeHtml(item.id)}')" class="p-1 rounded text-stone-600 dark:text-slate-300 hover:text-theme-negative transition cursor-pointer text-[10px]" title="Eliminar recibo">✕</button>
+                      <button type="button" onclick="app.toggleFixedPaused('${escapeHtml(item.id)}')" class="p-1 rounded text-stone-400 hover:text-theme-warning transition cursor-pointer text-[10px] font-mono" title="${item.paused ? 'Reanudar recibo' : 'Pausar recibo'}">${item.paused ? '▶' : '⏸'}</button>
+                      <button type="button" onclick="app.openAddFixedItemModal('${escapeHtml(item.id)}')" class="p-1 rounded text-stone-400 hover:text-theme-main transition cursor-pointer text-[10px]" title="Editar recibo">✎</button>
+                      <button type="button" onclick="app.deleteFixedItem('${escapeHtml(item.id)}')" class="p-1 rounded text-stone-400 hover:text-theme-negative transition cursor-pointer text-[10px]" title="Eliminar recibo">✕</button>
                     </div>
                   </div>
                 </div>
@@ -713,8 +713,8 @@
                   <div class="flex items-center gap-1.5 shrink-0">
                     <span class="font-mono font-extrabold text-theme-accent">${Number(p.amount).toFixed(2)} €</span>
                     <button type="button" onclick="app.executePlannedExpense('${escapeHtml(p.id)}')" class="px-2 py-0.5 rounded-lg bg-theme-positive-soft border border-theme-positive/40 text-theme-positive font-bold text-[10px] hover:opacity-90 cursor-pointer" title="Ejecutar pago real ahora">✓ Pagar</button>
-                    <button type="button" onclick="app.openAddPlannedExpenseModal('${escapeHtml(p.id)}')" class="p-1 rounded text-stone-600 dark:text-slate-300 hover:text-theme-main text-[10px] cursor-pointer" title="Editar previsión">✎</button>
-                    <button type="button" onclick="app.deletePlannedExpense('${escapeHtml(p.id)}')" class="p-1 rounded text-stone-600 dark:text-slate-300 hover:text-theme-negative text-[10px] cursor-pointer" title="Cancelar previsión">✕</button>
+                    <button type="button" onclick="app.openAddPlannedExpenseModal('${escapeHtml(p.id)}')" class="p-1 rounded text-stone-400 hover:text-theme-main text-[10px] cursor-pointer" title="Editar previsión">✎</button>
+                    <button type="button" onclick="app.deletePlannedExpense('${escapeHtml(p.id)}')" class="p-1 rounded text-stone-400 hover:text-theme-negative text-[10px] cursor-pointer" title="Cancelar previsión">✕</button>
                   </div>
                 </div>
               `;
@@ -756,25 +756,23 @@
               const catSvg = (typeof renderCategoryIcon === 'function') ? renderCategoryIcon(cleanCat, 'w-3.5 h-3.5 text-theme-main shrink-0') : '';
               const isExcl = Boolean(e.excludeFromWeeklyLimit);
               return `
-                <div data-expense-id="${e.id}" oncontextmenu="app.openExpenseActionsMenu(event, '${e.id}'); return false;" class="hairline-row flex flex-nowrap items-start sm:items-center justify-between gap-2 text-xs py-2 px-1 cursor-pointer">
-                  <div class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 flex-1">
-                    <div class="flex items-center gap-2 min-w-0 flex-1 sm:flex-initial">
-                      <span class="px-1.5 py-0.5 rounded font-mono font-bold text-[10px] bg-stone-200 dark:bg-slate-800 text-stone-700 dark:text-theme-main border border-stone-300 dark:border-slate-700 shrink-0">${DAYS[e.dayIndex] || 'LUN'}</span>
-                      ${catSvg}
-                      <span class="font-bold text-stone-900 dark:text-white truncate">${escapeHtml(e.concept)}</span>
-                      <span class="text-[10px] text-stone-500 dark:text-slate-400 truncate hidden sm:inline">${escapeHtml(cleanCat)}</span>
-                    </div>
-                    ${isExcl ? `<div class="basis-full sm:basis-auto flex items-center pl-11 sm:pl-0"><button type="button" onclick="event.stopPropagation(); app.toggleExpenseWeeklyExclusion('${e.id}')" class="px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-theme-accent-soft text-theme-accent border border-theme-accent/30 shrink-0 cursor-pointer" title="Excluido del límite semanal (clic para volver a incluir)">Puntual · fuera límite</button></div>` : ''}
+                <div data-expense-id="${e.id}" oncontextmenu="app.openExpenseActionsMenu(event, '${e.id}'); return false;" class="hairline-row flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 text-xs py-2 px-1 cursor-pointer">
+                  <div class="flex items-center gap-2 min-w-0 flex-1">
+                    <span class="px-1.5 py-0.5 rounded font-mono font-bold text-[10px] bg-stone-200 dark:bg-slate-800 text-stone-700 dark:text-theme-main border border-stone-300 dark:border-slate-700 shrink-0">${DAYS[e.dayIndex] || 'LUN'}</span>
+                    ${catSvg}
+                    <span class="font-bold text-stone-900 dark:text-white truncate">${escapeHtml(e.concept)}</span>
+                    <span class="text-[10px] text-stone-500 dark:text-slate-400 truncate hidden sm:inline">${escapeHtml(cleanCat)}</span>
+                    ${isExcl ? `<button type="button" onclick="event.stopPropagation(); app.toggleExpenseWeeklyExclusion('${e.id}')" class="px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-theme-accent-soft text-theme-accent border border-theme-accent/30 shrink-0 cursor-pointer" title="Excluido del límite semanal (clic para volver a incluir)">Puntual · fuera límite</button>` : ''}
                   </div>
                   <div class="flex items-center gap-2 shrink-0 ml-auto">
-                    <span class="font-mono font-extrabold ${isExcl ? 'text-stone-700 dark:text-slate-200' : 'text-theme-positive dark:text-theme-positive'}">${Number(e.amount).toFixed(2)} €</span>
+                    <span class="font-mono font-extrabold ${isExcl ? 'text-stone-600 dark:text-slate-300' : 'text-theme-positive dark:text-theme-positive'}">${Number(e.amount).toFixed(2)} €</span>
                     <div class="hairline-actions flex items-center gap-1">
-                      <button type="button" onclick="event.stopPropagation(); app.toggleExpenseWeeklyExclusion('${e.id}')" class="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold subpanel-bg border ${isExcl ? 'border-theme-accent/50 text-theme-accent' : 'border-stone-300/70 dark:border-slate-700/70 text-stone-700 dark:text-slate-300 hover:text-theme-main'} transition cursor-pointer" title="${isExcl ? 'Incluir en el límite semanal' : 'Excluir del límite semanal (puntual)'}">${isExcl ? 'Incluir' : 'Puntual'}</button>
-                      <button onclick="app.openEditExpenseModal('${e.id}')" class="p-1 rounded text-stone-600 dark:text-slate-300 hover:text-theme-main transition" title="Editar gasto">
+                      <button type="button" onclick="event.stopPropagation(); app.toggleExpenseWeeklyExclusion('${e.id}')" class="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold subpanel-bg border ${isExcl ? 'border-theme-accent/50 text-theme-accent' : 'border-stone-300/60 dark:border-slate-700/60 text-stone-500 dark:text-slate-400 hover:text-theme-main'} transition cursor-pointer" title="${isExcl ? 'Incluir en el límite semanal' : 'Excluir del límite semanal (puntual)'}">${isExcl ? 'Incluir' : 'Puntual'}</button>
+                      <button onclick="app.openEditExpenseModal('${e.id}')" class="p-1 rounded text-stone-400 hover:text-theme-main transition" title="Editar gasto">
                         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                       </button>
-                      <button onclick="app.deleteExpense('${e.id}')" class="p-1 rounded text-stone-600 dark:text-slate-300 hover:text-theme-negative transition" title="Eliminar gasto">✕</button>
-                      <button type="button" onclick="app.openExpenseActionsMenu(event, '${e.id}')" oncontextmenu="app.openExpenseActionsMenu(event, '${e.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/70 dark:border-slate-700/70 hover:border-theme-main text-stone-700 dark:text-slate-200 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
+                      <button onclick="app.deleteExpense('${e.id}')" class="p-1 rounded text-stone-400 hover:text-theme-negative transition" title="Eliminar gasto">✕</button>
+                      <button type="button" onclick="app.openExpenseActionsMenu(event, '${e.id}')" oncontextmenu="app.openExpenseActionsMenu(event, '${e.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
                     </div>
                   </div>
                 </div>
@@ -886,16 +884,16 @@
             const cleanCat = (typeof stripCategoryEmoji === 'function') ? (stripCategoryEmoji(item.category) || 'Otros') : (item.category || 'Otros');
             const catSvg = (typeof renderCategoryIcon === 'function') ? renderCategoryIcon(cleanCat, 'w-3.5 h-3.5 text-theme-main shrink-0') : '';
             return `
-              <div class="hairline-row flex items-center justify-between gap-2 text-xs py-2 px-1">
-                <div class="flex items-center gap-2 min-w-0 flex-1">
-                  <span class="catalog-idx w-5 shrink-0">${String(idx + 1).padStart(2, '0')}</span>
+              <div class="hairline-row flex items-center justify-between text-xs py-2 px-1">
+                <div class="flex items-center gap-2.5 truncate">
+                  <span class="catalog-idx w-5">${String(idx + 1).padStart(2, '0')}</span>
                   ${catSvg}
                   <span class="font-bold text-stone-900 dark:text-white truncate">${escapeHtml(item.label)}</span>
                   <span class="px-1.5 py-0.2 rounded font-mono text-[9px] bg-stone-200 dark:bg-slate-800 text-theme-main dark:text-theme-main font-bold border border-stone-300 dark:border-slate-700 shrink-0">x${item.count}</span>
                 </div>
-                <div class="flex items-center gap-2.5 shrink-0 ml-2">
+                <div class="flex items-center gap-3 shrink-0">
                   <span class="font-mono font-bold text-theme-negative dark:text-theme-negative">${item.sum.toFixed(2)} €</span>
-                  <button type="button" onclick="app.fillTab3Concept('${item.label.replace(/'/g, "\\'")}')" class="w-6 h-6 rounded-full subpanel-bg border border-stone-300 dark:border-slate-700 hover:border-theme text-stone-600 dark:text-slate-300 hover:text-theme-main flex items-center justify-center font-bold text-xs transition cursor-pointer" title="Registrar otro gasto de este concepto">↗</button>
+                  <button type="button" onclick="app.fillTab3Concept('${item.label.replace(/'/g, "\\'")}')" class="w-6 h-6 rounded-full subpanel-bg border border-stone-300 dark:border-slate-700 hover:border-theme text-stone-500 dark:text-slate-400 hover:text-theme-main flex items-center justify-center font-bold text-xs transition" title="Registrar otro gasto de este concepto">↗</button>
                 </div>
               </div>
             `;

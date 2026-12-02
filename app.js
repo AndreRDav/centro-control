@@ -38,22 +38,22 @@
         const banner = document.getElementById('historicalBanner');
 
         if (isPastWeek && state.isReadOnlyLocked) {
-          if (lockIcon) lockIcon.innerHTML = '<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+          if (lockIcon) lockIcon.innerHTML = '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
           lockText.textContent = 'Solo Lectura';
-          lockBtn.className = 'px-2 py-0.5 rounded text-[10px] font-bold border border-theme-accent bg-theme-accent-soft text-theme-accent transition flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0';
+          lockBtn.className = 'px-2 py-0.5 rounded text-[10px] font-bold border border-theme-accent bg-theme-accent-soft text-theme-accent';
           banner.classList.add('hidden');
           document.getElementById('tab1').classList.add('readonly-locked');
         } else if (isPastWeek && !state.isReadOnlyLocked) {
-          if (lockIcon) lockIcon.innerHTML = '<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>';
+          if (lockIcon) lockIcon.innerHTML = '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>';
           lockText.textContent = 'Modo Edición';
-          lockBtn.className = 'px-2 py-0.5 rounded text-[10px] font-bold border border-theme bg-theme-soft text-theme-main transition flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0';
+          lockBtn.className = 'px-2 py-0.5 rounded text-[10px] font-bold border border-theme bg-theme-soft text-theme-main';
           banner.classList.remove('hidden');
           document.getElementById('tab1').classList.remove('readonly-locked');
         } else {
           // Semana actual siempre editable
-          if (lockIcon) lockIcon.innerHTML = '<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>';
+          if (lockIcon) lockIcon.innerHTML = '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>';
           lockText.textContent = 'Activa';
-          lockBtn.className = 'px-2 py-0.5 rounded text-[10px] font-bold border border-theme bg-theme-soft text-theme-main transition flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0';
+          lockBtn.className = 'px-2 py-0.5 rounded text-[10px] font-bold border border-theme bg-theme-soft text-theme-main';
           banner.classList.add('hidden');
           document.getElementById('tab1').classList.remove('readonly-locked');
         }
