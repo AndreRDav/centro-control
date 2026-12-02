@@ -2,1544 +2,6 @@
 // UI Renderers, Tab Handlers, Modals & Business Logic
 'use strict';
 
-      function getActiveWeek() {
-        return state.weeks[state.viewingWeek] || state.weeks[state.currentWeek];
-      }
-
-      function getWeekEnabledModules(w = getActiveWeek()) {
-        const fallback = state?.enabledModules || { gym: true, run: true, study: true, academic: true, nutri: true, budget: true };
-        if (w && w.enabledModules && typeof w.enabledModules === 'object') {
-          return Object.assign({}, fallback, w.enabledModules);
-        }
-        return Object.assign({}, fallback);
-      }
-
-      function calculateAutoWeeklyBudget() {
-        const s = state.financeSettings;
-        const fixedSum = state.monthlyFixedItems.reduce((acc, it) => acc + (Number(it.amount) || 0), 0);
-        const netMonth = Math.max(0, (Number(s.monthlyIncome) || 0) - fixedSum - (Number(s.monthlySavingsGoal) || 0));
-        return parseFloat((netMonth / 4.333).toFixed(2));
-      }
-
-      // Evaluador seguro de operaciones matemáticas para inputs de importe (ej: 15.6-2.3, 10+5*2)
-      function parseNumericExpression(raw) {
-        if (raw === undefined || raw === null) return NaN;
-        const clean = String(raw).replace(/,/g, '.').trim();
-        if (!clean) return NaN;
-        if (/^[0-9+\-*/.()\s]+$/.test(clean)) {
-          try {
-            const res = Function('"use strict"; return (' + clean + ')')();
-            if (typeof res === 'number' && !isNaN(res) && isFinite(res)) {
-              return parseFloat(res.toFixed(2));
-            }
-          } catch (_) {}
-        }
-        const direct = parseFloat(clean);
-        return isNaN(direct) ? NaN : parseFloat(direct.toFixed(2));
-      }
-
-      // HELPERS DE FECHAS REALES
-      function getWeekDateRange(weekNum) {
-        let base;
-        let baseDateStr = state.startDate;
-        if (typeof baseDateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(baseDateStr)) {
-          const [by, bm, bd] = baseDateStr.split('-').map(Number);
-          base = new Date(by, bm - 1, bd);
-        } else {
-          const n = new Date();
-          base = new Date(n.getFullYear(), n.getMonth(), n.getDate());
-        }
-        // Ajustar al lunes de la semana 1
-        const dayOffset = (base.getDay() + 6) % 7;
-        const firstMonday = new Date(base.getFullYear(), base.getMonth(), base.getDate() - dayOffset);
-        firstMonday.setHours(0, 0, 0, 0);
-        
-        // Sumar semanas
-        const targetMonday = new Date(firstMonday.getFullYear(), firstMonday.getMonth(), firstMonday.getDate() + (weekNum - 1) * 7);
-        targetMonday.setHours(0, 0, 0, 0);
-        const targetSunday = new Date(targetMonday.getFullYear(), targetMonday.getMonth(), targetMonday.getDate() + 6);
-        targetSunday.setHours(23, 59, 59, 999);
-
-        const formatShort = (d) => `${d.getDate()} ${d.toLocaleString('es-ES', { month: 'short' })}`;
-        return {
-          start: targetMonday,
-          end: targetSunday,
-          label: `${formatShort(targetMonday)} – ${formatShort(targetSunday)} ${targetSunday.getFullYear()}`,
-          daysDates: Array.from({ length: 7 }, (_, i) => new Date(targetMonday.getFullYear(), targetMonday.getMonth(), targetMonday.getDate() + i).getDate())
-        };
-      }
-
-      function isWeekOverdue(weekNum = state.currentWeek) {
-        const range = getWeekDateRange(weekNum);
-        if (!range || !range.end) return false;
-        const now = new Date();
-        return now.getTime() > range.end.getTime();
-      }
-
-      function getHabitDayCompletionRatio(h, val, dIdx) {
-        if (!h || val === null || val === undefined || val === '') return 0;
-        if (h.type === 'binary_check') {
-          const daySlots = (h.dailySlots && Array.isArray(h.dailySlots) && dIdx !== undefined && h.dailySlots[dIdx] !== undefined)
-            ? Number(h.dailySlots[dIdx])
-            : (Number(h.slotsCount) || 1);
-          if (daySlots <= 0) return 0;
-          if (daySlots === 1) {
-            return (val === true || val === 1 || val === 'true' || (Array.isArray(val) && !!val[0])) ? 1 : 0;
-          }
-          if (Array.isArray(val)) {
-            const done = val.slice(0, daySlots).filter(Boolean).length;
-            const rule = h.completionRule || 'proportional';
-            if (rule === 'all_required') {
-              return done >= daySlots ? 1.0 : 0.0;
-            } else if (rule === 'at_least_one') {
-              return done >= 1 ? 1.0 : 0.0;
-            } else {
-              return done / daySlots;
-            }
-          }
-          if (val === true || val === 1 || val === 'true') return 1;
-          return 0;
-        }
-        if (h.type === 'min_daily') {
-          const num = Number(val);
-          if (isNaN(num)) return 0;
-          return num >= (Number(h.targetDaily) || 1) ? 1 : Math.max(0, num / (Number(h.targetDaily) || 1));
-        }
-        if (h.type === 'min_accum') {
-          const num = Number(val);
-          return (!isNaN(num) && num > 0) ? 1 : 0;
-        }
-        if (h.type === 'target_range') {
-          const num = Number(val);
-          if (isNaN(num)) return 0;
-          const c = Number(h.targetCenter) || 0;
-          const mg = Number(h.targetMargin) || 0;
-          return (num >= (c - mg) && num <= (c + mg)) ? 1 : 0;
-        }
-        if (h.type === 'max_limit') {
-          const num = Number(val);
-          if (isNaN(num)) return 0;
-          return num <= (Number(h.targetDaily) || 1) ? 1 : 0;
-        }
-        return Number(val) > 0 ? 1 : 0;
-      }
-
-      function isCustomHabitDoneOnDay(h, val, dIdx) {
-        if (val === null || val === undefined || val === '') return false;
-        if (h.type === 'binary_check') {
-          return getHabitDayCompletionRatio(h, val, dIdx) >= (h.completionRule === 'all_required' ? 1.0 : 0.001);
-        }
-        const num = Number(val);
-        if (isNaN(num)) return false;
-        if (h.type === 'min_daily') return num >= (Number(h.targetDaily) || 1);
-        if (h.type === 'min_accum') return num > 0;
-        if (h.type === 'target_range') {
-          const c = Number(h.targetCenter) || 0;
-          const mg = Number(h.targetMargin) || 0;
-          return num >= (c - mg) && num <= (c + mg);
-        }
-        return num > 0;
-      }
-
-      // MOTOR DE CÁLCULO DE MÉTRICAS (ADAPTABLE / MODULAR)
-      function calculateWeekMetrics(w) {
-        if (!w) return { score: 0, gymPct: 0, runPct: 0, studyPct: 0, attPct: 0, nutriPct: 0, finPct: 0, spent: 0, budget: 60, customHabitsPct: {}, totalActiveBlocks: 6, blocksMetCount: 0 };
-        const g = w.goals;
-        const enabled = getWeekEnabledModules(w);
-
-        // 1. Gym (Soporte para 1, 2 o +2 sesiones por día)
-        const gymReal = w.days.reduce((acc, d) => acc + (d.gym.sessions || 0), 0);
-        const gymGoal = Math.max(1, g.gymSessions || 4);
-        const gymPct = (gymReal / gymGoal) * 100;
-
-        // 2. Running (Suma de s1, s2, s3... km)
-        const runKmReal = w.days.reduce((acc, d) => {
-          if (d.run.sessions <= 0) return acc;
-          let dayKm = 0;
-          if (d.run.sessions === 1) {
-            dayKm = Number(d.run.s1?.km) || Number(d.run.km) || 0;
-          } else {
-            for (let sIdx = 1; sIdx <= d.run.sessions; sIdx++) {
-              const sess = d.run[`s${sIdx}`];
-              dayKm += Number(sess?.km) || 0;
-            }
-          }
-          return acc + dayKm;
-        }, 0);
-        const runKmGoal = Math.max(1, g.runKm || 15);
-        const runPct = (runKmReal / runKmGoal) * 100;
-
-        // 3. Estudio
-        const studyReal = w.studyRealHours.reduce((acc, h) => acc + (Number(h) || 0), 0);
-        const studyGoal = Math.max(1, (w.studyHoursPlan || []).reduce((a, b) => a + Number(b), 0) || 15);
-        const studyPct = (studyReal / studyGoal) * 100;
-
-        // 4. Asistencia
-        let attPresent = 0, attTotal = 0;
-        w.days.forEach(d => {
-          (d.attendance || []).forEach(c => {
-            if (c.status !== 'holiday') {
-              attTotal++;
-              if (c.status === 'present') attPresent++;
-            }
-          });
-        });
-        const attPct = attTotal > 0 ? (attPresent / attTotal) * 100 : 100;
-
-        // 5. Nutrición
-        let nutriPoints = 0;
-        w.days.forEach(d => {
-          if (d.nutritionScore !== undefined && d.nutritionScore !== null) {
-            nutriPoints += Number(d.nutritionScore) || 0;
-          } else if (d.nutrition === 'success') {
-            nutriPoints += 1;
-          }
-        });
-        const nutriSuccess = Math.round(nutriPoints * 10) / 10;
-        const nutriGoal = Math.max(1, g.nutri?.minDays || 6);
-        const nutriPct = (nutriSuccess / nutriGoal) * 100;
-
-        // 6. Finanzas
-        const spent = (w.expenses || []).reduce((acc, e) => acc + (Number(e.amount) || 0), 0);
-        const budget = Number(w.budgetLimit) || 60;
-        let finPct = 100;
-        if (budget > 0) {
-          if (spent <= budget) {
-            finPct = 100 + ((budget - spent) / budget) * 20; // Hasta 120% si ahorras
-          } else {
-            finPct = Math.max(0, 100 - ((spent - budget) / budget) * 100);
-          }
-        }
-
-        // --- EVALUACIÓN DE HÁBITOS PERSONALIZADOS ACTIVOS ---
-        const activeHabits = (state?.customHabits || []).filter(h => h.active !== false);
-        const customHabitsPct = {};
-        const customHabitsStats = {};
-        const wHabitsData = w.customHabitsData || {};
-
-        activeHabits.forEach(h => {
-          if (h.isReminderOnly) return; // Hábitos configurados como solo recordatorio se omiten del Score y de las métricas
-          const rawDays = wHabitsData[h.id] || [null, null, null, null, null, null, null];
-          if (h.type === 'max_limit') {
-            // Tipo A: Límite Máximo ("Menos es mejor"). Meta diaria y semanal
-            const sum = rawDays.reduce((acc, v) => acc + (v !== null && !isNaN(v) ? Number(v) : 0), 0);
-            const targetW = Number(h.targetWeekly) || (Number(h.targetDaily) * 7) || 7;
-            const daysUnderLimit = rawDays.filter(v => v !== null && Number(v) <= (Number(h.targetDaily) || 1)).length;
-            const pct = sum <= targetW ? 100 : Math.max(0, Math.round(100 - ((sum - targetW) / targetW) * 100));
-            customHabitsPct[h.id] = pct;
-            customHabitsStats[h.id] = { sum, target: targetW, isMet: sum <= targetW, daysUnderLimit, unit: h.unit || '' };
-          } else if (h.type === 'min_accum') {
-            // Tipo B: Meta Mínima Acumulativa ("Más es mejor")
-            const sum = rawDays.reduce((acc, v) => acc + (v !== null && !isNaN(v) ? Number(v) : 0), 0);
-            const targetW = Math.max(0.1, Number(h.targetWeekly) || 10);
-            const pct = (sum / targetW) * 100;
-            customHabitsPct[h.id] = pct;
-            customHabitsStats[h.id] = { sum, target: targetW, isMet: pct >= 100, unit: h.unit || '' };
-          } else if (h.type === 'binary_check') {
-            // Tipo C: Check Diario (Sí/No) o Multi-bloques
-            const count = rawDays.reduce((acc, v, idx) => acc + getHabitDayCompletionRatio(h, v, idx), 0);
-            const targetDays = Math.max(1, Number(h.targetWeeklyDays) || 7);
-            const pct = (count / targetDays) * 100;
-            customHabitsPct[h.id] = pct;
-            const formattedCount = Number.isInteger(count) ? count : parseFloat(count.toFixed(1));
-            customHabitsStats[h.id] = { count: formattedCount, targetDays, isMet: pct >= 100 };
-          } else if (h.type === 'target_range') {
-            // Tipo D: Diana Óptima (Rango: target ± margin)
-            const center = Number(h.targetCenter) || 0;
-            const margin = Number(h.targetMargin) || 0;
-            const minAllowed = center - margin;
-            const maxAllowed = center + margin;
-            const validDays = rawDays.filter(v => v !== null && !isNaN(v) && Number(v) >= minAllowed && Number(v) <= maxAllowed).length;
-            const targetDays = Math.max(1, Number(h.targetWeeklyDays) || 6);
-            const pct = (validDays / targetDays) * 100;
-            customHabitsPct[h.id] = pct;
-            customHabitsStats[h.id] = { validDays, targetDays, isMet: pct >= 100, center, margin, unit: h.unit || '' };
-          }
-        });
-
-        // Recálculo dinámico modular del Score (0-100) y de Bloques en Meta
-        const evaluatedScores = [];
-        let blocksMetCount = 0;
-
-        if (enabled.gym) {
-          evaluatedScores.push(Math.min(100, gymPct));
-          if (gymPct >= 100) blocksMetCount++;
-        }
-        if (enabled.run) {
-          evaluatedScores.push(Math.min(100, runPct));
-          if (runPct >= 100) blocksMetCount++;
-        }
-        if (enabled.study) {
-          evaluatedScores.push(Math.min(100, studyPct));
-          if (studyPct >= 100) blocksMetCount++;
-        }
-        if (enabled.academic) {
-          const reqAtt = w.goals.academic?.attMinPercent || 85;
-          evaluatedScores.push(Math.min(100, attPct));
-          if (attPct >= reqAtt) blocksMetCount++;
-        }
-        if (enabled.nutri) {
-          evaluatedScores.push(Math.min(100, nutriPct));
-          if (nutriPct >= 100) blocksMetCount++;
-        }
-        if (enabled.budget) {
-          evaluatedScores.push(Math.min(100, finPct));
-          if (finPct >= 100) blocksMetCount++;
-        }
-
-        activeHabits.forEach(h => {
-          const p = customHabitsPct[h.id] || 0;
-          evaluatedScores.push(Math.min(100, p));
-          if (p >= 100) blocksMetCount++;
-        });
-
-        const totalActiveBlocks = evaluatedScores.length;
-        const score = totalActiveBlocks > 0
-          ? Math.round(evaluatedScores.reduce((a, b) => a + b, 0) / totalActiveBlocks)
-          : 100;
-
-        return {
-          score,
-          totalActiveBlocks,
-          blocksMetCount,
-          gymReal, gymGoal, gymPct,
-          runKmReal, runKmGoal, runPct,
-          studyReal, studyGoal, studyPct,
-          attPresent, attTotal, attPct,
-          nutriSuccess, nutriGoal, nutriPct,
-          spent, budget, finPct,
-          customHabitsPct,
-          customHabitsStats
-        };
-      }
-
-      function calculateStreaks(currentWkNum) {
-        const streaks = { gym: 0, run: 0, study: 0, att: 0, nutri: 0, fin: 0 };
-        for (let w = currentWkNum - 1; w >= 1; w--) {
-          const wk = state.weeks[w];
-          if (!wk) break;
-          const m = calculateWeekMetrics(wk);
-          if (streaks.gym === (currentWkNum - 1 - w) && m.gymPct >= 100) streaks.gym++;
-          if (streaks.run === (currentWkNum - 1 - w) && m.runPct >= 100) streaks.run++;
-          if (streaks.study === (currentWkNum - 1 - w) && m.studyPct >= 100) streaks.study++;
-          if (streaks.att === (currentWkNum - 1 - w) && m.attPct >= (wk.goals.academic?.attMinPercent || 85)) streaks.att++;
-          if (streaks.nutri === (currentWkNum - 1 - w) && m.nutriPct >= 100) streaks.nutri++;
-          if (streaks.fin === (currentWkNum - 1 - w) && m.finPct >= 100) streaks.fin++;
-        }
-        return streaks;
-      }
-
-      function evalNutritionStatus(kcal, targetKcal, phase, customMargin) {
-        const p = (phase || 'volumen').toLowerCase();
-        const numKcal = (kcal != null && kcal !== '') ? Number(kcal) : null;
-        const target = Number(targetKcal) || 2800;
-        const margin = Number(customMargin) || 150;
-
-        if (numKcal === null || isNaN(numKcal) || numKcal <= 0) {
-          return {
-            status: 'pending',
-            score: 0,
-            label: 'Sin registrar',
-            badgeClass: 'subpanel-bg border text-slate-400',
-            diff: 0
-          };
-        }
-
-        const diff = Math.round(numKcal - target);
-        const signDiff = diff > 0 ? `+${diff}` : `${diff}`;
-
-        if (p === 'volumen') {
-          // EN VOLUMEN:
-          // Si te quedas corto (diff < -margin): vale cero (fail), no construyes músculo.
-          if (diff < -margin) {
-            return {
-              status: 'fail',
-              score: 0,
-              label: `Por debajo (${signDiff} kcal)`,
-              badgeClass: 'bg-theme-accent-soft text-theme-accent border border-theme-accent font-bold',
-              diff
-            };
-          }
-          // En objetivo (dentro del margen de superávit):
-          if (diff <= margin) {
-            return {
-              status: 'success',
-              score: 1.0,
-              label: `En objetivo (${signDiff} kcal)`,
-              badgeClass: 'bg-theme-soft text-theme-main border border-theme font-bold',
-              diff
-            };
-          }
-          // Si te pasas del superávit objetivo: vale 1 (o 0.8 si es muy alto), pero avisa que estás fuera del objetivo:
-          if (diff <= margin * 2.5) {
-            return {
-              status: 'success',
-              score: 1.0,
-              label: `Superávit alto (${signDiff} kcal)`,
-              badgeClass: 'bg-theme-accent-soft text-theme-accent border border-theme-accent font-bold',
-              diff
-            };
-          } else {
-            return {
-              status: 'success',
-              score: 0.8,
-              label: `Exceso calórico (${signDiff} kcal)`,
-              badgeClass: 'bg-theme-accent-soft text-theme-accent border border-theme-accent font-bold',
-              diff
-            };
-          }
-        } else if (p === 'definicion') {
-          // EN DEFINICIÓN:
-          // Si te pasas por arriba (diff > margin): rompes el déficit, vale cero (fail).
-          if (diff > margin) {
-            return {
-              status: 'fail',
-              score: 0,
-              label: `Supera el límite (${signDiff} kcal)`,
-              badgeClass: 'bg-theme-accent-soft text-theme-accent border border-theme-accent font-bold',
-              diff
-            };
-          }
-          // En objetivo (dentro del déficit fijado):
-          if (diff >= -margin) {
-            return {
-              status: 'success',
-              score: 1.0,
-              label: `En objetivo (${signDiff} kcal)`,
-              badgeClass: 'bg-theme-soft text-theme-main border border-theme font-bold',
-              diff
-            };
-          }
-          // Si el déficit es más profundo (comes menos): sigue siendo déficit válido (vale 1 o 0.8 si es extremo), avisa:
-          if (diff >= -margin * 2.5) {
-            return {
-              status: 'success',
-              score: 1.0,
-              label: `Déficit alto (${signDiff} kcal)`,
-              badgeClass: 'bg-theme-accent-soft text-theme-accent border border-theme-accent font-bold',
-              diff
-            };
-          } else {
-            return {
-              status: 'success',
-              score: 0.8,
-              label: `Déficit agresivo (${signDiff} kcal)`,
-              badgeClass: 'bg-theme-accent-soft text-theme-accent border border-theme-accent font-bold',
-              diff
-            };
-          }
-        } else {
-          // MANTENIMIENTO:
-          if (Math.abs(diff) <= margin) {
-            return {
-              status: 'success',
-              score: 1.0,
-              label: `En objetivo (${signDiff} kcal)`,
-              badgeClass: 'bg-theme-soft text-theme-main border border-theme font-bold',
-              diff
-            };
-          } else if (Math.abs(diff) <= margin * 2) {
-            return {
-              status: 'success',
-              score: 0.8,
-              label: diff > 0 ? `Ligero exceso (${signDiff} kcal)` : `Ligero déficit (${signDiff} kcal)`,
-              badgeClass: 'bg-theme-accent-soft text-theme-accent border border-theme-accent font-bold',
-              diff
-            };
-          } else {
-            return {
-              status: 'fail',
-              score: 0,
-              label: diff > 0 ? `Te has pasado (${signDiff} kcal)` : `Te quedas corto (${signDiff} kcal)`,
-              badgeClass: 'bg-theme-accent-soft text-theme-accent border border-theme-accent font-bold',
-              diff
-            };
-          }
-        }
-      }
-
-      function getScoreColor(pct) {
-        const palKey = ACCENT_PALETTES[state?.themePalette || 'blue_red'] ? state.themePalette : 'blue_red';
-        const pal = ACCENT_PALETTES[palKey] || ACCENT_PALETTES.blue_red;
-        const isDark = (typeof state !== 'undefined' && state?.theme) ? (state.theme === 'dark') : document.documentElement.classList.contains('dark');
-        const colors = isDark ? pal.dark : pal.light;
-        if (pct >= 120) return colors.accent;
-        if (pct >= 100) return colors.theme700;
-        return colors.theme500;
-      }
-
-      function renderProgressCell(pct, realStr, streakSem) {
-        const streakPart = (streakSem !== null && streakSem !== undefined && Number(streakSem) > 0) ? ` • ${streakSem}s` : '';
-        if (pct >= 120) {
-          return `
-            <div class="inline-flex flex-col items-center justify-center gap-0.5 px-1.5 py-1 rounded-xl bg-theme-accent-soft border border-theme-accent/60 shadow-2xs text-center w-full mx-auto">
-              <span class="text-[7.5px] font-black tracking-wider uppercase px-1.5 py-0.2 rounded-sm bg-theme-accent text-white leading-tight flex items-center justify-center gap-0.5">
-                <svg class="w-2.5 h-2.5 fill-current" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-                <span>RÉCORD</span>
-              </span>
-              <span class="font-black font-mono text-[12px] text-theme-accent leading-tight">${realStr}</span>
-              <div class="text-[8px] text-theme-accent font-mono font-bold opacity-90 leading-tight">${Math.round(pct)}%${streakPart}</div>
-            </div>
-          `;
-        }
-        if (pct >= 100) {
-          return `
-            <div class="inline-flex flex-col items-center justify-center gap-0.5 px-1.5 py-1 rounded-xl bg-theme-soft border border-theme shadow-2xs text-center w-full mx-auto">
-              <span class="text-[7.5px] font-black tracking-wider uppercase px-1.5 py-0.2 rounded-sm bg-theme-main text-white leading-tight flex items-center justify-center gap-0.5">
-                <svg class="w-2.5 h-2.5 fill-none stroke-current stroke-3" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
-                <span>META</span>
-              </span>
-              <span class="font-black font-mono text-[12px] text-theme-main leading-tight">${realStr}</span>
-              <div class="text-[8px] text-theme-main font-mono font-bold opacity-90 leading-tight">${Math.round(pct)}%${streakPart}</div>
-            </div>
-          `;
-        }
-        return `
-          <div class="text-center space-y-0.5 py-0.5">
-            <div class="font-extrabold font-mono text-[11.5px] text-theme-main leading-tight">${realStr}</div>
-            <div class="text-[8.5px] text-stone-500 dark:text-slate-400 font-mono font-medium leading-tight">${Math.round(pct)}%${streakPart}</div>
-          </div>
-        `;
-      }
-
-      // Formateo de horas a h y min (ej: 3.5h -> 3h 30m, 0.5h -> 30m, 3.0h -> 3h)
-      function formatHoursToHMin(hrs, showZeroAsMin = false) {
-        const val = Number(hrs) || 0;
-        const totalMinutes = Math.round(val * 60);
-        if (totalMinutes === 0) return showZeroAsMin ? '0m' : '0h';
-        const h = Math.floor(totalMinutes / 60);
-        const m = totalMinutes % 60;
-        if (h > 0 && m > 0) return `${h}h ${m}m`;
-        if (h > 0) return `${h}h`;
-        return `${m}m`;
-      }
-      // GRÁFICOS SVG
-      function renderSvgRing(pct, real, goal) {
-        const radius = 18;
-        const circ = 2 * Math.PI * radius;
-        const clampedPct = Math.min(150, Math.max(0, pct));
-        const offset = circ - (Math.min(100, clampedPct) / 100) * circ;
-        const color = getScoreColor(pct);
-
-        return `
-          <svg class="w-11 h-11 -rotate-90 transform" viewBox="0 0 44 44">
-            <circle cx="22" cy="22" r="${radius}" fill="none" stroke="${state.theme === 'dark' ? '#1e293b' : '#e2d9cd'}" stroke-width="3.5" />
-            <circle cx="22" cy="22" r="${radius}" fill="none" stroke="${color}" stroke-width="3.5" stroke-dasharray="${circ}" stroke-dashoffset="${offset}" stroke-linecap="round" class="transition-all duration-500" />
-          </svg>
-          <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
-            <span class="text-[10px] font-black font-mono" style="color: ${color}">${Math.round(pct)}%</span>
-          </div>
-        `;
-      }
-
-      function renderSvgTrack(currentKm, goalKm) {
-        const numKm = Number(currentKm) || 0;
-        const targetKm = Number(goalKm) || 15;
-        const pct = targetKm > 0 ? Math.min(100, Math.max(0, (numKm / targetKm) * 100)) : 0;
-        const color = getScoreColor(pct);
-
-        return `
-          <svg viewBox="0 0 240 70" class="w-full max-w-sm h-14">
-            <!-- Pista inactiva base -->
-            <rect x="15" y="10" width="210" height="50" rx="25" fill="none" stroke="${state.theme === 'dark' ? '#1e293b' : '#ded5c7'}" stroke-width="8" />
-            <!-- Progreso recorrido en la pista (solo si hay km registrados) -->
-            ${pct > 0 ? `
-              <rect x="15" y="10" width="210" height="50" rx="25" fill="none" stroke="${color}" stroke-width="8"
-                pathLength="100" stroke-dasharray="100" stroke-dashoffset="${100 - pct}"
-                stroke-linecap="round" class="transition-all duration-700" />
-            ` : ''}
-            <text x="120" y="38" text-anchor="middle" font-size="12" font-weight="800" fill="currentColor" font-family="JetBrains Mono">${numKm.toFixed(1)} / ${targetKm.toFixed(1)} km</text>
-          </svg>
-        `;
-      }
-
-      function renderTriSystemRadar(seriesCount, rodajeCount, tiradaCount, totalKm) {
-        const vScore = Math.min(100, seriesCount * 45); // VO2 Max
-        const aScore = Math.min(100, (rodajeCount * 30) + (totalKm * 2)); // Aeróbica
-        const rScore = Math.min(100, (tiradaCount * 50) + (totalKm * 2.5)); // Fondo / Resistencia
-
-        const cx = 150, cy = 76, r = 44;
-        const rad = (deg) => (deg - 90) * (Math.PI / 180);
-
-        const m1x = cx + r * Math.cos(rad(0));
-        const m1y = cy + r * Math.sin(rad(0));
-        const m2x = cx + r * Math.cos(rad(120));
-        const m2y = cy + r * Math.sin(rad(120));
-        const m3x = cx + r * Math.cos(rad(240));
-        const m3y = cy + r * Math.sin(rad(240));
-
-        const p1x = cx + (r * (vScore / 100)) * Math.cos(rad(0));
-        const p1y = cy + (r * (vScore / 100)) * Math.sin(rad(0));
-        const p2x = cx + (r * (aScore / 100)) * Math.cos(rad(120));
-        const p2y = cy + (r * (aScore / 100)) * Math.sin(rad(120));
-        const p3x = cx + (r * (rScore / 100)) * Math.cos(rad(240));
-        const p3y = cy + (r * (rScore / 100)) * Math.sin(rad(240));
-
-        return `
-          <svg viewBox="0 0 300 160" class="w-full max-w-[300px] overflow-visible">
-            <polygon points="${m1x},${m1y} ${m2x},${m2y} ${m3x},${m3y}" fill="none" stroke="${state.theme === 'dark' ? '#334155' : '#c8beaf'}" stroke-width="1.5" stroke-dasharray="2 2" />
-            <line x1="${cx}" y1="${cy}" x2="${m1x}" y2="${m1y}" stroke="${state.theme === 'dark' ? '#1e293b' : '#ded5c7'}" />
-            <line x1="${cx}" y1="${cy}" x2="${m2x}" y2="${m2y}" stroke="${state.theme === 'dark' ? '#1e293b' : '#ded5c7'}" />
-            <line x1="${cx}" y1="${cy}" x2="${m3x}" y2="${m3y}" stroke="${state.theme === 'dark' ? '#1e293b' : '#ded5c7'}" />
-
-            <polygon points="${p1x},${p1y} ${p2x},${p2y} ${p3x},${p3y}" fill="var(--theme-100)" stroke="var(--theme-700)" stroke-width="2.5" />
-            <circle cx="${p1x}" cy="${p1y}" r="3.5" fill="var(--theme-accent)" />
-            <circle cx="${p2x}" cy="${p2y}" r="3.5" fill="var(--theme-700)" />
-            <circle cx="${p3x}" cy="${p3y}" r="3.5" fill="var(--theme-500)" />
-
-            <text x="${m1x}" y="${m1y - 6}" text-anchor="middle" font-size="9" font-weight="800" fill="var(--theme-accent)">VO2 Max (${Math.round(vScore)}%)</text>
-            <text x="${m2x}" y="${m2y + 13}" text-anchor="middle" font-size="9" font-weight="800" fill="var(--theme-700)">Aeróbico (${Math.round(aScore)}%)</text>
-            <text x="${m3x}" y="${m3y + 13}" text-anchor="middle" font-size="9" font-weight="800" fill="var(--theme-500)">Fondo (${Math.round(rScore)}%)</text>
-          </svg>
-        `;
-      }
-
-      // MAPA MUSCULAR ANATÓMICO ULTRA-DETALLADO (Frontal y Posterior) CON INSPECTOR ACTIVO
-      function getMuscleStimulusHits() {
-        const scope = state.labScope || state.ui?.labScope || 'week';
-        const allSorted = Object.values(state.weeks || {}).filter(Boolean).sort((a, b) => a.weekNum - b.weekNum);
-        // En alcance histórico, tomar ventana rodante de 4 semanas para calcular la media semanal (mesociclo)
-        const weeksToScan = scope === 'week' ? [getActiveWeek()] : (allSorted.length > 0 ? allSorted.slice(-4) : [getActiveWeek()]);
-        const weeksCount = Math.max(1, weeksToScan.length);
-        const hits = {
-          chest: 0, delts: 0, biceps: 0, triceps: 0, forearms: 0,
-          abs: 0, obliques: 0, lats: 0, traps: 0, lower_back: 0,
-          glutes: 0, quads: 0, hams: 0, calves: 0
-        };
-
-        const logs = {
-          chest: [], delts: [], biceps: [], triceps: [], forearms: [],
-          abs: [], obliques: [], lats: [], traps: [], lower_back: [],
-          glutes: [], quads: [], hams: [], calves: []
-        };
-
-        weeksToScan.forEach(w => {
-          if (!w) return;
-          w.days.forEach((d, dIdx) => {
-            const addGymType = (sessionObj, sessionLabel) => {
-              if (!sessionObj) return;
-              const t = sessionObj.type || '';
-              const customText = (sessionObj.custom || '').trim();
-              const type = t.toLowerCase();
-              const logEntry = (mId, amt, name) => {
-                hits[mId] += amt;
-                logs[mId].push(`${DAY_FULL[dIdx]}: Gimnasio (${name}) ➔ +${amt}`);
-              };
-
-              if (type.includes('pierna')) { logEntry('quads', 1, 'Pierna'); logEntry('hams', 1, 'Pierna'); logEntry('glutes', 1, 'Pierna'); logEntry('calves', 1, 'Pierna'); }
-              else if (type.includes('empuje')) { logEntry('chest', 1, 'Empuje'); logEntry('delts', 1, 'Empuje'); logEntry('triceps', 1, 'Empuje'); }
-              else if (type.includes('tirón')) { logEntry('lats', 1, 'Tirón'); logEntry('traps', 1, 'Tirón'); logEntry('biceps', 1, 'Tirón'); logEntry('forearms', 0.5, 'Tirón'); }
-              else if (type.includes('torso')) { logEntry('chest', 1, 'Torso'); logEntry('lats', 1, 'Torso'); logEntry('delts', 1, 'Torso'); logEntry('biceps', 0.5, 'Torso'); logEntry('triceps', 0.5, 'Torso'); }
-              else if (type.includes('fullbody')) { Object.keys(hits).forEach(k => logEntry(k, 1, 'Fullbody')); }
-              else if (type.includes('core') || type.includes('movilidad')) { logEntry('abs', 1, 'Core'); logEntry('obliques', 1, 'Core'); logEntry('lower_back', 0.5, 'Core'); }
-              else if (type.includes('personalizado') || type.includes('otro') || (sessionObj.muscles && sessionObj.muscles.length > 0) || customText) {
-                const assigned = (Array.isArray(sessionObj.muscles) && sessionObj.muscles.length > 0)
-                  ? sessionObj.muscles
-                  : ((customText && state.customWorkoutMuscles[customText.toLowerCase()])
-                    || (state.customWorkoutMuscles[type] || []));
-                const workoutName = customText || 'Personalizado';
-                assigned.forEach(mId => { if (hits[mId] !== undefined) logEntry(mId, 1, workoutName); });
-              }
-            };
-
-            if (d.gym.sessions >= 1) addGymType(d.gym.s1, '1ª Sesión');
-            if (d.gym.sessions >= 2) addGymType(d.gym.s2, '2ª Sesión');
-
-            if (d.run.sessions > 0) {
-              hits.calves += 0.8; logs.calves.push(`${DAY_FULL[dIdx]}: Running (${d.run.km || 0}k) ➔ +0.8`);
-              hits.quads += 0.5; logs.quads.push(`${DAY_FULL[dIdx]}: Running (${d.run.km || 0}k) ➔ +0.5`);
-              hits.hams += 0.5; logs.hams.push(`${DAY_FULL[dIdx]}: Running (${d.run.km || 0}k) ➔ +0.5`);
-            }
-
-            // Escaneo de hábitos personalizados con estímulo muscular vinculado
-            (state.customHabits || []).forEach(h => {
-              if (!h || !Array.isArray(h.linkedMuscles) || h.linkedMuscles.length === 0) return;
-              const dayVals = w.customHabitsData?.[h.id] || [];
-              const ratio = getHabitDayCompletionRatio(h, dayVals[dIdx], dIdx);
-              if (ratio > 0) {
-                h.linkedMuscles.forEach(mId => {
-                  if (hits[mId] !== undefined) {
-                    hits[mId] += ratio;
-                    const rTxt = ratio === 1 ? '+1' : `+${ratio.toFixed(1)}`;
-                    logs[mId].push(`${DAY_FULL[dIdx]}: Hábito "${h.name}" ➔ ${rTxt}`);
-                  }
-                });
-              }
-            });
-          });
-        });
-
-        // En alcance histórico, promediar semanalmente entre las semanas de la ventana rodante para evitar sobreestimulación
-        if (scope !== 'week') {
-          Object.keys(hits).forEach(mId => {
-            hits[mId] = Number((hits[mId] / weeksCount).toFixed(1));
-            logs[mId].unshift(`Frecuencia media: ${hits[mId]} ses/sem (en las últimas ${weeksCount} semanas)`);
-          });
-        }
-
-        // Sumar ajustes manuales del usuario
-        Object.entries(state.manualMuscleStimulus || {}).forEach(([mId, val]) => {
-          if (hits[mId] !== undefined) {
-            hits[mId] = Math.max(0, hits[mId] + val);
-            if (val !== 0) logs[mId].push(`Ajuste manual del usuario: ${val > 0 ? `+${val}` : val}`);
-          }
-        });
-
-        return { hits, logs };
-      }
-
-      function renderSvgAnatomy() {
-        const { hits } = getMuscleStimulusHits();
-
-        // Colores del Mapa Muscular conectados dinámicamente a la Paleta Activa
-        const getColor = (val) => {
-          if (val >= 3) return 'var(--theme-accent)'; // 3+ sesiones: Acento de contraste
-          if (val >= 2) return 'var(--theme-700)';    // 2 sesiones: Tono profundo dominante
-          if (val >= 1) return 'var(--theme-500)';    // 1 sesión: Tono medio
-          return state.theme === 'dark' ? 'rgba(255, 255, 255, 0.12)' : '#D6CFC2'; // Inactivo: Contraste optimizado
-        };
-
-        const strokeColor = state.theme === 'dark' ? 'rgba(255, 255, 255, 0.28)' : '#6B6358';
-        const bodyOutlineColor = state.theme === 'dark' ? '#334155' : '#A89E90';
-        const bodyBackdropFill = state.theme === 'dark' ? 'rgba(30, 41, 59, 0.4)' : 'rgba(214, 204, 190, 0.45)';
-        const headFill = state.theme === 'dark' ? '#334155' : '#B8ACA0';
-        const sel = state.ui.selectedMuscle;
-        const pAttr = (mId) => `data-muscle="${mId}" onclick="app.inspectMuscle('${mId}')" onmouseenter="app.hoverMuscle('${mId}')" onmouseleave="app.hoverMuscle(null)" class="muscle-part ${sel === mId ? 'muscle-selected' : ''}" fill="${getColor(hits[mId])}" stroke="${strokeColor}" stroke-width="1.2"`;
-
-        // Siluetas Anatómicas con auténtico OFFSET uniforme y armónico (~3.5px de margen continuo que sigue fielmente el perímetro muscular)
-        const bodySilhouetteFront = `<path d="M60 4 C48 4 48 14 50 22 C49 25 43 31 38 33 C31 34 26 40 26 48 C25 56 27 62 25 70 C23 78 20 87 22 98 C24 107 27 109 30 109 C32 107 34 97 36 86 C37 77 39 67 40 60 C41 54 44 50 47 52 C46 60 45 72 47 84 C44 88 38 97 38 112 C38 126 39 140 40 154 C40 166 38 178 39 196 C40 206 44 209 48 209 C52 209 54 204 54 194 C55 178 57 150 58 138 C58 120 59 104 60 95 C61 104 62 120 62 138 C63 150 65 178 66 194 C66 204 68 209 72 209 C76 209 80 206 81 196 C82 178 80 166 80 154 C81 140 82 126 82 112 C82 97 76 88 73 84 C75 72 74 60 73 52 C76 50 79 54 80 60 C81 67 83 77 84 86 C86 97 88 107 90 109 C93 109 96 107 98 98 C100 87 97 78 95 70 C93 62 95 56 94 48 C94 40 89 34 82 33 C77 31 71 25 70 22 C72 14 72 4 60 4 Z" fill="${bodyBackdropFill}" stroke="${bodyOutlineColor}" stroke-width="1.2" stroke-dasharray="3 2" />`;
-
-        const bodySilhouetteBack = `<path d="M60 4 C48 4 48 14 50 22 C49 25 43 31 38 33 C31 34 26 40 26 48 C25 56 27 62 25 70 C23 78 20 87 22 98 C24 107 27 109 30 109 C32 107 34 97 36 86 C37 77 39 67 40 60 C41 54 44 50 47 52 C46 60 45 72 47 84 C44 88 38 97 38 112 C38 126 39 140 40 154 C40 166 38 178 39 196 C40 206 44 209 48 209 C52 209 54 204 54 194 C55 178 57 150 58 138 C58 120 59 104 60 95 C61 104 62 120 62 138 C63 150 65 178 66 194 C66 204 68 209 72 209 C76 209 80 206 81 196 C82 178 80 166 80 154 C81 140 82 126 82 112 C82 97 76 88 73 84 C75 72 74 60 73 52 C76 50 79 54 80 60 C81 67 83 77 84 86 C86 97 88 107 90 109 C93 109 96 107 98 98 C100 87 97 78 95 70 C93 62 95 56 94 48 C94 40 89 34 82 33 C77 31 71 25 70 22 C72 14 72 4 60 4 Z" fill="${bodyBackdropFill}" stroke="${bodyOutlineColor}" stroke-width="1.2" stroke-dasharray="3 2" />`;
-
-        // Silueta Frontal Anatómica
-        const frontSvg = `
-          <div class="p-3 rounded-xl bg-stone-50/90 dark:bg-slate-900/90 border border-stone-300 dark:border-slate-800 shadow-sm space-y-2 text-center">
-            <div class="flex items-center justify-between border-b border-stone-200/90 dark:border-slate-800/80 pb-1 gap-1">
-              <span class="text-[10px] uppercase font-bold text-stone-600 dark:text-slate-300 font-mono tracking-wider whitespace-nowrap">Frontal</span>
-              <span class="text-[9px] font-mono text-stone-400 dark:text-slate-500 font-bold whitespace-nowrap">ANT-01</span>
-            </div>
-            <svg viewBox="0 0 120 250" class="w-full max-h-72 mx-auto">
-              ${bodySilhouetteFront}
-              <ellipse cx="60" cy="18" rx="10" ry="12" fill="${headFill}" stroke="${strokeColor}" stroke-width="1.2" />
-              <!-- Trapecios Frontales / Cuello Esculpido -->
-              <path ${pAttr('traps')} d="M54 26 C57 26 63 26 66 26 C69 31 73 34 75 37 L45 37 C47 34 51 31 54 26 Z" />
-              <!-- Hombros / Deltoides Anatómicos Ajustados al Torso y Clavícula -->
-              <path ${pAttr('delts')} d="M45 37 C39 37 34 42 32 48 C31 53 33 57 36 59 C38 55 41 49 43 43 C44 40 45 38 45 37 Z" />
-              <path ${pAttr('delts')} d="M75 37 C81 37 86 42 88 48 C89 53 87 57 84 59 C82 55 79 49 77 43 C76 40 75 38 75 37 Z" />
-              <!-- Pectorales (Naturalmente contenidos en el torso) -->
-              <path ${pAttr('chest')} d="M45 39 L58 39 L57 56 C51 56 46 54 44 48 C43.5 44 44 41 45 39 Z" />
-              <path ${pAttr('chest')} d="M75 39 L62 39 L63 56 C69 56 74 54 76 48 C76.5 44 76 41 75 39 Z" />
-              <!-- Bíceps -->
-              <path ${pAttr('biceps')} d="M31 56 C28 62 27 70 30 76 C33 76 35 70 36 62 Z" />
-              <path ${pAttr('biceps')} d="M89 56 C92 62 93 70 90 76 C87 76 85 70 84 62 Z" />
-              <!-- Antebrazos -->
-              <path ${pAttr('forearms')} d="M29 78 C25 86 24 97 27 106 C29 106 32 98 33 88 Z" />
-              <path ${pAttr('forearms')} d="M91 78 C95 86 96 97 93 106 C91 106 88 98 87 88 Z" />
-              <!-- Abdomen -->
-              <path ${pAttr('abs')} d="M50 58 L58 58 L58 66 L50 66 Z M62 58 L70 58 L70 66 L62 66 Z" />
-              <path ${pAttr('abs')} d="M50 68 L58 68 L58 77 L50 77 Z M62 68 L70 68 L70 77 L62 77 Z" />
-              <path ${pAttr('abs')} d="M51 79 L69 79 L65 92 L55 92 Z" />
-              <!-- Oblicuos -->
-              <path ${pAttr('obliques')} d="M43 56 C45 66 45 78 48 88 L44 86 C40 76 40 65 43 56 Z" />
-              <path ${pAttr('obliques')} d="M77 56 C75 66 75 78 72 88 L76 86 C80 76 80 65 77 56 Z" />
-              <!-- Cuádriceps y Arco Entrepierna Anatómico -->
-              <path ${pAttr('quads')} d="M44 95 C40 108 39 125 43 140 C48 140 50 130 50 115 C50 102 48 96 44 95 Z" />
-              <path ${pAttr('quads')} d="M51 97 C53 108 53 124 50 138 C55 138 56 122 55 106 C55 101 53 97 51 97 Z" />
-              <path ${pAttr('quads')} d="M76 95 C80 108 81 125 77 140 C72 140 70 130 70 115 C70 102 72 96 76 95 Z" />
-              <path ${pAttr('quads')} d="M69 97 C67 108 67 124 70 138 C65 138 64 122 65 106 C65 101 67 97 69 97 Z" />
-              <!-- Gemelos / Tibial -->
-              <path ${pAttr('calves')} d="M43 150 C40 162 41 180 44 195 C47 195 49 182 48 165 Z" />
-              <path ${pAttr('calves')} d="M77 150 C80 162 79 180 76 195 C73 195 71 182 72 165 Z" />
-            </svg>
-          </div>
-        `;
-
-        // Silueta Posterior Anatómica
-        const backSvg = `
-          <div class="p-3 rounded-xl bg-stone-50/90 dark:bg-slate-900/90 border border-stone-300 dark:border-slate-800 shadow-sm space-y-2 text-center">
-            <div class="flex items-center justify-between border-b border-stone-200/90 dark:border-slate-800/80 pb-1">
-              <span class="text-[10px] uppercase font-bold text-stone-600 dark:text-slate-300 font-mono tracking-wider whitespace-nowrap">Posterior</span>
-              <span class="text-[9px] font-mono text-stone-400 dark:text-slate-500 font-bold whitespace-nowrap">POST-02</span>
-            </div>
-            <svg viewBox="0 0 120 250" class="w-full max-h-72 mx-auto">
-              ${bodySilhouetteBack}
-              <ellipse cx="60" cy="18" rx="10" ry="12" fill="${headFill}" stroke="${strokeColor}" stroke-width="1.2" />
-              <!-- Trapecio Cervical y Diamante Suave (Inserción C7 a T12) -->
-              <path ${pAttr('traps')} d="M54 26 C57 26 63 26 66 26 C69 30 72 34 74 38 L60 54 L46 38 C48 34 51 30 54 26 Z" />
-              <!-- Deltoides Posterior Anatómico Ajustado a Escápula y Trapecio -->
-              <path ${pAttr('delts')} d="M46 38 C39 38 34 43 32 48 C31 53 34 57 37 57 C39 53 42 47 45 41 C45.5 39.5 45.8 38.5 46 38 Z" />
-              <path ${pAttr('delts')} d="M74 38 C81 38 86 43 88 48 C89 53 86 57 83 57 C81 53 78 47 75 41 C74.5 39.5 74.2 38.5 74 38 Z" />
-              <!-- Tríceps -->
-              <path ${pAttr('triceps')} d="M30 55 C27 63 26 72 29 78 C32 78 34 72 35 63 Z" />
-              <path ${pAttr('triceps')} d="M90 55 C93 63 94 72 91 78 C88 78 86 72 85 63 Z" />
-              <!-- Antebrazos (Extensores de muñeca posteriores) -->
-              <path ${pAttr('forearms')} d="M29 78 C25 86 24 97 27 106 C29 106 32 98 33 88 Z" />
-              <path ${pAttr('forearms')} d="M91 78 C95 86 96 97 93 106 C91 106 88 98 87 88 Z" />
-              <!-- Dorsal Ancho Orgánico en V (Fluye desde inserción escapular axilar L60 54) -->
-              <path ${pAttr('lats')} d="M45 42 L60 54 L57 74 C50 72 46 66 44 54 C43.5 49 44.2 45 45 42 Z" />
-              <path ${pAttr('lats')} d="M75 42 L60 54 L63 74 C70 72 74 66 76 54 C76.5 49 75.8 45 75 42 Z" />
-              <!-- Lumbar -->
-              <path ${pAttr('lower_back')} d="M50 75 L70 75 L67 88 L53 88 Z" />
-              <!-- Glúteos y Curvatura de Pierna Superior -->
-              <path ${pAttr('glutes')} d="M43 90 C43 103 48 112 58 112 L59 90 Z" />
-              <path ${pAttr('glutes')} d="M77 90 C77 103 72 112 62 112 L61 90 Z" />
-              <!-- Isquiotibiales con Arco Interior Fluido -->
-              <path ${pAttr('hams')} d="M43 115 C41 127 41 140 45 148 C49 148 53 135 54 120 C54 116 53 115 52 115 Z" />
-              <path ${pAttr('hams')} d="M77 115 C79 127 79 140 75 148 C71 148 67 135 66 120 C66 116 67 115 68 115 Z" />
-              <!-- Gemelos Posteriores -->
-              <path ${pAttr('calves')} d="M42 152 C39 164 41 178 45 190 C49 190 51 175 49 160 Z" />
-              <path ${pAttr('calves')} d="M78 152 C81 164 79 178 75 190 C71 190 69 175 71 160 Z" />
-            </svg>
-          </div>
-        `;
-
-        return frontSvg + backSvg;
-      }
-
-      function renderEvolutionLineChart(metric) {
-        const weeks = Object.values(state.weeks).sort((a, b) => a.weekNum - b.weekNum);
-        if (weeks.length === 0) return `<span class="text-xs text-slate-400">Sin datos históricos.</span>`;
-
-        let isHabitMetric = false;
-        let customHabitObj = null;
-
-        if (metric.startsWith('habit_')) {
-          isHabitMetric = true;
-          const hId = metric.replace('habit_', '');
-          customHabitObj = (state.customHabits || []).find(h => h.id === hId);
-        }
-
-        // Extracción de meta histórica propia e inmutable para cada semana
-        function getWeekTarget(w) {
-          if (!w) return 100;
-          if (isHabitMetric && customHabitObj) {
-            const hSnap = (w.customHabitsGoals && w.customHabitsGoals[customHabitObj.id]) || customHabitObj;
-            if (customHabitObj.type === 'max_limit') return Number(hSnap.targetDaily) || 1;
-            if (customHabitObj.type === 'min_accum') return Number(hSnap.targetWeekly) || 10;
-            if (customHabitObj.type === 'binary_check') return Number(hSnap.targetWeeklyDays) || 7;
-            if (customHabitObj.type === 'target_range') return Number(hSnap.targetCenter) || 8;
-          } else if (metric === 'score') {
-            return (w.goals && w.goals.scoreTarget) || 85;
-          } else if (metric === 'study') {
-            return (w.studyHoursPlan || []).reduce((a, b) => a + Number(b), 0) || (w.goals && w.goals.studyHours) || 15;
-          } else if (metric === 'km') {
-            return (w.goals && w.goals.runKm) || 15;
-          } else if (metric === 'spend') {
-            return Number(w.budgetLimit) || 60;
-          } else if (metric === 'prot') {
-            return (w.goals && w.goals.nutri && Number(w.goals.nutri.prot)) || 150;
-          }
-          return 85;
-        }
-
-        const weekTargets = weeks.map(w => getWeekTarget(w));
-
-        const dataPoints = weeks.map(w => {
-          const m = calculateWeekMetrics(w);
-          if (isHabitMetric && customHabitObj) {
-            const hId = customHabitObj.id;
-            const hData = (w.customHabitsData && w.customHabitsData[hId]) || [];
-            if (customHabitObj.type === 'max_limit') {
-              const nums = hData.filter(v => v !== null && !isNaN(v)).map(Number);
-              return nums.length ? (nums.reduce((a, b) => a + b, 0) / nums.length) : 0;
-            } else if (customHabitObj.type === 'min_accum') {
-              return hData.reduce((acc, v) => acc + (Number(v) || 0), 0);
-            } else if (customHabitObj.type === 'binary_check') {
-              return hData.filter(Boolean).length;
-            } else if (customHabitObj.type === 'target_range') {
-              const c = Number(customHabitObj.targetCenter) || 0;
-              const mg = Number(customHabitObj.targetMargin) || 0;
-              return hData.filter(v => v !== null && !isNaN(v) && Number(v) >= (c - mg) && Number(v) <= (c + mg)).length;
-            }
-          }
-          if (metric === 'score') return m.score;
-          if (metric === 'study') return m.studyReal;
-          if (metric === 'km') return m.runKmReal;
-          if (metric === 'spend') return m.spent;
-          if (metric === 'prot') {
-            const protNums = (w.days || []).filter(d => d && d.nutritionProt != null && Number(d.nutritionProt) > 0).map(d => Number(d.nutritionProt));
-            return protNums.length > 0 ? Math.round(protNums.reduce((a, b) => a + b, 0) / protNums.length) : 0;
-          }
-          return m.score;
-        });
-
-        const width = 600, height = 150, pad = 25;
-        const maxVal = Math.max(...dataPoints, ...weekTargets, metric === 'score' ? 100 : 5);
-        const minVal = 0;
-
-        const isSingleWeek = dataPoints.length === 1;
-        const points = dataPoints.map((val, idx) => {
-          const wTarget = weekTargets[idx];
-          // Evaluar si cumple meta según tipo de métrica respecto a la meta inmutable de esa semana
-          let isMet = false;
-          if (metric === 'spend') {
-            isMet = val <= wTarget; // En gasto, menos o igual es éxito
-          } else if (isHabitMetric && customHabitObj && customHabitObj.type === 'max_limit') {
-            isMet = val <= wTarget; // En límites de tiempo/pantalla, menos o igual es éxito
-          } else {
-            isMet = val >= wTarget; // En estudio, km, score y metas acumulativas, llegar o superar es éxito
-          }
-
-          return {
-            x: isSingleWeek ? (width / 2) : pad + (idx / Math.max(1, dataPoints.length - 1)) * (width - pad * 2),
-            y: height - pad - ((val - minVal) / (maxVal - minVal || 1)) * (height - pad * 2),
-            val,
-            isMet,
-            wTarget,
-            label: `S${weeks[idx].weekNum}`
-          };
-        });
-
-        const isDark = (typeof state !== 'undefined' && state?.theme) ? (state.theme === 'dark') : document.documentElement.classList.contains('dark');
-        const palKey = ACCENT_PALETTES[state?.themePalette || 'blue_red'] ? state.themePalette : 'blue_red';
-        const pal = ACCENT_PALETTES[palKey] || ACCENT_PALETTES.blue_red;
-        const colors = isDark ? pal.dark : pal.light;
-
-        const textColor = isDark ? '#F1F5F9' : '#1C1917';
-        const textMuted = isDark ? '#94A3B8' : '#78716C';
-        const baseGridColor = isDark ? 'rgba(148, 163, 184, 0.2)' : 'rgba(120, 113, 108, 0.25)';
-        const successPointColor = colors.theme700 || 'var(--theme-700, #1D4ED8)';
-        const failPointColor = colors.accent || 'var(--theme-accent, #D93829)';
-        const targetLineColor = isDark ? '#F59E0B' : '#D97706'; // Ámbar / Dorado nítido para la meta de referencia
-
-        // Trazado escalonado (stepped line) para la meta independiente de cada semana
-        let targetPathD = '';
-        const allTargetsEqual = weekTargets.every(t => t === weekTargets[0]);
-        const getTargetY = (t) => height - pad - ((t - minVal) / (maxVal - minVal || 1)) * (height - pad * 2);
-        if (isSingleWeek || allTargetsEqual) {
-          const tY = getTargetY(weekTargets[0]);
-          targetPathD = `M ${pad} ${tY} L ${width - pad} ${tY}`;
-        } else {
-          const firstTY = getTargetY(weekTargets[0]);
-          targetPathD = `M ${pad} ${firstTY} L ${points[0].x} ${firstTY}`;
-          for (let i = 0; i < points.length - 1; i++) {
-            const curTY = getTargetY(weekTargets[i]);
-            const nextTY = getTargetY(weekTargets[i + 1]);
-            const midX = (points[i].x + points[i + 1].x) / 2;
-            targetPathD += ` L ${midX} ${curTY} L ${midX} ${nextTY} L ${points[i + 1].x} ${nextTY}`;
-          }
-          const lastTY = getTargetY(weekTargets[weekTargets.length - 1]);
-          targetPathD += ` L ${width - pad} ${lastTY}`;
-        }
-        const curTarget = weekTargets[weekTargets.length - 1];
-        const lastTargetY = getTargetY(curTarget);
-        const metaLabelText = allTargetsEqual
-          ? `Meta: ${curTarget.toFixed(metric === 'score' ? 0 : 1)}`
-          : `Meta act.: ${curTarget.toFixed(metric === 'score' ? 0 : 1)}`;
-
-        // Trazado de segmentos coloreados: cada tramo hacia un punto refleja el estado de la semana destino
-        let segmentsHtml = '';
-        if (!isSingleWeek) {
-          for (let i = 0; i < points.length - 1; i++) {
-            const p1 = points[i];
-            const p2 = points[i + 1];
-            // Si la semana de llegada no cumplió meta, la línea hacia ella se dibuja en color de aviso (rojo/acento)
-            const segColor = p2.isMet ? successPointColor : failPointColor;
-            const isDashed = !p2.isMet;
-            segmentsHtml += `
-              <line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${segColor}" stroke-width="3" stroke-linecap="round" ${isDashed ? 'stroke-dasharray="6 3"' : ''} />
-            `;
-          }
-        }
-
-        return `
-          <svg viewBox="0 0 ${width} ${height}" class="w-full h-full select-none" xmlns="http://www.w3.org/2000/svg">
-            <!-- Guías horizontales de fondo -->
-            <line x1="${pad}" y1="${height - pad}" x2="${width - pad}" y2="${height - pad}" stroke="${baseGridColor}" stroke-width="1.2" />
-            <line x1="${pad}" y1="${pad}" x2="${width - pad}" y2="${pad}" stroke="${baseGridColor}" stroke-width="1" stroke-dasharray="2 4" opacity="0.4" />
-            
-            <!-- Línea de Meta (Target) escalonada punteada de referencia -->
-            <path d="${targetPathD}" stroke="${targetLineColor}" stroke-width="1.5" stroke-dasharray="4 4" fill="none" opacity="0.85" />
-            <text x="${width - pad}" y="${Math.max(12, lastTargetY - 4)}" text-anchor="end" font-size="9" font-weight="700" fill="${targetLineColor}" font-family="JetBrains Mono, monospace">${metaLabelText}</text>
-
-            <!-- Trazos de línea continua o de aviso según meta -->
-            ${segmentsHtml}
-
-            ${points.map(p => {
-              const ptFill = p.isMet ? successPointColor : failPointColor;
-              const ptStroke = p.isMet ? (isDark ? '#0F172A' : '#FFFFFF') : (isDark ? '#450A0A' : '#FEF2F2');
-              const valColor = p.isMet ? textColor : failPointColor;
-              return `
-                <g class="transition-transform">
-                  ${!p.isMet ? `<circle cx="${p.x}" cy="${p.y}" r="9" fill="${failPointColor}" opacity="0.22" class="animate-pulse" />` : ''}
-                  <circle cx="${p.x}" cy="${p.y}" r="${isSingleWeek ? 6.5 : 5.5}" fill="${ptFill}" stroke="${ptStroke}" stroke-width="2" />
-                  <text x="${p.x}" y="${p.y - (isSingleWeek ? 12 : 9)}" text-anchor="middle" font-size="10.5" font-weight="800" fill="${valColor}" font-family="JetBrains Mono, monospace">${p.val.toFixed(metric === 'score' ? 0 : 1)}</text>
-                  <text x="${p.x}" y="${height - 8}" text-anchor="middle" font-size="10" font-weight="700" fill="${textMuted}" font-family="JetBrains Mono, monospace">${p.label}</text>
-                </g>
-              `;
-            }).join('')}
-          </svg>
-        `;
-      }
-
-      // GESTIÓN DE HITOS MULTI-CATEGORÍA Y CARRUSEL "AT A GLANCE" (ESTILO PIXEL)
-      function getAllUpcomingMilestones() {
-        const listCategories = [
-          { 
-            key: 'entregas', 
-            label: 'Entrega', 
-            icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><path d="M9 12h6M9 16h6"/></svg>` 
-          },
-          { 
-            key: 'notas', 
-            label: 'Nota', 
-            icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>` 
-          },
-          { 
-            key: 'compras', 
-            label: 'Compra', 
-            icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>` 
-          },
-          { 
-            key: 'objetivos', 
-            label: 'Objetivo', 
-            icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>` 
-          }
-        ];
-
-        const milestones = [];
-        const now = new Date();
-        const todayZero = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-
-        listCategories.forEach(catInfo => {
-          const items = state.lists[catInfo.key] || [];
-
-          function scanItems(nodes, prefix = '', parentDone = false) {
-            if (!Array.isArray(nodes)) return;
-            nodes.forEach(node => {
-              if (!node) return;
-              const isDone = parentDone || node.done === true || node.status === 'done' || node.status === 'completed';
-              const currentTitle = prefix ? `${prefix}: ${node.title}` : node.title;
-              if (!node.isContainer && !isDone && node.date) {
-                const [y, m, d] = node.date.split('-').map(Number);
-                const deadlineDate = new Date(y, m - 1, d);
-                let diffDays = Math.round((deadlineDate - todayZero) / 86400000);
-
-                // Si la fecha es hoy pero la hora límite ya pasó, considerar atrasada (diffDays = -0.5)
-                let isPastTimeToday = false;
-                if (diffDays === 0 && node.time) {
-                  const [th, tm] = node.time.split(':').map(Number);
-                  if (!isNaN(th)) {
-                    const targetTime = new Date(y, m - 1, d, th, isNaN(tm) ? 0 : tm, 0, 0);
-                    if (now.getTime() > targetTime.getTime()) {
-                      diffDays = -0.5;
-                      isPastTimeToday = true;
-                    }
-                  }
-                }
-
-                milestones.push({
-                  cat: catInfo.key,
-                  id: node.id,
-                  title: currentTitle,
-                  date: node.date,
-                  time: node.time || '',
-                  note: node.note || '',
-                  categoryLabel: catInfo.label,
-                  categoryIcon: catInfo.icon,
-                  diffDays: diffDays,
-                  isPastTimeToday: isPastTimeToday,
-                  deadlineDate: deadlineDate
-                });
-              }
-              if (Array.isArray(node.children) && node.children.length > 0) {
-                scanItems(node.children, currentTitle, isDone);
-              }
-            });
-          }
-
-          scanItems(items);
-        });
-
-        milestones.sort((a, b) => {
-          const dtA = (a.date || '9999-99-99') + ' ' + (a.time || '00:00');
-          const dtB = (b.date || '9999-99-99') + ' ' + (b.time || '00:00');
-          return dtA.localeCompare(dtB);
-        });
-        return milestones;
-      }
-
-      function renderMilestoneWidget() {
-        const allMilestones = getAllUpcomingMilestones();
-        const overdueMilestones = allMilestones.filter(m => m.diffDays < 0);
-        const upcomingMilestones = allMilestones.filter(m => m.diffDays >= 0);
-        const nextDeadlineEl = document.getElementById('headerNextDeadlineWidget');
-        const nextDeadlineDivider = document.getElementById('headerNextDeadlineDivider');
-        const heroBanner = document.getElementById('featuredMilestoneBanner');
-        const overdueBanner = document.getElementById('overdueMilestonesAlertBanner');
-
-        const p = state.uiPreferences || {};
-        const allowOverdue = (p.showOverdueAlert !== false);
-        const allowUpcoming = (p.showUpcomingMilestone !== false);
-
-        // 1. BANNER COMPACTO DE ENTREGAS ATRASADAS (1 LÍNEA)
-        if (overdueBanner) {
-          if (overdueMilestones.length > 0 && allowOverdue && !app.isBannerDismissed('overdueMilestonesAlertBanner')) {
-            overdueBanner.classList.remove('hidden');
-            overdueBanner.className = 'panel-bg border-l-4 border-l-theme-accent border rounded-xl px-2.5 py-1.5 shadow-sm text-xs transition-all';
-            const oCount = overdueMilestones.length;
-            const firstItem = overdueMilestones[0];
-            const firstLabel = firstItem ? escapeHtml(firstItem.title) : '';
-
-            overdueBanner.innerHTML = `
-              <div class="flex items-center justify-between gap-2 flex-nowrap">
-                <div class="flex items-center gap-2 min-w-0 flex-1">
-                  <span class="px-1.5 py-0.5 rounded bg-theme-accent text-white font-mono font-bold text-[10px] shrink-0">${oCount} ATRASADA${oCount > 1 ? 'S' : ''}</span>
-                  <span class="truncate font-semibold text-[11px] text-stone-800 dark:text-slate-200 cursor-pointer hover:underline" onclick="app.jumpToMilestone('${firstItem.cat}', '${firstItem.id}')" title="Ver en lista">${firstLabel}</span>
-                  ${oCount > 1 ? `<span class="text-[10px] text-stone-500 dark:text-slate-400 font-mono shrink-0">+${oCount - 1}</span>` : ''}
-                </div>
-                <div class="flex items-center gap-1 shrink-0">
-                  <button type="button" onclick="app.openOverdueMilestonesModal()" class="px-2 py-0.5 rounded-lg bg-theme-accent hover:opacity-90 text-white font-bold text-[10.5px] transition cursor-pointer">Revisar</button>
-                  <button type="button" onclick="app.dismissBanner('overdueMilestonesAlertBanner')" class="px-1.5 py-0.5 rounded-lg subpanel-bg border hover:border-theme text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold text-[10px] transition cursor-pointer" title="Ocultar aviso">✕</button>
-                </div>
-              </div>
-            `;
-          } else {
-            overdueBanner.classList.add('hidden');
-            overdueBanner.innerHTML = '';
-          }
-        }
-
-        // 2. BANNER DE PRÓXIMO HITO FUTURO (CON BOTÓN DE CIERRE Y RECORDATORIO)
-        if (upcomingMilestones.length === 0 || !allowUpcoming || app.isBannerDismissed('featuredMilestoneBanner')) {
-          if (heroBanner) {
-            heroBanner.classList.add('hidden');
-            heroBanner.innerHTML = '';
-          }
-          if (nextDeadlineDivider) nextDeadlineDivider.classList.remove('hidden');
-          if (nextDeadlineEl) {
-            nextDeadlineEl.classList.remove('hidden');
-            nextDeadlineEl.innerHTML = `<span class="text-stone-500 dark:text-slate-400 text-xs font-medium flex items-center gap-1.5"><svg class="w-3.5 h-3.5 text-stone-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Sin entregas ni hitos próximos</span>`;
-          }
-          return;
-        }
-
-        const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-        const monthNames = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-        const urgentUpcoming = upcomingMilestones.filter(m => m.diffDays <= 7);
-
-        if (urgentUpcoming.length > 0) {
-          if (nextDeadlineEl) {
-            nextDeadlineEl.innerHTML = '';
-            nextDeadlineEl.classList.add('hidden');
-          }
-          if (nextDeadlineDivider) nextDeadlineDivider.classList.add('hidden');
-
-          const uCount = urgentUpcoming.length;
-          const uIdx = ((state.ui.milestoneIdx || 0) % uCount + uCount) % uCount;
-          state.ui.milestoneIdx = uIdx;
-          const current = urgentUpcoming[uIdx];
-          const diffDays = current.diffDays;
-          const deadlineDate = current.deadlineDate;
-          const formattedDate = `${dayNames[deadlineDate.getDay()]}, ${deadlineDate.getDate()} ${monthNames[deadlineDate.getMonth()]}`;
-
-          let urgencyBadge = '';
-          let relativeText = '';
-          let heroBorderClass = '';
-
-          if (diffDays === 0) {
-            urgencyBadge = `<span class="px-2.5 py-0.5 rounded-full font-bold font-mono text-[11px] bg-theme-accent text-white animate-bounce shadow">VENCE HOY</span>`;
-            relativeText = 'Entrega programada para hoy.';
-            heroBorderClass = 'border-theme-accent shadow-red-900/20 ring-1 ring-theme-accent/50';
-          } else if (diffDays === 1) {
-            urgencyBadge = `<span class="px-2.5 py-0.5 rounded-full font-bold font-mono text-[11px] bg-theme-accent-soft text-theme-accent border border-theme-accent/40">Mañana</span>`;
-            relativeText = 'Queda 1 día restante.';
-            heroBorderClass = 'border-theme-accent/60 shadow-amber-950/20 ring-1 ring-theme-accent/30';
-          } else {
-            urgencyBadge = `<span class="px-2.5 py-0.5 rounded-full font-bold font-mono text-[11px] bg-theme-100 text-theme-main border border-theme">En ${diffDays} días</span>`;
-            relativeText = `Faltan ${diffDays} días (${formattedDate}).`;
-            heroBorderClass = 'border-theme shadow-sm';
-          }
-
-          const hasMultiple = uCount > 1;
-          let paginationDots = '';
-          if (hasMultiple) {
-            const dateGroups = [];
-            urgentUpcoming.forEach((m, idx) => {
-              const lastGrp = dateGroups[dateGroups.length - 1];
-              if (lastGrp && lastGrp.date === m.date) {
-                lastGrp.indices.push(idx);
-              } else {
-                dateGroups.push({ date: m.date, indices: [idx] });
-              }
-            });
-
-            paginationDots = `
-              <div class="inline-flex items-center gap-1.5 p-0.5">
-                ${dateGroups.map(grp => {
-                  const isMultipleInDate = grp.indices.length > 1;
-                  const hasActive = grp.indices.includes(uIdx);
-                  const dotsHtml = grp.indices.map(i => {
-                    const isActive = (i === uIdx);
-                    return `<button type="button" onclick="app.setMilestoneIdx(${i})" class="h-2 rounded-full transition-all duration-200 cursor-pointer ${isActive ? 'bg-theme-main w-4 shadow-xs' : 'bg-stone-400/80 dark:bg-slate-600 hover:bg-stone-600 dark:hover:bg-slate-400 w-2'}" title="Ver hito ${i + 1} de ${uCount} (${grp.date})"></button>`;
-                  }).join('');
-
-                  if (isMultipleInDate) {
-                    return `<div class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-stone-200/80 dark:bg-slate-800/90 border ${hasActive ? 'border-theme-main/50 ring-1 ring-theme-main/30' : 'border-stone-300 dark:border-slate-700/80'}" title="${grp.indices.length} eventos el mismo día (${grp.date})">${dotsHtml}</div>`;
-                  } else {
-                    return dotsHtml;
-                  }
-                }).join('')}
-              </div>
-            `;
-          }
-
-          const navButtons = hasMultiple ? `
-            <div class="flex items-center gap-1 bg-stone-100 dark:bg-slate-900/80 border border-theme rounded-xl p-0.5 shadow-xs shrink-0">
-              <button type="button" onclick="app.prevMilestone()" class="w-7 h-7 rounded-lg hover:bg-stone-200 dark:hover:bg-slate-800 text-stone-700 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition active:scale-95" title="Anterior hito próximo">◀</button>
-              <span class="text-[10px] font-mono text-stone-600 dark:text-slate-400 px-1 font-bold">${uIdx + 1}/${uCount}</span>
-              <button type="button" onclick="app.nextMilestone()" class="w-7 h-7 rounded-lg hover:bg-stone-200 dark:hover:bg-slate-800 text-stone-700 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition active:scale-95" title="Siguiente hito próximo">▶</button>
-            </div>
-          ` : '';
-
-          if (heroBanner) {
-            heroBanner.classList.remove('hidden');
-            heroBanner.className = `panel-bg border-l-4 border-l-theme-accent border rounded-xl px-2.5 py-1.5 shadow-sm text-xs transition-all ${heroBorderClass}`;
-            heroBanner.innerHTML = `
-              <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2 min-w-0 flex-1">
-                  <span class="px-1.5 py-0.5 rounded bg-theme-soft text-theme-main border border-theme/30 font-mono font-bold text-[10px] shrink-0">HITO</span>
-                  ${urgencyBadge}
-                  <span class="font-bold text-xs text-stone-900 dark:text-white truncate cursor-pointer hover:underline" onclick="app.jumpToMilestone('${current.cat}', '${current.id}')" title="${escapeHtml(current.title)}">${escapeHtml(current.title)}</span>
-                  <span class="hidden md:inline text-[10.5px] font-mono text-stone-500 dark:text-slate-400 shrink-0">· ${formattedDate}${current.time ? ' ' + current.time : ''}</span>
-                </div>
-                <div class="flex items-center gap-1 shrink-0">
-                  ${hasMultiple ? `
-                    <div class="inline-flex items-center gap-0.5 subpanel-bg border border-theme/30 rounded-lg px-1 py-0.5">
-                      <button type="button" onclick="app.prevMilestone()" class="px-1 text-[10px] font-bold text-stone-600 dark:text-slate-300 hover:text-theme-main cursor-pointer">◀</button>
-                      <span class="text-[10px] font-mono font-bold px-0.5">${uIdx + 1}/${uCount}</span>
-                      <button type="button" onclick="app.nextMilestone()" class="px-1 text-[10px] font-bold text-stone-600 dark:text-slate-300 hover:text-theme-main cursor-pointer">▶</button>
-                    </div>
-                  ` : ''}
-                  <button type="button" onclick="app.focusCalendarDate('${current.date}')" class="px-2 py-0.5 rounded-lg subpanel-bg border hover:border-theme font-bold text-[10.5px] cursor-pointer" title="Ver en calendario">Cal</button>
-                  <button type="button" onclick="app.completeMilestoneDirect('${current.cat}', '${current.id}')" class="px-2 py-0.5 rounded-lg bg-theme-accent text-white font-bold text-[10.5px] cursor-pointer" title="Marcar hecha">Hecha</button>
-                  <button type="button" onclick="app.jumpToMilestone('${current.cat}', '${current.id}')" class="px-2 py-0.5 rounded-lg bg-theme-main text-white font-bold text-[10.5px] cursor-pointer" title="Ver en lista">Lista</button>
-                  <button type="button" onclick="app.dismissBanner('featuredMilestoneBanner')" class="px-1.5 py-0.5 rounded-lg subpanel-bg border text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold text-[10px] cursor-pointer" title="Ocultar aviso">✕</button>
-                </div>
-              </div>
-            `;
-          }
-        } else {
-          if (heroBanner) {
-            heroBanner.classList.add('hidden');
-            heroBanner.innerHTML = '';
-          }
-          if (nextDeadlineDivider) nextDeadlineDivider.classList.remove('hidden');
-          if (nextDeadlineEl) {
-            nextDeadlineEl.classList.remove('hidden');
-            const totalCount = upcomingMilestones.length;
-            const aIdx = ((state.ui.milestoneIdx || 0) % totalCount + totalCount) % totalCount;
-            const current = upcomingMilestones[aIdx];
-            const diffDays = current.diffDays;
-            const headerTime = current.time ? ` • ${current.time}` : '';
-            const headerBadge = `<span class="px-1.5 py-0.5 rounded font-bold text-[10px] bg-theme-100 text-theme-main border border-theme">en ${diffDays}d${headerTime}</span>`;
-            const hasMultiple = totalCount > 1;
-
-            nextDeadlineEl.innerHTML = `
-              <div class="inline-flex items-center gap-2">
-                <span onclick="app.jumpToMilestone('${current.cat}', '${current.id}')" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg font-bold text-xs bg-stone-200/60 dark:bg-slate-900 text-stone-700 dark:text-slate-200 border border-theme hover:border-theme-main hover:scale-105 transition cursor-pointer" title="Ver en lista">
-                  <span class="w-3.5 h-3.5 shrink-0 text-stone-600 dark:text-slate-300 flex items-center justify-center">${current.categoryIcon}</span>
-                  <span class="max-w-[140px] sm:max-w-[200px] truncate">${current.title}</span>
-                  ${headerBadge}
-                </span>
-                ${hasMultiple ? `
-                  <button type="button" onclick="app.nextMilestone()" class="text-[10px] text-stone-400 hover:text-theme-main px-1 font-mono font-bold" title="Siguiente hito (${aIdx + 1}/${totalCount})">▶</button>
-                ` : ''}
-              </div>
-            `;
-          }
-        }
-      }
-
-      // RENDERIZADO DEL MINI-CALENDARIO DE NOTAS CON FECHA
-      function renderNotesMiniCalendar() {
-        const grid = document.getElementById('miniCalendarGrid');
-        const monthLabel = document.getElementById('miniCalendarMonthYearLabel');
-        const drawer = document.getElementById('miniCalendarSelectedDrawer');
-        const collapseIcon = document.getElementById('miniCalendarCollapseIcon');
-        const body = document.getElementById('miniCalendarBody');
-        if (!grid || !monthLabel) return;
-
-        if (collapseIcon && body) {
-          if (miniCalendarState.isCollapsed) {
-            body.classList.add('hidden');
-            collapseIcon.textContent = '▶';
-          } else {
-            body.classList.remove('hidden');
-            collapseIcon.textContent = '▼';
-          }
-        }
-
-        const monthNames = [
-          'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
-          'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
-        ];
-        const yr = miniCalendarState.year;
-        const mo = miniCalendarState.month;
-        monthLabel.innerHTML = `<span class="month-full">${monthNames[mo]} ${yr}</span><span class="month-short hidden">${monthNames[mo].substring(0, 3)} '${String(yr).slice(-2)}</span>`;
-
-        // Mapeo de notas y entregas por fecha
-        const dateNotesMap = {};
-        const categories = ['entregas', 'notas', 'compras', 'objetivos'];
-        categories.forEach(cat => {
-          const items = state?.lists?.[cat] || [];
-          function collect(nodes) {
-            if (!Array.isArray(nodes)) return;
-            nodes.forEach(n => {
-              if (n && n.date) {
-                if (!dateNotesMap[n.date]) dateNotesMap[n.date] = [];
-                dateNotesMap[n.date].push({
-                  cat,
-                  id: n.id,
-                  title: n.title,
-                  done: n.done || n.status === 'done',
-                  time: n.time || ''
-                });
-              }
-              if (Array.isArray(n.children)) collect(n.children);
-            });
-          }
-          collect(items);
-        });
-
-        const firstDayOfMonth = new Date(yr, mo, 1);
-        const lastDayOfMonth = new Date(yr, mo + 1, 0);
-        const daysInMonth = lastDayOfMonth.getDate();
-        const startDayIdx = (firstDayOfMonth.getDay() + 6) % 7; // Lunes = 0 .. Domingo = 6
-
-        const todayObj = new Date();
-        const todayStr = `${todayObj.getFullYear()}-${String(todayObj.getMonth() + 1).padStart(2, '0')}-${String(todayObj.getDate()).padStart(2, '0')}`;
-
-        let html = '';
-        for (let i = 0; i < startDayIdx; i++) {
-          html += `<div class="p-1 opacity-25 text-[10px] select-none text-stone-400 dark:text-slate-600">—</div>`;
-        }
-
-        for (let d = 1; d <= daysInMonth; d++) {
-          const dateStr = `${yr}-${String(mo + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-          const isToday = (dateStr === todayStr);
-          const isPast = (dateStr < todayStr);
-          const isSelected = (dateStr === miniCalendarState.selectedDateStr);
-          const notesOnDate = dateNotesMap[dateStr] || [];
-          const hasNotes = notesOnDate.length > 0;
-          const pendingCount = notesOnDate.filter(n => !n.done).length;
-
-          let cellClass = 'relative p-1 rounded-xl cursor-pointer transition select-none flex flex-col items-center justify-between min-h-[28px] ';
-          let cellStyle = '';
-          if (isSelected) {
-            cellClass += 'bg-theme-main text-white font-bold shadow-md ring-2 ring-theme-main/50';
-          } else if (isToday) {
-            cellClass += 'ring-2 ring-theme-main bg-theme-soft/90 font-black text-theme-main shadow-xs border border-theme-main';
-            cellStyle = 'outline: 2px solid var(--theme-700); outline-offset: -1px;';
-          } else if (hasNotes) {
-            cellClass += isPast 
-              ? 'opacity-65 subpanel-bg hover:opacity-100 text-stone-700 dark:text-slate-300 font-semibold border border-theme/40' 
-              : 'subpanel-bg hover:bg-stone-200 dark:hover:bg-slate-800 text-stone-900 dark:text-white font-bold border border-theme';
-          } else if (isPast) {
-            cellClass += 'opacity-40 text-stone-400 dark:text-slate-500 hover:opacity-90';
-          } else {
-            cellClass += 'hover:bg-stone-200/50 dark:hover:bg-slate-800/50 text-stone-700 dark:text-slate-300 font-medium';
-          }
-
-          let dotBadge = '';
-          const calDayOfWeek = (new Date(yr, mo, d).getDay() + 6) % 7;
-          const activeHabitsOnDate = (state?.customHabits || []).filter(h => {
-            if (h.active === false) return false;
-            if (h.dailySlots && Array.isArray(h.dailySlots)) return Number(h.dailySlots[calDayOfWeek]) > 0;
-            const aDays = Array.isArray(h.activeDays) ? h.activeDays : [0, 1, 2, 3, 4, 5, 6];
-            return aDays.includes(calDayOfWeek);
-          });
-          if (activeHabitsOnDate.length > 0) {
-            dotBadge += `<span class="w-1.5 h-1.5 rounded-full bg-theme-main/90 inline-block shrink-0 mt-0.5" title="${activeHabitsOnDate.length} hábitos programados"></span>`;
-          }
-          if (hasNotes) {
-            if (notesOnDate.length > 2) {
-              const pendingOnDate = notesOnDate.filter(n => !n.done).length;
-              let badgeBg = '';
-              if (isSelected) {
-                badgeBg = 'bg-white/30 text-white';
-              } else if (pendingOnDate > 0) {
-                badgeBg = 'bg-theme-accent text-white shadow-xs';
-              } else {
-                badgeBg = 'border border-stone-400 dark:border-slate-500 bg-transparent text-stone-500 dark:text-slate-400';
-              }
-              dotBadge = `<span class="text-[8px] font-mono font-extrabold px-1 rounded-full leading-tight ${badgeBg} mt-0.5">${pendingOnDate > 0 ? pendingOnDate : '✓'}</span>`;
-            } else {
-              const chips = notesOnDate.map(n => {
-                // Definir color temático por categoría (regla 80/15/5 sin arcoíris)
-                let catBorder = 'border-theme-main';
-                let catBg = 'bg-theme-main';
-                if (n.cat === 'compras') {
-                  catBorder = 'border-theme-warning';
-                  catBg = 'bg-theme-warning';
-                } else if (n.cat === 'objetivos') {
-                  catBorder = 'border-theme-main';
-                  catBg = 'bg-theme-main';
-                } else if (n.cat === 'entregas') {
-                  catBorder = 'border-theme-accent';
-                  catBg = 'bg-theme-accent';
-                } else if (n.cat === 'notas') {
-                  catBorder = 'border-theme-positive';
-                  catBg = 'bg-theme-positive';
-                }
-
-                if (isSelected) {
-                  return n.done 
-                    ? `<span class="w-1.5 h-1.5 rounded-full border border-white/80 bg-transparent shrink-0 opacity-80" title="Completada (${n.cat})"></span>`
-                    : `<span class="w-1.5 h-1.5 rounded-full bg-white shrink-0 shadow-xs" title="Pendiente (${n.cat})"></span>`;
-                }
-
-                if (n.done) {
-                  // Tarea CUMPLIDA: Mantiene el color propio de su categoría como borde con fondo transparente (hueco)
-                  return `<span class="w-1.5 h-1.5 rounded-full border-[1.8px] ${catBorder} bg-transparent shrink-0 opacity-85" title="Completada (${n.cat})"></span>`;
-                } else {
-                  // Tarea PENDIENTE: Círculo sólido relleno con el color de su categoría
-                  return `<span class="w-1.5 h-1.5 rounded-full ${catBg} shrink-0 ring-1 ring-white/60 dark:ring-black/60 shadow-xs" title="Pendiente (${n.cat})"></span>`;
-                }
-              }).join('');
-              dotBadge = `<div class="flex items-center gap-0.5 justify-center mt-0.5">${chips}</div>`;
-            }
-          }
-
-          html += `
-            <div onclick="app.selectCalendarDate('${dateStr}')" class="${cellClass}" style="${cellStyle}" title="${d} ${monthNames[mo]}${isToday ? ' (HOY)' : ''}${hasNotes ? ` • ${pendingCount} pendientes, ${notesOnDate.length - pendingCount} hechas` : ''}">
-              <span class="text-[11px] leading-tight ${isToday ? 'font-black underline decoration-2 decoration-theme-main underline-offset-2' : ''}">${d}</span>
-              ${dotBadge}
-            </div>
-          `;
-        }
-
-        grid.innerHTML = html;
-
-        // Drawer informativo con las notas y hábitos del día seleccionado
-        if (drawer) {
-          if (miniCalendarState.selectedDateStr && dateNotesMap[miniCalendarState.selectedDateStr]) {
-            const list = dateNotesMap[miniCalendarState.selectedDateStr];
-            const parts = miniCalendarState.selectedDateStr.split('-');
-            const selFormatted = `${parseInt(parts[2], 10)} de ${monthNames[parseInt(parts[1], 10) - 1]}`;
-
-            // Hábitos activos para el día seleccionado de la semana
-            let selectedHabitsHtml = '';
-            const selDateObj = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
-            const selDayOfWeek = (selDateObj.getDay() + 6) % 7; // Lunes=0..Domingo=6
-            const dayHabits = (state?.customHabits || []).filter(h => {
-              if (h.active === false) return false;
-              if (h.dailySlots && Array.isArray(h.dailySlots)) return Number(h.dailySlots[selDayOfWeek]) > 0;
-              const aDays = Array.isArray(h.activeDays) ? h.activeDays : [0, 1, 2, 3, 4, 5, 6];
-              return aDays.includes(selDayOfWeek);
-            });
-            if (dayHabits.length > 0) {
-              selectedHabitsHtml = `
-                <div class="p-2 rounded-xl subpanel-bg border border-theme/30 space-y-1.5 my-1.5">
-                  <div class="text-[9.5px] font-bold text-theme-main uppercase tracking-wider flex items-center gap-1">
-                    <span class="w-1.5 h-1.5 rounded-full bg-theme-main"></span>
-                    <span>Rutinas & Hábitos del día (${dayHabits.length}):</span>
-                  </div>
-                  <div class="flex flex-wrap gap-1.5">
-                    ${dayHabits.map(h => {
-                      const hSlots = (h.dailySlots && Array.isArray(h.dailySlots)) ? Number(h.dailySlots[selDayOfWeek]) : (Number(h.slotsCount) || 1);
-                      const hHour = (h.slotLabels && h.slotLabels[0]) || h.fixedHour || '';
-                      return `
-                        <div class="px-2 py-1 rounded-lg panel-bg border border-stone-200 dark:border-slate-700/80 text-[10px] flex items-center gap-1.5 shadow-2xs">
-                          <span class="w-3.5 h-3.5 text-theme-main flex items-center justify-center">${renderItemIcon(h.iconId || h.icon || h.emoji || 'star', 'w-3 h-3')}</span>
-                          <span class="font-bold text-stone-800 dark:text-stone-200 truncate max-w-[110px]">${escapeHtml(h.name)}</span>
-                          ${hHour ? `<span class="font-mono text-[9px] text-amber-500 font-bold bg-amber-500/10 px-1 rounded">${hHour}</span>` : ''}
-                          ${hSlots > 1 ? `<span class="font-mono text-[8.5px] text-stone-400">×${hSlots}</span>` : ''}
-                        </div>
-                      `;
-                    }).join('')}
-                  </div>
-                </div>
-              `;
-            }
-
-            drawer.classList.remove('hidden');
-            drawer.innerHTML = `
-              <div class="flex items-center justify-between pb-1">
-                <span class="font-bold text-[10px] uppercase tracking-wider text-theme-main font-mono flex items-center gap-1.5">
-                  <svg class="w-3 h-3 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                  <span>Notas del ${selFormatted} (${list.length}):</span>
-                </span>
-                <button type="button" onclick="app.selectCalendarDate(null)" class="text-[10px] text-stone-400 hover:text-stone-700 dark:hover:text-slate-200 font-bold">✕ Cerrar</button>
-              </div>
-              ${selectedHabitsHtml}
-              <div class="space-y-1 max-h-36 overflow-y-auto pr-1">
-                ${list.map(n => {
-                  const catLabel = n.cat === 'entregas' ? 'Entrega' : (n.cat === 'compras' ? 'Compra' : (n.cat === 'objetivos' ? 'Objetivo' : 'Nota'));
-                  const catClass = n.cat === 'entregas' ? 'bg-theme-accent-soft text-theme-accent border-theme-accent/30' : 'bg-theme-soft text-theme-main border-theme';
-                  return `
-                    <div class="flex items-center justify-between p-1.5 rounded-lg subpanel-bg border border-theme text-[11px] gap-2">
-                      <div class="flex items-center gap-1.5 min-w-0 flex-1">
-                        <span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold border ${catClass} shrink-0">${catLabel}</span>
-                        <span class="truncate ${n.done ? 'line-through opacity-60' : 'font-medium text-stone-800 dark:text-slate-200'}">
-                          ${n.done ? '✓ ' : ''}${n.title}${n.time ? ` <span class="font-mono text-[9px] opacity-75">(${n.time})</span>` : ''}
-                        </span>
-                      </div>
-                      <button type="button" onclick="app.jumpToMilestone('${n.cat}', '${n.id}')" class="px-2 py-0.5 rounded text-[10px] bg-theme-main text-white font-bold shrink-0 hover:opacity-90 transition">
-                        Ver
-                      </button>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-            `;
-          } else if (miniCalendarState.selectedDateStr) {
-            const parts = miniCalendarState.selectedDateStr.split('-');
-            const selFormatted = `${parseInt(parts[2], 10)} de ${monthNames[parseInt(parts[1], 10) - 1]}`;
-
-            // Hábitos activos para el día seleccionado de la semana
-            let emptyHabitsHtml = '';
-            const selDateObj = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
-            const selDayOfWeek = (selDateObj.getDay() + 6) % 7;
-            const dayHabits = (state?.customHabits || []).filter(h => {
-              if (h.active === false) return false;
-              if (h.dailySlots && Array.isArray(h.dailySlots)) return Number(h.dailySlots[selDayOfWeek]) > 0;
-              const aDays = Array.isArray(h.activeDays) ? h.activeDays : [0, 1, 2, 3, 4, 5, 6];
-              return aDays.includes(selDayOfWeek);
-            });
-            if (dayHabits.length > 0) {
-              emptyHabitsHtml = `
-                <div class="p-2 rounded-xl subpanel-bg border border-theme/30 space-y-1.5 my-1.5">
-                  <div class="text-[9.5px] font-bold text-theme-main uppercase tracking-wider flex items-center gap-1">
-                    <span class="w-1.5 h-1.5 rounded-full bg-theme-main"></span>
-                    <span>Rutinas & Hábitos del día (${dayHabits.length}):</span>
-                  </div>
-                  <div class="flex flex-wrap gap-1.5">
-                    ${dayHabits.map(h => {
-                      const hSlots = (h.dailySlots && Array.isArray(h.dailySlots)) ? Number(h.dailySlots[selDayOfWeek]) : (Number(h.slotsCount) || 1);
-                      const hHour = (h.slotLabels && h.slotLabels[0]) || h.fixedHour || '';
-                      return `
-                        <div class="px-2 py-1 rounded-lg panel-bg border border-stone-200 dark:border-slate-700/80 text-[10px] flex items-center gap-1.5 shadow-2xs">
-                          <span class="w-3.5 h-3.5 text-theme-main flex items-center justify-center">${renderItemIcon(h.iconId || h.icon || h.emoji || 'star', 'w-3 h-3')}</span>
-                          <span class="font-bold text-stone-800 dark:text-stone-200 truncate max-w-[110px]">${escapeHtml(h.name)}</span>
-                          ${hHour ? `<span class="font-mono text-[9px] text-amber-500 font-bold bg-amber-500/10 px-1 rounded">${hHour}</span>` : ''}
-                          ${hSlots > 1 ? `<span class="font-mono text-[8.5px] text-stone-400">×${hSlots}</span>` : ''}
-                        </div>
-                      `;
-                    }).join('')}
-                  </div>
-                </div>
-              `;
-            }
-
-            drawer.classList.remove('hidden');
-            drawer.innerHTML = `
-              <div class="flex items-center justify-between pb-1">
-                <span class="font-bold text-[10px] uppercase tracking-wider text-theme-main font-mono">${selFormatted}</span>
-                <button type="button" onclick="app.selectCalendarDate(null)" class="text-[10px] text-stone-400 hover:text-stone-700 dark:hover:text-slate-200 font-bold">✕ Cerrar</button>
-              </div>
-              ${emptyHabitsHtml}
-              <div class="text-stone-500 dark:text-slate-400 text-[10px] italic pt-0.5">
-                Sin notas ni entregas asignadas a esta fecha.
-              </div>
-            `;
-          } else {
-            drawer.classList.add('hidden');
-            drawer.innerHTML = '';
-          }
-        }
-      }
-
       // RENDERIZADO GENERAL Y KPIS
       function renderHeaderAndKPIs() {
         const w = getActiveWeek();
@@ -1553,12 +15,12 @@
         const themeIconEl = document.getElementById('themeToggleIcon');
         if (state.theme === 'light') {
           html.classList.remove('dark');
-          if (themeIconEl) themeIconEl.innerHTML = '<svg class="w-3.5 h-3.5 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
+          if (themeIconEl) themeIconEl.innerHTML = '<svg class="w-3.5 h-3.5 text-theme-warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
           document.getElementById('themeToggleText').textContent = 'Modo Claro';
           if (metaTheme) metaTheme.content = '#f5f0e8';
         } else {
           html.classList.add('dark');
-          if (themeIconEl) themeIconEl.innerHTML = '<svg class="w-3.5 h-3.5 text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+          if (themeIconEl) themeIconEl.innerHTML = '<svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
           document.getElementById('themeToggleText').textContent = 'Modo Oscuro';
           if (metaTheme) metaTheme.content = '#080d1a';
         }
@@ -1734,15 +196,15 @@
         const totalSessions = pCount + hCount + aCount + pendCount || 1;
         document.getElementById('kpi3Percent').textContent = `${Math.round(m.attPct)}%`;
         document.getElementById('kpi3Bar').innerHTML = `
-          <div style="width:${(pCount/totalSessions)*100}%" class="bg-emerald-500 h-full"></div>
-          <div style="width:${(hCount/totalSessions)*100}%" class="bg-amber-500 h-full"></div>
-          <div style="width:${(aCount/totalSessions)*100}%" class="bg-rose-500 h-full"></div>
+          <div style="width:${(pCount/totalSessions)*100}%" class="bg-theme-positive-soft h-full"></div>
+          <div style="width:${(hCount/totalSessions)*100}%" class="bg-theme-warning-soft h-full"></div>
+          <div style="width:${(aCount/totalSessions)*100}%" class="bg-theme-negative-soft h-full"></div>
           <div style="width:${(pendCount/totalSessions)*100}%" class="bg-slate-700 h-full"></div>
         `;
         document.getElementById('kpi3Counts').innerHTML = `
-          <span class="text-emerald-500 font-bold flex items-center gap-0.5"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> ${pCount}</span>
-          <span class="text-amber-500 font-bold flex items-center gap-0.5"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg> ${hCount}</span>
-          <span class="text-rose-500 font-bold flex items-center gap-0.5"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> ${aCount}</span>
+          <span class="text-theme-positive font-bold flex items-center gap-0.5"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> ${pCount}</span>
+          <span class="text-theme-warning font-bold flex items-center gap-0.5"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg> ${hCount}</span>
+          <span class="text-theme-negative font-bold flex items-center gap-0.5"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> ${aCount}</span>
           <span class="text-stone-400 dark:text-slate-500 flex items-center gap-0.5"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg> ${pendCount}</span>
         `;
 
@@ -1751,9 +213,9 @@
         const spendPct = m.budget > 0 ? (m.spent / m.budget) * 100 : 0;
         const thermo = document.getElementById('kpi4Thermo');
         thermo.style.width = `${Math.min(100, spendPct)}%`;
-        if (spendPct > 100) thermo.className = 'h-full bg-rose-500 transition-all duration-300';
-        else if (spendPct >= 80) thermo.className = 'h-full bg-amber-500 transition-all duration-300';
-        else thermo.className = 'h-full bg-emerald-500 transition-all duration-300';
+        if (spendPct > 100) thermo.className = 'h-full bg-theme-negative-soft transition-all duration-300';
+        else if (spendPct >= 80) thermo.className = 'h-full bg-theme-warning-soft transition-all duration-300';
+        else thermo.className = 'h-full bg-theme-positive-soft transition-all duration-300';
 
         const avail = Math.max(0, m.budget - m.spent);
         document.getElementById('kpi4Available').textContent = `Disp: ${avail.toFixed(2)} €`;
@@ -1768,7 +230,7 @@
         const projEl = document.getElementById('kpi4Projection');
         if (projected > m.budget) {
           projEl.textContent = `Proy: ~${projected.toFixed(0)}€ (Exceso)`;
-          projEl.className = 'text-rose-500 font-medium font-mono';
+          projEl.className = 'text-theme-negative font-medium font-mono';
         } else {
           projEl.textContent = `Proy: ~${projected.toFixed(0)}€ (OK)`;
           projEl.className = 'text-theme-main font-medium font-mono';
@@ -2596,12 +1058,12 @@
               const isRem = !!h.isReminderOnly;
               const chkBtnClass = isRem
                 ? (isChecked ? 'bg-theme-accent text-white border-theme-accent shadow-xs' : 'bg-white/90 dark:bg-slate-900 border-2 border-theme-accent/60 text-theme-accent font-bold hover:bg-theme-accent-soft')
-                : (isChecked ? 'bg-theme-main text-white border-theme-main shadow-xs' : (isLate ? 'border-amber-500 bg-amber-500/15 text-amber-500 ring-2 ring-amber-500/50 dark:text-amber-400' : 'bg-white/90 dark:bg-slate-800 border-stone-300 dark:border-slate-600 text-stone-700 dark:text-stone-200 hover:border-theme-main shadow-2xs'));
+                : (isChecked ? 'bg-theme-main text-white border-theme-main shadow-xs' : (isLate ? 'border-theme-warning bg-theme-warning-soft text-theme-warning ring-2 ring-theme-warning dark:text-theme-warning' : 'bg-white/90 dark:bg-slate-800 border-stone-300 dark:border-slate-600 text-stone-700 dark:text-stone-200 hover:border-theme-main shadow-2xs'));
 
               bodyHtml = `
                 <div class="pt-1 flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-1.5 text-[10px] font-mono ${isLate ? 'text-amber-500 font-bold' : (isRem ? 'text-theme-accent font-semibold' : 'text-stone-400')}">
-                    ${slotHour ? `<span class="flex items-center gap-1">${isLate ? '<svg class="w-2.5 h-2.5 text-amber-500 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> Atrasado (' + slotHour + ')' : '<svg class="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> ' + slotHour}</span>` : '<span>Estado:</span>'}
+                  <div class="flex items-center gap-1.5 text-[10px] font-mono ${isLate ? 'text-theme-warning font-bold' : (isRem ? 'text-theme-accent font-semibold' : 'text-stone-400')}">
+                    ${slotHour ? `<span class="flex items-center gap-1">${isLate ? '<svg class="w-2.5 h-2.5 text-theme-warning shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> Atrasado (' + slotHour + ')' : '<svg class="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> ' + slotHour}</span>` : '<span>Estado:</span>'}
                   </div>
                   <button onclick="app.toggleCustomHabitCheck('${h.id}', ${dIdx}, 0)" class="px-3 py-1.5 rounded-lg border-2 text-xs font-bold transition flex items-center gap-2 cursor-pointer ${chkBtnClass}">
                     ${isChecked ? '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> <span>Cumplido</span>' : (isLate ? '<span class="text-[11px] font-black leading-none">!</span> <span>Pendiente</span>' : '<span class="w-3.5 h-3.5 rounded-xs border-2 border-stone-400 dark:border-slate-500 inline-block shrink-0"></span> <span>Pendiente</span>')}
@@ -2621,7 +1083,7 @@
                       const isSlotLate = (isRealToday && slotHour && currentHourStr > slotHour && !isSlotChk);
                       const slotBtnClass = isRem
                         ? (isSlotChk ? 'bg-theme-accent text-white border-theme-accent shadow-xs' : 'bg-white/90 dark:bg-slate-900 border-2 border-theme-accent/60 text-theme-accent font-bold hover:bg-theme-accent-soft')
-                        : (isSlotChk ? 'bg-theme-main text-white border-theme-main shadow-xs' : (isSlotLate ? 'border-amber-500 bg-amber-500/15 text-amber-500 ring-1.5 ring-amber-500/50 dark:text-amber-400' : 'bg-white/90 dark:bg-slate-800 border-stone-300 dark:border-slate-600 text-stone-700 dark:text-stone-200 hover:border-theme-main shadow-2xs'));
+                        : (isSlotChk ? 'bg-theme-main text-white border-theme-main shadow-xs' : (isSlotLate ? 'border-theme-warning bg-theme-warning-soft text-theme-warning ring-1.5 ring-theme-warning dark:text-theme-warning' : 'bg-white/90 dark:bg-slate-800 border-stone-300 dark:border-slate-600 text-stone-700 dark:text-stone-200 hover:border-theme-main shadow-2xs'));
                       return `
                         <button type="button" onclick="app.toggleCustomHabitCheck('${h.id}', ${dIdx}, ${sIdx})" class="w-full py-1.5 px-2.5 rounded-lg border-2 text-[11px] font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${slotBtnClass}">
                           ${isSlotChk ? '<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : '<span class="w-3 h-3 rounded-xs border-2 border-stone-400 dark:border-slate-500 inline-block shrink-0"></span>'}
@@ -2865,7 +1327,7 @@
                   ` : ''}
                 ` : ''}
                 ${s >= 2 ? `
-                  <select onchange="app.handleGymTypeSelection(${dIdx}, 2, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-[8.5px] text-amber-500 dark:text-amber-300 outline-none truncate" title="${day.gym.s2?.type || ''}">
+                  <select onchange="app.handleGymTypeSelection(${dIdx}, 2, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-[8.5px] text-theme-warning dark:text-theme-warning outline-none truncate" title="${day.gym.s2?.type || ''}">
                     ${GYM_TYPES.map(t => `<option value="${t}" ${(day.gym.s2?.type || '') === t ? 'selected' : ''}>2ª: ${getShortTypeName(t)}</option>`).join('')}
                   </select>
                   ${(day.gym.s2?.type === 'Personalizado...' || (day.gym.s2?.type && day.gym.s2.type.toLowerCase().startsWith('personalizado')) || (day.gym.s2?.type && day.gym.s2.type.toLowerCase().includes('otro'))) ? `
@@ -2906,7 +1368,7 @@
                 </div>
                 ${s >= 1 ? `
                   <div class="space-y-0.5">
-                    <input type="number" step="0.5" placeholder="Km" value="${day.run.s1?.km !== undefined ? day.run.s1.km : (day.run.km || '')}" onchange="app.setRunSessionKm(${dIdx}, 1, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-center text-[9px] font-mono text-emerald-600 dark:text-emerald-400 font-bold" title="Km 1ª sesión" />
+                    <input type="number" step="0.5" placeholder="Km" value="${day.run.s1?.km !== undefined ? day.run.s1.km : (day.run.km || '')}" onchange="app.setRunSessionKm(${dIdx}, 1, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-center text-[9px] font-mono text-theme-positive dark:text-theme-positive font-bold" title="Km 1ª sesión" />
                     <select onchange="app.setRunType(${dIdx}, 1, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-[8.5px] outline-none truncate" title="${day.run.s1?.type || ''}">
                       ${RUN_TYPES.map(t => `<option value="${t}" ${(day.run.s1?.type || '') === t ? 'selected' : ''}>${getShortTypeName(t)}</option>`).join('')}
                     </select>
@@ -2917,15 +1379,15 @@
                 ` : ''}
                 ${s >= 2 ? `
                   <div class="space-y-0.5 pt-0.5 border-t border-stone-200 dark:border-slate-700/60">
-                    <div class="text-[7.5px] font-bold text-amber-500 dark:text-amber-400 text-center">2ª Sesión:</div>
-                    <input type="number" step="0.5" placeholder="Km 2ª" value="${day.run.s2?.km !== undefined ? day.run.s2.km : ''}" onchange="app.setRunSessionKm(${dIdx}, 2, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-center text-[9px] font-mono text-amber-600 dark:text-amber-400 font-bold" title="Km 2ª sesión" />
-                    <select onchange="app.setRunType(${dIdx}, 2, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-[8.5px] text-amber-600 dark:text-amber-300 outline-none truncate" title="${day.run.s2?.type || ''}">
+                    <div class="text-[7.5px] font-bold text-theme-warning dark:text-theme-warning text-center">2ª Sesión:</div>
+                    <input type="number" step="0.5" placeholder="Km 2ª" value="${day.run.s2?.km !== undefined ? day.run.s2.km : ''}" onchange="app.setRunSessionKm(${dIdx}, 2, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-center text-[9px] font-mono text-theme-warning dark:text-theme-warning font-bold" title="Km 2ª sesión" />
+                    <select onchange="app.setRunType(${dIdx}, 2, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-[8.5px] text-theme-warning dark:text-theme-warning outline-none truncate" title="${day.run.s2?.type || ''}">
                       ${RUN_TYPES.map(t => `<option value="${t}" ${(day.run.s2?.type || '') === t ? 'selected' : ''}>2ª: ${getShortTypeName(t)}</option>`).join('')}
                     </select>
                     ${(day.run.s2?.type === 'Personalizado...' || (day.run.s2?.type && day.run.s2.type.toLowerCase().startsWith('personalizado')) || (day.run.s2?.type && day.run.s2.type.toLowerCase().includes('otro'))) ? `
                       <button onclick="app.openCustomRunModal(${dIdx}, 2)" class="w-full py-0.5 px-1 rounded bg-theme-accent-soft text-theme-accent border border-theme-accent text-[8px] font-bold truncate block" title="Configurar running personalizado">${day.run.s2.custom || 'Configurar'}</button>
                     ` : ''}
-                    <div class="text-[8.5px] font-mono font-bold text-blue-600 dark:text-blue-300 text-center">∑ ${dayKmTotal.toFixed(1)}k</div>
+                    <div class="text-[8.5px] font-mono font-bold text-theme-main dark:text-theme-main text-center">∑ ${dayKmTotal.toFixed(1)}k</div>
                   </div>
                 ` : ''}
               </div>
@@ -2984,8 +1446,8 @@
                      badge = '<svg class="w-2.5 h-2.5 text-theme-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'; 
                      btnBg = 'bg-theme-accent-soft border-theme-accent text-theme-accent font-bold'; 
                   } else if (c.status === 'holiday') { 
-                     badge = '<svg class="w-2.5 h-2.5 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'; 
-                     btnBg = 'bg-amber-500/10 border-amber-500/40 text-amber-500 font-bold'; 
+                     badge = '<svg class="w-2.5 h-2.5 text-theme-warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'; 
+                     btnBg = 'bg-theme-warning-soft border-theme-warning text-theme-warning font-bold'; 
                   }
                   return `
                     <button onclick="app.cycleAttendance(${dIdx}, ${cIdx})" class="w-full text-left p-0.5 rounded border text-[8px] flex items-center justify-between gap-0.5 ${btnBg} truncate transition active:translate-y-0.5 hover:border-theme" title="${c.subject}">
@@ -3078,7 +1540,7 @@
         function buildHabitRowHtml(h) {
           const isReminder = !!h.isReminderOnly;
           const borderLClass = isReminder ? 'border-l-3 border-l-amber-500 pl-1.5' : 'border-l-3 border-l-theme-main pl-1.5';
-          const iconColorClass = isReminder ? 'text-amber-500' : 'text-theme-main';
+          const iconColorClass = isReminder ? 'text-theme-warning' : 'text-theme-main';
 
           let hRow = `<td class="py-2 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px] ${borderLClass}">
             <div class="flex items-center gap-1.5">
@@ -3089,7 +1551,7 @@
             </div>
             <div class="text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate flex items-center gap-1">
               <span>${h.type === 'max_limit' ? `≤${h.targetDaily}${h.unit || 'h'}` : (h.type === 'min_accum' ? `≥${h.targetWeekly}${h.unit || ''}` : (h.type === 'binary_check' ? `${h.targetWeeklyDays}d` : `~${h.targetCenter}`))}</span>
-              ${isReminder ? '<span class="text-[7.5px] text-amber-500 font-mono font-bold">(rec)</span>' : ''}
+              ${isReminder ? '<span class="text-[7.5px] text-theme-warning font-mono font-bold">(rec)</span>' : ''}
             </div>
           </td>`;
 
@@ -3143,7 +1605,7 @@
                   hRow += `
                     <td class="py-1.5 px-0.5 ${colClass} align-middle text-center">
                       <div class="flex flex-col items-center justify-center">
-                        <button type="button" onclick="app.toggleCustomHabitCheck('${h.id}', ${dIdx}, 0)" class="w-6 h-6 min-w-[24px] min-h-[24px] max-w-[24px] max-h-[24px] mx-auto rounded-md border-2 flex items-center justify-center shrink-0 aspect-square transition active:scale-90 cursor-pointer ${isChk ? 'bg-theme-main text-white border-theme-main shadow-xs' : (isLate ? 'border-amber-500 bg-amber-500/20 text-amber-500 ring-2 ring-amber-500/50 dark:text-amber-400' : 'bg-white/90 dark:bg-slate-800 border-stone-400 dark:border-slate-500 text-stone-400 hover:border-theme-main hover:bg-stone-50 dark:hover:bg-slate-700 shadow-2xs')}" title="${slotHour ? 'Hora: ' + slotHour + (isLate ? ' (Atrasado)' : '') : (isChk ? 'Completado' : 'Pendiente')}">
+                        <button type="button" onclick="app.toggleCustomHabitCheck('${h.id}', ${dIdx}, 0)" class="w-6 h-6 min-w-[24px] min-h-[24px] max-w-[24px] max-h-[24px] mx-auto rounded-md border-2 flex items-center justify-center shrink-0 aspect-square transition active:scale-90 cursor-pointer ${isChk ? 'bg-theme-main text-white border-theme-main shadow-xs' : (isLate ? 'border-theme-warning bg-theme-warning-soft text-theme-warning ring-2 ring-theme-warning dark:text-theme-warning' : 'bg-white/90 dark:bg-slate-800 border-stone-400 dark:border-slate-500 text-stone-400 hover:border-theme-main hover:bg-stone-50 dark:hover:bg-slate-700 shadow-2xs')}" title="${slotHour ? 'Hora: ' + slotHour + (isLate ? ' (Atrasado)' : '') : (isChk ? 'Completado' : 'Pendiente')}">
                           ${isChk ? '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : (isLate ? '<span class="text-[11px] font-black leading-none">!</span>' : '')}
                         </button>
                         ${slotHour ? `<span class="text-[7.5px] font-mono text-stone-400 dark:text-slate-400 leading-none block mt-0.5 whitespace-nowrap">${slotHour}</span>` : ''}
@@ -3164,7 +1626,7 @@
                           const isSlotLate = (isRealToday && slotHour && currentHourStr > slotHour && !isSlotChk);
                           return `
                             <div class="flex flex-col items-center">
-                              <button type="button" onclick="app.toggleCustomHabitCheck('${h.id}', ${dIdx}, ${sIdx})" class="${slotBtnSize} border-2 flex items-center justify-center shrink-0 aspect-square transition active:scale-90 cursor-pointer ${isSlotChk ? 'bg-theme-main text-white border-theme-main shadow-xs' : (isSlotLate ? 'border-amber-500 bg-amber-500/20 text-amber-500 ring-1.5 ring-amber-500/50 dark:text-amber-400' : 'bg-white/90 dark:bg-slate-800 border-stone-400 dark:border-slate-500 text-stone-400 hover:border-theme-main hover:bg-stone-50 dark:hover:bg-slate-700 shadow-2xs')}" title="${slotHour ? 'Hora: ' + slotHour + (isSlotLate ? ' (Atrasado)' : '') : 'Bloque ' + (sIdx+1)}">
+                              <button type="button" onclick="app.toggleCustomHabitCheck('${h.id}', ${dIdx}, ${sIdx})" class="${slotBtnSize} border-2 flex items-center justify-center shrink-0 aspect-square transition active:scale-90 cursor-pointer ${isSlotChk ? 'bg-theme-main text-white border-theme-main shadow-xs' : (isSlotLate ? 'border-theme-warning bg-theme-warning-soft text-theme-warning ring-1.5 ring-theme-warning dark:text-theme-warning' : 'bg-white/90 dark:bg-slate-800 border-stone-400 dark:border-slate-500 text-stone-400 hover:border-theme-main hover:bg-stone-50 dark:hover:bg-slate-700 shadow-2xs')}" title="${slotHour ? 'Hora: ' + slotHour + (isSlotLate ? ' (Atrasado)' : '') : 'Bloque ' + (sIdx+1)}">
                                 ${isSlotChk ? '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : (isSlotLate ? '<span class="text-[9px] font-black leading-none">!</span>' : '')}
                               </button>
                               ${slotHour ? `<span class="text-[7.5px] font-mono text-stone-400 dark:text-slate-400 leading-none block mt-0.5 whitespace-nowrap">${slotHour}</span>` : ''}
@@ -3212,7 +1674,7 @@
                 <div class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold bg-stone-200/60 dark:bg-slate-800/80 text-stone-600 dark:text-stone-300 border border-stone-300/80 dark:border-slate-700">
                   <span>${summaryLabel}</span>
                 </div>
-                <div class="text-[7.5px] text-amber-500 font-bold uppercase tracking-wider mt-0.5">Recordatorio</div>
+                <div class="text-[7.5px] text-theme-warning font-bold uppercase tracking-wider mt-0.5">Recordatorio</div>
               </td>
             `;
           } else {
@@ -3223,7 +1685,7 @@
             `;
           }
 
-          return `<tr class="${isReminder ? 'bg-amber-500/[0.02] hover:bg-amber-500/[0.04]' : 'bg-theme-main/[0.02] hover:bg-theme-main/[0.05]'} transition-colors">${hRow}</tr>`;
+          return `<tr class="${isReminder ? 'bg-theme-warning-soft/[0.02] hover:bg-theme-warning-soft/[0.04]' : 'bg-theme-main/[0.02] hover:bg-theme-main/[0.05]'} transition-colors">${hRow}</tr>`;
         }
 
         // 1. Hábitos métricos: juntos directamente con los módulos base sin cabecera separadora
@@ -3235,9 +1697,9 @@
         if (reminderHabits.length > 0) {
           rowsHtml += `
             <tr class="border-t-2 border-dashed border-stone-300 dark:border-slate-700/80 bg-stone-100/60 dark:bg-slate-800/50">
-              <td colspan="9" class="py-1.5 px-2.5 text-left font-bold text-[9px] tracking-wider text-amber-500 uppercase">
+              <td colspan="9" class="py-1.5 px-2.5 text-left font-bold text-[9px] tracking-wider text-theme-warning uppercase">
                 <div class="flex items-center gap-1.5">
-                  <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                  <span class="w-1.5 h-1.5 rounded-full bg-theme-warning-soft"></span>
                   <span>Recordatorios & Tareas Rutinarias (Sin impacto en Score)</span>
                 </div>
               </td>
@@ -3251,214 +1713,6 @@
         tbody.innerHTML = rowsHtml || `<tr><td colspan="9" class="py-4 text-center text-xs text-stone-400 italic">No hay módulos ni hábitos activos. Activa alguno en Metas y Horario.</td></tr>`;
       }
 
-      function renderQuickExpensesUI() {
-        const w = getActiveWeek();
-        const chipsEl = document.getElementById('quickExpenseChips');
-        if (chipsEl) {
-          chipsEl.innerHTML = (state.dictionary.frequentConcepts || []).map(c => `
-            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg subpanel-bg border text-xs">
-              <button onclick="app.fillQuickConcept('${c}')" class="font-medium">${c}</button>
-              <button onclick="app.removeFrequentConcept('${c}')" class="text-slate-400 hover:text-rose-400 font-bold ml-1">✕</button>
-            </span>
-          `).join('');
-        }
-
-        const catSelect = document.getElementById('quickCategory');
-        if (catSelect) {
-          catSelect.innerHTML = (state.financeSettings.customCategories || []).map(c => `<option value="${c.emoji} ${c.name}">${c.emoji} ${c.name}</option>`).join('');
-        }
-
-        const daySelect = document.getElementById('quickDaySelect');
-        if (daySelect) {
-          const todayIdx = (new Date().getDay() + 6) % 7;
-          daySelect.innerHTML = DAYS.map((d, i) => `<option value="${i}" ${i === todayIdx ? 'selected' : ''}>${d}</option>`).join('');
-        }
-
-        const recentBox = document.getElementById('quickRecentExpenses');
-        if (recentBox) {
-          const recentExpenses = [...w.expenses].reverse().slice(0, 5);
-          if (recentExpenses.length === 0) {
-            recentBox.innerHTML = `<span class="text-[11px] text-stone-400 dark:text-slate-500 italic block py-2 text-center">Sin movimientos registrados esta semana.</span>`;
-          } else {
-            recentBox.innerHTML = recentExpenses.map(e => {
-              const emoji = (e.category || '📦').split(' ')[0] || '📦';
-              const cleanCategory = (e.category || '').replace(/^[^\s]+\s*/, '');
-              return `
-                <div data-expense-id="${e.id}" oncontextmenu="app.openExpenseActionsMenu(event, '${e.id}'); return false;" class="hairline-row flex items-center justify-between text-xs py-1.5 px-1 hover:bg-stone-200/40 dark:hover:bg-slate-800/40 rounded-lg transition cursor-pointer">
-                  <div class="flex items-center gap-2 truncate min-w-0">
-                    <span class="px-1.5 py-0.5 rounded font-mono font-bold text-[10px] bg-stone-200 dark:bg-slate-800 text-stone-700 dark:text-slate-300 border border-stone-300 dark:border-slate-700 shrink-0">${DAYS[e.dayIndex] || 'LUN'}</span>
-                    <span class="emoji-sticker text-[11px] shrink-0">${emoji}</span>
-                    <span class="font-bold text-stone-900 dark:text-white truncate">${escapeHtml(e.concept)}</span>
-                    ${cleanCategory ? `<span class="text-[10px] text-stone-400 dark:text-slate-500 truncate hidden sm:inline">• ${cleanCategory}</span>` : ''}
-                  </div>
-                  <div class="flex items-center gap-2.5 shrink-0 ml-2">
-                    <span class="font-mono font-extrabold text-theme-accent">${Number(e.amount).toFixed(2)} €</span>
-                    <div class="hairline-actions flex items-center gap-1">
-                      <button onclick="app.openEditExpenseModal('${e.id}')" class="p-1 rounded text-stone-400 hover:text-theme-main transition" title="Editar gasto">
-                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                      </button>
-                      <button onclick="app.deleteExpense('${e.id}')" class="p-1 rounded text-stone-400 hover:text-rose-400 transition" title="Eliminar gasto">✕</button>
-                      <button type="button" onclick="app.openExpenseActionsMenu(event, '${e.id}')" oncontextmenu="app.openExpenseActionsMenu(event, '${e.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
-                    </div>
-                  </div>
-                </div>
-              `;
-            }).join('');
-          }
-        }
-        renderDockExpenseUI();
-      }
-
-      function findLearnedCategoryForConcept(concept) {
-        if (!concept || !concept.trim()) return null;
-        const norm = concept.trim().toLowerCase();
-        const counts = {};
-        Object.values(state.weeks || {}).forEach(w => {
-          (w?.expenses || []).forEach(e => {
-            const cNorm = (e.concept || '').trim().toLowerCase();
-            if (cNorm === norm && e.category) {
-              const cat = e.category.trim();
-              counts[cat] = (counts[cat] || 0) + 1;
-            }
-          });
-        });
-
-        // Si no hay coincidencia exacta, buscar si algún gasto previo contiene la palabra o viceversa
-        if (Object.keys(counts).length === 0) {
-          Object.values(state.weeks || {}).forEach(w => {
-            (w?.expenses || []).forEach(e => {
-              const cNorm = (e.concept || '').trim().toLowerCase();
-              if (cNorm && e.category && (cNorm.includes(norm) || norm.includes(cNorm))) {
-                const cat = e.category.trim();
-                counts[cat] = (counts[cat] || 0) + 1;
-              }
-            });
-          });
-        }
-
-        let bestCat = null;
-        let maxCount = 0;
-        for (const [cat, cnt] of Object.entries(counts)) {
-          if (cnt > maxCount) {
-            maxCount = cnt;
-            bestCat = cat;
-          }
-        }
-        return bestCat;
-      }
-
-      function applyLearnedCategoryToSelect(selectEl, learnedCat) {
-        if (!selectEl || !learnedCat) return false;
-        const learnedClean = learnedCat.replace(/^[^\s]+\s*/, '').trim().toLowerCase();
-        const learnedFull = learnedCat.trim().toLowerCase();
-
-        for (let i = 0; i < selectEl.options.length; i++) {
-          const opt = selectEl.options[i];
-          const optVal = opt.value.trim().toLowerCase();
-          const optText = opt.textContent.trim().toLowerCase();
-          const optClean = optVal.replace(/^[^\s]+\s*/, '').trim();
-
-          if (optVal === learnedFull || optText === learnedFull || optClean === learnedClean || optVal.includes(learnedClean) || learnedClean.includes(optClean)) {
-            selectEl.selectedIndex = i;
-            return true;
-          }
-        }
-        return false;
-      }
-
-      function getMatchingExpenseConcepts(query = '') {
-        const allConceptsMap = new Map();
-        (state.dictionary?.frequentConcepts || []).forEach(c => {
-          if (c && c.trim()) {
-            const trimmed = c.trim();
-            const key = trimmed.toLowerCase();
-            if (!allConceptsMap.has(key)) allConceptsMap.set(key, { concept: trimmed, category: null });
-          }
-        });
-        Object.values(state.weeks || {}).forEach(w => {
-          (w?.expenses || []).forEach(e => {
-            if (e.concept && e.concept.trim()) {
-              const trimmed = e.concept.trim();
-              const key = trimmed.toLowerCase();
-              const cat = e.category || null;
-              if (!allConceptsMap.has(key)) {
-                allConceptsMap.set(key, { concept: trimmed, category: cat });
-              } else if (cat && !allConceptsMap.get(key).category) {
-                allConceptsMap.get(key).category = cat;
-              }
-            }
-          });
-        });
-        const allConcepts = Array.from(allConceptsMap.values());
-        const q = (query || '').trim().toLowerCase();
-        return q ? allConcepts.filter(item => item.concept.toLowerCase().includes(q)) : allConcepts.slice(0, 10);
-      }
-
-      function renderDockExpenseDaySummary(dayIdxOverride) {
-        const listEl = document.getElementById('dockExpenseDaySummaryList');
-        const totalEl = document.getElementById('dockExpenseDayTotalBadge');
-        const titleEl = document.getElementById('dockExpenseDaySummaryTitle');
-        const daySel = document.getElementById('dockExpenseDay');
-        const dIdx = (typeof dayIdxOverride === 'number' && !isNaN(dayIdxOverride))
-          ? dayIdxOverride
-          : (daySel && daySel.value !== '' ? parseInt(daySel.value, 10) : ((state.ui && typeof state.ui.lastExpenseDayIdx === 'number') ? state.ui.lastExpenseDayIdx : (new Date().getDay() + 6) % 7));
-
-        const w = getActiveWeek();
-        const dayExps = (w && Array.isArray(w.expenses) ? w.expenses : []).filter(e => Number(e.dayIndex) === dIdx);
-        const dayTotal = dayExps.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-
-        if (titleEl) titleEl.textContent = `Gastos del ${DAYS[dIdx] || 'día'} (${dayExps.length})`;
-        if (totalEl) totalEl.textContent = `${dayTotal.toFixed(2).replace('.', ',')} €`;
-        if (!listEl) return;
-
-        if (dayExps.length === 0) {
-          listEl.innerHTML = `<div class="text-[10.5px] text-stone-400 dark:text-slate-500 italic py-1">Sin gastos aún en ${DAYS[dIdx] || 'este día'}.</div>`;
-          return;
-        }
-        listEl.innerHTML = dayExps.slice().reverse().map(e => `
-          <div class="flex items-center justify-between gap-2 px-2 py-1 rounded-lg panel-bg border border-theme/20 text-[10.5px]">
-            <div class="min-w-0">
-              <span class="font-semibold text-stone-800 dark:text-slate-200 truncate block">${escapeHtml(e.concept || 'Gasto')}</span>
-              <span class="text-[9.5px] text-stone-400 truncate block">${escapeHtml(String(e.category || '').replace(/^[^\s]+\s*/, ''))}</span>
-            </div>
-            <span class="font-mono font-bold text-stone-900 dark:text-white shrink-0">${Number(e.amount).toFixed(2)} €</span>
-          </div>
-        `).join('');
-      }
-
-      function renderDockExpenseUI(filterQuery = '') {
-        const catSelect = document.getElementById('dockExpenseCategory');
-        if (catSelect) {
-          catSelect.innerHTML = (state.financeSettings.customCategories || []).map(c => `<option value="${c.emoji} ${c.name}">${c.emoji} ${c.name}</option>`).join('');
-        }
-        const daySelect = document.getElementById('dockExpenseDay');
-        const defaultDayIdx = (state.ui && typeof state.ui.lastExpenseDayIdx === 'number' && state.ui.lastExpenseDayIdx >= 0 && state.ui.lastExpenseDayIdx <= 6)
-          ? state.ui.lastExpenseDayIdx
-          : ((new Date().getDay() + 6) % 7);
-        if (daySelect) {
-          daySelect.innerHTML = DAYS.map((d, i) => `<option value="${i}" ${i === defaultDayIdx ? 'selected' : ''}>${d}</option>`).join('');
-        }
-        const chipsBox = document.getElementById('dockExpenseChips');
-        if (chipsBox) {
-          const filtered = getMatchingExpenseConcepts(filterQuery);
-          const q = (filterQuery || '').trim();
-
-          if (filtered.length === 0) {
-            chipsBox.innerHTML = q ? `<span class="text-[10px] text-stone-400 dark:text-slate-500 italic py-0.5">Sin coincidencias previas (se creará "${escapeHtml(filterQuery)}")</span>` : '';
-          } else {
-            chipsBox.innerHTML = filtered.slice(0, 8).map(item => {
-              const c = item.concept;
-              const catLabel = item.category ? `<span class="opacity-60 text-[9px] ml-1">(${escapeHtml(item.category.replace(/^[^\s]+\s*/, ''))})</span>` : '';
-              return `
-                <button type="button" onclick="app.fillDockExpenseConcept('${escapeHtml(c)}')" class="inline-flex items-center px-2 py-0.5 rounded-md subpanel-bg border text-[11px] hover:border-theme-main font-medium transition active:scale-95 text-stone-700 dark:text-slate-300">
-                  <span>${escapeHtml(c)}</span>${catLabel}
-                </button>
-              `;
-            }).join('');
-          }
-        }
-        renderDockExpenseDaySummary(defaultDayIdx);
-      }
 
       function renderPomodoroUI() {
         const p = state.pomo;
@@ -3567,7 +1821,7 @@
           const dockPill = document.getElementById('dockPomoPill');
           if (p.isRunning) {
             if (dockPing) dockPing.classList.remove('hidden');
-            if (dockDot) dockDot.className = 'relative inline-flex rounded-full h-2 w-2 bg-emerald-400';
+            if (dockDot) dockDot.className = 'relative inline-flex rounded-full h-2 w-2 bg-theme-positive-soft';
             if (dockPill) dockPill.classList.add('pomo-pulse');
           } else {
             if (dockPing) dockPing.classList.add('hidden');
@@ -3584,551 +1838,6 @@
 
         if (p.isRunning) document.title = `${timeStr} • ${p.selectedSubject}`;
         else document.title = `Centro de Control Personal`;
-      }
-
-      function getUrgencyBadge(dateStr, timeStr, isDone = false) {
-        if (!dateStr && !timeStr) return '';
-        const tSuffix = timeStr ? ` ${escapeHtml(timeStr)}` : '';
-        if (isDone) {
-          return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[9px] bg-theme-accent-soft text-theme-accent border border-theme-accent/40 font-medium opacity-80"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg><span>${dateStr ? dateStr : ''}${tSuffix}</span></span>`;
-        }
-        if (!dateStr) {
-          return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono font-bold text-[9px] bg-slate-800 text-slate-300 border border-slate-700"><svg class="w-2.5 h-2.5 text-stone-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><span>${escapeHtml(timeStr)}</span></span>`;
-        }
-        const now = new Date();
-        const todayZero = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        const [y, m, d] = dateStr.split('-').map(Number);
-        const targetZero = new Date(y, m - 1, d);
-        const diffDays = Math.round((targetZero - todayZero) / 86400000);
-
-        // Si es hoy pero tiene hora límite y ya pasó la hora
-        let isPastTimeToday = false;
-        if (diffDays === 0 && timeStr) {
-          const [th, tm] = timeStr.split(':').map(Number);
-          if (!isNaN(th)) {
-            const targetTime = new Date(y, m - 1, d, th, isNaN(tm) ? 0 : tm, 0, 0);
-            if (now.getTime() > targetTime.getTime()) {
-              isPastTimeToday = true;
-            }
-          }
-        }
-
-        if (diffDays < 0 || isPastTimeToday) {
-          const label = isPastTimeToday ? `Atrasada hoy (${escapeHtml(timeStr)})` : `Atrasada (${dateStr}${tSuffix})`;
-          return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono font-bold text-[9px] bg-theme-accent text-white shadow-xs"><span class="w-1.5 h-1.5 rounded-full bg-white animate-ping"></span><span>${label}</span></span>`;
-        } else if (diffDays === 0) {
-          return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono font-bold text-[9px] bg-theme-accent text-white animate-pulse"><span class="w-1.5 h-1.5 rounded-full bg-white"></span><span>¡Vence Hoy!${tSuffix}</span></span>`;
-        } else if (diffDays === 1) {
-          return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono font-bold text-[9px] bg-theme-accent-soft text-theme-accent border border-theme-accent/40"><span class="w-1.5 h-1.5 rounded-full bg-theme-accent"></span><span>Mañana${tSuffix}</span></span>`;
-        } else if (diffDays <= 7) {
-          return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono font-bold text-[9px] bg-theme-soft text-theme-main border border-theme"><svg class="w-2.5 h-2.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>En ${diffDays}d${tSuffix}</span></span>`;
-        } else {
-          return `<span class="inline-flex items-center gap-1 text-[10px] text-stone-500 dark:text-slate-400 font-mono"><svg class="w-2.5 h-2.5 text-stone-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>${dateStr}${tSuffix}</span></span>`;
-        }
-      }
-
-      function findNodeAndParentInTree(nodes, targetId, parent = null) {
-        if (!Array.isArray(nodes)) return null;
-        for (let i = 0; i < nodes.length; i++) {
-          const node = nodes[i];
-          if (node && node.id === targetId) {
-            return { node, parent, array: nodes, index: i };
-          }
-          if (node && Array.isArray(node.children) && node.children.length > 0) {
-            const found = findNodeAndParentInTree(node.children, targetId, node);
-            if (found) return found;
-          }
-        }
-        return null;
-      }
-
-      function getNodePath(nodes, targetId, currentPath = []) {
-        if (!Array.isArray(nodes)) return null;
-        for (const node of nodes) {
-          if (!node) continue;
-          const nextPath = [...currentPath, node.title];
-          if (node.id === targetId) return nextPath;
-          if (Array.isArray(node.children) && node.children.length > 0) {
-            const found = getNodePath(node.children, targetId, nextPath);
-            if (found) return found;
-          }
-        }
-        return null;
-      }
-
-      function isDescendantOf(rootNode, targetId) {
-        if (!rootNode || !Array.isArray(rootNode.children)) return false;
-        for (const child of rootNode.children) {
-          if (child.id === targetId || isDescendantOf(child, targetId)) return true;
-        }
-        return false;
-      }
-
-      function removeNodesByIdsFromTree(nodes, idSet) {
-        if (!Array.isArray(nodes)) return [];
-        return nodes.filter(node => {
-          if (!node) return false;
-          if (idSet.has(node.id)) return false;
-          if (Array.isArray(node.children) && node.children.length > 0) {
-            node.children = removeNodesByIdsFromTree(node.children, idSet);
-          }
-          return true;
-        });
-      }
-
-      function generateDuplicateTitle(title) {
-        if (!title) return 'Copia';
-        const numMatch = title.match(/^(.*?)(\d+)$/);
-        if (numMatch) {
-          const prefix = numMatch[1];
-          const num = parseInt(numMatch[2], 10);
-          return `${prefix}${num + 1}`;
-        }
-        const copyMatch = title.match(/^(.*?)(?: \(Copia(?: (\d+))?\))$/);
-        if (copyMatch) {
-          const base = copyMatch[1];
-          const copyNum = copyMatch[2] ? parseInt(copyMatch[2], 10) + 1 : 2;
-          return `${base} (Copia ${copyNum})`;
-        }
-        return `${title} (Copia)`;
-      }
-
-      function nodeHasDates(node) {
-        if (!node) return false;
-        if (node.date) return true;
-        if (Array.isArray(node.children) && node.children.length > 0) {
-          return node.children.some(c => nodeHasDates(c));
-        }
-        return false;
-      }
-
-      function generateNumberedCopyTitle(title, copyIndex = 1) {
-        if (!title) return `Copia ${copyIndex}`;
-        const numMatch = title.match(/^(.*?)(\d+)$/);
-        if (numMatch) {
-          const prefix = numMatch[1];
-          const num = parseInt(numMatch[2], 10);
-          return `${prefix}${num + copyIndex}`;
-        }
-        const copyMatch = title.match(/^(.*?)(?: \(Copia(?: (\d+))?\))$/);
-        if (copyMatch) {
-          const base = copyMatch[1];
-          const startNum = copyMatch[2] ? parseInt(copyMatch[2], 10) : 1;
-          return `${base} (Copia ${startNum + copyIndex})`;
-        }
-        return copyIndex === 1 ? `${title} (Copia)` : `${title} (Copia ${copyIndex + 1})`;
-      }
-
-      function shiftNodeDates(node, daysShift, adjustWeekend = false) {
-        if (!node || daysShift === 0) return;
-        function shiftDateStr(dateStr) {
-          if (!dateStr || typeof dateStr !== 'string') return dateStr;
-          const parts = dateStr.split('-');
-          if (parts.length !== 3) return dateStr;
-          const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-          if (isNaN(d.getTime())) return dateStr;
-          d.setDate(d.getDate() + daysShift);
-          if (adjustWeekend) {
-            const day = d.getDay();
-            if (day === 6) d.setDate(d.getDate() - 1);
-            else if (day === 0) d.setDate(d.getDate() - 2);
-          }
-          const yyyy = d.getFullYear();
-          const mm = String(d.getMonth() + 1).padStart(2, '0');
-          const dd = String(d.getDate()).padStart(2, '0');
-          return `${yyyy}-${mm}-${dd}`;
-        }
-
-        function walk(item) {
-          if (item.date) {
-            item.date = shiftDateStr(item.date);
-          }
-          item.done = false;
-          if (item.status !== undefined) item.status = 'pending';
-          if (Array.isArray(item.children)) {
-            item.children.forEach(c => walk(c));
-          }
-        }
-
-        walk(node);
-      }
-
-      function deepCloneNodeWithNewIds(node) {
-        const cloned = JSON.parse(JSON.stringify(node));
-        function reId(item, isRoot) {
-          item.id = (item.isContainer ? 'cont_' : (item.children !== undefined ? 'it_' : 'sub_')) + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
-          if (isRoot) {
-            item.title = generateDuplicateTitle(item.title || '');
-          }
-          if (Array.isArray(item.children)) {
-            item.children.forEach(c => reId(c, false));
-          }
-        }
-        reId(cloned, true);
-        return cloned;
-      }
-
-      function isItemOrSubtaskDone(node) {
-        if (!node) return false;
-        if (node.done || node.status === 'done') return true;
-        if (Array.isArray(node.children) && node.children.length > 0) {
-          return node.children.every(child => isItemOrSubtaskDone(child));
-        }
-        return false;
-      }
-
-      function setChildrenStatusCascade(node, isDone) {
-        if (!node) return;
-        node.done = isDone;
-        if (node.status !== undefined) node.status = isDone ? 'done' : 'pending';
-        if (Array.isArray(node.children)) {
-          node.children.forEach(c => setChildrenStatusCascade(c, isDone));
-        }
-      }
-
-      function updateParentsStatusCascade(rootArr, targetId) {
-        const found = findNodeAndParentInTree(rootArr, targetId);
-        if (!found || !found.parent) return;
-        const parent = found.parent;
-        if (Array.isArray(parent.children) && parent.children.length > 0) {
-          const allChildrenDone = parent.children.every(c => c.done || c.status === 'done');
-          if (allChildrenDone) {
-            parent.done = true;
-            if (parent.status !== undefined) parent.status = 'done';
-          } else {
-            parent.done = false;
-            if (parent.status !== undefined) parent.status = 'pending';
-          }
-          updateParentsStatusCascade(rootArr, parent.id);
-        }
-      }
-
-      function countTreeStats(children) {
-        if (!Array.isArray(children) || children.length === 0) {
-          return { total: 0, done: 0, pct: 100 };
-        }
-        const total = children.length;
-        let done = 0;
-        children.forEach(c => {
-          if (isItemOrSubtaskDone(c)) done++;
-        });
-        const pct = total > 0 ? Math.round((done / total) * 100) : 100;
-        return { total, done, pct };
-      }
-
-      function renderSubnotesTree(children, cat, depth = 1) {
-        if (!Array.isArray(children) || children.length === 0) return '';
-
-        // Líneas de hilo con degradado y alternancia de dos tonos según la profundidad
-        const isOdd = depth % 2 === 1;
-        const threadBorderClass = isOdd ? 'subnote-thread-odd' : 'subnote-thread-even';
-
-        return `
-          <div class="space-y-1.5 ${depth === 1 ? 'pt-1.5' : 'pt-1'}">
-            ${children.map(sub => {
-              visibleListItemIds.push(sub.id);
-              const isSelected = selectedListItemIds.has(sub.id);
-              const selectClass = isSelected ? 'ring-2 ring-theme-main bg-theme-soft border-theme-main shadow-sm' : '';
-              const hasSubs = Array.isArray(sub.children) && sub.children.length > 0;
-              const subStats = hasSubs ? countTreeStats(sub.children) : null;
-              const isCollapsed = !!sub.collapsed;
-              const allDone = subStats && subStats.total > 0 && subStats.done === subStats.total;
-
-              return `
-                <div class="pl-3 sm:pl-4 ${threadBorderClass} space-y-1 transition-colors">
-                  <div id="list-item-${sub.id}" data-item-id="${sub.id}" draggable="true" ondragstart="app.handleListDragStart(event, '${cat}', '${sub.id}')" ondragend="app.handleListDragEnd(event)" ondragover="app.handleListDragOver(event, '${cat}', '${sub.id}')" ondragleave="app.handleListDragLeave(event)" ondrop="app.handleListDrop(event, '${cat}', '${sub.id}')" ontouchstart="app.handleListTouchStart(event, '${cat}', '${sub.id}')" ontouchmove="app.handleListTouchMove(event)" ontouchend="app.handleListTouchEnd(event)" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${sub.id}'); return false;" onclick="if(event.target.tagName !== 'BUTTON' && event.target.tagName !== 'INPUT' && (event.ctrlKey || event.metaKey || event.shiftKey || app.isSelectionModeActive())) { app.handleItemCheckboxToggle('${sub.id}', event); }" class="p-1.5 rounded-xl panel-bg border border-stone-200/60 dark:border-slate-800/80 hover:border-theme flex items-center justify-between gap-2 text-[11px] transition shadow-xs draggable-card cursor-pointer ${selectClass}">
-                    <div class="flex items-center gap-1.5 flex-1 min-w-0">
-                      <label class="cursor-pointer flex items-center pr-0.5 shrink-0 ${selectionModeActive || selectedListItemIds.size > 0 ? '' : 'hidden'}" onclick="event.stopPropagation()">
-                        <input type="checkbox" ${isSelected ? 'checked' : ''} onchange="app.handleItemCheckboxToggle('${sub.id}', event)" class="rounded accent-theme-main w-3 h-3 cursor-pointer">
-                      </label>
-                      ${hasSubs ? `
-                        <button type="button" onclick="app.toggleCollapseListNode('${cat}', '${sub.id}')" class="w-4 h-4 rounded hover:bg-stone-200 dark:hover:bg-slate-800 text-stone-400 dark:text-slate-400 hover:text-theme-main transition text-[9px] shrink-0 font-bold flex items-center justify-center leading-none" title="${isCollapsed ? 'Desplegar subnotas' : 'Plegar subnotas'}">
-                          ${isCollapsed ? '▶' : '▼'}
-                        </button>
-                      ` : ''}
-                      <button type="button" onclick="app.toggleSubtaskStatus('${cat}', '${sub.id}')" class="w-4 h-4 rounded-md flex items-center justify-center border transition shrink-0 ${sub.done ? 'bg-theme-main border-theme-main text-white' : 'border-stone-400 dark:border-slate-600 hover:border-theme-main'}" title="${sub.done ? 'Marcar pendiente' : 'Marcar completado'}">
-                        ${sub.done ? '<svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
-                      </button>
-                      <div class="flex-1 min-w-0 flex flex-wrap items-center gap-1.5">
-                        <span class="${sub.done ? 'line-through text-stone-400 dark:text-slate-500' : 'text-stone-800 dark:text-slate-200 font-semibold'} break-words">${escapeHtml(sub.title)}</span>
-                        ${(sub.date || sub.time) ? getUrgencyBadge(sub.date, sub.time, sub.done || sub.status === 'done') : ''}
-                        ${hasSubs ? `
-                          <button type="button" onclick="app.toggleCollapseListNode('${cat}', '${sub.id}')" class="text-[9px] px-1.5 py-0.2 rounded-full font-mono font-bold ${allDone ? 'bg-theme-accent text-white' : (isCollapsed ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/40' : 'bg-theme-soft text-theme-main border border-theme')} shrink-0 hover:scale-105 transition" title="${isCollapsed ? 'Plegado. Clic para desplegar' : 'Desplegado. Clic para plegar'}">
-                            ${isCollapsed ? '▶ ' : ''}${subStats.done}/${subStats.total}
-                          </button>
-                        ` : ''}
-                      </div>
-                    </div>
-                    <!-- Acciones Descongestionadas Atenuadas -->
-                    <div class="flex items-center gap-1 shrink-0 opacity-60 hover:opacity-100 transition">
-                      <button type="button" onclick="app.openAddSubtaskModal('${cat}', '${sub.id}')" class="px-2 py-0.5 rounded-lg bg-theme-soft hover:bg-theme-main hover:text-white border border-theme text-theme-main font-semibold text-[9px] flex items-center gap-0.5 transition" title="Añadir subnota dentro de '${sub.title.replace(/'/g, "\\'")}'"><span>+</span> Subnota</button>
-                      <button type="button" onclick="app.openItemActionsMenu(event, '${cat}', '${sub.id}')" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${sub.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
-                    </div>
-                  </div>
-
-                  <!-- Nivel Siguiente Recursivo si no está plegado -->
-                  ${hasSubs && !isCollapsed ? renderSubnotesTree(sub.children, cat, depth + 1) : ''}
-                </div>
-              `;
-            }).join('')}
-          </div>
-        `;
-      }
-
-      function renderListsTree() {
-        visibleListItemIds = [];
-        const cat = state.ui.listTab || 'entregas';
-        const sort = state.ui.listSort || 'manual';
-        ['entregas', 'notas', 'compras', 'objetivos'].forEach(c => {
-          const btn = document.getElementById(`listTab_${c}`);
-          if (!btn) return;
-          if (c === cat) {
-            btn.className = 'py-1.5 px-1 rounded-lg bg-theme-main text-white font-bold shadow-xs flex items-center justify-center gap-1.5 transition';
-          } else {
-            btn.className = 'py-1.5 px-1 rounded-lg text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-slate-100 flex items-center justify-center gap-1.5 transition';
-          }
-        });
-
-        // Fechas universales habilitadas para todas las pestañas de listas
-        const dateBox = document.getElementById('newListItemDateBox');
-        if (dateBox) dateBox.classList.remove('hidden');
-
-        const sManual = document.getElementById('sortManualBtn');
-        const sDate = document.getElementById('sortDateBtn');
-        const sName = document.getElementById('sortNameBtn');
-        if (sManual && sDate && sName) {
-          sManual.className = sort === 'manual' ? 'font-bold text-theme-main underline underline-offset-2' : 'hover:text-theme-main transition-colors text-stone-500 dark:text-slate-400';
-          sDate.className = sort === 'date' ? 'font-bold text-theme-main underline underline-offset-2' : 'hover:text-theme-main transition-colors text-stone-500 dark:text-slate-400';
-          sName.className = sort === 'name' ? 'font-bold text-theme-main underline underline-offset-2' : 'hover:text-theme-main transition-colors text-stone-500 dark:text-slate-400';
-        }
-
-        let rawItems = [...(state.lists[cat] || [])];
-
-        // Manejo de Barra de Filtro Activo desde Avisos/Hitos
-        const filterBar = document.getElementById('listFilterActiveBar');
-        const filterText = document.getElementById('listFilterActiveText');
-        const activeFilter = state.ui.activeListFilter;
-        let filteredIdsSet = null;
-
-        if (activeFilter && activeFilter.ids && Array.isArray(activeFilter.ids) && activeFilter.ids.length > 0) {
-          filteredIdsSet = new Set(activeFilter.ids);
-          if (filterBar) filterBar.classList.remove('hidden');
-          if (filterText) filterText.textContent = activeFilter.label || `Mostrando ${activeFilter.ids.length} notas seleccionadas`;
-        } else {
-          if (filterBar) filterBar.classList.add('hidden');
-        }
-
-        // Función auxiliar para saber si un nodo o alguno de sus descendientes está en el filtro
-        function nodeMatchesFilter(n) {
-          if (!filteredIdsSet) return true;
-          if (filteredIdsSet.has(n.id)) return true;
-          if (Array.isArray(n.children)) {
-            return n.children.some(c => nodeMatchesFilter(c));
-          }
-          return false;
-        }
-
-        // Separar elementos activos vs completados
-        let activeItems = rawItems.filter(it => it.isContainer || (!it.done && it.status !== 'done' && it.status !== 'completed'));
-        const completedItems = rawItems.filter(it => !it.isContainer && (it.done === true || it.status === 'done' || it.status === 'completed'));
-
-        if (filteredIdsSet) {
-          activeItems = activeItems.filter(it => nodeMatchesFilter(it));
-        }
-
-        // Ordenación de activos: Pinned arriba primero, luego por criterio elegido
-        activeItems.sort((a, b) => {
-          if (a.pinned && !b.pinned) return -1;
-          if (!a.pinned && b.pinned) return 1;
-          if (sort === 'date') {
-            const dtA = ((a.date || '9999-99-99') + ' ' + (a.time || '00:00')).trim();
-            const dtB = ((b.date || '9999-99-99') + ' ' + (b.time || '00:00')).trim();
-            return dtA.localeCompare(dtB);
-          }
-          if (sort === 'name') return a.title.localeCompare(b.title);
-          return 0; // manual
-        });
-
-        const container = document.getElementById('listItemsTree');
-        if (activeItems.length === 0) {
-          container.innerHTML = `<span class="text-slate-400 text-[11px] block text-center py-4">No hay tareas o paquetes activos.</span>`;
-        } else {
-          container.innerHTML = activeItems.map((item, idx) => {
-            visibleListItemIds.push(item.id);
-            const isSelected = selectedListItemIds.has(item.id);
-            const selectClass = isSelected ? 'ring-2 ring-theme-main bg-theme-soft border-theme-main shadow-md' : '';
-            const isPinned = !!item.pinned;
-            const isContainer = !!item.isContainer;
-            const pinClass = isPinned ? 'border-l-4 border-amber-400 bg-amber-500/10' : '';
-
-            // Renderizado de Carpeta / Paquete Permanente
-            if (isContainer) {
-              const children = Array.isArray(item.children) ? item.children : [];
-              const stats = countTreeStats(children);
-              const totalSubs = stats.total;
-              const doneSubs = stats.done;
-              const allDone = totalSubs > 0 && doneSubs === totalSubs;
-              const subPct = stats.pct;
-              const isCollapsed = !!item.collapsed;
-
-              return `
-                <div id="list-item-${item.id}" data-item-id="${item.id}" draggable="true" ondragstart="app.handleListDragStart(event, '${cat}', '${item.id}')" ondragend="app.handleListDragEnd(event)" ondragover="app.handleListDragOver(event, '${cat}', '${item.id}')" ondragleave="app.handleListDragLeave(event)" ondrop="app.handleListDrop(event, '${cat}', '${item.id}')" ontouchstart="app.handleListTouchStart(event, '${cat}', '${item.id}')" ontouchmove="app.handleListTouchMove(event)" ontouchend="app.handleListTouchEnd(event)" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${item.id}'); return false;" onclick="if(event.target.tagName !== 'BUTTON' && event.target.tagName !== 'INPUT' && (event.ctrlKey || event.metaKey || event.shiftKey || app.isSelectionModeActive())) { app.handleItemCheckboxToggle('${item.id}', event); }" class="p-2.5 rounded-xl subpanel-bg border ${pinClass} space-y-2 text-xs shadow-sm draggable-card cursor-pointer ${selectClass}">
-                  <!-- Cabecera de la Carpeta Permanente (Título Máxima Prioridad + •••) -->
-                  <div class="flex items-center justify-between gap-2 border-b border-stone-200/70 dark:border-slate-800/80 pb-1.5">
-                    <div class="flex items-center gap-1.5 flex-1 min-w-0">
-                      <label class="cursor-pointer flex items-center pr-0.5 shrink-0 ${selectionModeActive || selectedListItemIds.size > 0 ? '' : 'hidden'}" onclick="event.stopPropagation()">
-                        <input type="checkbox" ${isSelected ? 'checked' : ''} onchange="app.handleItemCheckboxToggle('${item.id}', event)" class="rounded accent-theme-main w-3.5 h-3.5 cursor-pointer">
-                      </label>
-                      ${totalSubs > 0 ? `
-                        <button type="button" onclick="app.toggleCollapseListNode('${cat}', '${item.id}')" class="w-5 h-5 rounded hover:bg-stone-200 dark:hover:bg-slate-800 text-stone-400 dark:text-slate-400 hover:text-theme-main transition text-xs shrink-0 font-bold flex items-center justify-center leading-none" title="${isCollapsed ? 'Desplegar paquete' : 'Plegar paquete'}">
-                          ${isCollapsed ? '▶' : '▼'}
-                        </button>
-                      ` : ''}
-                      <span class="cursor-pointer text-theme-main shrink-0 flex items-center" onclick="app.toggleCollapseListNode('${cat}', '${item.id}')" title="Plegar/Desplegar">
-                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-                      </span>
-                      <div class="flex-1 min-w-0 flex flex-wrap items-center gap-1.5 cursor-pointer" onclick="app.toggleCollapseListNode('${cat}', '${item.id}')">
-                        <span class="font-extrabold text-stone-900 dark:text-white text-[13px] break-words">${escapeHtml(item.title)}</span>
-                        ${isPinned ? `<span class="inline-flex items-center text-amber-500 shrink-0" title="Nota fijada"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg></span>` : ''}
-                        ${(item.date || item.time) ? getUrgencyBadge(item.date, item.time, allDone) : ''}
-                      </div>
-                    </div>
-                    <!-- Acciones Carpeta Descongestionadas con ••• -->
-                    <div class="flex items-center gap-1 shrink-0 opacity-80 hover:opacity-100 transition">
-                      <button type="button" onclick="app.openAddSubtaskModal('${cat}', '${item.id}')" class="px-2 py-0.5 rounded-lg bg-theme-soft hover:bg-theme-main hover:text-white border border-theme text-theme-main font-bold text-[10px] transition" title="Añadir subnota o entrega a este paquete">+ Subnota</button>
-                      <button type="button" onclick="app.openItemActionsMenu(event, '${cat}', '${item.id}')" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${item.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
-                    </div>
-                  </div>
-
-                  <!-- Estado del paquete y barra de progreso -->
-                  <div class="flex items-center justify-between text-[10px] text-stone-500 dark:text-slate-400">
-                    <span class="font-semibold text-stone-600 dark:text-slate-300">${item.note ? escapeHtml(item.note) : 'Paquete permanente'}</span>
-                    ${allDone ? `
-                      <button type="button" onclick="app.toggleCollapseListNode('${cat}', '${item.id}')" class="px-2 py-0.5 rounded-full bg-theme-accent text-white font-bold font-mono">Al día (${doneSubs}/${totalSubs}) ${isCollapsed ? '▶' : '▼'}</button>
-                    ` : (totalSubs === 0 ? `
-                      <span class="px-2 py-0.5 rounded-full bg-stone-200/60 dark:bg-slate-800 text-stone-500 dark:text-slate-400 font-mono">Sin entregas asignadas</span>
-                    ` : `
-                      <button type="button" onclick="app.toggleCollapseListNode('${cat}', '${item.id}')" class="px-2 py-0.5 rounded-full bg-theme-soft text-theme-main border border-theme font-bold font-mono">${doneSubs}/${totalSubs} (${subPct}%) ${isCollapsed ? '▶' : '▼'}</button>
-                    `)}
-                  </div>
-
-                  ${totalSubs > 0 ? `
-                    <div class="h-1.5 w-full bg-stone-200 dark:bg-slate-900 rounded-full overflow-hidden border border-stone-300/60 dark:border-slate-800">
-                      <div style="width: ${subPct}%" class="h-full bg-theme-main transition-all duration-300"></div>
-                    </div>
-                  ` : ''}
-
-                  <!-- Subtareas / Entregas dentro del Paquete (Recursivo si no está plegado) -->
-                  ${totalSubs > 0 && !isCollapsed ? renderSubnotesTree(children, cat, 1) : ''}
-                </div>
-              `;
-            }
-
-            // Renderizado de Tarea / Nota Normal (con soporte para subnotas recursivas y •••)
-            const children = Array.isArray(item.children) ? item.children : [];
-            const stats = countTreeStats(children);
-            const hasChildren = stats.total > 0;
-            const isCollapsed = !!item.collapsed;
-            const allDone = hasChildren && stats.total > 0 && stats.done === stats.total;
-
-            return `
-              <div id="list-item-${item.id}" data-item-id="${item.id}" draggable="true" ondragstart="app.handleListDragStart(event, '${cat}', '${item.id}')" ondragend="app.handleListDragEnd(event)" ondragover="app.handleListDragOver(event, '${cat}', '${item.id}')" ondragleave="app.handleListDragLeave(event)" ondrop="app.handleListDrop(event, '${cat}', '${item.id}')" ontouchstart="app.handleListTouchStart(event, '${cat}', '${item.id}')" ontouchmove="app.handleListTouchMove(event)" ontouchend="app.handleListTouchEnd(event)" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${item.id}'); return false;" onclick="if(event.target.tagName !== 'BUTTON' && event.target.tagName !== 'INPUT' && (event.ctrlKey || event.metaKey || event.shiftKey || app.isSelectionModeActive())) { app.handleItemCheckboxToggle('${item.id}', event); }" class="p-2.5 rounded-xl subpanel-bg border ${pinClass} space-y-2 text-xs transition shadow-sm draggable-card cursor-pointer ${selectClass}">
-                <div class="flex items-start justify-between gap-2">
-                  <div class="flex items-start gap-1.5 flex-1 min-w-0">
-                    <label class="cursor-pointer flex items-center pr-0.5 pt-0.5 shrink-0 ${selectionModeActive || selectedListItemIds.size > 0 ? '' : 'hidden'}" onclick="event.stopPropagation()">
-                      <input type="checkbox" ${isSelected ? 'checked' : ''} onchange="app.handleItemCheckboxToggle('${item.id}', event)" class="rounded accent-theme-main w-3.5 h-3.5 cursor-pointer">
-                    </label>
-                    ${hasChildren ? `
-                      <button type="button" onclick="app.toggleCollapseListNode('${cat}', '${item.id}')" class="w-4 h-4 rounded hover:bg-stone-200 dark:hover:bg-slate-800 text-stone-400 dark:text-slate-400 hover:text-theme-main transition text-[9px] shrink-0 font-bold flex items-center justify-center leading-none mt-0.5" title="${isCollapsed ? 'Desplegar subnotas' : 'Plegar subnotas'}">
-                        ${isCollapsed ? '▶' : '▼'}
-                      </button>
-                    ` : ''}
-                    <button type="button" onclick="app.toggleListItemStatus('${cat}', '${item.id}')" class="w-4 h-4 rounded-md flex items-center justify-center border transition shrink-0 mt-0.5 ${item.done || item.status === 'done' ? 'bg-theme-main border-theme-main text-white' : 'border-stone-400 dark:border-slate-600 hover:border-theme-main'}" title="${item.done || item.status === 'done' ? 'Marcar pendiente' : 'Marcar completado'}">
-                      ${item.done || item.status === 'done' ? '<svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
-                    </button>
-                    <div class="flex-1 min-w-0">
-                      <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="font-bold text-stone-900 dark:text-white break-words">${escapeHtml(item.title)}</span>
-                        ${isPinned ? `<span class="inline-flex items-center text-amber-500 shrink-0" title="Nota fijada"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg></span>` : ''}
-                        ${(item.date || item.time) ? getUrgencyBadge(item.date, item.time, item.done || item.status === 'done') : ''}
-                        ${hasChildren ? `
-                          <button type="button" onclick="app.toggleCollapseListNode('${cat}', '${item.id}')" class="text-[9px] px-1.5 py-0.2 rounded-full font-mono ${allDone ? 'bg-theme-accent text-white' : (isCollapsed ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/40' : 'bg-theme-soft text-theme-main border border-theme')} font-bold hover:scale-105 transition" title="${isCollapsed ? 'Plegado. Clic para desplegar' : 'Desplegado. Clic para plegar'}">
-                            ${isCollapsed ? '▶ ' : ''}${stats.done}/${stats.total}
-                          </button>
-                        ` : ''}
-                      </div>
-                      ${item.note ? `<div class="text-[10px] text-stone-500 dark:text-slate-400 mt-0.5 leading-tight">${escapeHtml(item.note)}</div>` : ''}
-                    </div>
-                  </div>
-                  <!-- Acciones Tarea con ••• -->
-                  <div class="flex items-center gap-1 shrink-0 opacity-80 hover:opacity-100 transition">
-                    <button type="button" onclick="app.openAddSubtaskModal('${cat}', '${item.id}')" class="px-1.5 py-0.5 rounded-lg bg-theme-soft hover:bg-theme-main hover:text-white border border-theme text-theme-main font-semibold text-[10px] flex items-center gap-0.5 transition" title="Añadir subnota"><span>+</span> Subnota</button>
-                    <button type="button" onclick="app.openItemActionsMenu(event, '${cat}', '${item.id}')" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${item.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
-                  </div>
-                </div>
-
-                <!-- Subnotas dentro del Item (Recursivo si no está plegado) -->
-                ${hasChildren && !isCollapsed ? renderSubnotesTree(children, cat, 1) : ''}
-              </div>
-            `;
-          }).join('');
-        }
-
-        // Sincronización instantánea del banner de hitos con cualquier cambio de listas
-        renderMilestoneWidget();
-
-        // Renderizado del Acordeón de Completadas
-        const compSection = document.getElementById('listCompletedSection');
-        if (completedItems.length === 0) {
-          compSection.classList.add('hidden');
-        } else {
-          compSection.classList.remove('hidden');
-          const isOpen = !!state.ui.completedOpen;
-          document.getElementById('listCompletedTitle').innerHTML = `
-            <svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
-            <span>Completadas (${completedItems.length})</span>
-          `;
-          document.getElementById('listCompletedToggleIcon').textContent = isOpen ? '▲' : '▼';
-          const compTree = document.getElementById('listCompletedTree');
-          if (isOpen) {
-            compTree.classList.remove('hidden');
-            compTree.innerHTML = completedItems.map(item => {
-              visibleListItemIds.push(item.id);
-              const isSelected = selectedListItemIds.has(item.id);
-              const selectClass = isSelected ? 'ring-2 ring-theme-main bg-theme-soft border-theme-main' : '';
-              return `
-                <div data-item-id="${item.id}" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${item.id}'); return false;" onclick="if(event.target.tagName !== 'BUTTON' && event.target.tagName !== 'INPUT' && (event.ctrlKey || event.metaKey || event.shiftKey || app.isSelectionModeActive())) { app.handleItemCheckboxToggle('${item.id}', event); }" class="p-1.5 rounded-lg subpanel-bg border border-slate-800/80 flex items-center justify-between gap-2 text-xs opacity-75 hover:opacity-100 transition cursor-pointer ${selectClass}">
-                  <div class="flex items-center gap-2 flex-1 min-w-0">
-                    <label class="cursor-pointer flex items-center shrink-0 ${selectionModeActive || selectedListItemIds.size > 0 ? '' : 'hidden'}" onclick="event.stopPropagation()">
-                      <input type="checkbox" ${isSelected ? 'checked' : ''} onchange="app.handleItemCheckboxToggle('${item.id}', event)" class="rounded accent-theme-main w-3 h-3 cursor-pointer">
-                    </label>
-                    <button onclick="app.toggleListItemStatus('${cat}', '${item.id}')" class="w-4 h-4 rounded-md flex items-center justify-center bg-theme-main border border-theme-main text-white shrink-0 hover:opacity-90 transition" title="Restaurar tarea">
-                      <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-                    </button>
-                    <div class="truncate line-through text-slate-500 flex-1">
-                      <span class="font-medium">${item.title}</span>
-                      ${(item.date || item.time) ? `<span class="text-[10px] ml-1 opacity-70">(${[item.date, item.time].filter(Boolean).join(' ')})</span>` : ''}
-                    </div>
-                  </div>
-                  <div class="flex items-center gap-1">
-                    <button onclick="app.deleteListItem('${cat}', '${item.id}')" class="text-slate-500 hover:text-theme-accent px-1 font-bold text-xs" title="Borrar definitivamente">✕</button>
-                    <button type="button" onclick="app.openItemActionsMenu(event, '${cat}', '${item.id}')" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${item.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
-                  </div>
-                </div>
-              `;
-            }).join('') + `
-              <div class="pt-1 text-right">
-                <button onclick="app.clearCompletedList('${cat}')" class="text-[10px] text-slate-500 hover:text-theme-accent font-semibold">Vaciar completadas</button>
-              </div>
-            `;
-          } else {
-            compTree.classList.add('hidden');
-          }
-        }
-
-        // Sincronizar visibilidad y conteo de la barra de acciones masivas y mini-calendario de notas
-        updateBulkToolbar();
-        renderNotesMiniCalendar();
       }
 
       // RENDERIZADO POLIMÓRFICO ADAPTATIVO DEL HORARIO SEMANAL
@@ -4300,7 +2009,7 @@
                   <span class="truncate max-w-[120px]">${escapeHtml(item.label)}</span>
                   <span class="w-1.5 h-1.5 rounded-full ${isAct ? 'bg-white' : 'bg-stone-400 dark:bg-slate-600'}"></span>
                 </button>
-                <button type="button" onclick="${deleteFn}" class="pr-2 pl-1 py-1.5 text-xs opacity-60 hover:opacity-100 hover:text-rose-300 transition" title="Eliminar módulo de la plantilla">
+                <button type="button" onclick="${deleteFn}" class="pr-2 pl-1 py-1.5 text-xs opacity-60 hover:opacity-100 hover:text-theme-negative transition" title="Eliminar módulo de la plantilla">
                   ✕
                 </button>
               </div>
@@ -4390,7 +2099,7 @@
                   <span class="text-stone-500 dark:text-slate-400 block text-[10px]">Total Clases Cuatrimestre:</span>
                   <div class="flex items-center gap-1">
                     <input type="number" min="1" value="${info.realTotalClasses}" onchange="app.setSubjectManualTotalClasses('${sub}', this.value)" class="w-16 input-bg border rounded px-1.5 py-0.5 font-mono font-bold text-stone-900 dark:text-white" title="Modificar total de clases del cuatrimestre" />
-                    ${r.manualTotalClasses !== undefined ? `<button onclick="app.resetSubjectManualTotalClasses('${sub}')" class="text-[9px] text-stone-400 hover:text-rose-400" title="Restablecer a cálculo automático">↺</button>` : ''}
+                    ${r.manualTotalClasses !== undefined ? `<button onclick="app.resetSubjectManualTotalClasses('${sub}')" class="text-[9px] text-stone-400 hover:text-theme-negative" title="Restablecer a cálculo automático">↺</button>` : ''}
                   </div>
                 </div>
                 <div class="space-y-1">
@@ -4404,7 +2113,7 @@
                   <span class="text-stone-500 dark:text-slate-400 block text-[10px]">Faltas acumuladas:</span>
                   <div class="flex items-center gap-1">
                     <input type="number" min="0" value="${info.absentTotal}" onchange="app.setSubjectManualAbsentTotal('${sub}', this.value)" class="w-16 input-bg border rounded px-1.5 py-0.5 font-mono font-bold text-theme-accent" title="Modificar faltas acumuladas" />
-                    ${r.manualAbsentTotal !== undefined ? `<button onclick="app.resetSubjectManualAbsentTotal('${sub}')" class="text-[9px] text-stone-400 hover:text-rose-400" title="Restablecer a cómputo de semanas">↺</button>` : ''}
+                    ${r.manualAbsentTotal !== undefined ? `<button onclick="app.resetSubjectManualAbsentTotal('${sub}')" class="text-[9px] text-stone-400 hover:text-theme-negative" title="Restablecer a cómputo de semanas">↺</button>` : ''}
                   </div>
                 </div>
                 <div class="space-y-1">
@@ -4494,29 +2203,29 @@
           const subArg = sub.replace(/'/g, "\\'");
 
           return `
-            <div data-subject-id="${subArg}" oncontextmenu="app.openSubjectActionsMenu(event, '${subArg}'); return false;" class="p-3 rounded-xl subpanel-bg border border-stone-200/80 dark:border-slate-800/80 space-y-2 text-xs hover:border-blue-500/50 transition shadow-xs cursor-pointer">
+            <div data-subject-id="${subArg}" oncontextmenu="app.openSubjectActionsMenu(event, '${subArg}'); return false;" class="p-3 rounded-xl subpanel-bg border border-stone-200/80 dark:border-slate-800/80 space-y-2 text-xs hover:border-theme transition shadow-xs cursor-pointer">
               <div class="flex items-center justify-between gap-1">
                 <span class="font-bold text-stone-900 dark:text-white truncate text-xs" title="${safeSub}">${safeSub}</span>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  <button type="button" onclick="app.promptSetSubjectStudyHours('${subArg}')" class="font-mono font-black text-sm text-theme-main dark:text-blue-400 hover:underline cursor-pointer" title="Editar cifra exacta manualmente">${formatHoursToHMin(displayedHrs)}</button>
+                  <button type="button" onclick="app.promptSetSubjectStudyHours('${subArg}')" class="font-mono font-black text-sm text-theme-main dark:text-theme-main hover:underline cursor-pointer" title="Editar cifra exacta manualmente">${formatHoursToHMin(displayedHrs)}</button>
                   <button type="button" onclick="app.openSubjectActionsMenu(event, '${subArg}')" oncontextmenu="app.openSubjectActionsMenu(event, '${subArg}'); return false;" class="w-5 h-5 rounded subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-[10px] transition shadow-xs" title="Más opciones">•••</button>
                 </div>
               </div>
               <div class="flex items-center justify-between text-[10px] text-stone-500 dark:text-slate-400">
                 <span>Semana: <strong class="text-stone-800 dark:text-slate-200 font-mono">${formatHoursToHMin(curWeekHrs)}</strong></span>
-                <span>Histórico: <strong class="text-emerald-600 dark:text-emerald-400 font-mono">${formatHoursToHMin(curGlobalHrs)}</strong></span>
+                <span>Histórico: <strong class="text-theme-positive dark:text-theme-positive font-mono">${formatHoursToHMin(curGlobalHrs)}</strong></span>
               </div>
               <div class="flex items-center justify-between gap-1 pt-1.5 border-t border-stone-200/60 dark:border-slate-800/80">
                 <div class="flex items-center gap-1">
-                  <button type="button" onclick="app.adjustSubjectStudyHours('${subArg}', -1.0)" class="px-1.5 py-0.5 rounded subpanel-bg border hover:border-rose-500 text-rose-500 dark:text-rose-400 font-mono font-bold text-[10px] transition" title="Restar 1 hora a esta semana">-1h</button>
-                  <button type="button" onclick="app.adjustSubjectStudyHours('${subArg}', -0.5)" class="px-1.5 py-0.5 rounded subpanel-bg border hover:border-rose-500 text-rose-500 dark:text-rose-400 font-mono font-bold text-[10px] transition" title="Restar 0.5 horas a esta semana">-0.5h</button>
+                  <button type="button" onclick="app.adjustSubjectStudyHours('${subArg}', -1.0)" class="px-1.5 py-0.5 rounded subpanel-bg border hover:border-theme-negative text-theme-negative dark:text-theme-negative font-mono font-bold text-[10px] transition" title="Restar 1 hora a esta semana">-1h</button>
+                  <button type="button" onclick="app.adjustSubjectStudyHours('${subArg}', -0.5)" class="px-1.5 py-0.5 rounded subpanel-bg border hover:border-theme-negative text-theme-negative dark:text-theme-negative font-mono font-bold text-[10px] transition" title="Restar 0.5 horas a esta semana">-0.5h</button>
                 </div>
-                <button type="button" onclick="app.promptSetSubjectStudyHours('${subArg}')" class="px-1.5 py-0.5 rounded subpanel-bg border hover:border-blue-400 text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white font-mono text-[10px] transition" title="Editar cifra exacta manualmente">
+                <button type="button" onclick="app.promptSetSubjectStudyHours('${subArg}')" class="px-1.5 py-0.5 rounded subpanel-bg border hover:border-theme text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white font-mono text-[10px] transition" title="Editar cifra exacta manualmente">
                   <svg class="w-3 h-3 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                 </button>
                 <div class="flex items-center gap-1">
-                  <button type="button" onclick="app.adjustSubjectStudyHours('${subArg}', 0.5)" class="px-1.5 py-0.5 rounded subpanel-bg border hover:border-emerald-500 text-emerald-600 dark:text-emerald-400 font-mono font-bold text-[10px] transition" title="Sumar 0.5 horas a esta semana">+0.5h</button>
-                  <button type="button" onclick="app.adjustSubjectStudyHours('${subArg}', 1.0)" class="px-1.5 py-0.5 rounded subpanel-bg border hover:border-emerald-500 text-emerald-600 dark:text-emerald-400 font-mono font-bold text-[10px] transition" title="Sumar 1 hora a esta semana">+1h</button>
+                  <button type="button" onclick="app.adjustSubjectStudyHours('${subArg}', 0.5)" class="px-1.5 py-0.5 rounded subpanel-bg border hover:border-theme-positive text-theme-positive dark:text-theme-positive font-mono font-bold text-[10px] transition" title="Sumar 0.5 horas a esta semana">+0.5h</button>
+                  <button type="button" onclick="app.adjustSubjectStudyHours('${subArg}', 1.0)" class="px-1.5 py-0.5 rounded subpanel-bg border hover:border-theme-positive text-theme-positive dark:text-theme-positive font-mono font-bold text-[10px] transition" title="Sumar 1 hora a esta semana">+1h</button>
                 </div>
               </div>
             </div>
@@ -4649,7 +2358,7 @@
               <div class="min-w-0 flex-1">
                 <div class="font-bold text-stone-900 dark:text-white text-xs truncate">${safeSub}</div>
                 <div class="flex items-center gap-3 text-[10px] text-stone-500 dark:text-slate-400 mt-0.5">
-                  <span>Semana: <strong class="text-theme-main dark:text-blue-400 font-mono font-bold">${formatHoursToHMin(curWeekHrs)}</strong></span>
+                  <span>Semana: <strong class="text-theme-main dark:text-theme-main font-mono font-bold">${formatHoursToHMin(curWeekHrs)}</strong></span>
                   <span>Histórico: <strong class="text-theme-main font-mono font-bold">${formatHoursToHMin(curGlobalHrs)}</strong></span>
                 </div>
               </div>
@@ -4841,10 +2550,10 @@
           const color = getScoreColor(p.pct);
           const barWidth = Math.min(100, Math.max(0, p.pct));
           const badgeStatus = p.isMet
-            ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg><span>Cumplido</span></span>'
+            ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-theme-positive-soft text-theme-positive dark:text-theme-positive border border-theme-positive"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg><span>Cumplido</span></span>'
             : (p.pct >= 50
-              ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30"><span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span><span>En progreso</span></span>'
-              : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span><span>Pendiente</span></span>');
+              ? '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-theme-warning-soft text-theme-warning dark:text-theme-warning border border-theme-warning"><span class="w-1.5 h-1.5 rounded-full bg-theme-warning-soft"></span><span>En progreso</span></span>'
+              : '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-theme-negative-soft text-theme-negative dark:text-theme-negative border border-theme-negative"><span class="w-1.5 h-1.5 rounded-full bg-theme-negative-soft"></span><span>Pendiente</span></span>');
 
           return `
             <div class="p-3 rounded-xl subpanel-bg border border-stone-200/80 dark:border-slate-800/80 space-y-2 hover:border-stone-400 dark:hover:border-slate-700 transition shadow-xs">
@@ -4858,7 +2567,7 @@
                 </div>
                 <div class="flex items-center gap-2">
                   ${badgeStatus}
-                  <button type="button" onclick="${p.actionFn}" class="px-2 py-1 rounded-lg subpanel-bg border hover:border-blue-500 text-stone-700 dark:text-slate-200 hover:text-blue-500 font-bold text-[10px] transition shrink-0">
+                  <button type="button" onclick="${p.actionFn}" class="px-2 py-1 rounded-lg subpanel-bg border hover:border-theme text-stone-700 dark:text-slate-200 hover:text-theme-main font-bold text-[10px] transition shrink-0">
                     ${p.actionLabel}
                   </button>
                 </div>
@@ -4897,10 +2606,10 @@
         const badgeEl = document.getElementById('modalKpi3TargetBadge');
         if (badgeEl) {
           if (globalPct >= 85) {
-            badgeEl.className = 'text-[10px] px-2 py-0.5 rounded font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 flex items-center gap-1';
+            badgeEl.className = 'text-[10px] px-2 py-0.5 rounded font-bold bg-theme-positive-soft text-theme-positive dark:text-theme-positive border border-theme-positive flex items-center gap-1';
             badgeEl.innerHTML = '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> En objetivo (≥ 85%)';
           } else {
-            badgeEl.className = 'text-[10px] px-2 py-0.5 rounded font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30 flex items-center gap-1';
+            badgeEl.className = 'text-[10px] px-2 py-0.5 rounded font-bold bg-theme-negative-soft text-theme-negative dark:text-theme-negative border border-theme-negative flex items-center gap-1';
             badgeEl.innerHTML = '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg> Bajo mínimo (< 85%)';
           }
         }
@@ -4908,9 +2617,9 @@
         const countsEl = document.getElementById('modalKpi3CountsDetailed');
         if (countsEl) {
           countsEl.innerHTML = `
-            <span class="text-emerald-500 font-bold flex items-center gap-1" title="Asistidas"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> ${pCount}</span>
-            <span class="text-amber-500 font-bold flex items-center gap-1" title="Festivos"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg> ${hCount}</span>
-            <span class="text-rose-500 font-bold flex items-center gap-1" title="Faltas"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> ${aCount}</span>
+            <span class="text-theme-positive font-bold flex items-center gap-1" title="Asistidas"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg> ${pCount}</span>
+            <span class="text-theme-warning font-bold flex items-center gap-1" title="Festivos"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg> ${hCount}</span>
+            <span class="text-theme-negative font-bold flex items-center gap-1" title="Faltas"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> ${aCount}</span>
             <span class="text-slate-400 flex items-center gap-1" title="Pendientes"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/></svg> ${pendCount}</span>
           `;
         }
@@ -4918,9 +2627,9 @@
         const barEl = document.getElementById('modalKpi3GlobalBar');
         if (barEl) {
           barEl.innerHTML = `
-            <div style="width:${(pCount/totalSessions)*100}%" class="bg-emerald-500 h-full"></div>
-            <div style="width:${(hCount/totalSessions)*100}%" class="bg-amber-500 h-full"></div>
-            <div style="width:${(aCount/totalSessions)*100}%" class="bg-rose-500 h-full"></div>
+            <div style="width:${(pCount/totalSessions)*100}%" class="bg-theme-positive-soft h-full"></div>
+            <div style="width:${(hCount/totalSessions)*100}%" class="bg-theme-warning-soft h-full"></div>
+            <div style="width:${(aCount/totalSessions)*100}%" class="bg-theme-negative-soft h-full"></div>
             <div style="width:${(pendCount/totalSessions)*100}%" class="bg-slate-700 h-full"></div>
           `;
         }
@@ -4971,13 +2680,13 @@
           let badgeClass = '';
           let badgeText = '';
           if (c > 2) {
-            badgeClass = 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30';
+            badgeClass = 'bg-theme-positive-soft text-theme-positive dark:text-theme-positive border-theme-positive';
             badgeText = `${c} faltas de margen`;
           } else if (c > 0) {
-            badgeClass = 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30';
+            badgeClass = 'bg-theme-warning-soft text-theme-warning dark:text-theme-warning border-theme-warning';
             badgeText = `¡Solo ${c} falta${c > 1 ? 's' : ''}!`;
           } else {
-            badgeClass = 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30';
+            badgeClass = 'bg-theme-negative-soft text-theme-negative dark:text-theme-negative border-theme-negative';
             badgeText = `Sin margen (${c} restantes)`;
           }
 
@@ -4994,7 +2703,7 @@
                 </div>
                 <div class="flex flex-wrap items-center gap-3 text-[10px] text-stone-500 dark:text-slate-400 mt-1 font-mono">
                   <span>Cuatrimestre: <strong>${cushionInfo.absentTotal} / ${cushionInfo.maxAllowed}</strong> faltas</span>
-                  <span>Esta semana: <strong class="text-emerald-500">${weekPresent} pres</strong>, <strong class="text-rose-500">${weekAbsent} faltas</strong></span>
+                  <span>Esta semana: <strong class="text-theme-positive">${weekPresent} pres</strong>, <strong class="text-theme-negative">${weekAbsent} faltas</strong></span>
                   <span class="text-stone-400 italic font-sans">(${ruleDesc})</span>
                 </div>
               </div>
@@ -5046,9 +2755,9 @@
         const thermoBar = document.getElementById('modalKpi4ThermoBar');
         if (thermoBar) {
           thermoBar.style.width = `${Math.min(100, spendPct)}%`;
-          if (spendPct > 100) thermoBar.className = 'h-full bg-rose-500 transition-all duration-300';
-          else if (spendPct >= 80) thermoBar.className = 'h-full bg-amber-500 transition-all duration-300';
-          else thermoBar.className = 'h-full bg-emerald-500 transition-all duration-300';
+          if (spendPct > 100) thermoBar.className = 'h-full bg-theme-negative-soft transition-all duration-300';
+          else if (spendPct >= 80) thermoBar.className = 'h-full bg-theme-warning-soft transition-all duration-300';
+          else thermoBar.className = 'h-full bg-theme-positive-soft transition-all duration-300';
         }
 
         const catMap = {};
@@ -5146,694 +2855,6 @@
             </div>
           `;
         }).join('');
-      }
-
-      function updateBulkToolbar() {
-        const bar = document.getElementById('bulkActionsToolbar');
-        const badge = document.getElementById('bulkSelectedCountBadge');
-        const btnToggle = document.getElementById('btnToggleSelectModeText');
-        
-        if (badge) badge.textContent = selectedListItemIds.size;
-        if (btnToggle) {
-          btnToggle.textContent = (selectionModeActive || selectedListItemIds.size > 0) ? `Selección (${selectedListItemIds.size})` : 'Seleccionar';
-        }
-        if (bar) {
-          if (selectedListItemIds.size > 0 || selectionModeActive) {
-            bar.classList.remove('hidden');
-          } else {
-            bar.classList.add('hidden');
-          }
-        }
-      }
-
-      // RENDER PESTAÑA 3: FINANZAS PRO
-      function renderTab3() {
-        const w = getActiveWeek();
-        const s = state.financeSettings;
-
-        const finManBtn = document.getElementById('finModeManualBtn');
-        if (finManBtn) finManBtn.className = s.mode === 'manual' ? 'px-2.5 py-1 rounded-lg font-bold bg-theme-main text-white shadow-xs' : 'px-2.5 py-1 rounded-lg font-bold text-slate-400 hover:text-white transition';
-        const finAutoBtn = document.getElementById('finModeAutoBtn');
-        if (finAutoBtn) finAutoBtn.className = s.mode === 'auto' ? 'px-2.5 py-1 rounded-lg font-bold bg-theme-main text-white shadow-xs' : 'px-2.5 py-1 rounded-lg font-bold text-slate-400 hover:text-white transition';
-
-        const manBudInp = document.getElementById('tab3ManualBudgetInput');
-        if (manBudInp) manBudInp.value = s.manualBudget;
-        const monIncInp = document.getElementById('tab3MonthlyIncome');
-        if (monIncInp) monIncInp.value = s.monthlyIncome;
-        const monSavInp = document.getElementById('tab3MonthlySavings');
-        if (monSavInp) monSavInp.value = s.monthlySavingsGoal;
-        const antThInp = document.getElementById('tab3AntThreshold');
-        if (antThInp) antThInp.value = s.antThreshold;
-
-        // Saldo, Meta Mensual de Ahorro y Evolución de Fondo (Hucha)
-        const piggyBal = Number(state.piggyBank.balance) || 0;
-        const piggyBalDisplay = document.getElementById('tab3PiggyBalanceDisplay');
-        if (piggyBalDisplay) piggyBalDisplay.textContent = `${piggyBal.toFixed(2)} €`;
-
-        const savingsGoal = Number(s.monthlySavingsGoal) || 100;
-        const now = new Date();
-        const curYear = now.getFullYear();
-        const curMonth = now.getMonth();
-        const monthDeposits = (state.piggyBank.history || []).filter(h => {
-          const d = new Date(h.date);
-          return d.getFullYear() === curYear && d.getMonth() === curMonth && h.amount > 0;
-        }).reduce((sum, h) => sum + h.amount, 0);
-
-        const goalPct = savingsGoal > 0 ? Math.min(100, Math.round((monthDeposits / savingsGoal) * 100)) : 0;
-        const goalPctEl = document.getElementById('tab3PiggyGoalPct');
-        const progBarEl = document.getElementById('tab3PiggyProgressBar');
-        const monthSavingsEl = document.getElementById('tab3PiggyMonthSavings');
-        const goalTargetEl = document.getElementById('tab3PiggyGoalTarget');
-        const histCountEl = document.getElementById('tab3PiggyHistoryCount');
-        const sparkContainer = document.getElementById('tab3PiggySparkline');
-
-        if (goalPctEl) goalPctEl.textContent = `${goalPct}%`;
-        if (progBarEl) progBarEl.style.width = `${goalPct}%`;
-        if (monthSavingsEl) monthSavingsEl.textContent = `${monthDeposits.toFixed(2)} € acumulados`;
-        if (goalTargetEl) goalTargetEl.textContent = `Meta: ${savingsGoal.toFixed(2)} €`;
-
-        const historyCount = (state.piggyBank.history || []).length;
-        if (histCountEl) histCountEl.textContent = `${historyCount} movimientos`;
-
-        if (sparkContainer) {
-          if (historyCount === 0) {
-            sparkContainer.innerHTML = `<span class="text-[10px] text-slate-500 italic">Sin transacciones registradas</span>`;
-          } else {
-            const recentHist = state.piggyBank.history.slice(-12);
-            let running = piggyBal - recentHist.reduce((acc, h) => acc + h.amount, 0);
-            const points = [];
-            recentHist.forEach(h => {
-              running += h.amount;
-              points.push(running);
-            });
-            if (points.length === 1) points.unshift(points[0]);
-            const minP = Math.min(...points);
-            const maxP = Math.max(...points);
-            const range = maxP - minP || 1;
-            const svgW = 260;
-            const svgH = 36;
-            const pad = 4;
-            const coords = points.map((val, idx) => {
-              const x = pad + (idx / (points.length - 1)) * (svgW - pad * 2);
-              const y = svgH - pad - ((val - minP) / range) * (svgH - pad * 2);
-              return `${x.toFixed(1)},${y.toFixed(1)}`;
-            });
-            const pathD = `M ${coords.join(' L ')}`;
-            const fillD = `M ${coords[0].split(',')[0]},${svgH} L ${coords.join(' L ')} L ${coords[coords.length - 1].split(',')[0]},${svgH} Z`;
-
-            sparkContainer.innerHTML = `
-              <svg class="w-full h-full overflow-visible" viewBox="0 0 ${svgW} ${svgH}" preserveAspectRatio="none">
-                <defs>
-                  <linearGradient id="piggyGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="var(--theme-700)" stop-opacity="0.35"/>
-                    <stop offset="100%" stop-color="var(--theme-700)" stop-opacity="0.0"/>
-                  </linearGradient>
-                </defs>
-                <path d="${fillD}" fill="url(#piggyGrad)"></path>
-                <path d="${pathD}" fill="none" stroke="var(--theme-700)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
-              </svg>
-            `;
-          }
-        }
-
-        // Gastos Fijos Mensuales (Líneas Editoriales Hairline)
-        const fixedContainer = document.getElementById('tab3FixedItemsList');
-        if (state.monthlyFixedItems.length === 0) {
-          fixedContainer.innerHTML = `<span class="text-stone-400 dark:text-slate-500 text-xs py-3 block text-center italic">Sin recibos fijos mensuales.</span>`;
-        } else {
-          fixedContainer.innerHTML = state.monthlyFixedItems.map((item, idx) => `
-            <div class="hairline-row flex items-center justify-between text-xs py-2 px-1 cursor-pointer" oncontextmenu="app.toggleFixedPaid('${item.id}'); return false;">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span class="catalog-idx w-5">${String(idx + 1).padStart(2, '0')}</span>
-                <button onclick="app.toggleFixedPaid('${item.id}')" class="w-4 h-4 rounded flex items-center justify-center transition-all ${item.paid ? 'bg-theme-main text-white' : 'border border-stone-300 dark:border-slate-700 hover:border-theme-main text-transparent'}" title="${item.paid ? 'Marcado como pagado' : 'Pendiente de pago'}">
-                  <svg class="w-3 h-3 stroke-current" viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                </button>
-                <span class="font-bold text-slate-100 dark:text-white truncate ${item.paid ? 'line-through opacity-60' : ''}">${item.name}</span>
-              </div>
-              <div class="flex items-center gap-3 shrink-0">
-                <span class="font-mono font-extrabold text-cyan-500 dark:text-cyan-400">${Number(item.amount).toFixed(2)} €</span>
-                <div class="hairline-actions flex items-center gap-1">
-                  <button onclick="app.deleteFixedItem('${item.id}')" class="p-1 rounded text-stone-400 hover:text-rose-400 transition" title="Eliminar recibo">✕</button>
-                </div>
-              </div>
-            </div>
-          `).join('');
-        }
-
-        const fixedTotal = state.monthlyFixedItems.reduce((acc, it) => acc + (Number(it.amount) || 0), 0);
-        const fixedTotalDisplay = document.getElementById('tab3FixedTotalDisplay');
-        if (fixedTotalDisplay) fixedTotalDisplay.textContent = `${fixedTotal.toFixed(2)} €`;
-
-        // Gastos Semanales (Líneas Editoriales Hairline)
-        const totalSpend = (w.expenses || []).reduce((acc, it) => acc + (Number(it.amount) || 0), 0);
-        const weekTotalSpend = document.getElementById('tab3WeekTotalSpend');
-        if (weekTotalSpend) weekTotalSpend.textContent = `Total Gastado: ${totalSpend.toFixed(2)} € de ${Number(w.budgetLimit).toFixed(2)} €`;
-
-        const expContainer = document.getElementById('tab3ExpensesTableContainer');
-        if (expContainer) {
-          if (w.expenses.length === 0) {
-            expContainer.innerHTML = `<span class="text-stone-400 dark:text-slate-500 text-center block py-4 text-xs italic">No hay gastos en esta semana.</span>`;
-          } else {
-            expContainer.innerHTML = [...w.expenses].reverse().map(e => {
-              const emoji = (e.category || '📦').split(' ')[0] || '📦';
-              return `
-                <div data-expense-id="${e.id}" oncontextmenu="app.openExpenseActionsMenu(event, '${e.id}'); return false;" class="hairline-row flex items-center justify-between text-xs py-2 px-1 cursor-pointer">
-                  <div class="flex items-center gap-2 truncate">
-                    <span class="px-1.5 py-0.5 rounded font-mono font-bold text-[10px] bg-stone-200 dark:bg-slate-800 text-stone-700 dark:text-cyan-300 border border-stone-300 dark:border-slate-700 shrink-0">${DAYS[e.dayIndex] || 'LUN'}</span>
-                    <span class="emoji-sticker text-[11px] shrink-0">${emoji}</span>
-                    <span class="font-bold text-slate-100 dark:text-white truncate">${escapeHtml(e.concept)}</span>
-                    <span class="text-[10px] text-stone-400 dark:text-slate-400 truncate hidden sm:inline">${escapeHtml((e.category || '').replace(/^[^\s]+\s*/, ''))}</span>
-                  </div>
-                  <div class="flex items-center gap-2.5 shrink-0">
-                    <span class="font-mono font-extrabold text-emerald-500 dark:text-emerald-400">${Number(e.amount).toFixed(2)} €</span>
-                    <div class="hairline-actions flex items-center gap-1">
-                      <button onclick="app.openEditExpenseModal('${e.id}')" class="p-1 rounded text-stone-400 hover:text-cyan-400 transition" title="Editar gasto">
-                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                      </button>
-                      <button onclick="app.deleteExpense('${e.id}')" class="p-1 rounded text-stone-400 hover:text-rose-400 transition" title="Eliminar gasto">✕</button>
-                      <button type="button" onclick="app.openExpenseActionsMenu(event, '${e.id}')" oncontextmenu="app.openExpenseActionsMenu(event, '${e.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
-                    </div>
-                  </div>
-                </div>
-              `;
-            }).join('');
-          }
-        }
-
-        // Formulario inline categorías, selector de día y sugerencias frecuentes en Pestaña 3
-        const inlineCat = document.getElementById('tab3InlineCategory');
-        if (inlineCat) {
-          inlineCat.innerHTML = (state.financeSettings.customCategories || []).map(c => `<option value="${c.emoji} ${c.name}">${c.emoji} ${c.name}</option>`).join('');
-        }
-        const inlineDay = document.getElementById('tab3InlineDaySelect');
-        if (inlineDay) {
-          const defDayIdx = (state.ui && typeof state.ui.lastExpenseDayIdx === 'number' && state.ui.lastExpenseDayIdx >= 0 && state.ui.lastExpenseDayIdx <= 6)
-            ? state.ui.lastExpenseDayIdx
-            : ((new Date().getDay() + 6) % 7);
-          inlineDay.innerHTML = DAYS.map((d, i) => `<option value="${i}" ${i === defDayIdx ? 'selected' : ''}>${d}</option>`).join('');
-        }
-
-        if (typeof app.renderTab3ConceptChips === 'function') {
-          app.renderTab3ConceptChips(document.getElementById('tab3InlineConcept')?.value || '');
-        }
-
-        // Gráfica de Distribución de Gastos Diarios por Categoría (Lunes a Domingo)
-        if (typeof renderDailyExpenseChart === 'function') {
-          renderDailyExpenseChart(w, totalSpend);
-        }
-
-        // Analítica Gastos Hormiga por Categoría y Concepto
-        const antTh = Number(s.antThreshold) || 5.0;
-        const antExpenses = (w.expenses || []).filter(e => Number(e.amount) <= antTh);
-        const antSum = antExpenses.reduce((a, b) => a + Number(b.amount), 0);
-        const antBadge = document.getElementById('tab3AntPercentageBadge');
-        if (antBadge) antBadge.textContent = `${antSum.toFixed(2)} € (${totalSpend > 0 ? ((antSum/totalSpend)*100).toFixed(1) : 0}% del gasto)`;
-
-        const antCards = document.getElementById('tab3AntSummaryCards');
-        if (antCards) {
-          antCards.innerHTML = `
-            <div class="p-3 rounded-xl subpanel-bg border">
-              <span class="text-stone-500 dark:text-slate-400 text-[11px]">Micro-pagos Hormiga:</span>
-              <div class="text-xl font-extrabold font-mono text-stone-900 dark:text-white">${antExpenses.length} <span class="text-xs text-stone-500 dark:text-slate-400 font-normal">de ${(w.expenses || []).length} compras</span></div>
-              <div class="text-[10px] text-theme-main font-semibold">${((antExpenses.length / ((w.expenses && w.expenses.length) || 1)) * 100).toFixed(0)}% del volumen total</div>
-            </div>
-            <div class="p-3 rounded-xl subpanel-bg border">
-              <span class="text-stone-500 dark:text-slate-400 text-[11px]">Impacto Económico:</span>
-              <div class="text-xl font-extrabold text-theme-accent font-mono">${antSum.toFixed(2)} €</div>
-              <div class="text-[10px] text-stone-500 dark:text-slate-400">${((antSum / (w.budgetLimit || 1)) * 100).toFixed(1)}% del tope semanal</div>
-            </div>
-            <div class="col-span-2 sm:col-span-1 p-3 rounded-xl subpanel-bg border">
-              <span class="text-stone-500 dark:text-slate-400 text-[11px]">Ticket Promedio Hormiga:</span>
-              <div class="text-xl font-extrabold text-theme-main font-mono">${antExpenses.length > 0 ? (antSum / antExpenses.length).toFixed(2) : '0.00'} €</div>
-              <div class="text-[10px] text-stone-500 dark:text-slate-400">Media por micro-compra</div>
-            </div>
-          `;
-        }
-
-        // 1. Fuga de Dinero por Categoría
-        const catMap = {};
-        antExpenses.forEach(e => {
-          const cat = e.category || 'Otros';
-          if (!catMap[cat]) catMap[cat] = { count: 0, sum: 0 };
-          catMap[cat].count++;
-          catMap[cat].sum += Number(e.amount);
-        });
-
-        const sortedCats = Object.entries(catMap).sort((a, b) => b[1].sum - a[1].sum);
-        const antCategoryEl = document.getElementById('tab3AntCategoryBreakdown');
-        if (antCategoryEl) {
-          antCategoryEl.innerHTML = sortedCats.length === 0 ? `<span class="text-slate-400 text-xs">Sin micro-gastos registrados.</span>` : sortedCats.map(([cat, info]) => {
-            const pct = antSum > 0 ? (info.sum / antSum) * 100 : 0;
-            return `
-              <div class="p-2 rounded-xl subpanel-bg border space-y-1">
-                <div class="flex justify-between items-center text-xs">
-                  <span class="font-bold text-stone-900 dark:text-white">${cat}</span>
-                  <span class="font-mono font-extrabold text-theme-accent">${info.sum.toFixed(2)} € (${pct.toFixed(0)}%)</span>
-                </div>
-                <div class="h-2 w-full bg-slate-900 rounded-full overflow-hidden border border-slate-800">
-                  <div style="width: ${pct}%" class="h-full bg-theme-accent rounded-full"></div>
-                </div>
-              </div>
-            `;
-          }).join('');
-        }
-
-        // 2. Ranking de Conceptos con Insignia de Categoría (Líneas Editoriales Hairline con botón ↗)
-        const conceptRanking = {};
-        antExpenses.forEach(e => {
-          const key = (e.concept || '').trim().toLowerCase();
-          if (!conceptRanking[key]) conceptRanking[key] = { label: e.concept, category: e.category, count: 0, sum: 0 };
-          conceptRanking[key].count++;
-          conceptRanking[key].sum += Number(e.amount);
-        });
-
-        const sortedRanking = Object.values(conceptRanking).sort((a, b) => b.sum - a.sum);
-        const antRankingEl = document.getElementById('tab3AntRanking');
-        if (antRankingEl) {
-          antRankingEl.innerHTML = sortedRanking.length === 0 ? `<span class="text-stone-400 dark:text-slate-500 text-xs py-2 block italic">No hay micro-gastos registrados.</span>` : sortedRanking.map((item, idx) => {
-            const emoji = (item.category || '📦').split(' ')[0] || '📦';
-            return `
-              <div class="hairline-row flex items-center justify-between text-xs py-2 px-1 cursor-pointer" oncontextmenu="app.toggleFixedPaid('${item.id}'); return false;">
-                <div class="flex items-center gap-2.5 truncate">
-                  <span class="catalog-idx w-5">${String(idx + 1).padStart(2, '0')}</span>
-                  <span class="emoji-sticker text-[11px] shrink-0">${emoji}</span>
-                  <span class="font-bold text-slate-100 dark:text-white truncate">${escapeHtml(item.label)}</span>
-                  <span class="px-1.5 py-0.2 rounded font-mono text-[9px] bg-stone-200 dark:bg-slate-800 text-cyan-700 dark:text-cyan-300 font-bold border border-stone-300 dark:border-slate-700 shrink-0">x${item.count}</span>
-                </div>
-                <div class="flex items-center gap-3 shrink-0">
-                  <span class="font-mono font-bold text-rose-500 dark:text-rose-400">${item.sum.toFixed(2)} €</span>
-                  <button type="button" onclick="app.fillTab3Concept('${item.label.replace(/'/g, "\\'")}')" class="w-6 h-6 rounded-full subpanel-bg border border-stone-300 dark:border-slate-700 hover:border-cyan-400 text-stone-400 hover:text-cyan-400 flex items-center justify-center font-bold text-xs transition" title="Registrar otro gasto de este concepto">↗</button>
-                </div>
-              </div>
-            `;
-          }).join('');
-        }
-
-        // Metas de Ahorro Individuales
-        renderSavingsGoals();
-      }
-
-      function renderSavingsGoals() {
-        const container = document.getElementById('tab3SavingsGoalsGrid');
-        if (!container) return;
-        const goals = state.savingsGoals || [];
-
-        if (goals.length === 0) {
-          container.innerHTML = `
-            <div class="col-span-full py-8 text-center border-2 border-dashed border-stone-200 dark:border-slate-800 rounded-2xl">
-              <div class="vector-seal bg-theme-main text-white w-10 h-10 mx-auto mb-2.5 shadow-sm">
-                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg>
-              </div>
-              <p class="font-serif font-bold text-sm text-stone-800 dark:text-slate-200">No tienes metas de ahorro activas</p>
-              <p class="text-xs text-stone-500 dark:text-slate-400 max-w-sm mx-auto mt-1 mb-4">Crea una meta para tu próximo viaje, compra tecnológica, fondo de emergencia o capricho personal.</p>
-              <button type="button" onclick="app.openAddSavingsGoalModal()" class="px-3.5 py-1.5 rounded-xl bg-theme-main text-white font-semibold text-xs shadow-md border border-theme inline-flex items-center gap-1.5 active:translate-y-0.5 transition">
-                <span>+</span> Crear Primera Meta
-              </button>
-            </div>
-          `;
-          return;
-        }
-
-        container.innerHTML = goals.map(g => {
-          const target = Number(g.target) || 0;
-          const saved = Number(g.saved) || 0;
-          const pct = target > 0 ? Math.min(100, Math.round((saved / target) * 100)) : 0;
-          const isCompleted = target > 0 && saved >= target;
-          const remaining = Math.max(0, target - saved);
-
-          const goalIconSvg = isCompleted
-            ? `<div class="vector-seal bg-theme-accent text-white w-6 h-6 shadow-xs shrink-0"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"></polyline></svg></div>`
-            : `<div class="vector-seal bg-theme-main text-white w-6 h-6 shadow-xs shrink-0"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg></div>`;
-
-          return `
-            <div class="p-3.5 rounded-2xl subpanel-bg border border-stone-200 dark:border-slate-800 flex flex-col justify-between gap-3 shadow-xs relative overflow-hidden transition hover:border-theme/60">
-              <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2">
-                    ${goalIconSvg}
-                    <h3 class="font-bold text-sm text-stone-900 dark:text-white truncate" title="${g.title}">${g.title}</h3>
-                  </div>
-                  <span class="text-[10px] text-stone-500 dark:text-slate-400 font-mono mt-0.5 block">
-                    ${isCompleted ? '¡Meta conseguida!' : `Faltan ${remaining.toFixed(2)} €`}
-                  </span>
-                </div>
-                <button type="button" onclick="app.deleteSavingsGoal('${g.id}')" class="p-1 rounded text-stone-400 hover:text-rose-500 transition text-xs" title="Eliminar meta">✕</button>
-              </div>
-
-              <div class="space-y-1.5">
-                <div class="flex items-baseline justify-between text-xs font-mono">
-                  <span class="font-extrabold text-theme-main text-sm">${saved.toFixed(2)} €</span>
-                  <span class="text-stone-500 dark:text-slate-400 font-semibold text-[11px]">/ ${target.toFixed(2)} € (${pct}%)</span>
-                </div>
-                <div class="w-full h-2 rounded-full bg-stone-200 dark:bg-slate-800 overflow-hidden border border-stone-300 dark:border-slate-700">
-                  <div class="h-full bg-theme-main transition-all duration-300 rounded-full" style="width: ${pct}%"></div>
-                </div>
-              </div>
-
-              <div class="flex items-center gap-2 pt-1 border-t border-stone-200/60 dark:border-slate-800/80">
-                <button type="button" onclick="app.openContributeSavingsGoalModal('${g.id}')" class="flex-1 py-1.5 rounded-xl bg-theme-main hover:opacity-95 text-white font-semibold text-xs flex items-center justify-center gap-1 shadow-xs border border-theme active:translate-y-0.5 transition">
-                  <span>±</span> Aportar / Retirar
-                </button>
-              </div>
-            </div>
-          `;
-        }).join('');
-      }
-
-      // COLORES PARA CATEGORÍAS DE FINANZAS (UNIFICADOS A LA PALETA BICOLOR ACTIVA CON MÁXIMO CONTRASTE)
-      function getCategoryColor(cat) {
-        const palKey = ACCENT_PALETTES[state?.themePalette || 'blue_red'] ? state.themePalette : 'blue_red';
-        const pal = ACCENT_PALETTES[palKey] || ACCENT_PALETTES.blue_red;
-        const isDark = (typeof state !== 'undefined' && state?.theme) ? (state.theme === 'dark') : document.documentElement.classList.contains('dark');
-        const colors = isDark ? pal.dark : pal.light;
-
-        // Alternancia de contraste alto: primario profundo, acento vivo, primario suave/medio, acento oscuro, neutro
-        const palette = [
-          colors.theme700,
-          colors.accent,
-          colors.theme500,
-          colors.accentHover,
-          isDark ? '#38BDF8' : '#0369A1',
-          colors.theme900
-        ];
-        if (!cat) return palette[0];
-        let hash = 0;
-        for (let i = 0; i < cat.length; i++) {
-          hash = cat.charCodeAt(i) + ((hash << 5) - hash);
-        }
-        return palette[Math.abs(hash) % palette.length];
-      }
-
-      // RENDER GRÁFICA DE GASTOS DIARIOS POR CATEGORÍA
-      function renderDailyExpenseChart(w, totalSpend) {
-        if (!w) w = getActiveWeek();
-        if (totalSpend === undefined) {
-          totalSpend = (w.expenses || []).reduce((acc, it) => acc + (Number(it.amount) || 0), 0);
-        }
-        const dateRange = getWeekDateRange(w.weekNum);
-        const todayIdx = (new Date().getDay() + 6) % 7;
-        
-        // Datos por día (0 = LUN ... 6 = DOM)
-        const daysData = [0, 1, 2, 3, 4, 5, 6].map(dIdx => {
-          const dayExpenses = (w.expenses || []).filter(e => Number(e.dayIndex) === dIdx);
-          const dayTotal = dayExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
-          
-          const catMap = {};
-          dayExpenses.forEach(e => {
-            const cat = (e.category || '📦 Otros').trim();
-            if (!catMap[cat]) catMap[cat] = { cat, sum: 0, count: 0, items: [] };
-            catMap[cat].sum += Number(e.amount);
-            catMap[cat].count++;
-            catMap[cat].items.push(e);
-          });
-          const catSegments = Object.values(catMap).sort((a, b) => b.sum - a.sum);
-
-          return {
-            dIdx,
-            name: DAYS[dIdx],
-            fullName: DAY_FULL[dIdx],
-            dateNum: dateRange.daysDates ? dateRange.daysDates[dIdx] : null,
-            dayTotal,
-            expenses: dayExpenses,
-            catSegments
-          };
-        });
-
-        // Insignias Pico, Media y Tope Semanal adaptadas a la paleta activa
-        const peakDay = [...daysData].sort((a, b) => b.dayTotal - a.dayTotal)[0];
-        const peakEl = document.getElementById('tab3DailyPeakBadge');
-        if (peakEl) {
-          peakEl.textContent = peakDay && peakDay.dayTotal > 0 ? `Pico: ${peakDay.name} (${peakDay.dayTotal.toFixed(2)}€)` : `Pico: 0.00€`;
-          peakEl.className = 'px-2.5 py-1 rounded-xl bg-theme-accent-soft border border-theme-accent text-theme-accent font-mono font-bold text-[11px]';
-        }
-        const avgEl = document.getElementById('tab3DailyAvgBadge');
-        if (avgEl) {
-          avgEl.textContent = `Media: ${(totalSpend / 7).toFixed(2)}€/d`;
-          avgEl.className = 'px-2.5 py-1 rounded-xl bg-theme-soft border border-theme text-theme-main font-mono font-bold text-[11px]';
-        }
-        const budgetEl = document.getElementById('tab3DailyBudgetBadge');
-        if (budgetEl) {
-          const wTop = w.weeklyLimit || 60;
-          const pct = Math.round((totalSpend / wTop) * 100);
-          budgetEl.textContent = `Tope: ${totalSpend.toFixed(2)} / ${wTop}€ (${pct}%)`;
-          if (pct >= 100) {
-            budgetEl.className = 'px-2.5 py-1 rounded-xl bg-theme-accent-soft border border-theme-accent font-mono font-bold text-theme-accent text-[11px]';
-          } else if (pct >= 80) {
-            budgetEl.className = 'px-2.5 py-1 rounded-xl bg-theme-accent-soft border border-theme-accent font-mono font-bold text-theme-accent text-[11px]';
-          } else {
-            budgetEl.className = 'px-2.5 py-1 rounded-xl bg-theme-soft border border-theme font-mono font-bold text-theme-main text-[11px]';
-          }
-        }
-
-        // Leyenda de Categorías de toda la semana
-        const weekCatMap = {};
-        (w.expenses || []).forEach(e => {
-          const cat = (e.category || '📦 Otros').trim();
-          if (!weekCatMap[cat]) weekCatMap[cat] = { cat, sum: 0, count: 0 };
-          weekCatMap[cat].sum += Number(e.amount);
-          weekCatMap[cat].count++;
-        });
-        const sortedWeekCats = Object.values(weekCatMap).sort((a, b) => b.sum - a.sum);
-        const legendContainer = document.getElementById('tab3DailyCategoryLegend');
-        if (legendContainer) {
-          if (sortedWeekCats.length === 0) {
-            legendContainer.innerHTML = `<span class="text-stone-400 dark:text-slate-500 text-xs italic">No hay gastos registrados en esta semana todavía.</span>`;
-          } else {
-            legendContainer.innerHTML = sortedWeekCats.map(c => {
-              const color = getCategoryColor(c.cat);
-              const pct = totalSpend > 0 ? (c.sum / totalSpend) * 100 : 0;
-              return `
-                <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl subpanel-bg border border-stone-200/80 dark:border-slate-800/80 shadow-sm text-xs">
-                  <span class="w-2.5 h-2.5 rounded-full shrink-0 shadow-sm" style="background-color: ${color}"></span>
-                  <span class="font-bold text-stone-800 dark:text-slate-100">${c.cat}</span>
-                  <span class="font-mono font-extrabold text-theme-accent ml-1">${c.sum.toFixed(2)} €</span>
-                  <span class="text-[10px] text-stone-500 dark:text-slate-400">(${pct.toFixed(0)}%)</span>
-                </div>
-              `;
-            }).join('');
-          }
-        }
-
-        // Gráfico SVG de Barras Apiladas con Acabado Fintech
-        const maxSpend = Math.max(...daysData.map(d => d.dayTotal), 10);
-        let selectedIdx = state.ui.selectedExpenseChartDayIndex;
-        if (selectedIdx === undefined || selectedIdx === null || selectedIdx < 0 || selectedIdx > 6) {
-          selectedIdx = todayIdx;
-          state.ui.selectedExpenseChartDayIndex = selectedIdx;
-        }
-
-        const svgW = 700;
-        const svgH = 225;
-        const chartTop = 36;
-        const baseline = 175;
-        const chartH = baseline - chartTop; // 139
-
-        let svgHtml = `<svg viewBox="0 0 ${svgW} ${svgH}" class="w-full h-auto select-none" xmlns="http://www.w3.org/2000/svg">`;
-        svgHtml += `<defs>`;
-        // Clip paths individuales con esquinas redondeadas pill rx="8"
-        daysData.forEach((d, i) => {
-          const totalBarH = Math.max(10, (d.dayTotal / maxSpend) * chartH);
-          const barW = 50;
-          const xCenter = 62 + i * 94;
-          const xBar = xCenter - (barW / 2);
-          const barY = baseline - totalBarH;
-          svgHtml += `
-            <clipPath id="chart-bar-clip-${i}">
-              <rect x="${xBar}" y="${barY}" width="${barW}" height="${totalBarH}" rx="8" />
-            </clipPath>
-          `;
-        });
-        svgHtml += `</defs>`;
-
-        // Líneas guía horizontales elegantes
-        [0.25, 0.5, 0.75, 1.0].forEach(ratio => {
-          const y = baseline - (ratio * chartH);
-          const val = (ratio * maxSpend).toFixed(0);
-          svgHtml += `
-            <line x1="28" y1="${y}" x2="${svgW - 15}" y2="${y}" stroke="currentColor" stroke-width="0.8" stroke-dasharray="3 3" opacity="0.12" />
-            <text x="25" y="${y + 3}" text-anchor="end" font-size="9" font-family="monospace" fill="currentColor" opacity="0.45">${val}€</text>
-          `;
-        });
-        svgHtml += `<line x1="28" y1="${baseline}" x2="${svgW - 15}" y2="${baseline}" stroke="currentColor" stroke-width="1.2" opacity="0.25" />`;
-
-        // Columnas por día
-        const barW = 50;
-        daysData.forEach((d, i) => {
-          const xCenter = 62 + i * 94;
-          const xBar = xCenter - (barW / 2);
-          const isSelected = (i === selectedIdx);
-          const isToday = (i === todayIdx);
-
-          // Fondo de selección activa
-          if (isSelected) {
-            svgHtml += `
-              <rect x="${xCenter - 43}" y="10" width="86" height="206" rx="14" fill="var(--theme-100)" stroke="var(--theme-700)" stroke-width="1.6" />
-            `;
-          }
-
-          // Pista trasera de la columna (Track Background estilo Fintech)
-          svgHtml += `
-            <rect x="${xBar}" y="${chartTop}" width="${barW}" height="${chartH}" rx="10" fill="currentColor" opacity="0.05" />
-          `;
-
-          // Borde distintivo para HOY
-          if (isToday && !isSelected) {
-            svgHtml += `
-              <rect x="${xBar - 3}" y="${chartTop - 3}" width="${barW + 6}" height="${chartH + 6}" rx="12" fill="none" stroke="var(--theme-accent)" stroke-width="1.2" stroke-dasharray="3 2" opacity="0.75" />
-            `;
-          }
-
-          // Etiqueta superior de importe total del día
-          const totalFill = d.dayTotal > 0 ? (isSelected ? 'var(--theme-700)' : 'currentColor') : 'currentColor';
-          const totalOpacity = d.dayTotal > 0 ? (isSelected ? '1' : '0.85') : '0.35';
-          svgHtml += `
-            <text x="${xCenter}" y="26" text-anchor="middle" font-size="11" font-weight="bold" font-family="monospace" fill="${totalFill}" opacity="${totalOpacity}">
-              ${d.dayTotal > 0 ? d.dayTotal.toFixed(2) + '€' : '0€'}
-            </text>
-          `;
-
-          // Barra apilada con esquinas pill redondeadas o indicador sutil de día sin gastos
-          if (d.dayTotal === 0) {
-            svgHtml += `
-              <circle cx="${xCenter}" cy="${baseline - 10}" r="3.5" fill="currentColor" opacity="0.2" />
-            `;
-          } else {
-            const totalBarH = Math.max(10, (d.dayTotal / maxSpend) * chartH);
-            let currentY = baseline;
-            const barStroke = state.theme === 'dark' ? '#0F172A' : '#FBF9F5';
-            svgHtml += `<g clip-path="url(#chart-bar-clip-${i})">`;
-            d.catSegments.forEach((seg) => {
-              const segH = Math.max(2, (seg.sum / d.dayTotal) * totalBarH);
-              const segY = currentY - segH;
-              currentY = segY;
-              const color = getCategoryColor(seg.cat);
-              svgHtml += `
-                <rect x="${xBar}" y="${segY}" width="${barW}" height="${segH}" fill="${color}" stroke="${barStroke}" stroke-width="1.5" opacity="${isSelected ? '1' : '0.94'}" class="transition-all hover:opacity-100 cursor-pointer">
-                  <title>${d.fullName}: ${seg.cat} - ${seg.sum.toFixed(2)}€ (${((seg.sum/d.dayTotal)*100).toFixed(0)}%)</title>
-                </rect>
-              `;
-            });
-            svgHtml += `</g>`;
-          }
-
-          // Etiquetas de día en la base
-          const dayNameColor = isSelected ? 'var(--theme-700)' : (isToday ? 'var(--theme-accent)' : 'currentColor');
-          const dayNameWeight = (isSelected || isToday) ? 'bold' : 'normal';
-          const dayNameOpacity = (isSelected || isToday) ? '1' : '0.65';
-          const dateStr = d.dateNum ? ` ${d.dateNum}` : '';
-          svgHtml += `
-            <text x="${xCenter}" y="196" text-anchor="middle" font-size="11" font-weight="${dayNameWeight}" fill="${dayNameColor}" opacity="${dayNameOpacity}">
-              ${d.name}${dateStr}
-            </text>
-          `;
-
-          if (isToday) {
-            svgHtml += `
-              <g>
-                <circle cx="${xCenter}" cy="208" r="3" fill="var(--theme-accent)" />
-                <circle cx="${xCenter}" cy="208" r="5" fill="none" stroke="var(--theme-accent)" stroke-width="0.8" opacity="0.6" />
-              </g>
-            `;
-          }
-
-          // Zona interactiva de clic para la columna completa
-          svgHtml += `
-            <rect x="${xCenter - 43}" y="10" width="86" height="206" rx="14" fill="transparent" class="cursor-pointer" onclick="app.selectExpenseChartDay(${i})">
-              <title>Clic para inspeccionar el desglose de ${d.fullName}</title>
-            </rect>
-          `;
-        });
-
-        svgHtml += `</svg>`;
-
-        const chartContainer = document.getElementById('tab3DailyChartSvgContainer');
-        if (chartContainer) {
-          chartContainer.innerHTML = svgHtml;
-        }
-
-        // Render Inspector / Detalle del Día
-        const detailContainer = document.getElementById('tab3DailyDayDetailBox');
-        if (detailContainer) {
-          const selectedDay = daysData[selectedIdx] || daysData[0];
-          const isSelectedToday = (selectedDay.dIdx === todayIdx);
-          const dateDisplay = selectedDay.dateNum ? `(${selectedDay.dateNum})` : '';
-
-          let detailHtml = `
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-              <div class="flex items-center gap-2">
-                <span class="text-sm font-extrabold flex items-center gap-1.5">
-                  <svg class="w-4 h-4 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                  <span>${selectedDay.fullName} ${dateDisplay}</span>
-                </span>
-                ${isSelectedToday ? '<span class="px-2 py-0.5 rounded-full bg-theme-accent-soft border border-theme-accent text-theme-accent font-bold text-[10px]">HOY</span>' : ''}
-              </div>
-              <div class="flex items-center gap-2">
-                <span class="text-xs text-slate-400">Total Día:</span>
-                <span class="font-mono font-extrabold text-sm ${selectedDay.dayTotal > 0 ? 'text-theme-accent' : 'text-theme-main'}">${selectedDay.dayTotal.toFixed(2)} €</span>
-              </div>
-            </div>
-          `;
-
-          if (selectedDay.expenses.length === 0) {
-            detailHtml += `
-              <div class="py-3 text-center text-slate-400 font-medium text-xs flex items-center justify-center gap-2">
-                <span>✨</span> Sin gastos registrados este día. ¡Día de ahorro perfecto! (0.00 €)
-              </div>
-            `;
-          } else {
-            detailHtml += `
-              <div class="space-y-1.5 pt-1">
-                <span class="font-bold text-[11px] block text-slate-300">Gasto por Categorías en ${selectedDay.fullName}:</span>
-                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-                  ${selectedDay.catSegments.map(seg => {
-                    const color = getCategoryColor(seg.cat);
-                    const pct = (seg.sum / selectedDay.dayTotal) * 100;
-                    return `
-                      <div class="p-2 rounded-xl subpanel-bg border space-y-1 shadow-sm">
-                        <div class="flex items-center justify-between text-[11px]">
-                          <div class="flex items-center gap-1.5 truncate">
-                            <span class="w-2.5 h-2.5 rounded-full shrink-0 shadow-sm" style="background-color: ${color}"></span>
-                            <span class="font-bold truncate text-slate-200">${seg.cat}</span>
-                          </div>
-                          <span class="text-[10px] text-slate-400 font-mono">${pct.toFixed(0)}%</span>
-                        </div>
-                        <div class="text-xs font-mono font-extrabold" style="color: ${color}">${seg.sum.toFixed(2)} €</div>
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-              </div>
-
-              <!-- Listado de compras individuales de este día -->
-              <div class="pt-2 border-t space-y-1.5">
-                <span class="font-bold text-[11px] block text-slate-300">Compras registradas (${selectedDay.expenses.length}):</span>
-                <div class="space-y-1 max-h-44 overflow-y-auto pr-1">
-                  ${selectedDay.expenses.map(e => {
-                    const color = getCategoryColor(e.category);
-                    return `
-                      <div class="p-2 rounded-xl subpanel-bg border flex items-center justify-between text-xs hover:border-cyan-500/50 transition">
-                        <div class="flex items-center gap-2 truncate">
-                          <span class="w-2.5 h-2.5 rounded-full shrink-0 shadow-sm" style="background-color: ${color}"></span>
-                          <span class="font-bold truncate">${e.concept}</span>
-                          <span class="text-[10px] text-slate-400 truncate">(${e.category || ''})</span>
-                        </div>
-                        <div class="flex items-center gap-2 shrink-0">
-                          <span class="font-mono font-extrabold text-cyan-400">${Number(e.amount).toFixed(2)} €</span>
-                          <button onclick="app.openEditExpenseModal('${e.id}')" class="text-slate-400 hover:text-cyan-400 p-1 transition" title="Editar gasto">
-                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                          </button>
-                          <button onclick="app.deleteExpense('${e.id}')" class="text-slate-400 hover:text-rose-400 font-bold px-1" title="Eliminar gasto">✕</button>
-                        </div>
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-              </div>
-            `;
-          }
-
-          detailContainer.innerHTML = detailHtml;
-        }
       }
 
       // RENDER PESTAÑA 4: ESTADÍSTICAS Y LAB
@@ -6126,36 +3147,84 @@
         if (barEl) barEl.style.width = pct + '%';
       }
 
-      function renderApp() {
-        if (window.WorkspacesManager) {
-          try {
-            window.WorkspacesManager.ensureWorkspaces();
-            window.WorkspacesManager.renderNavBar();
-            window.WorkspacesManager.mountActiveWorkspace({ skipGridApply: true });
-          } catch (e) { console.error('Error in WorkspacesManager:', e); }
-        }
-        try {
-          if (window.GridEngine && typeof window.GridEngine.renderDockWidgets === 'function') {
-            window.GridEngine.renderDockWidgets();
-          }
-        } catch (e) { console.warn('renderDockWidgets:', e); }
-        try { renderHeaderAndKPIs(); } catch (e) { console.error('Error in renderHeaderAndKPIs:', e); }
-        try { renderDockExpenseUI(); } catch (e) { console.error('Error in renderDockExpenseUI:', e); }
-        try { renderPomodoroUI(); } catch (e) { console.error('Error in renderPomodoroUI:', e); }
-        try { renderDailyHabits(); } catch (e) { console.error('Error in renderDailyHabits:', e); }
-        try { renderQuickExpensesUI(); } catch (e) { console.error('Error in renderQuickExpensesUI:', e); }
-        try { renderListsTree(); } catch (e) { console.error('Error in renderListsTree:', e); }
-        try { renderTab2(); } catch (e) { console.error('Error in renderTab2:', e); }
-        try { renderTab3(); } catch (e) { console.error('Error in renderTab3:', e); }
-        try { renderTab4(); } catch (e) { console.error('Error in renderTab4:', e); }
+      function isWidgetMountedInUI(widgetId) {
+        const el = document.getElementById(widgetId);
+        if (!el) return false;
+        const pool = document.getElementById('widgetsPool');
+        if (pool && el.parentElement === pool) return false;
+        return true;
+      }
 
-        // Renderizado reactivo de soporte para widgets anatómicos o de biometría en cualquier ventana
+      let _pendingDomains = new Set();
+      let _renderDomainsRaf = null;
+
+      function executeRenderDomains(domainSet, applyLayout = true) {
+        const hasAll = domainSet.has('all');
+        const want = (d) => hasAll || domainSet.has(d);
+
+        if (want('kpis')) {
+          try { renderHeaderAndKPIs(); } catch (e) { console.error('Error in renderHeaderAndKPIs:', e); }
+        }
+        if (want('pomo')) {
+          try { renderPomodoroUI(); } catch (e) { console.error('Error in renderPomodoroUI:', e); }
+        }
+        if (want('habits')) {
+          if (isWidgetMountedInUI('todayFocusContainer')) {
+            try { renderDailyHabits(); } catch (e) { console.error('Error in renderDailyHabits:', e); }
+          }
+        }
+        if (want('lists') || want('calendar')) {
+          if (want('lists') && isWidgetMountedInUI('interactiveListsPanel')) {
+            try { renderListsTree(); } catch (e) { console.error('Error in renderListsTree:', e); }
+          } else if (want('calendar') && isWidgetMountedInUI('notesMiniCalendarPanel')) {
+            try { renderNotesMiniCalendar(); } catch (e) { console.error('Error in renderNotesMiniCalendar:', e); }
+          }
+        }
+        if (want('finance')) {
+          if (isWidgetMountedInUI('tab1RecentExpensesBar')) {
+            try { renderQuickExpensesUI(); } catch (e) { console.error('Error in renderQuickExpensesUI:', e); }
+          }
+          try { renderDockExpenseUI(); } catch (e) { console.error('Error in renderDockExpenseUI:', e); }
+          if (
+            isWidgetMountedInUI('tab3BudgetConfigCard') ||
+            isWidgetMountedInUI('tab3SavingsGoalsCard') ||
+            isWidgetMountedInUI('tab3PiggyCard') ||
+            isWidgetMountedInUI('tab3FixedExpensesCard') ||
+            isWidgetMountedInUI('tab3ExpensesTableCard') ||
+            isWidgetMountedInUI('tab3ExpenseChartsSection') ||
+            isWidgetMountedInUI('tab3AntExpensesCard')
+          ) {
+            try { renderTab3(); } catch (e) { console.error('Error in renderTab3:', e); }
+          }
+        }
+        if (want('goals')) {
+          if (
+            isWidgetMountedInUI('tab2ModularHabitsSection') ||
+            isWidgetMountedInUI('tab2ScheduleSection') ||
+            isWidgetMountedInUI('tab2AttendanceRulesSection')
+          ) {
+            try { renderTab2(); } catch (e) { console.error('Error in renderTab2:', e); }
+          }
+        }
+        if (want('analytics')) {
+          if (
+            isWidgetMountedInUI('tab4StudyAuditSection') ||
+            isWidgetMountedInUI('tab4CustomHabitsSection') ||
+            isWidgetMountedInUI('tab4AnatomyCard') ||
+            isWidgetMountedInUI('tab4RunningRadarCard') ||
+            isWidgetMountedInUI('tab4EvolutionSection')
+          ) {
+            try { renderTab4(); } catch (e) { console.error('Error in renderTab4:', e); }
+          }
+        }
+
+        // Renderizado reactivo de soporte para widgets anatómicos o de biometría montados
         const anatContainer = document.getElementById('anatomySvgContainer');
-        if (anatContainer && (!anatContainer.innerHTML || anatContainer.children.length === 0)) {
+        if (anatContainer && isWidgetMountedInUI('tab4AnatomyCard') && (!anatContainer.innerHTML || anatContainer.children.length === 0)) {
           try { anatContainer.innerHTML = renderSvgAnatomy(); } catch (e) {}
         }
         const radarContainer = document.getElementById('runningRadarSvgContainer');
-        if (radarContainer && (!radarContainer.innerHTML || radarContainer.children.length === 0)) {
+        if (radarContainer && isWidgetMountedInUI('tab4RunningRadarCard') && (!radarContainer.innerHTML || radarContainer.children.length === 0)) {
           try {
             const isWk = state.ui?.labScope === 'week';
             const allSorted = Object.values(state.weeks || {}).filter(Boolean).sort((a, b) => a.weekNum - b.weekNum);
@@ -6186,22 +3255,56 @@
         if (window.WidgetsRegistry && typeof window.WidgetsRegistry.syncAllClones === 'function') {
           try { window.WidgetsRegistry.syncAllClones(); } catch (e) {}
         }
-        if (window.GridEngine && typeof window.GridEngine.applyGridLayout === 'function') {
+        if (applyLayout && window.GridEngine && typeof window.GridEngine.applyGridLayout === 'function') {
           try { window.GridEngine.applyGridLayout(); } catch (e) {}
-          if (typeof requestAnimationFrame === 'function') {
-            requestAnimationFrame(() => {
-              try {
-                if (window.GridEngine && window.GridEngine.applyGridLayout) {
-                  window.GridEngine.applyGridLayout();
-                }
-              } catch (_) {}
-            });
+        }
+      }
+
+      function renderDomains(domains = ['all'], opts = {}) {
+        const list = Array.isArray(domains) ? domains : [domains];
+        if (opts.immediate) {
+          executeRenderDomains(new Set(list), opts.applyLayout !== false);
+          return;
+        }
+        list.forEach(d => _pendingDomains.add(d));
+        if (_renderDomainsRaf) return;
+        _renderDomainsRaf = requestAnimationFrame(() => {
+          _renderDomainsRaf = null;
+          const batch = new Set(_pendingDomains);
+          _pendingDomains.clear();
+          executeRenderDomains(batch, true);
+        });
+      }
+
+      function renderApp() {
+        if (window.WorkspacesManager) {
+          try {
+            window.WorkspacesManager.ensureWorkspaces();
+            window.WorkspacesManager.renderNavBar();
+            window.WorkspacesManager.mountActiveWorkspace({ skipGridApply: true });
+          } catch (e) { console.error('Error in WorkspacesManager:', e); }
+        }
+        try {
+          if (window.GridEngine && typeof window.GridEngine.renderDockWidgets === 'function') {
+            window.GridEngine.renderDockWidgets();
           }
+        } catch (e) { console.warn('renderDockWidgets:', e); }
+
+        executeRenderDomains(new Set(['all']), true);
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => {
+            try {
+              if (window.GridEngine && window.GridEngine.applyGridLayout) {
+                window.GridEngine.applyGridLayout();
+              }
+            } catch (_) {}
+          });
         }
       }
 
       if (typeof window !== 'undefined') {
         window.renderApp = renderApp;
+        window.renderDomains = renderDomains;
         window.renderDailyHabits = renderDailyHabits;
         window.renderTab2 = renderTab2;
         window.renderTab3 = renderTab3;
@@ -6217,9 +3320,9 @@
         }
         const icons = {
           info: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
-          success: '<svg class="w-4 h-4 shrink-0 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
-          warning: '<svg class="w-4 h-4 shrink-0 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
-          error: '<svg class="w-4 h-4 shrink-0 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>'
+          success: '<svg class="w-4 h-4 shrink-0 text-theme-positive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
+          warning: '<svg class="w-4 h-4 shrink-0 text-theme-warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+          error: '<svg class="w-4 h-4 shrink-0 text-theme-negative" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>'
         };
         const borderColors = {
           info: 'border-theme bg-theme-soft text-theme-main shadow-xl border',
@@ -6311,12 +3414,12 @@
 
             if (isDanger) {
               okBtn.className = 'px-5 py-2 rounded-xl bg-theme-accent hover:bg-theme-accent font-bold text-white shadow-md border border-theme-accent/60 active:translate-y-0.5 transition';
-              iconBox.className = 'w-10 h-10 rounded-xl bg-rose-950/80 border border-rose-600/60 text-rose-400 flex items-center justify-center shrink-0';
-              iconBox.innerHTML = '<svg class="w-5 h-5 text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>';
+              iconBox.className = 'w-10 h-10 rounded-xl bg-theme-negative-soft border border-theme-negative text-theme-negative flex items-center justify-center shrink-0';
+              iconBox.innerHTML = '<svg class="w-5 h-5 text-theme-negative" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>';
             } else {
               okBtn.className = 'px-5 py-2 rounded-xl bg-theme-main hover:opacity-90 font-bold text-white shadow-md border border-theme/60 active:translate-y-0.5 transition';
-              iconBox.className = 'w-10 h-10 rounded-xl bg-blue-950/80 border border-blue-600/60 text-blue-400 flex items-center justify-center shrink-0';
-              iconBox.innerHTML = '<svg class="w-5 h-5 text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>';
+              iconBox.className = 'w-10 h-10 rounded-xl bg-theme-soft border border-theme text-theme-main flex items-center justify-center shrink-0';
+              iconBox.innerHTML = '<svg class="w-5 h-5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>';
             }
 
             const cleanup = () => {
@@ -6423,7 +3526,7 @@
           setChildrenStatusCascade(found.node, true);
           updateParentsStatusCascade(state.lists[cat] || [], id);
 
-          this.showToast(`¡Hito completado: "${found.node.title}"! 🎉`, 'success');
+          this.showToast(`¡Hito completado: "${found.node.title}"!`, 'success');
           renderListsTree();
           renderHeaderAndKPIs();
           saveState();
@@ -7788,7 +4891,7 @@
               const c = item.concept;
               const catLabel = item.category ? `<span class="opacity-60 text-[9px] ml-1">(${escapeHtml(item.category.replace(/^[^\s]+\s*/, ''))})</span>` : '';
               return `
-                <button type="button" onclick="app.fillTab3Concept('${escapeHtml(c)}')" class="inline-flex items-center px-2 py-0.5 rounded-lg subpanel-bg border hover:border-cyan-400 text-[11px] font-medium text-cyan-300 transition active:scale-95">
+                <button type="button" onclick="app.fillTab3Concept('${escapeHtml(c)}')" class="inline-flex items-center px-2 py-0.5 rounded-lg subpanel-bg border hover:border-theme text-[11px] font-medium text-theme-main transition active:scale-95">
                   <span>${escapeHtml(c)}</span>${catLabel}
                 </button>
               `;
@@ -8875,14 +5978,14 @@
           if (breadcrumbBox && breadcrumbEl) {
             if (path && path.length > 0) {
               breadcrumbBox.classList.remove('hidden');
-              breadcrumbEl.innerHTML = path.map(p => `<span class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-200 font-bold truncate max-w-[120px]">${p}</span>`).join('<span class="text-slate-500 font-black">➔</span>') + '<span class="text-cyan-400 font-black">➔ [Nueva Subnota]</span>';
+              breadcrumbEl.innerHTML = path.map(p => `<span class="px-1.5 py-0.5 rounded subpanel-bg border border-theme/30 text-stone-700 dark:text-slate-200 font-bold truncate max-w-[120px]">${p}</span>`).join('<span class="text-stone-400 font-black">➔</span>') + '<span class="text-theme-main font-black">➔ [Nueva Subnota]</span>';
             } else {
               breadcrumbBox.classList.add('hidden');
             }
           }
 
           if (titleEl) {
-            titleEl.innerHTML = `<span>📝</span> Añadir Subnota`;
+            titleEl.innerHTML = `<svg class="w-4 h-4 text-theme-main inline-block mr-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg> <span>Añadir Subnota</span>`;
           }
           document.getElementById('modalSubtaskInput').value = '';
           document.getElementById('modalSubtaskDate').value = '';
@@ -8938,7 +6041,7 @@
           if (breadcrumbBox && breadcrumbEl) {
             if (path && path.length > 0) {
               breadcrumbBox.classList.remove('hidden');
-              breadcrumbEl.innerHTML = path.map(p => `<span class="px-2 py-0.5 rounded-lg bg-stone-200 dark:bg-slate-800 border border-stone-300 dark:border-slate-700 text-stone-800 dark:text-slate-200 font-bold truncate max-w-[140px]">${p}</span>`).join('<span class="text-stone-400 dark:text-slate-500 font-black">➔</span>') + '<span class="text-emerald-600 dark:text-emerald-400 font-black">➔ [Serie Secuencial]</span>';
+              breadcrumbEl.innerHTML = path.map(p => `<span class="px-2 py-0.5 rounded-lg bg-stone-200 dark:bg-slate-800 border border-stone-300 dark:border-slate-700 text-stone-800 dark:text-slate-200 font-bold truncate max-w-[140px]">${p}</span>`).join('<span class="text-stone-400 dark:text-slate-500 font-black">➔</span>') + '<span class="text-theme-positive dark:text-theme-positive font-black">➔ [Serie Secuencial]</span>';
             } else {
               breadcrumbBox.classList.add('hidden');
             }
@@ -9124,23 +6227,23 @@
               previewList.innerHTML = items.map(item => `
                 <div class="flex items-center justify-between p-1.5 rounded-lg bg-stone-100/90 dark:bg-slate-900 border border-stone-200 dark:border-slate-800">
                   <div class="flex items-center gap-1.5 truncate mr-2">
-                    <span class="text-emerald-500 font-bold shrink-0">•</span>
+                    <span class="text-theme-positive font-bold shrink-0">•</span>
                     <span class="font-semibold text-stone-800 dark:text-slate-200 truncate">${item.title}</span>
                   </div>
-                  ${item.date ? `<span class="text-[10px] font-mono font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-500/20 shrink-0">📅 ${item.date}${item.time ? ' ' + item.time : ''}</span>` : '<span class="text-[10px] text-stone-400 dark:text-slate-500 shrink-0">Sin fecha</span>'}
+                  ${item.date ? `<span class="inline-flex items-center gap-1 text-[10px] font-mono font-semibold text-theme-positive bg-theme-positive-soft px-1.5 py-0.5 rounded border border-theme-positive shrink-0"><svg class="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>${item.date}${item.time ? ' ' + item.time : ''}</span>` : '<span class="text-[10px] text-stone-400 dark:text-slate-500 shrink-0">Sin fecha</span>'}
                 </div>
               `).join('');
             } else {
               previewList.innerHTML = items.map((item, idx) => `
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between p-1.5 rounded-lg bg-stone-100/90 dark:bg-slate-900 border border-stone-200 dark:border-slate-800 gap-1.5">
                   <div class="flex items-center gap-1.5 truncate">
-                    <span class="text-amber-500 font-bold shrink-0">•</span>
+                    <span class="text-theme-warning font-bold shrink-0">•</span>
                     <span class="font-semibold text-stone-800 dark:text-slate-200 truncate">${item.title}</span>
                   </div>
                   <div class="flex items-center gap-1 shrink-0">
-                    <input type="date" value="${item.date || ''}" onchange="app.updateManualSeriesItem(${idx}, 'date', this.value)" class="input-bg border rounded-md px-1.5 py-0.5 text-[10px] font-mono outline-none focus:border-emerald-500 text-stone-800 dark:text-slate-200" title="Fecha manual" />
-                    <input type="time" value="${item.time || ''}" onchange="app.updateManualSeriesItem(${idx}, 'time', this.value)" class="input-bg border rounded-md px-1 py-0.5 text-[10px] font-mono outline-none focus:border-emerald-500 text-stone-800 dark:text-slate-200" title="Hora manual" />
-                    ${item.date ? `<button type="button" onclick="app.clearManualSeriesItem(${idx})" class="p-0.5 rounded text-stone-400 hover:text-rose-500 transition text-[10px]" title="Borrar fecha">✕</button>` : ''}
+                    <input type="date" value="${item.date || ''}" onchange="app.updateManualSeriesItem(${idx}, 'date', this.value)" class="input-bg border rounded-md px-1.5 py-0.5 text-[10px] font-mono outline-none focus:border-theme-positive text-stone-800 dark:text-slate-200" title="Fecha manual" />
+                    <input type="time" value="${item.time || ''}" onchange="app.updateManualSeriesItem(${idx}, 'time', this.value)" class="input-bg border rounded-md px-1 py-0.5 text-[10px] font-mono outline-none focus:border-theme-positive text-stone-800 dark:text-slate-200" title="Hora manual" />
+                    ${item.date ? `<button type="button" onclick="app.clearManualSeriesItem(${idx})" class="p-0.5 rounded text-stone-400 hover:text-theme-negative transition text-[10px]" title="Borrar fecha">✕</button>` : ''}
                   </div>
                 </div>
               `).join('');
@@ -9385,7 +6488,7 @@
           const hasDates = nodeHasDates(found.node);
           if (badgeEl) {
             badgeEl.textContent = hasDates ? 'Con fechas' : 'Sin fechas';
-            badgeEl.className = hasDates ? 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-500/30 shrink-0' : 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-stone-100 dark:bg-slate-800 text-stone-600 dark:text-slate-400 font-bold border border-stone-300 dark:border-slate-700 shrink-0';
+            badgeEl.className = hasDates ? 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-theme-positive-soft dark:bg-theme-positive-soft text-theme-positive dark:text-theme-positive font-bold border border-theme-positive shrink-0' : 'text-[10px] font-mono px-2 py-0.5 rounded-full bg-stone-100 dark:bg-slate-800 text-stone-600 dark:text-slate-400 font-bold border border-stone-300 dark:border-slate-700 shrink-0';
           }
           if (countInput) countInput.value = '1';
           if (enableShiftCheck) enableShiftCheck.checked = hasDates;
@@ -9468,11 +6571,11 @@
               html += `
                 <div class="flex items-center justify-between p-1.5 rounded-lg bg-stone-100/90 dark:bg-slate-900 border border-stone-200 dark:border-slate-800">
                   <div class="flex items-center gap-1.5 truncate mr-2">
-                    <span class="text-emerald-500 font-bold shrink-0">${i}.</span>
+                    <span class="text-theme-positive font-bold shrink-0">${i}.</span>
                     <span class="font-semibold text-stone-800 dark:text-slate-200 truncate">${copyTitle}</span>
                   </div>
                   <div class="flex items-center gap-1 shrink-0 font-mono text-[10px]">
-                    ${enableShift ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-bold border border-emerald-500/20">+${daysShift}d${dateNote ? ' (' + dateNote + ')' : ''}</span>` : '<span class="text-stone-400">Sin desplazar</span>'}
+                    ${enableShift ? `<span class="px-1.5 py-0.5 rounded bg-theme-positive-soft dark:bg-theme-positive-soft text-theme-positive dark:text-theme-positive font-bold border border-theme-positive">+${daysShift}d${dateNote ? ' (' + dateNote + ')' : ''}</span>` : '<span class="text-stone-400">Sin desplazar</span>'}
                   </div>
                 </div>
               `;
@@ -9600,15 +6703,15 @@
           if (!destContainer) return;
 
           let html = `
-            <button type="button" onclick="app.executeMoveItem('root')" class="w-full text-left p-2.5 rounded-xl border border-stone-300 dark:border-slate-700/80 hover:border-theme dark:hover:border-cyan-400 subpanel-bg hover:bg-stone-200/60 dark:hover:bg-cyan-950/40 transition flex items-center justify-between group">
+            <button type="button" onclick="app.executeMoveItem('root')" class="w-full text-left p-2.5 rounded-xl border border-stone-300 dark:border-slate-700/80 hover:border-theme hover:border-theme subpanel-bg hover:bg-stone-200/60 hover:bg-theme-soft transition flex items-center justify-between group">
               <div class="flex items-center gap-2">
                 <span class="text-base">📂</span>
                 <div>
-                  <div class="font-bold text-stone-900 dark:text-white group-hover:text-theme-main dark:group-hover:text-cyan-300">Nivel Raíz Principal</div>
+                  <div class="font-bold text-stone-900 dark:text-white group-hover:text-theme-main dark:group-hover:text-theme-main">Nivel Raíz Principal</div>
                   <div class="text-[10px] text-stone-500 dark:text-slate-400">Mover fuera de cualquier carpeta al listado principal</div>
                 </div>
               </div>
-              <span class="text-xs text-theme-main dark:text-cyan-400 font-bold opacity-0 group-hover:opacity-100 transition">Elegir ➔</span>
+              <span class="text-xs text-theme-main dark:text-theme-main font-bold opacity-0 group-hover:opacity-100 transition">Elegir ➔</span>
             </button>
           `;
 
@@ -9620,23 +6723,25 @@
               const isExpanded = moveModalExpandedIds.has(n.id);
               const indent = depth * 14;
               const isFolder = !!n.isContainer;
-              const icon = isFolder ? '📁' : '📝';
+              const iconSvg = isFolder
+                ? '<svg class="w-3.5 h-3.5 text-theme-main shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>'
+                : '<svg class="w-3.5 h-3.5 text-stone-500 dark:text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
 
               html += `
                 <div style="margin-left: ${indent}px; width: calc(100% - ${indent}px);" class="flex items-center gap-1">
                   ${hasChildren ? `
-                    <button type="button" onclick="app.toggleMoveDestFolder('${n.id}')" class="w-6 h-7 rounded-lg hover:bg-stone-200 dark:hover:bg-slate-800 text-stone-500 dark:text-slate-400 hover:text-theme-main dark:hover:text-cyan-300 font-bold text-xs flex items-center justify-center shrink-0 transition" title="${isExpanded ? 'Plegar subcarpetas' : 'Desplegar subcarpetas'}">
+                    <button type="button" onclick="app.toggleMoveDestFolder('${n.id}')" class="w-6 h-7 rounded-lg hover:bg-theme-soft text-stone-500 dark:text-slate-400 hover:text-theme-main font-bold text-xs flex items-center justify-center shrink-0 transition" title="${isExpanded ? 'Plegar subcarpetas' : 'Desplegar subcarpetas'}">
                       ${isExpanded ? '▼' : '▶'}
                     </button>
                   ` : '<div class="w-6 shrink-0"></div>'}
-                  <button type="button" onclick="app.executeMoveItem('${n.id}')" class="flex-1 text-left p-2 rounded-xl border border-stone-300 dark:border-slate-800 hover:border-theme dark:hover:border-cyan-400 subpanel-bg hover:bg-stone-200/60 dark:hover:bg-cyan-950/40 transition flex items-center justify-between group min-w-0">
+                  <button type="button" onclick="app.executeMoveItem('${n.id}')" class="flex-1 text-left p-2 rounded-xl border border-stone-300 dark:border-slate-800 hover:border-theme-main subpanel-bg hover:bg-theme-soft/50 transition flex items-center justify-between group min-w-0">
                     <div class="flex items-center gap-2 truncate">
-                      <span class="text-sm shrink-0">${icon}</span>
-                      <span class="font-semibold text-stone-900 dark:text-slate-200 group-hover:text-theme-main dark:group-hover:text-cyan-300 truncate">${n.title}</span>
-                      ${isFolder ? '<span class="text-[9px] px-1.5 py-0.2 rounded bg-cyan-950 text-cyan-300 border border-cyan-800 shrink-0 font-mono">Carpeta</span>' : ''}
+                      ${iconSvg}
+                      <span class="font-semibold text-stone-900 dark:text-slate-200 group-hover:text-theme-main truncate">${n.title}</span>
+                      ${isFolder ? '<span class="text-[9px] px-1.5 py-0.2 rounded bg-theme-soft text-theme-main border border-theme shrink-0 font-mono">Carpeta</span>' : ''}
                       ${hasChildren ? `<span class="text-[9px] text-stone-500 dark:text-slate-500 font-mono">(${n.children.length})</span>` : ''}
                     </div>
-                    <span class="text-xs text-theme-main dark:text-cyan-400 font-bold opacity-0 group-hover:opacity-100 transition shrink-0 ml-2">Meter aquí ➔</span>
+                    <span class="text-xs text-theme-main dark:text-theme-main font-bold opacity-0 group-hover:opacity-100 transition shrink-0 ml-2">Meter aquí ➔</span>
                   </button>
                 </div>
               `;
@@ -10429,16 +7534,16 @@
         handleRootDragOver(event) {
           event.preventDefault();
           event.dataTransfer.dropEffect = 'move';
-          event.currentTarget.classList.add('border-cyan-400', 'bg-cyan-900/40');
+          event.currentTarget.classList.add('border-theme', 'bg-theme-soft');
         },
 
         handleRootDragLeave(event) {
-          event.currentTarget.classList.remove('border-cyan-400', 'bg-cyan-900/40');
+          event.currentTarget.classList.remove('border-theme', 'bg-theme-soft');
         },
 
         handleRootDrop(event) {
           event.preventDefault();
-          event.currentTarget.classList.remove('border-cyan-400', 'bg-cyan-900/40');
+          event.currentTarget.classList.remove('border-theme', 'bg-theme-soft');
           if (!draggedItemData) return;
           activeMoveContext = { cat: draggedItemData.cat, id: draggedItemData.id };
           app.executeMoveItem('root');
@@ -10541,7 +7646,7 @@
           renderListsTree();
           renderMilestoneWidget();
           saveState();
-          this.showToast(`${selectedListItemIds.size} notas marcadas como ${newStatus === 'done' ? 'completadas ✅' : 'pendientes ⬜'}.`, 'emerald');
+          this.showToast(`${selectedListItemIds.size} notas marcadas como ${newStatus === 'done' ? 'completadas' : 'pendientes'}.`, 'success');
         },
 
         bulkTogglePin() {
@@ -10773,7 +7878,7 @@
             if (isSelected) {
               cls += 'bg-theme-main text-white font-bold shadow-md';
             } else if (isToday) {
-              cls += 'border border-theme text-theme-main dark:text-blue-400 hover:bg-theme-main/10 font-bold';
+              cls += 'border border-theme text-theme-main dark:text-theme-main hover:bg-theme-main/10 font-bold';
             } else {
               cls += 'hover:bg-slate-200 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200';
             }
@@ -10937,7 +8042,7 @@
         },
         saveGoalsSettings(showAlert = true) {
           this.autoSaveGoalSetting();
-          renderApp();
+          renderDomains(['kpis', 'habits', 'goals']);
           saveState();
           if (showAlert) this.showToast('¡Metas actualizadas!', 'success');
         },
@@ -10945,7 +8050,7 @@
           const w = getActiveWeek();
           w.studyHoursPlan[dayIdx] = parseFloat(val) || 0;
           if (state.viewingWeek === state.currentWeek) state.goalsTemplate.studyHoursDaily[dayIdx] = w.studyHoursPlan[dayIdx];
-          renderApp();
+          renderDomains(['kpis', 'habits', 'goals']);
           saveState();
         },
         async distributeStudyEvenly() {
@@ -10987,7 +8092,7 @@
           // Chips de asignaturas existentes recomendadas
           const existing = Object.keys(state.subjectRules);
           document.getElementById('recommendedSubjectsChips').innerHTML = existing.map(sub => `
-            <button type="button" onclick="app.fillNewClassSubject('${sub.replace(/'/g, "\\'")}')" class="px-2 py-0.5 rounded-lg subpanel-bg border hover:border-cyan-400 text-xs font-semibold text-cyan-300">${sub}</button>
+            <button type="button" onclick="app.fillNewClassSubject('${sub.replace(/'/g, "\\'")}')" class="px-2 py-0.5 rounded-lg subpanel-bg border hover:border-theme-main text-xs font-semibold text-theme-main">${sub}</button>
           `).join('');
 
           const submitBtn = document.getElementById('modalAddClassSubmitBtn');
@@ -11006,7 +8111,7 @@
 
           const existing = Object.keys(state.subjectRules);
           document.getElementById('recommendedSubjectsChips').innerHTML = existing.map(sub => `
-            <button type="button" onclick="app.fillNewClassSubject('${sub.replace(/'/g, "\\'")}')" class="px-2 py-0.5 rounded-lg subpanel-bg border hover:border-cyan-400 text-xs font-semibold text-cyan-300">${sub}</button>
+            <button type="button" onclick="app.fillNewClassSubject('${sub.replace(/'/g, "\\'")}')" class="px-2 py-0.5 rounded-lg subpanel-bg border hover:border-theme-main text-xs font-semibold text-theme-main">${sub}</button>
           `).join('');
 
           const submitBtn = document.getElementById('modalAddClassSubmitBtn');
@@ -11077,14 +8182,14 @@
           }
 
           app.closeModal('modalAddClassSchedule');
-          renderApp();
+          renderDomains(['kpis', 'habits', 'goals']);
           saveState();
         },
 
         deleteClassFromSchedule(dayIdx, classIdx) {
           pushUndo('Eliminar clase del horario');
           state.scheduleTemplate[dayIdx].splice(classIdx, 1);
-          renderApp();
+          renderDomains(['kpis', 'habits', 'goals']);
           saveState();
         },
 
@@ -11179,29 +8284,29 @@
             });
           }
 
-          renderApp();
+          renderDomains(['kpis', 'habits', 'goals']);
           saveState();
           this.showToast(`Asignatura "${sub}" eliminada.`, 'info');
         },
-        setSubjectRuleType(sub, type) { state.subjectRules[sub].ruleType = type; renderApp(); saveState(); },
+        setSubjectRuleType(sub, type) { state.subjectRules[sub].ruleType = type; renderDomains(['kpis', 'goals']); saveState(); },
         setSubjectRuleValue(sub, val) {
           const num = parseInt(val, 10) || 0;
           if (state.subjectRules[sub].ruleType === 'percent') state.subjectRules[sub].minPercent = num;
           else state.subjectRules[sub].fixedMaxFails = num;
-          renderApp();
+          renderDomains(['kpis', 'goals']);
           saveState();
         },
         setSubjectManualTotalClasses(sub, val) {
           const num = Math.max(1, parseInt(val, 10) || 1);
           if (!state.subjectRules[sub]) state.subjectRules[sub] = { ruleType: 'percent', minPercent: 85, fixedMaxFails: 3 };
           state.subjectRules[sub].manualTotalClasses = num;
-          renderApp();
+          renderDomains(['kpis', 'goals']);
           saveState();
           this.showToast(`Total de clases para ${sub} fijado en ${num}.`, 'success');
         },
         resetSubjectManualTotalClasses(sub) {
           if (state.subjectRules[sub]) delete state.subjectRules[sub].manualTotalClasses;
-          renderApp();
+          renderDomains(['kpis', 'goals']);
           saveState();
           this.showToast(`Cálculo de clases para ${sub} restablecido a automático.`, 'info');
         },
@@ -11209,13 +8314,13 @@
           const num = Math.max(0, parseInt(val, 10) || 0);
           if (!state.subjectRules[sub]) state.subjectRules[sub] = { ruleType: 'percent', minPercent: 85, fixedMaxFails: 3 };
           state.subjectRules[sub].manualAbsentTotal = num;
-          renderApp();
+          renderDomains(['kpis', 'goals']);
           saveState();
           this.showToast(`Faltas acumuladas para ${sub} fijadas en ${num}.`, 'success');
         },
         resetSubjectManualAbsentTotal(sub) {
           if (state.subjectRules[sub]) delete state.subjectRules[sub].manualAbsentTotal;
-          renderApp();
+          renderDomains(['kpis', 'goals']);
           saveState();
           this.showToast(`Cómputo de faltas para ${sub} restablecido a semanas.`, 'info');
         },
@@ -11224,7 +8329,7 @@
         setFinanceMode(mode) {
           state.financeSettings.mode = mode;
           getActiveWeek().budgetLimit = mode === 'auto' ? calculateAutoWeeklyBudget() : state.financeSettings.manualBudget;
-          renderApp();
+          renderDomains(['kpis', 'finance']);
           saveState();
         },
         saveFinanceSettings() {
@@ -11234,7 +8339,7 @@
           s.monthlySavingsGoal = parseFloat(document.getElementById('tab3MonthlySavings').value) || 0;
           s.antThreshold = parseFloat(document.getElementById('tab3AntThreshold').value) || 5.0;
           getActiveWeek().budgetLimit = s.mode === 'auto' ? calculateAutoWeeklyBudget() : s.manualBudget;
-          renderApp();
+          renderDomains(['kpis', 'finance']);
           saveState();
           this.showToast('¡Parámetros financieros guardados!', 'success');
         },
@@ -11416,11 +8521,11 @@
                   </div>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
-                  <button onclick="app.editCategory('${c.id}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg subpanel-bg border hover:border-cyan-400 text-slate-300 hover:text-cyan-300 font-semibold text-[11px] transition" title="Modificar nombre o emoji">
+                  <button onclick="app.editCategory('${c.id}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg subpanel-bg border hover:border-theme text-slate-300 hover:text-theme-main font-semibold text-[11px] transition" title="Modificar nombre o emoji">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                     <span>Editar</span>
                   </button>
-                  <button onclick="app.deleteCategory('${c.id}')" class="px-2.5 py-1 rounded-lg subpanel-bg border hover:border-rose-400 text-slate-400 hover:text-rose-400 font-semibold text-[11px] transition" title="Eliminar categoría">✕</button>
+                  <button onclick="app.deleteCategory('${c.id}')" class="px-2.5 py-1 rounded-lg subpanel-bg border hover:border-theme-negative text-slate-400 hover:text-theme-negative font-semibold text-[11px] transition" title="Eliminar categoría">✕</button>
                 </div>
               </div>
             `;
@@ -12047,19 +9152,54 @@
           const m = calculateWeekMetrics(w);
           const surplus = Math.max(0, m.budget - m.spent);
           const dateRange = getWeekDateRange(w.weekNum);
+          const prevWk = (state.weeks && w.weekNum > 1) ? state.weeks[w.weekNum - 1] : null;
+          const pm = prevWk ? calculateWeekMetrics(prevWk) : null;
+
+          const fmtDelta = (diff, suffix = '', invertGood = false) => {
+            if (pm === null || isNaN(diff)) return '';
+            const rounded = Math.round(diff * 10) / 10;
+            if (rounded === 0) return `<span class="text-[10px] font-mono text-stone-400 ml-1">(=)</span>`;
+            const isPos = rounded > 0;
+            const good = invertGood ? !isPos : isPos;
+            const cls = good ? 'text-theme-positive' : 'text-theme-negative';
+            return `<span class="text-[10px] font-mono font-bold ${cls} ml-1">(${isPos ? '+' : ''}${rounded}${suffix})</span>`;
+          };
+
+          const enabled = getWeekEnabledModules(w);
+          const areaScores = [];
+          if (enabled.gym) areaScores.push({ name: 'Gimnasio', pct: Math.round(m.gymPct) });
+          if (enabled.run) areaScores.push({ name: 'Running', pct: Math.round(m.runPct) });
+          if (enabled.study) areaScores.push({ name: 'Estudio', pct: Math.round(m.studyPct) });
+          if (enabled.academic) areaScores.push({ name: 'Asistencia', pct: Math.round(m.attPct) });
+          if (enabled.nutri) areaScores.push({ name: 'Nutrición', pct: Math.round(m.nutriPct) });
+          areaScores.sort((a, b) => b.pct - a.pct);
+          const strongest = areaScores[0] || null;
+          const bottleneck = areaScores.length > 1 ? areaScores[areaScores.length - 1] : null;
+
+          const unloggedDays = (w.days || []).filter((d, idx) => {
+            const hasActivity = (d.gym?.sessions > 0) || (d.run?.km > 0) || (Number(w.studyRealHours?.[idx]) > 0) || (d.nutrition && d.nutrition !== 'pending');
+            return !hasActivity;
+          }).length;
 
           const titleEl = document.getElementById('closeWeekModalTitle');
           if (titleEl) titleEl.textContent = `Cerrar Semana #${w.weekNum} y Archivar`;
 
           const subEl = document.getElementById('closeWeekModalSubtitle');
-          if (subEl) subEl.textContent = `Período: ${dateRange.label}`;
+          if (subEl) subEl.textContent = `Período: ${dateRange.label}${pm ? ` · vs Semana #${w.weekNum - 1}` : ''}`;
 
           document.getElementById('closeWeekSummary').innerHTML = `
-            <div class="flex justify-between items-center py-1 text-stone-600 dark:text-slate-300"><span class="font-medium">Score Global:</span><strong class="text-stone-900 dark:text-white font-mono text-sm">${m.score} / 100</strong></div>
-            <div class="flex justify-between items-center py-1 text-stone-600 dark:text-slate-300"><span class="font-medium">Gimnasio:</span><strong class="text-stone-900 dark:text-white font-mono">${m.gymReal} / ${w.goals.gymSessions} ses. (${Math.round(m.gymPct)}%)</strong></div>
-            <div class="flex justify-between items-center py-1 text-stone-600 dark:text-slate-300"><span class="font-medium">Running:</span><strong class="text-stone-900 dark:text-white font-mono">${m.runKmReal.toFixed(1)} / ${w.goals.runKm} km (${Math.round(m.runPct)}%)</strong></div>
-            <div class="flex justify-between items-center py-1 text-stone-600 dark:text-slate-300"><span class="font-medium">Estudio:</span><strong class="text-stone-900 dark:text-white font-mono">${formatHoursToHMin(m.studyReal)} / ${formatHoursToHMin(m.studyGoal)} (${Math.round(m.studyPct)}%)</strong></div>
-            <div class="flex justify-between items-center py-1.5 text-stone-700 dark:text-slate-200"><span class="font-bold">Presupuesto Restante:</span><strong class="text-theme-main font-mono text-sm">${surplus.toFixed(2)} €</strong></div>
+            <div class="flex justify-between items-center py-1 text-stone-600 dark:text-slate-300"><span class="font-medium">Score Global:</span><strong class="text-stone-900 dark:text-white font-mono text-sm">${m.score} / 100${fmtDelta(m.score - (pm ? pm.score : 0))}</strong></div>
+            <div class="flex justify-between items-center py-1 text-stone-600 dark:text-slate-300"><span class="font-medium">Gimnasio:</span><strong class="text-stone-900 dark:text-white font-mono">${m.gymReal} / ${w.goals.gymSessions} ses. (${Math.round(m.gymPct)}%)${fmtDelta(m.gymPct - (pm ? pm.gymPct : 0), '%')}</strong></div>
+            <div class="flex justify-between items-center py-1 text-stone-600 dark:text-slate-300"><span class="font-medium">Running:</span><strong class="text-stone-900 dark:text-white font-mono">${m.runKmReal.toFixed(1)} / ${w.goals.runKm} km (${Math.round(m.runPct)}%)${fmtDelta(m.runKmReal - (pm ? pm.runKmReal : 0), 'k')}</strong></div>
+            <div class="flex justify-between items-center py-1 text-stone-600 dark:text-slate-300"><span class="font-medium">Estudio:</span><strong class="text-stone-900 dark:text-white font-mono">${formatHoursToHMin(m.studyReal)} / ${formatHoursToHMin(m.studyGoal)} (${Math.round(m.studyPct)}%)${fmtDelta(m.studyReal - (pm ? pm.studyReal : 0), 'h')}</strong></div>
+            <div class="flex justify-between items-center py-1.5 text-stone-700 dark:text-slate-200"><span class="font-bold">Presupuesto Restante:</span><strong class="text-theme-main font-mono text-sm">${surplus.toFixed(2)} €${fmtDelta(m.spent - (pm ? pm.spent : 0), '€ gasto', true)}</strong></div>
+            ${(strongest || bottleneck || unloggedDays > 0) ? `
+              <div class="mt-2 pt-2 border-t border-theme/25 space-y-1 text-[11px]">
+                ${strongest ? `<div class="flex justify-between"><span class="text-stone-500 dark:text-slate-400">Punto fuerte:</span><strong class="text-theme-positive font-mono">${strongest.name} (${strongest.pct}%)</strong></div>` : ''}
+                ${bottleneck ? `<div class="flex justify-between"><span class="text-stone-500 dark:text-slate-400">Cuello de botella:</span><strong class="text-theme-warning font-mono">${bottleneck.name} (${bottleneck.pct}%)</strong></div>` : ''}
+                ${unloggedDays > 0 ? `<div class="text-[10px] text-theme-warning font-semibold pt-0.5">Aviso: ${unloggedDays} ${unloggedDays === 1 ? 'día sin actividad registrada' : 'días sin actividad registrada'} en esta semana.</div>` : ''}
+              </div>
+            ` : ''}
           `;
 
           document.getElementById('closeWeekSurplusBadge').textContent = `${surplus.toFixed(2)} €`;
@@ -14554,13 +11694,13 @@
                   </div>
                 </div>
                 <div class="flex items-center gap-1 shrink-0 ml-2">
-                  <button type="button" onclick="app.toggleCustomHabit('${h.id}')" class="px-2 py-1 rounded-lg text-[10px] font-bold ${isActive ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30' : 'bg-stone-200 dark:bg-slate-800 text-stone-500'}">
+                  <button type="button" onclick="app.toggleCustomHabit('${h.id}')" class="px-2 py-1 rounded-lg text-[10px] font-bold ${isActive ? 'bg-theme-positive-soft text-theme-positive dark:text-theme-positive border border-theme-positive' : 'bg-stone-200 dark:bg-slate-800 text-stone-500'}">
                     ${isActive ? 'Activo' : 'Pausado'}
                   </button>
                   <button type="button" onclick="app.editCustomHabit('${h.id}')" class="p-1 rounded-lg hover:bg-stone-200 dark:hover:bg-slate-800 text-stone-500" title="Editar">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                   </button>
-                  <button type="button" onclick="app.deleteCustomHabit('${h.id}')" class="p-1 rounded-lg hover:bg-stone-200 dark:hover:bg-slate-800 text-rose-500" title="Eliminar">
+                  <button type="button" onclick="app.deleteCustomHabit('${h.id}')" class="p-1 rounded-lg hover:bg-stone-200 dark:hover:bg-slate-800 text-theme-negative" title="Eliminar">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                   </button>
                   <button type="button" onclick="app.openCustomHabitActionsMenu(event, '${h.id}')" oncontextmenu="app.openCustomHabitActionsMenu(event, '${h.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
@@ -15022,6 +12162,7 @@
         updateHeaderDailyProgress();
         initAutoSaveDrive();
         updateGdriveUI();
+        if (typeof updateHeaderPendingSyncBadge === 'function') updateHeaderPendingSyncBadge();
         if (gdriveUserEmail) {
           syncGdriveCloud(true, false, false, true);
         }
@@ -15047,6 +12188,16 @@
           }, 400);
         }
       }
+
+      let _resizeBackdropTimer = null;
+      window.addEventListener('resize', () => {
+        if (_resizeBackdropTimer) clearTimeout(_resizeBackdropTimer);
+        _resizeBackdropTimer = setTimeout(() => {
+          if (typeof app !== 'undefined' && typeof app.updateMobileSheetBackdrop === 'function') {
+            app.updateMobileSheetBackdrop();
+          }
+        }, 80);
+      });
 
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {

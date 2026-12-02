@@ -1,6 +1,6 @@
 // Service Worker para Centro de Control PWA
 // Gestiona el ciclo de vida, caché offline y notificación de actualizaciones instantáneas
-const CACHE_NAME = 'centro-control-v2.9.0-3e2e994c';
+const CACHE_NAME = 'centro-control-v2.9.0-00960fc4';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -10,6 +10,10 @@ const ASSETS_TO_CACHE = [
   './polymorphic-cards.js',
   './workspaces.js',
   './grid-engine.js',
+  './metrics-engine.js',
+  './analytics-charts.js',
+  './lists-calendar.js',
+  './finance-module.js',
   './app.js',
   './manifest.json',
   './icon-192.png',
@@ -83,11 +87,33 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Para fuentes y recursos estáticos externos: Cache First con fallback a Red
+  // Para fuentes y Tailwind CDN: Stale-While-Revalidate (arranque offline instantáneo y actualización en segundo plano)
+  const isExternalUiAsset = (
+    url.hostname === 'cdn.tailwindcss.com' ||
+    url.hostname === 'fonts.googleapis.com' ||
+    url.hostname === 'fonts.gstatic.com'
+  );
+  if (isExternalUiAsset) {
+    event.respondWith(
+      caches.match(req).then((cachedRes) => {
+        const networkFetch = fetch(req).then((networkRes) => {
+          if (networkRes && (networkRes.status === 200 || networkRes.type === 'opaque')) {
+            const resClone = networkRes.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, resClone));
+          }
+          return networkRes;
+        }).catch(() => cachedRes);
+        return cachedRes || networkFetch;
+      })
+    );
+    return;
+  }
+
+  // Para otros recursos estáticos: Cache First con fallback a Red
   event.respondWith(
     caches.match(req).then((cachedRes) => {
       return cachedRes || fetch(req).then((networkRes) => {
-        if (networkRes && networkRes.status === 200 && networkRes.type === 'basic') {
+        if (networkRes && networkRes.status === 200 && (networkRes.type === 'basic' || networkRes.type === 'cors')) {
           const resClone = networkRes.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, resClone));
         }

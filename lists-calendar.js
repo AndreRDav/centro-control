@@ -1,0 +1,1126 @@
+// CENTRO DE CONTROL - LISTS, TREE & CALENDAR
+'use strict';
+
+      function getAllUpcomingMilestones() {
+        const listCategories = [
+          { 
+            key: 'entregas', 
+            label: 'Entrega', 
+            icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><path d="M9 12h6M9 16h6"/></svg>` 
+          },
+          { 
+            key: 'notas', 
+            label: 'Nota', 
+            icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>` 
+          },
+          { 
+            key: 'compras', 
+            label: 'Compra', 
+            icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>` 
+          },
+          { 
+            key: 'objetivos', 
+            label: 'Objetivo', 
+            icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>` 
+          }
+        ];
+
+        const milestones = [];
+        const now = new Date();
+        const todayZero = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+        listCategories.forEach(catInfo => {
+          const items = state.lists[catInfo.key] || [];
+
+          function scanItems(nodes, prefix = '', parentDone = false) {
+            if (!Array.isArray(nodes)) return;
+            nodes.forEach(node => {
+              if (!node) return;
+              const isDone = parentDone || node.done === true || node.status === 'done' || node.status === 'completed';
+              const currentTitle = prefix ? `${prefix}: ${node.title}` : node.title;
+              if (!node.isContainer && !isDone && node.date) {
+                const [y, m, d] = node.date.split('-').map(Number);
+                const deadlineDate = new Date(y, m - 1, d);
+                let diffDays = Math.round((deadlineDate - todayZero) / 86400000);
+
+                // Si la fecha es hoy pero la hora límite ya pasó, considerar atrasada (diffDays = -0.5)
+                let isPastTimeToday = false;
+                if (diffDays === 0 && node.time) {
+                  const [th, tm] = node.time.split(':').map(Number);
+                  if (!isNaN(th)) {
+                    const targetTime = new Date(y, m - 1, d, th, isNaN(tm) ? 0 : tm, 0, 0);
+                    if (now.getTime() > targetTime.getTime()) {
+                      diffDays = -0.5;
+                      isPastTimeToday = true;
+                    }
+                  }
+                }
+
+                milestones.push({
+                  cat: catInfo.key,
+                  id: node.id,
+                  title: currentTitle,
+                  date: node.date,
+                  time: node.time || '',
+                  note: node.note || '',
+                  categoryLabel: catInfo.label,
+                  categoryIcon: catInfo.icon,
+                  diffDays: diffDays,
+                  isPastTimeToday: isPastTimeToday,
+                  deadlineDate: deadlineDate
+                });
+              }
+              if (Array.isArray(node.children) && node.children.length > 0) {
+                scanItems(node.children, currentTitle, isDone);
+              }
+            });
+          }
+
+          scanItems(items);
+        });
+
+        milestones.sort((a, b) => {
+          const dtA = (a.date || '9999-99-99') + ' ' + (a.time || '00:00');
+          const dtB = (b.date || '9999-99-99') + ' ' + (b.time || '00:00');
+          return dtA.localeCompare(dtB);
+        });
+        return milestones;
+      }
+
+      function renderMilestoneWidget() {
+        const allMilestones = getAllUpcomingMilestones();
+        const overdueMilestones = allMilestones.filter(m => m.diffDays < 0);
+        const upcomingMilestones = allMilestones.filter(m => m.diffDays >= 0);
+        const nextDeadlineEl = document.getElementById('headerNextDeadlineWidget');
+        const nextDeadlineDivider = document.getElementById('headerNextDeadlineDivider');
+        const heroBanner = document.getElementById('featuredMilestoneBanner');
+        const overdueBanner = document.getElementById('overdueMilestonesAlertBanner');
+
+        const p = state.uiPreferences || {};
+        const allowOverdue = (p.showOverdueAlert !== false);
+        const allowUpcoming = (p.showUpcomingMilestone !== false);
+
+        // 1. BANNER COMPACTO DE ENTREGAS ATRASADAS (1 LÍNEA)
+        if (overdueBanner) {
+          if (overdueMilestones.length > 0 && allowOverdue && !app.isBannerDismissed('overdueMilestonesAlertBanner')) {
+            overdueBanner.classList.remove('hidden');
+            overdueBanner.className = 'panel-bg border-l-4 border-l-theme-accent border rounded-xl px-2.5 py-1.5 shadow-sm text-xs transition-all';
+            const oCount = overdueMilestones.length;
+            const firstItem = overdueMilestones[0];
+            const firstLabel = firstItem ? escapeHtml(firstItem.title) : '';
+
+            overdueBanner.innerHTML = `
+              <div class="flex items-center justify-between gap-2 flex-nowrap">
+                <div class="flex items-center gap-2 min-w-0 flex-1">
+                  <span class="px-1.5 py-0.5 rounded bg-theme-accent text-white font-mono font-bold text-[10px] shrink-0">${oCount} ATRASADA${oCount > 1 ? 'S' : ''}</span>
+                  <span class="truncate font-semibold text-[11px] text-stone-800 dark:text-slate-200 cursor-pointer hover:underline" onclick="app.jumpToMilestone('${firstItem.cat}', '${firstItem.id}')" title="Ver en lista">${firstLabel}</span>
+                  ${oCount > 1 ? `<span class="text-[10px] text-stone-500 dark:text-slate-400 font-mono shrink-0">+${oCount - 1}</span>` : ''}
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" onclick="app.openOverdueMilestonesModal()" class="px-2 py-0.5 rounded-lg bg-theme-accent hover:opacity-90 text-white font-bold text-[10.5px] transition cursor-pointer">Revisar</button>
+                  <button type="button" onclick="app.dismissBanner('overdueMilestonesAlertBanner')" class="px-1.5 py-0.5 rounded-lg subpanel-bg border hover:border-theme text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold text-[10px] transition cursor-pointer" title="Ocultar aviso">✕</button>
+                </div>
+              </div>
+            `;
+          } else {
+            overdueBanner.classList.add('hidden');
+            overdueBanner.innerHTML = '';
+          }
+        }
+
+        // 2. BANNER DE PRÓXIMO HITO FUTURO (CON BOTÓN DE CIERRE Y RECORDATORIO)
+        if (upcomingMilestones.length === 0 || !allowUpcoming || app.isBannerDismissed('featuredMilestoneBanner')) {
+          if (heroBanner) {
+            heroBanner.classList.add('hidden');
+            heroBanner.innerHTML = '';
+          }
+          if (nextDeadlineDivider) nextDeadlineDivider.classList.remove('hidden');
+          if (nextDeadlineEl) {
+            nextDeadlineEl.classList.remove('hidden');
+            nextDeadlineEl.innerHTML = `<span class="text-stone-500 dark:text-slate-400 text-xs font-medium flex items-center gap-1.5"><svg class="w-3.5 h-3.5 text-stone-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Sin entregas ni hitos próximos</span>`;
+          }
+          return;
+        }
+
+        const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+        const monthNames = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+        const urgentUpcoming = upcomingMilestones.filter(m => m.diffDays <= 7);
+
+        if (urgentUpcoming.length > 0) {
+          if (nextDeadlineEl) {
+            nextDeadlineEl.innerHTML = '';
+            nextDeadlineEl.classList.add('hidden');
+          }
+          if (nextDeadlineDivider) nextDeadlineDivider.classList.add('hidden');
+
+          const uCount = urgentUpcoming.length;
+          const uIdx = ((state.ui.milestoneIdx || 0) % uCount + uCount) % uCount;
+          state.ui.milestoneIdx = uIdx;
+          const current = urgentUpcoming[uIdx];
+          const diffDays = current.diffDays;
+          const deadlineDate = current.deadlineDate;
+          const formattedDate = `${dayNames[deadlineDate.getDay()]}, ${deadlineDate.getDate()} ${monthNames[deadlineDate.getMonth()]}`;
+
+          let urgencyBadge = '';
+          let relativeText = '';
+          let heroBorderClass = '';
+
+          if (diffDays === 0) {
+            urgencyBadge = `<span class="px-2.5 py-0.5 rounded-full font-bold font-mono text-[11px] bg-theme-accent text-white animate-bounce shadow">VENCE HOY</span>`;
+            relativeText = 'Entrega programada para hoy.';
+            heroBorderClass = 'border-theme-accent shadow-red-900/20 ring-1 ring-theme-accent/50';
+          } else if (diffDays === 1) {
+            urgencyBadge = `<span class="px-2.5 py-0.5 rounded-full font-bold font-mono text-[11px] bg-theme-accent-soft text-theme-accent border border-theme-accent/40">Mañana</span>`;
+            relativeText = 'Queda 1 día restante.';
+            heroBorderClass = 'border-theme-accent/60 shadow-amber-950/20 ring-1 ring-theme-accent/30';
+          } else {
+            urgencyBadge = `<span class="px-2.5 py-0.5 rounded-full font-bold font-mono text-[11px] bg-theme-100 text-theme-main border border-theme">En ${diffDays} días</span>`;
+            relativeText = `Faltan ${diffDays} días (${formattedDate}).`;
+            heroBorderClass = 'border-theme shadow-sm';
+          }
+
+          const hasMultiple = uCount > 1;
+          let paginationDots = '';
+          if (hasMultiple) {
+            const dateGroups = [];
+            urgentUpcoming.forEach((m, idx) => {
+              const lastGrp = dateGroups[dateGroups.length - 1];
+              if (lastGrp && lastGrp.date === m.date) {
+                lastGrp.indices.push(idx);
+              } else {
+                dateGroups.push({ date: m.date, indices: [idx] });
+              }
+            });
+
+            paginationDots = `
+              <div class="inline-flex items-center gap-1.5 p-0.5">
+                ${dateGroups.map(grp => {
+                  const isMultipleInDate = grp.indices.length > 1;
+                  const hasActive = grp.indices.includes(uIdx);
+                  const dotsHtml = grp.indices.map(i => {
+                    const isActive = (i === uIdx);
+                    return `<button type="button" onclick="app.setMilestoneIdx(${i})" class="h-2 rounded-full transition-all duration-200 cursor-pointer ${isActive ? 'bg-theme-main w-4 shadow-xs' : 'bg-stone-400/80 dark:bg-slate-600 hover:bg-stone-600 dark:hover:bg-slate-400 w-2'}" title="Ver hito ${i + 1} de ${uCount} (${grp.date})"></button>`;
+                  }).join('');
+
+                  if (isMultipleInDate) {
+                    return `<div class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-stone-200/80 dark:bg-slate-800/90 border ${hasActive ? 'border-theme-main/50 ring-1 ring-theme-main/30' : 'border-stone-300 dark:border-slate-700/80'}" title="${grp.indices.length} eventos el mismo día (${grp.date})">${dotsHtml}</div>`;
+                  } else {
+                    return dotsHtml;
+                  }
+                }).join('')}
+              </div>
+            `;
+          }
+
+          const navButtons = hasMultiple ? `
+            <div class="flex items-center gap-1 bg-stone-100 dark:bg-slate-900/80 border border-theme rounded-xl p-0.5 shadow-xs shrink-0">
+              <button type="button" onclick="app.prevMilestone()" class="w-7 h-7 rounded-lg hover:bg-stone-200 dark:hover:bg-slate-800 text-stone-700 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition active:scale-95" title="Anterior hito próximo">◀</button>
+              <span class="text-[10px] font-mono text-stone-600 dark:text-slate-400 px-1 font-bold">${uIdx + 1}/${uCount}</span>
+              <button type="button" onclick="app.nextMilestone()" class="w-7 h-7 rounded-lg hover:bg-stone-200 dark:hover:bg-slate-800 text-stone-700 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition active:scale-95" title="Siguiente hito próximo">▶</button>
+            </div>
+          ` : '';
+
+          if (heroBanner) {
+            heroBanner.classList.remove('hidden');
+            heroBanner.className = `panel-bg border-l-4 border-l-theme-accent border rounded-xl px-2.5 py-1.5 shadow-sm text-xs transition-all ${heroBorderClass}`;
+            heroBanner.innerHTML = `
+              <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0 flex-1">
+                  <span class="px-1.5 py-0.5 rounded bg-theme-soft text-theme-main border border-theme/30 font-mono font-bold text-[10px] shrink-0">HITO</span>
+                  ${urgencyBadge}
+                  <span class="font-bold text-xs text-stone-900 dark:text-white truncate cursor-pointer hover:underline" onclick="app.jumpToMilestone('${current.cat}', '${current.id}')" title="${escapeHtml(current.title)}">${escapeHtml(current.title)}</span>
+                  <span class="hidden md:inline text-[10.5px] font-mono text-stone-500 dark:text-slate-400 shrink-0">· ${formattedDate}${current.time ? ' ' + current.time : ''}</span>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  ${hasMultiple ? `
+                    <div class="inline-flex items-center gap-0.5 subpanel-bg border border-theme/30 rounded-lg px-1 py-0.5">
+                      <button type="button" onclick="app.prevMilestone()" class="px-1 text-[10px] font-bold text-stone-600 dark:text-slate-300 hover:text-theme-main cursor-pointer">◀</button>
+                      <span class="text-[10px] font-mono font-bold px-0.5">${uIdx + 1}/${uCount}</span>
+                      <button type="button" onclick="app.nextMilestone()" class="px-1 text-[10px] font-bold text-stone-600 dark:text-slate-300 hover:text-theme-main cursor-pointer">▶</button>
+                    </div>
+                  ` : ''}
+                  <button type="button" onclick="app.focusCalendarDate('${current.date}')" class="px-2 py-0.5 rounded-lg subpanel-bg border hover:border-theme font-bold text-[10.5px] cursor-pointer" title="Ver en calendario">Cal</button>
+                  <button type="button" onclick="app.completeMilestoneDirect('${current.cat}', '${current.id}')" class="px-2 py-0.5 rounded-lg bg-theme-accent text-white font-bold text-[10.5px] cursor-pointer" title="Marcar hecha">Hecha</button>
+                  <button type="button" onclick="app.jumpToMilestone('${current.cat}', '${current.id}')" class="px-2 py-0.5 rounded-lg bg-theme-main text-white font-bold text-[10.5px] cursor-pointer" title="Ver en lista">Lista</button>
+                  <button type="button" onclick="app.dismissBanner('featuredMilestoneBanner')" class="px-1.5 py-0.5 rounded-lg subpanel-bg border text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold text-[10px] cursor-pointer" title="Ocultar aviso">✕</button>
+                </div>
+              </div>
+            `;
+          }
+        } else {
+          if (heroBanner) {
+            heroBanner.classList.add('hidden');
+            heroBanner.innerHTML = '';
+          }
+          if (nextDeadlineDivider) nextDeadlineDivider.classList.remove('hidden');
+          if (nextDeadlineEl) {
+            nextDeadlineEl.classList.remove('hidden');
+            const totalCount = upcomingMilestones.length;
+            const aIdx = ((state.ui.milestoneIdx || 0) % totalCount + totalCount) % totalCount;
+            const current = upcomingMilestones[aIdx];
+            const diffDays = current.diffDays;
+            const headerTime = current.time ? ` • ${current.time}` : '';
+            const headerBadge = `<span class="px-1.5 py-0.5 rounded font-bold text-[10px] bg-theme-100 text-theme-main border border-theme">en ${diffDays}d${headerTime}</span>`;
+            const hasMultiple = totalCount > 1;
+
+            nextDeadlineEl.innerHTML = `
+              <div class="inline-flex items-center gap-2">
+                <span onclick="app.jumpToMilestone('${current.cat}', '${current.id}')" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg font-bold text-xs bg-stone-200/60 dark:bg-slate-900 text-stone-700 dark:text-slate-200 border border-theme hover:border-theme-main hover:scale-105 transition cursor-pointer" title="Ver en lista">
+                  <span class="w-3.5 h-3.5 shrink-0 text-stone-600 dark:text-slate-300 flex items-center justify-center">${current.categoryIcon}</span>
+                  <span class="max-w-[140px] sm:max-w-[200px] truncate">${current.title}</span>
+                  ${headerBadge}
+                </span>
+                ${hasMultiple ? `
+                  <button type="button" onclick="app.nextMilestone()" class="text-[10px] text-stone-400 hover:text-theme-main px-1 font-mono font-bold" title="Siguiente hito (${aIdx + 1}/${totalCount})">▶</button>
+                ` : ''}
+              </div>
+            `;
+          }
+        }
+      }
+
+      // RENDERIZADO DEL MINI-CALENDARIO DE NOTAS CON FECHA
+      function renderNotesMiniCalendar() {
+        const grid = document.getElementById('miniCalendarGrid');
+        const monthLabel = document.getElementById('miniCalendarMonthYearLabel');
+        const drawer = document.getElementById('miniCalendarSelectedDrawer');
+        const collapseIcon = document.getElementById('miniCalendarCollapseIcon');
+        const body = document.getElementById('miniCalendarBody');
+        if (!grid || !monthLabel) return;
+
+        if (collapseIcon && body) {
+          if (miniCalendarState.isCollapsed) {
+            body.classList.add('hidden');
+            collapseIcon.textContent = '▶';
+          } else {
+            body.classList.remove('hidden');
+            collapseIcon.textContent = '▼';
+          }
+        }
+
+        const monthNames = [
+          'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+          'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+        ];
+        const yr = miniCalendarState.year;
+        const mo = miniCalendarState.month;
+        monthLabel.innerHTML = `<span class="month-full">${monthNames[mo]} ${yr}</span><span class="month-short hidden">${monthNames[mo].substring(0, 3)} '${String(yr).slice(-2)}</span>`;
+
+        // Mapeo de notas y entregas por fecha
+        const dateNotesMap = {};
+        const categories = ['entregas', 'notas', 'compras', 'objetivos'];
+        categories.forEach(cat => {
+          const items = state?.lists?.[cat] || [];
+          function collect(nodes) {
+            if (!Array.isArray(nodes)) return;
+            nodes.forEach(n => {
+              if (n && n.date) {
+                if (!dateNotesMap[n.date]) dateNotesMap[n.date] = [];
+                dateNotesMap[n.date].push({
+                  cat,
+                  id: n.id,
+                  title: n.title,
+                  done: n.done || n.status === 'done',
+                  time: n.time || ''
+                });
+              }
+              if (Array.isArray(n.children)) collect(n.children);
+            });
+          }
+          collect(items);
+        });
+
+        const firstDayOfMonth = new Date(yr, mo, 1);
+        const lastDayOfMonth = new Date(yr, mo + 1, 0);
+        const daysInMonth = lastDayOfMonth.getDate();
+        const startDayIdx = (firstDayOfMonth.getDay() + 6) % 7; // Lunes = 0 .. Domingo = 6
+
+        const todayObj = new Date();
+        const todayStr = `${todayObj.getFullYear()}-${String(todayObj.getMonth() + 1).padStart(2, '0')}-${String(todayObj.getDate()).padStart(2, '0')}`;
+
+        let html = '';
+        for (let i = 0; i < startDayIdx; i++) {
+          html += `<div class="p-1 opacity-25 text-[10px] select-none text-stone-400 dark:text-slate-600">—</div>`;
+        }
+
+        for (let d = 1; d <= daysInMonth; d++) {
+          const dateStr = `${yr}-${String(mo + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+          const isToday = (dateStr === todayStr);
+          const isPast = (dateStr < todayStr);
+          const isSelected = (dateStr === miniCalendarState.selectedDateStr);
+          const notesOnDate = dateNotesMap[dateStr] || [];
+          const hasNotes = notesOnDate.length > 0;
+          const pendingCount = notesOnDate.filter(n => !n.done).length;
+
+          let cellClass = 'relative p-1 rounded-xl cursor-pointer transition select-none flex flex-col items-center justify-between min-h-[28px] ';
+          let cellStyle = '';
+          if (isSelected) {
+            cellClass += 'bg-theme-main text-white font-bold shadow-md ring-2 ring-theme-main/50';
+          } else if (isToday) {
+            cellClass += 'ring-2 ring-theme-main bg-theme-soft/90 font-black text-theme-main shadow-xs border border-theme-main';
+            cellStyle = 'outline: 2px solid var(--theme-700); outline-offset: -1px;';
+          } else if (hasNotes) {
+            cellClass += isPast 
+              ? 'opacity-65 subpanel-bg hover:opacity-100 text-stone-700 dark:text-slate-300 font-semibold border border-theme/40' 
+              : 'subpanel-bg hover:bg-stone-200 dark:hover:bg-slate-800 text-stone-900 dark:text-white font-bold border border-theme';
+          } else if (isPast) {
+            cellClass += 'opacity-40 text-stone-400 dark:text-slate-500 hover:opacity-90';
+          } else {
+            cellClass += 'hover:bg-stone-200/50 dark:hover:bg-slate-800/50 text-stone-700 dark:text-slate-300 font-medium';
+          }
+
+          let dotBadge = '';
+          const calDayOfWeek = (new Date(yr, mo, d).getDay() + 6) % 7;
+          const activeHabitsOnDate = (state?.customHabits || []).filter(h => {
+            if (h.active === false) return false;
+            if (h.dailySlots && Array.isArray(h.dailySlots)) return Number(h.dailySlots[calDayOfWeek]) > 0;
+            const aDays = Array.isArray(h.activeDays) ? h.activeDays : [0, 1, 2, 3, 4, 5, 6];
+            return aDays.includes(calDayOfWeek);
+          });
+          if (activeHabitsOnDate.length > 0) {
+            dotBadge += `<span class="w-1.5 h-1.5 rounded-full bg-theme-main/90 inline-block shrink-0 mt-0.5" title="${activeHabitsOnDate.length} hábitos programados"></span>`;
+          }
+          if (hasNotes) {
+            if (notesOnDate.length > 2) {
+              const pendingOnDate = notesOnDate.filter(n => !n.done).length;
+              let badgeBg = '';
+              if (isSelected) {
+                badgeBg = 'bg-white/30 text-white';
+              } else if (pendingOnDate > 0) {
+                badgeBg = 'bg-theme-accent text-white shadow-xs';
+              } else {
+                badgeBg = 'border border-stone-400 dark:border-slate-500 bg-transparent text-stone-500 dark:text-slate-400';
+              }
+              dotBadge = `<span class="text-[8px] font-mono font-extrabold px-1 rounded-full leading-tight ${badgeBg} mt-0.5">${pendingOnDate > 0 ? pendingOnDate : '✓'}</span>`;
+            } else {
+              const chips = notesOnDate.map(n => {
+                // Definir color temático por categoría (regla 80/15/5 sin arcoíris)
+                let catBorder = 'border-theme-main';
+                let catBg = 'bg-theme-main';
+                if (n.cat === 'compras') {
+                  catBorder = 'border-theme-warning';
+                  catBg = 'bg-theme-warning';
+                } else if (n.cat === 'objetivos') {
+                  catBorder = 'border-theme-main';
+                  catBg = 'bg-theme-main';
+                } else if (n.cat === 'entregas') {
+                  catBorder = 'border-theme-accent';
+                  catBg = 'bg-theme-accent';
+                } else if (n.cat === 'notas') {
+                  catBorder = 'border-theme-positive';
+                  catBg = 'bg-theme-positive';
+                }
+
+                if (isSelected) {
+                  return n.done 
+                    ? `<span class="w-1.5 h-1.5 rounded-full border border-white/80 bg-transparent shrink-0 opacity-80" title="Completada (${n.cat})"></span>`
+                    : `<span class="w-1.5 h-1.5 rounded-full bg-white shrink-0 shadow-xs" title="Pendiente (${n.cat})"></span>`;
+                }
+
+                if (n.done) {
+                  // Tarea CUMPLIDA: Mantiene el color propio de su categoría como borde con fondo transparente (hueco)
+                  return `<span class="w-1.5 h-1.5 rounded-full border-[1.8px] ${catBorder} bg-transparent shrink-0 opacity-85" title="Completada (${n.cat})"></span>`;
+                } else {
+                  // Tarea PENDIENTE: Círculo sólido relleno con el color de su categoría
+                  return `<span class="w-1.5 h-1.5 rounded-full ${catBg} shrink-0 ring-1 ring-white/60 dark:ring-black/60 shadow-xs" title="Pendiente (${n.cat})"></span>`;
+                }
+              }).join('');
+              dotBadge = `<div class="flex items-center gap-0.5 justify-center mt-0.5">${chips}</div>`;
+            }
+          }
+
+          html += `
+            <div onclick="app.selectCalendarDate('${dateStr}')" class="${cellClass}" style="${cellStyle}" title="${d} ${monthNames[mo]}${isToday ? ' (HOY)' : ''}${hasNotes ? ` • ${pendingCount} pendientes, ${notesOnDate.length - pendingCount} hechas` : ''}">
+              <span class="text-[11px] leading-tight ${isToday ? 'font-black underline decoration-2 decoration-theme-main underline-offset-2' : ''}">${d}</span>
+              ${dotBadge}
+            </div>
+          `;
+        }
+
+        grid.innerHTML = html;
+
+        // Drawer informativo con las notas y hábitos del día seleccionado
+        if (drawer) {
+          if (miniCalendarState.selectedDateStr && dateNotesMap[miniCalendarState.selectedDateStr]) {
+            const list = dateNotesMap[miniCalendarState.selectedDateStr];
+            const parts = miniCalendarState.selectedDateStr.split('-');
+            const selFormatted = `${parseInt(parts[2], 10)} de ${monthNames[parseInt(parts[1], 10) - 1]}`;
+
+            // Hábitos activos para el día seleccionado de la semana
+            let selectedHabitsHtml = '';
+            const selDateObj = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+            const selDayOfWeek = (selDateObj.getDay() + 6) % 7; // Lunes=0..Domingo=6
+            const dayHabits = (state?.customHabits || []).filter(h => {
+              if (h.active === false) return false;
+              if (h.dailySlots && Array.isArray(h.dailySlots)) return Number(h.dailySlots[selDayOfWeek]) > 0;
+              const aDays = Array.isArray(h.activeDays) ? h.activeDays : [0, 1, 2, 3, 4, 5, 6];
+              return aDays.includes(selDayOfWeek);
+            });
+            if (dayHabits.length > 0) {
+              selectedHabitsHtml = `
+                <div class="p-2 rounded-xl subpanel-bg border border-theme/30 space-y-1.5 my-1.5">
+                  <div class="text-[9.5px] font-bold text-theme-main uppercase tracking-wider flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-theme-main"></span>
+                    <span>Rutinas & Hábitos del día (${dayHabits.length}):</span>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${dayHabits.map(h => {
+                      const hSlots = (h.dailySlots && Array.isArray(h.dailySlots)) ? Number(h.dailySlots[selDayOfWeek]) : (Number(h.slotsCount) || 1);
+                      const hHour = (h.slotLabels && h.slotLabels[0]) || h.fixedHour || '';
+                      return `
+                        <div class="px-2 py-1 rounded-lg panel-bg border border-stone-200 dark:border-slate-700/80 text-[10px] flex items-center gap-1.5 shadow-2xs">
+                          <span class="w-3.5 h-3.5 text-theme-main flex items-center justify-center">${renderItemIcon(h.iconId || h.icon || h.emoji || 'star', 'w-3 h-3')}</span>
+                          <span class="font-bold text-stone-800 dark:text-stone-200 truncate max-w-[110px]">${escapeHtml(h.name)}</span>
+                          ${hHour ? `<span class="font-mono text-[9px] text-theme-warning font-bold bg-theme-warning-soft px-1 rounded">${hHour}</span>` : ''}
+                          ${hSlots > 1 ? `<span class="font-mono text-[8.5px] text-stone-400">×${hSlots}</span>` : ''}
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              `;
+            }
+
+            drawer.classList.remove('hidden');
+            drawer.innerHTML = `
+              <div class="flex items-center justify-between pb-1">
+                <span class="font-bold text-[10px] uppercase tracking-wider text-theme-main font-mono flex items-center gap-1.5">
+                  <svg class="w-3 h-3 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                  <span>Notas del ${selFormatted} (${list.length}):</span>
+                </span>
+                <button type="button" onclick="app.selectCalendarDate(null)" class="text-[10px] text-stone-400 hover:text-stone-700 dark:hover:text-slate-200 font-bold">✕ Cerrar</button>
+              </div>
+              ${selectedHabitsHtml}
+              <div class="space-y-1 max-h-36 overflow-y-auto pr-1">
+                ${list.map(n => {
+                  const catLabel = n.cat === 'entregas' ? 'Entrega' : (n.cat === 'compras' ? 'Compra' : (n.cat === 'objetivos' ? 'Objetivo' : 'Nota'));
+                  const catClass = n.cat === 'entregas' ? 'bg-theme-accent-soft text-theme-accent border-theme-accent/30' : 'bg-theme-soft text-theme-main border-theme';
+                  return `
+                    <div class="flex items-center justify-between p-1.5 rounded-lg subpanel-bg border border-theme text-[11px] gap-2">
+                      <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                        <span class="px-1.5 py-0.2 rounded text-[9px] font-mono font-bold border ${catClass} shrink-0">${catLabel}</span>
+                        <span class="truncate ${n.done ? 'line-through opacity-60' : 'font-medium text-stone-800 dark:text-slate-200'}">
+                          ${n.done ? '✓ ' : ''}${n.title}${n.time ? ` <span class="font-mono text-[9px] opacity-75">(${n.time})</span>` : ''}
+                        </span>
+                      </div>
+                      <button type="button" onclick="app.jumpToMilestone('${n.cat}', '${n.id}')" class="px-2 py-0.5 rounded text-[10px] bg-theme-main text-white font-bold shrink-0 hover:opacity-90 transition">
+                        Ver
+                      </button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `;
+          } else if (miniCalendarState.selectedDateStr) {
+            const parts = miniCalendarState.selectedDateStr.split('-');
+            const selFormatted = `${parseInt(parts[2], 10)} de ${monthNames[parseInt(parts[1], 10) - 1]}`;
+
+            // Hábitos activos para el día seleccionado de la semana
+            let emptyHabitsHtml = '';
+            const selDateObj = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
+            const selDayOfWeek = (selDateObj.getDay() + 6) % 7;
+            const dayHabits = (state?.customHabits || []).filter(h => {
+              if (h.active === false) return false;
+              if (h.dailySlots && Array.isArray(h.dailySlots)) return Number(h.dailySlots[selDayOfWeek]) > 0;
+              const aDays = Array.isArray(h.activeDays) ? h.activeDays : [0, 1, 2, 3, 4, 5, 6];
+              return aDays.includes(selDayOfWeek);
+            });
+            if (dayHabits.length > 0) {
+              emptyHabitsHtml = `
+                <div class="p-2 rounded-xl subpanel-bg border border-theme/30 space-y-1.5 my-1.5">
+                  <div class="text-[9.5px] font-bold text-theme-main uppercase tracking-wider flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full bg-theme-main"></span>
+                    <span>Rutinas & Hábitos del día (${dayHabits.length}):</span>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${dayHabits.map(h => {
+                      const hSlots = (h.dailySlots && Array.isArray(h.dailySlots)) ? Number(h.dailySlots[selDayOfWeek]) : (Number(h.slotsCount) || 1);
+                      const hHour = (h.slotLabels && h.slotLabels[0]) || h.fixedHour || '';
+                      return `
+                        <div class="px-2 py-1 rounded-lg panel-bg border border-stone-200 dark:border-slate-700/80 text-[10px] flex items-center gap-1.5 shadow-2xs">
+                          <span class="w-3.5 h-3.5 text-theme-main flex items-center justify-center">${renderItemIcon(h.iconId || h.icon || h.emoji || 'star', 'w-3 h-3')}</span>
+                          <span class="font-bold text-stone-800 dark:text-stone-200 truncate max-w-[110px]">${escapeHtml(h.name)}</span>
+                          ${hHour ? `<span class="font-mono text-[9px] text-theme-warning font-bold bg-theme-warning-soft px-1 rounded">${hHour}</span>` : ''}
+                          ${hSlots > 1 ? `<span class="font-mono text-[8.5px] text-stone-400">×${hSlots}</span>` : ''}
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              `;
+            }
+
+            drawer.classList.remove('hidden');
+            drawer.innerHTML = `
+              <div class="flex items-center justify-between pb-1">
+                <span class="font-bold text-[10px] uppercase tracking-wider text-theme-main font-mono">${selFormatted}</span>
+                <button type="button" onclick="app.selectCalendarDate(null)" class="text-[10px] text-stone-400 hover:text-stone-700 dark:hover:text-slate-200 font-bold">✕ Cerrar</button>
+              </div>
+              ${emptyHabitsHtml}
+              <div class="text-stone-500 dark:text-slate-400 text-[10px] italic pt-0.5">
+                Sin notas ni entregas asignadas a esta fecha.
+              </div>
+            `;
+          } else {
+            drawer.classList.add('hidden');
+            drawer.innerHTML = '';
+          }
+        }
+      }
+
+
+      function getUrgencyBadge(dateStr, timeStr, isDone = false) {
+        if (!dateStr && !timeStr) return '';
+        const tSuffix = timeStr ? ` ${escapeHtml(timeStr)}` : '';
+        if (isDone) {
+          return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono text-[9px] bg-theme-accent-soft text-theme-accent border border-theme-accent/40 font-medium opacity-80"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg><span>${dateStr ? dateStr : ''}${tSuffix}</span></span>`;
+        }
+        if (!dateStr) {
+          return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono font-bold text-[9px] bg-slate-800 text-slate-300 border border-slate-700"><svg class="w-2.5 h-2.5 text-stone-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><span>${escapeHtml(timeStr)}</span></span>`;
+        }
+        const now = new Date();
+        const todayZero = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const targetZero = new Date(y, m - 1, d);
+        const diffDays = Math.round((targetZero - todayZero) / 86400000);
+
+        // Si es hoy pero tiene hora límite y ya pasó la hora
+        let isPastTimeToday = false;
+        if (diffDays === 0 && timeStr) {
+          const [th, tm] = timeStr.split(':').map(Number);
+          if (!isNaN(th)) {
+            const targetTime = new Date(y, m - 1, d, th, isNaN(tm) ? 0 : tm, 0, 0);
+            if (now.getTime() > targetTime.getTime()) {
+              isPastTimeToday = true;
+            }
+          }
+        }
+
+        if (diffDays < 0 || isPastTimeToday) {
+          const label = isPastTimeToday ? `Atrasada hoy (${escapeHtml(timeStr)})` : `Atrasada (${dateStr}${tSuffix})`;
+          return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono font-bold text-[9px] bg-theme-accent text-white shadow-xs"><span class="w-1.5 h-1.5 rounded-full bg-white animate-ping"></span><span>${label}</span></span>`;
+        } else if (diffDays === 0) {
+          return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono font-bold text-[9px] bg-theme-accent text-white animate-pulse"><span class="w-1.5 h-1.5 rounded-full bg-white"></span><span>¡Vence Hoy!${tSuffix}</span></span>`;
+        } else if (diffDays === 1) {
+          return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono font-bold text-[9px] bg-theme-accent-soft text-theme-accent border border-theme-accent/40"><span class="w-1.5 h-1.5 rounded-full bg-theme-accent"></span><span>Mañana${tSuffix}</span></span>`;
+        } else if (diffDays <= 7) {
+          return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-mono font-bold text-[9px] bg-theme-soft text-theme-main border border-theme"><svg class="w-2.5 h-2.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>En ${diffDays}d${tSuffix}</span></span>`;
+        } else {
+          return `<span class="inline-flex items-center gap-1 text-[10px] text-stone-500 dark:text-slate-400 font-mono"><svg class="w-2.5 h-2.5 text-stone-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg><span>${dateStr}${tSuffix}</span></span>`;
+        }
+      }
+
+      function findNodeAndParentInTree(nodes, targetId, parent = null) {
+        if (!Array.isArray(nodes)) return null;
+        for (let i = 0; i < nodes.length; i++) {
+          const node = nodes[i];
+          if (node && node.id === targetId) {
+            return { node, parent, array: nodes, index: i };
+          }
+          if (node && Array.isArray(node.children) && node.children.length > 0) {
+            const found = findNodeAndParentInTree(node.children, targetId, node);
+            if (found) return found;
+          }
+        }
+        return null;
+      }
+
+      function getNodePath(nodes, targetId, currentPath = []) {
+        if (!Array.isArray(nodes)) return null;
+        for (const node of nodes) {
+          if (!node) continue;
+          const nextPath = [...currentPath, node.title];
+          if (node.id === targetId) return nextPath;
+          if (Array.isArray(node.children) && node.children.length > 0) {
+            const found = getNodePath(node.children, targetId, nextPath);
+            if (found) return found;
+          }
+        }
+        return null;
+      }
+
+      function isDescendantOf(rootNode, targetId) {
+        if (!rootNode || !Array.isArray(rootNode.children)) return false;
+        for (const child of rootNode.children) {
+          if (child.id === targetId || isDescendantOf(child, targetId)) return true;
+        }
+        return false;
+      }
+
+      function removeNodesByIdsFromTree(nodes, idSet) {
+        if (!Array.isArray(nodes)) return [];
+        return nodes.filter(node => {
+          if (!node) return false;
+          if (idSet.has(node.id)) return false;
+          if (Array.isArray(node.children) && node.children.length > 0) {
+            node.children = removeNodesByIdsFromTree(node.children, idSet);
+          }
+          return true;
+        });
+      }
+
+      function generateDuplicateTitle(title) {
+        if (!title) return 'Copia';
+        const numMatch = title.match(/^(.*?)(\d+)$/);
+        if (numMatch) {
+          const prefix = numMatch[1];
+          const num = parseInt(numMatch[2], 10);
+          return `${prefix}${num + 1}`;
+        }
+        const copyMatch = title.match(/^(.*?)(?: \(Copia(?: (\d+))?\))$/);
+        if (copyMatch) {
+          const base = copyMatch[1];
+          const copyNum = copyMatch[2] ? parseInt(copyMatch[2], 10) + 1 : 2;
+          return `${base} (Copia ${copyNum})`;
+        }
+        return `${title} (Copia)`;
+      }
+
+      function nodeHasDates(node) {
+        if (!node) return false;
+        if (node.date) return true;
+        if (Array.isArray(node.children) && node.children.length > 0) {
+          return node.children.some(c => nodeHasDates(c));
+        }
+        return false;
+      }
+
+      function generateNumberedCopyTitle(title, copyIndex = 1) {
+        if (!title) return `Copia ${copyIndex}`;
+        const numMatch = title.match(/^(.*?)(\d+)$/);
+        if (numMatch) {
+          const prefix = numMatch[1];
+          const num = parseInt(numMatch[2], 10);
+          return `${prefix}${num + copyIndex}`;
+        }
+        const copyMatch = title.match(/^(.*?)(?: \(Copia(?: (\d+))?\))$/);
+        if (copyMatch) {
+          const base = copyMatch[1];
+          const startNum = copyMatch[2] ? parseInt(copyMatch[2], 10) : 1;
+          return `${base} (Copia ${startNum + copyIndex})`;
+        }
+        return copyIndex === 1 ? `${title} (Copia)` : `${title} (Copia ${copyIndex + 1})`;
+      }
+
+      function shiftNodeDates(node, daysShift, adjustWeekend = false) {
+        if (!node || daysShift === 0) return;
+        function shiftDateStr(dateStr) {
+          if (!dateStr || typeof dateStr !== 'string') return dateStr;
+          const parts = dateStr.split('-');
+          if (parts.length !== 3) return dateStr;
+          const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+          if (isNaN(d.getTime())) return dateStr;
+          d.setDate(d.getDate() + daysShift);
+          if (adjustWeekend) {
+            const day = d.getDay();
+            if (day === 6) d.setDate(d.getDate() - 1);
+            else if (day === 0) d.setDate(d.getDate() - 2);
+          }
+          const yyyy = d.getFullYear();
+          const mm = String(d.getMonth() + 1).padStart(2, '0');
+          const dd = String(d.getDate()).padStart(2, '0');
+          return `${yyyy}-${mm}-${dd}`;
+        }
+
+        function walk(item) {
+          if (item.date) {
+            item.date = shiftDateStr(item.date);
+          }
+          item.done = false;
+          if (item.status !== undefined) item.status = 'pending';
+          if (Array.isArray(item.children)) {
+            item.children.forEach(c => walk(c));
+          }
+        }
+
+        walk(node);
+      }
+
+      function deepCloneNodeWithNewIds(node) {
+        const cloned = JSON.parse(JSON.stringify(node));
+        function reId(item, isRoot) {
+          item.id = (item.isContainer ? 'cont_' : (item.children !== undefined ? 'it_' : 'sub_')) + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
+          if (isRoot) {
+            item.title = generateDuplicateTitle(item.title || '');
+          }
+          if (Array.isArray(item.children)) {
+            item.children.forEach(c => reId(c, false));
+          }
+        }
+        reId(cloned, true);
+        return cloned;
+      }
+
+      function isItemOrSubtaskDone(node) {
+        if (!node) return false;
+        if (node.done || node.status === 'done') return true;
+        if (Array.isArray(node.children) && node.children.length > 0) {
+          return node.children.every(child => isItemOrSubtaskDone(child));
+        }
+        return false;
+      }
+
+      function setChildrenStatusCascade(node, isDone) {
+        if (!node) return;
+        node.done = isDone;
+        if (node.status !== undefined) node.status = isDone ? 'done' : 'pending';
+        if (Array.isArray(node.children)) {
+          node.children.forEach(c => setChildrenStatusCascade(c, isDone));
+        }
+      }
+
+      function updateParentsStatusCascade(rootArr, targetId) {
+        const found = findNodeAndParentInTree(rootArr, targetId);
+        if (!found || !found.parent) return;
+        const parent = found.parent;
+        if (Array.isArray(parent.children) && parent.children.length > 0) {
+          const allChildrenDone = parent.children.every(c => c.done || c.status === 'done');
+          if (allChildrenDone) {
+            parent.done = true;
+            if (parent.status !== undefined) parent.status = 'done';
+          } else {
+            parent.done = false;
+            if (parent.status !== undefined) parent.status = 'pending';
+          }
+          updateParentsStatusCascade(rootArr, parent.id);
+        }
+      }
+
+      function countTreeStats(children) {
+        if (!Array.isArray(children) || children.length === 0) {
+          return { total: 0, done: 0, pct: 100 };
+        }
+        const total = children.length;
+        let done = 0;
+        children.forEach(c => {
+          if (isItemOrSubtaskDone(c)) done++;
+        });
+        const pct = total > 0 ? Math.round((done / total) * 100) : 100;
+        return { total, done, pct };
+      }
+
+      function renderSubnotesTree(children, cat, depth = 1) {
+        if (!Array.isArray(children) || children.length === 0) return '';
+
+        // Líneas de hilo con degradado y alternancia de dos tonos según la profundidad
+        const isOdd = depth % 2 === 1;
+        const threadBorderClass = isOdd ? 'subnote-thread-odd' : 'subnote-thread-even';
+
+        return `
+          <div class="space-y-1.5 ${depth === 1 ? 'pt-1.5' : 'pt-1'}">
+            ${children.map(sub => {
+              visibleListItemIds.push(sub.id);
+              const isSelected = selectedListItemIds.has(sub.id);
+              const selectClass = isSelected ? 'ring-2 ring-theme-main bg-theme-soft border-theme-main shadow-sm' : '';
+              const hasSubs = Array.isArray(sub.children) && sub.children.length > 0;
+              const subStats = hasSubs ? countTreeStats(sub.children) : null;
+              const isCollapsed = !!sub.collapsed;
+              const allDone = subStats && subStats.total > 0 && subStats.done === subStats.total;
+
+              return `
+                <div class="pl-3 sm:pl-4 ${threadBorderClass} space-y-1 transition-colors">
+                  <div id="list-item-${sub.id}" data-item-id="${sub.id}" draggable="true" ondragstart="app.handleListDragStart(event, '${cat}', '${sub.id}')" ondragend="app.handleListDragEnd(event)" ondragover="app.handleListDragOver(event, '${cat}', '${sub.id}')" ondragleave="app.handleListDragLeave(event)" ondrop="app.handleListDrop(event, '${cat}', '${sub.id}')" ontouchstart="app.handleListTouchStart(event, '${cat}', '${sub.id}')" ontouchmove="app.handleListTouchMove(event)" ontouchend="app.handleListTouchEnd(event)" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${sub.id}'); return false;" onclick="if(event.target.tagName !== 'BUTTON' && event.target.tagName !== 'INPUT' && (event.ctrlKey || event.metaKey || event.shiftKey || app.isSelectionModeActive())) { app.handleItemCheckboxToggle('${sub.id}', event); }" class="p-1.5 rounded-xl panel-bg border border-stone-200/60 dark:border-slate-800/80 hover:border-theme flex items-center justify-between gap-2 text-[11px] transition shadow-xs draggable-card cursor-pointer ${selectClass}">
+                    <div class="flex items-center gap-1.5 flex-1 min-w-0">
+                      <label class="cursor-pointer flex items-center pr-0.5 shrink-0 ${selectionModeActive || selectedListItemIds.size > 0 ? '' : 'hidden'}" onclick="event.stopPropagation()">
+                        <input type="checkbox" ${isSelected ? 'checked' : ''} onchange="app.handleItemCheckboxToggle('${sub.id}', event)" class="rounded accent-theme-main w-3 h-3 cursor-pointer">
+                      </label>
+                      ${hasSubs ? `
+                        <button type="button" onclick="app.toggleCollapseListNode('${cat}', '${sub.id}')" class="w-4 h-4 rounded hover:bg-stone-200 dark:hover:bg-slate-800 text-stone-400 dark:text-slate-400 hover:text-theme-main transition text-[9px] shrink-0 font-bold flex items-center justify-center leading-none" title="${isCollapsed ? 'Desplegar subnotas' : 'Plegar subnotas'}">
+                          ${isCollapsed ? '▶' : '▼'}
+                        </button>
+                      ` : ''}
+                      <button type="button" onclick="app.toggleSubtaskStatus('${cat}', '${sub.id}')" class="w-4 h-4 rounded-md flex items-center justify-center border transition shrink-0 ${sub.done ? 'bg-theme-main border-theme-main text-white' : 'border-stone-400 dark:border-slate-600 hover:border-theme-main'}" title="${sub.done ? 'Marcar pendiente' : 'Marcar completado'}">
+                        ${sub.done ? '<svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
+                      </button>
+                      <div class="flex-1 min-w-0 flex flex-wrap items-center gap-1.5">
+                        <span class="${sub.done ? 'line-through text-stone-400 dark:text-slate-500' : 'text-stone-800 dark:text-slate-200 font-semibold'} break-words">${escapeHtml(sub.title)}</span>
+                        ${(sub.date || sub.time) ? getUrgencyBadge(sub.date, sub.time, sub.done || sub.status === 'done') : ''}
+                        ${hasSubs ? `
+                          <button type="button" onclick="app.toggleCollapseListNode('${cat}', '${sub.id}')" class="text-[9px] px-1.5 py-0.2 rounded-full font-mono font-bold ${allDone ? 'bg-theme-accent text-white' : (isCollapsed ? 'bg-theme-warning-soft text-theme-warning dark:text-theme-warning border border-theme-warning' : 'bg-theme-soft text-theme-main border border-theme')} shrink-0 hover:scale-105 transition" title="${isCollapsed ? 'Plegado. Clic para desplegar' : 'Desplegado. Clic para plegar'}">
+                            ${isCollapsed ? '▶ ' : ''}${subStats.done}/${subStats.total}
+                          </button>
+                        ` : ''}
+                      </div>
+                    </div>
+                    <!-- Acciones Descongestionadas Atenuadas -->
+                    <div class="flex items-center gap-1 shrink-0 opacity-60 hover:opacity-100 transition">
+                      <button type="button" onclick="app.openAddSubtaskModal('${cat}', '${sub.id}')" class="px-2 py-0.5 rounded-lg bg-theme-soft hover:bg-theme-main hover:text-white border border-theme text-theme-main font-semibold text-[9px] flex items-center gap-0.5 transition" title="Añadir subnota dentro de '${sub.title.replace(/'/g, "\\'")}'"><span>+</span> Subnota</button>
+                      <button type="button" onclick="app.openItemActionsMenu(event, '${cat}', '${sub.id}')" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${sub.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
+                    </div>
+                  </div>
+
+                  <!-- Nivel Siguiente Recursivo si no está plegado -->
+                  ${hasSubs && !isCollapsed ? renderSubnotesTree(sub.children, cat, depth + 1) : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `;
+      }
+
+      function renderListsTree() {
+        const _treeEl = document.getElementById('listItemsTree');
+        const _compEl = document.getElementById('listCompletedTree');
+        const _prevTreeScroll = _treeEl ? _treeEl.scrollTop : 0;
+        const _prevCompScroll = _compEl ? _compEl.scrollTop : 0;
+        visibleListItemIds = [];
+        const cat = state.ui.listTab || 'entregas';
+        const sort = state.ui.listSort || 'manual';
+        ['entregas', 'notas', 'compras', 'objetivos'].forEach(c => {
+          const btn = document.getElementById(`listTab_${c}`);
+          if (!btn) return;
+          if (c === cat) {
+            btn.className = 'py-1.5 px-1 rounded-lg bg-theme-main text-white font-bold shadow-xs flex items-center justify-center gap-1.5 transition';
+          } else {
+            btn.className = 'py-1.5 px-1 rounded-lg text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-slate-100 flex items-center justify-center gap-1.5 transition';
+          }
+        });
+
+        // Fechas universales habilitadas para todas las pestañas de listas
+        const dateBox = document.getElementById('newListItemDateBox');
+        if (dateBox) dateBox.classList.remove('hidden');
+
+        const sManual = document.getElementById('sortManualBtn');
+        const sDate = document.getElementById('sortDateBtn');
+        const sName = document.getElementById('sortNameBtn');
+        if (sManual && sDate && sName) {
+          sManual.className = sort === 'manual' ? 'font-bold text-theme-main underline underline-offset-2' : 'hover:text-theme-main transition-colors text-stone-500 dark:text-slate-400';
+          sDate.className = sort === 'date' ? 'font-bold text-theme-main underline underline-offset-2' : 'hover:text-theme-main transition-colors text-stone-500 dark:text-slate-400';
+          sName.className = sort === 'name' ? 'font-bold text-theme-main underline underline-offset-2' : 'hover:text-theme-main transition-colors text-stone-500 dark:text-slate-400';
+        }
+
+        let rawItems = [...(state.lists[cat] || [])];
+
+        // Manejo de Barra de Filtro Activo desde Avisos/Hitos
+        const filterBar = document.getElementById('listFilterActiveBar');
+        const filterText = document.getElementById('listFilterActiveText');
+        const activeFilter = state.ui.activeListFilter;
+        let filteredIdsSet = null;
+
+        if (activeFilter && activeFilter.ids && Array.isArray(activeFilter.ids) && activeFilter.ids.length > 0) {
+          filteredIdsSet = new Set(activeFilter.ids);
+          if (filterBar) filterBar.classList.remove('hidden');
+          if (filterText) filterText.textContent = activeFilter.label || `Mostrando ${activeFilter.ids.length} notas seleccionadas`;
+        } else {
+          if (filterBar) filterBar.classList.add('hidden');
+        }
+
+        // Función auxiliar para saber si un nodo o alguno de sus descendientes está en el filtro
+        function nodeMatchesFilter(n) {
+          if (!filteredIdsSet) return true;
+          if (filteredIdsSet.has(n.id)) return true;
+          if (Array.isArray(n.children)) {
+            return n.children.some(c => nodeMatchesFilter(c));
+          }
+          return false;
+        }
+
+        // Separar elementos activos vs completados
+        let activeItems = rawItems.filter(it => it.isContainer || (!it.done && it.status !== 'done' && it.status !== 'completed'));
+        const completedItems = rawItems.filter(it => !it.isContainer && (it.done === true || it.status === 'done' || it.status === 'completed'));
+
+        if (filteredIdsSet) {
+          activeItems = activeItems.filter(it => nodeMatchesFilter(it));
+        }
+
+        // Ordenación de activos: Pinned arriba primero, luego por criterio elegido
+        activeItems.sort((a, b) => {
+          if (a.pinned && !b.pinned) return -1;
+          if (!a.pinned && b.pinned) return 1;
+          if (sort === 'date') {
+            const dtA = ((a.date || '9999-99-99') + ' ' + (a.time || '00:00')).trim();
+            const dtB = ((b.date || '9999-99-99') + ' ' + (b.time || '00:00')).trim();
+            return dtA.localeCompare(dtB);
+          }
+          if (sort === 'name') return a.title.localeCompare(b.title);
+          return 0; // manual
+        });
+
+        const container = document.getElementById('listItemsTree');
+        if (activeItems.length === 0) {
+          container.innerHTML = `<span class="text-slate-400 text-[11px] block text-center py-4">No hay tareas o paquetes activos.</span>`;
+        } else {
+          container.innerHTML = activeItems.map((item, idx) => {
+            visibleListItemIds.push(item.id);
+            const isSelected = selectedListItemIds.has(item.id);
+            const selectClass = isSelected ? 'ring-2 ring-theme-main bg-theme-soft border-theme-main shadow-md' : '';
+            const isPinned = !!item.pinned;
+            const isContainer = !!item.isContainer;
+            const pinClass = isPinned ? 'border-l-4 border-theme-warning bg-theme-warning-soft' : '';
+
+            // Renderizado de Carpeta / Paquete Permanente
+            if (isContainer) {
+              const children = Array.isArray(item.children) ? item.children : [];
+              const stats = countTreeStats(children);
+              const totalSubs = stats.total;
+              const doneSubs = stats.done;
+              const allDone = totalSubs > 0 && doneSubs === totalSubs;
+              const subPct = stats.pct;
+              const isCollapsed = !!item.collapsed;
+
+              return `
+                <div id="list-item-${item.id}" data-item-id="${item.id}" draggable="true" ondragstart="app.handleListDragStart(event, '${cat}', '${item.id}')" ondragend="app.handleListDragEnd(event)" ondragover="app.handleListDragOver(event, '${cat}', '${item.id}')" ondragleave="app.handleListDragLeave(event)" ondrop="app.handleListDrop(event, '${cat}', '${item.id}')" ontouchstart="app.handleListTouchStart(event, '${cat}', '${item.id}')" ontouchmove="app.handleListTouchMove(event)" ontouchend="app.handleListTouchEnd(event)" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${item.id}'); return false;" onclick="if(event.target.tagName !== 'BUTTON' && event.target.tagName !== 'INPUT' && (event.ctrlKey || event.metaKey || event.shiftKey || app.isSelectionModeActive())) { app.handleItemCheckboxToggle('${item.id}', event); }" class="p-2.5 rounded-xl subpanel-bg border ${pinClass} space-y-2 text-xs shadow-sm draggable-card cursor-pointer ${selectClass}">
+                  <!-- Cabecera de la Carpeta Permanente (Título Máxima Prioridad + •••) -->
+                  <div class="flex items-center justify-between gap-2 border-b border-stone-200/70 dark:border-slate-800/80 pb-1.5">
+                    <div class="flex items-center gap-1.5 flex-1 min-w-0">
+                      <label class="cursor-pointer flex items-center pr-0.5 shrink-0 ${selectionModeActive || selectedListItemIds.size > 0 ? '' : 'hidden'}" onclick="event.stopPropagation()">
+                        <input type="checkbox" ${isSelected ? 'checked' : ''} onchange="app.handleItemCheckboxToggle('${item.id}', event)" class="rounded accent-theme-main w-3.5 h-3.5 cursor-pointer">
+                      </label>
+                      ${totalSubs > 0 ? `
+                        <button type="button" onclick="app.toggleCollapseListNode('${cat}', '${item.id}')" class="w-5 h-5 rounded hover:bg-stone-200 dark:hover:bg-slate-800 text-stone-400 dark:text-slate-400 hover:text-theme-main transition text-xs shrink-0 font-bold flex items-center justify-center leading-none" title="${isCollapsed ? 'Desplegar paquete' : 'Plegar paquete'}">
+                          ${isCollapsed ? '▶' : '▼'}
+                        </button>
+                      ` : ''}
+                      <span class="cursor-pointer text-theme-main shrink-0 flex items-center" onclick="app.toggleCollapseListNode('${cat}', '${item.id}')" title="Plegar/Desplegar">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                      </span>
+                      <div class="flex-1 min-w-0 flex flex-wrap items-center gap-1.5 cursor-pointer" onclick="app.toggleCollapseListNode('${cat}', '${item.id}')">
+                        <span class="font-extrabold text-stone-900 dark:text-white text-[13px] break-words">${escapeHtml(item.title)}</span>
+                        ${isPinned ? `<span class="inline-flex items-center text-theme-warning shrink-0" title="Nota fijada"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg></span>` : ''}
+                        ${(item.date || item.time) ? getUrgencyBadge(item.date, item.time, allDone) : ''}
+                      </div>
+                    </div>
+                    <!-- Acciones Carpeta Descongestionadas con ••• -->
+                    <div class="flex items-center gap-1 shrink-0 opacity-80 hover:opacity-100 transition">
+                      <button type="button" onclick="app.openAddSubtaskModal('${cat}', '${item.id}')" class="px-2 py-0.5 rounded-lg bg-theme-soft hover:bg-theme-main hover:text-white border border-theme text-theme-main font-bold text-[10px] transition" title="Añadir subnota o entrega a este paquete">+ Subnota</button>
+                      <button type="button" onclick="app.openItemActionsMenu(event, '${cat}', '${item.id}')" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${item.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
+                    </div>
+                  </div>
+
+                  <!-- Estado del paquete y barra de progreso -->
+                  <div class="flex items-center justify-between text-[10px] text-stone-500 dark:text-slate-400">
+                    <span class="font-semibold text-stone-600 dark:text-slate-300">${item.note ? escapeHtml(item.note) : 'Paquete permanente'}</span>
+                    ${allDone ? `
+                      <button type="button" onclick="app.toggleCollapseListNode('${cat}', '${item.id}')" class="px-2 py-0.5 rounded-full bg-theme-accent text-white font-bold font-mono">Al día (${doneSubs}/${totalSubs}) ${isCollapsed ? '▶' : '▼'}</button>
+                    ` : (totalSubs === 0 ? `
+                      <span class="px-2 py-0.5 rounded-full bg-stone-200/60 dark:bg-slate-800 text-stone-500 dark:text-slate-400 font-mono">Sin entregas asignadas</span>
+                    ` : `
+                      <button type="button" onclick="app.toggleCollapseListNode('${cat}', '${item.id}')" class="px-2 py-0.5 rounded-full bg-theme-soft text-theme-main border border-theme font-bold font-mono">${doneSubs}/${totalSubs} (${subPct}%) ${isCollapsed ? '▶' : '▼'}</button>
+                    `)}
+                  </div>
+
+                  ${totalSubs > 0 ? `
+                    <div class="h-1.5 w-full bg-stone-200 dark:bg-slate-900 rounded-full overflow-hidden border border-stone-300/60 dark:border-slate-800">
+                      <div style="width: ${subPct}%" class="h-full bg-theme-main transition-all duration-300"></div>
+                    </div>
+                  ` : ''}
+
+                  <!-- Subtareas / Entregas dentro del Paquete (Recursivo si no está plegado) -->
+                  ${totalSubs > 0 && !isCollapsed ? renderSubnotesTree(children, cat, 1) : ''}
+                </div>
+              `;
+            }
+
+            // Renderizado de Tarea / Nota Normal (con soporte para subnotas recursivas y •••)
+            const children = Array.isArray(item.children) ? item.children : [];
+            const stats = countTreeStats(children);
+            const hasChildren = stats.total > 0;
+            const isCollapsed = !!item.collapsed;
+            const allDone = hasChildren && stats.total > 0 && stats.done === stats.total;
+
+            return `
+              <div id="list-item-${item.id}" data-item-id="${item.id}" draggable="true" ondragstart="app.handleListDragStart(event, '${cat}', '${item.id}')" ondragend="app.handleListDragEnd(event)" ondragover="app.handleListDragOver(event, '${cat}', '${item.id}')" ondragleave="app.handleListDragLeave(event)" ondrop="app.handleListDrop(event, '${cat}', '${item.id}')" ontouchstart="app.handleListTouchStart(event, '${cat}', '${item.id}')" ontouchmove="app.handleListTouchMove(event)" ontouchend="app.handleListTouchEnd(event)" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${item.id}'); return false;" onclick="if(event.target.tagName !== 'BUTTON' && event.target.tagName !== 'INPUT' && (event.ctrlKey || event.metaKey || event.shiftKey || app.isSelectionModeActive())) { app.handleItemCheckboxToggle('${item.id}', event); }" class="p-2.5 rounded-xl subpanel-bg border ${pinClass} space-y-2 text-xs transition shadow-sm draggable-card cursor-pointer ${selectClass}">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-start gap-1.5 flex-1 min-w-0">
+                    <label class="cursor-pointer flex items-center pr-0.5 pt-0.5 shrink-0 ${selectionModeActive || selectedListItemIds.size > 0 ? '' : 'hidden'}" onclick="event.stopPropagation()">
+                      <input type="checkbox" ${isSelected ? 'checked' : ''} onchange="app.handleItemCheckboxToggle('${item.id}', event)" class="rounded accent-theme-main w-3.5 h-3.5 cursor-pointer">
+                    </label>
+                    ${hasChildren ? `
+                      <button type="button" onclick="app.toggleCollapseListNode('${cat}', '${item.id}')" class="w-4 h-4 rounded hover:bg-stone-200 dark:hover:bg-slate-800 text-stone-400 dark:text-slate-400 hover:text-theme-main transition text-[9px] shrink-0 font-bold flex items-center justify-center leading-none mt-0.5" title="${isCollapsed ? 'Desplegar subnotas' : 'Plegar subnotas'}">
+                        ${isCollapsed ? '▶' : '▼'}
+                      </button>
+                    ` : ''}
+                    <button type="button" onclick="app.toggleListItemStatus('${cat}', '${item.id}')" class="w-4 h-4 rounded-md flex items-center justify-center border transition shrink-0 mt-0.5 ${item.done || item.status === 'done' ? 'bg-theme-main border-theme-main text-white' : 'border-stone-400 dark:border-slate-600 hover:border-theme-main'}" title="${item.done || item.status === 'done' ? 'Marcar pendiente' : 'Marcar completado'}">
+                      ${item.done || item.status === 'done' ? '<svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
+                    </button>
+                    <div class="flex-1 min-w-0">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="font-bold text-stone-900 dark:text-white break-words">${escapeHtml(item.title)}</span>
+                        ${isPinned ? `<span class="inline-flex items-center text-theme-warning shrink-0" title="Nota fijada"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg></span>` : ''}
+                        ${(item.date || item.time) ? getUrgencyBadge(item.date, item.time, item.done || item.status === 'done') : ''}
+                        ${hasChildren ? `
+                          <button type="button" onclick="app.toggleCollapseListNode('${cat}', '${item.id}')" class="text-[9px] px-1.5 py-0.2 rounded-full font-mono ${allDone ? 'bg-theme-accent text-white' : (isCollapsed ? 'bg-theme-warning-soft text-theme-warning dark:text-theme-warning border border-theme-warning' : 'bg-theme-soft text-theme-main border border-theme')} font-bold hover:scale-105 transition" title="${isCollapsed ? 'Plegado. Clic para desplegar' : 'Desplegado. Clic para plegar'}">
+                            ${isCollapsed ? '▶ ' : ''}${stats.done}/${stats.total}
+                          </button>
+                        ` : ''}
+                      </div>
+                      ${item.note ? `<div class="text-[10px] text-stone-500 dark:text-slate-400 mt-0.5 leading-tight">${escapeHtml(item.note)}</div>` : ''}
+                    </div>
+                  </div>
+                  <!-- Acciones Tarea con ••• -->
+                  <div class="flex items-center gap-1 shrink-0 opacity-80 hover:opacity-100 transition">
+                    <button type="button" onclick="app.openAddSubtaskModal('${cat}', '${item.id}')" class="px-1.5 py-0.5 rounded-lg bg-theme-soft hover:bg-theme-main hover:text-white border border-theme text-theme-main font-semibold text-[10px] flex items-center gap-0.5 transition" title="Añadir subnota"><span>+</span> Subnota</button>
+                    <button type="button" onclick="app.openItemActionsMenu(event, '${cat}', '${item.id}')" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${item.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
+                  </div>
+                </div>
+
+                <!-- Subnotas dentro del Item (Recursivo si no está plegado) -->
+                ${hasChildren && !isCollapsed ? renderSubnotesTree(children, cat, 1) : ''}
+              </div>
+            `;
+          }).join('');
+        }
+
+        // Sincronización instantánea del banner de hitos con cualquier cambio de listas
+        renderMilestoneWidget();
+
+        // Renderizado del Acordeón de Completadas
+        const compSection = document.getElementById('listCompletedSection');
+        if (completedItems.length === 0) {
+          compSection.classList.add('hidden');
+        } else {
+          compSection.classList.remove('hidden');
+          const isOpen = !!state.ui.completedOpen;
+          document.getElementById('listCompletedTitle').innerHTML = `
+            <svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+            <span>Completadas (${completedItems.length})</span>
+          `;
+          document.getElementById('listCompletedToggleIcon').textContent = isOpen ? '▲' : '▼';
+          const compTree = document.getElementById('listCompletedTree');
+          if (isOpen) {
+            compTree.classList.remove('hidden');
+            compTree.innerHTML = completedItems.map(item => {
+              visibleListItemIds.push(item.id);
+              const isSelected = selectedListItemIds.has(item.id);
+              const selectClass = isSelected ? 'ring-2 ring-theme-main bg-theme-soft border-theme-main' : '';
+              return `
+                <div data-item-id="${item.id}" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${item.id}'); return false;" onclick="if(event.target.tagName !== 'BUTTON' && event.target.tagName !== 'INPUT' && (event.ctrlKey || event.metaKey || event.shiftKey || app.isSelectionModeActive())) { app.handleItemCheckboxToggle('${item.id}', event); }" class="p-1.5 rounded-lg subpanel-bg border border-slate-800/80 flex items-center justify-between gap-2 text-xs opacity-75 hover:opacity-100 transition cursor-pointer ${selectClass}">
+                  <div class="flex items-center gap-2 flex-1 min-w-0">
+                    <label class="cursor-pointer flex items-center shrink-0 ${selectionModeActive || selectedListItemIds.size > 0 ? '' : 'hidden'}" onclick="event.stopPropagation()">
+                      <input type="checkbox" ${isSelected ? 'checked' : ''} onchange="app.handleItemCheckboxToggle('${item.id}', event)" class="rounded accent-theme-main w-3 h-3 cursor-pointer">
+                    </label>
+                    <button onclick="app.toggleListItemStatus('${cat}', '${item.id}')" class="w-4 h-4 rounded-md flex items-center justify-center bg-theme-main border border-theme-main text-white shrink-0 hover:opacity-90 transition" title="Restaurar tarea">
+                      <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+                    </button>
+                    <div class="truncate line-through text-slate-500 flex-1">
+                      <span class="font-medium">${item.title}</span>
+                      ${(item.date || item.time) ? `<span class="text-[10px] ml-1 opacity-70">(${[item.date, item.time].filter(Boolean).join(' ')})</span>` : ''}
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1">
+                    <button onclick="app.deleteListItem('${cat}', '${item.id}')" class="text-slate-500 hover:text-theme-accent px-1 font-bold text-xs" title="Borrar definitivamente">✕</button>
+                    <button type="button" onclick="app.openItemActionsMenu(event, '${cat}', '${item.id}')" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${item.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
+                  </div>
+                </div>
+              `;
+            }).join('') + `
+              <div class="pt-1 text-right">
+                <button onclick="app.clearCompletedList('${cat}')" class="text-[10px] text-slate-500 hover:text-theme-accent font-semibold">Vaciar completadas</button>
+              </div>
+            `;
+          } else {
+            compTree.classList.add('hidden');
+          }
+        }
+
+        // Sincronizar visibilidad y conteo de la barra de acciones masivas y mini-calendario de notas
+        updateBulkToolbar();
+        renderNotesMiniCalendar();
+        if (_treeEl) _treeEl.scrollTop = _prevTreeScroll;
+        if (_compEl) _compEl.scrollTop = _prevCompScroll;
+      }
+
+
+if (typeof window !== 'undefined') {
+  window.ListsCalendar = { getAllUpcomingMilestones, renderMilestoneWidget, renderNotesMiniCalendar, getUrgencyBadge, renderListsTree };
+}

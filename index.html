@@ -2,7 +2,7 @@
 <html lang="es" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Centro de Control Personal</title>
   
   <!-- PWA & Mobile Meta Tags (Pantalla completa tipo App en Móvil) -->
@@ -36,7 +36,7 @@
       }
     }
   </script>
-  <link rel="stylesheet" href="styles.css?v=2.9.0-3e2e994c" />
+  <link rel="stylesheet" href="styles.css?v=2.9.0-00960fc4" />
 </head>
 <body class="min-h-screen text-slate-100 antialiased selection:bg-theme-main selection:text-white transition-colors duration-200">
   <!-- BARRA INTEGRADA MODO EDICIÓN DE TABLERO 12xH (EN FLUJO NORMAL, CERO SOLAPAMIENTO) -->
@@ -98,7 +98,7 @@
     <div class="max-w-lg w-full flex flex-col items-center space-y-4">
       <!-- Selector de Materia y Preset -->
       <div class="flex flex-wrap items-center justify-center gap-2">
-        <span class="text-[10px] font-bold tracking-widest uppercase text-theme-main dark:text-blue-400 font-mono">Modo Enfoque Profundo</span>
+        <span class="text-[10px] font-bold tracking-widest uppercase text-theme-main dark:text-theme-main font-mono">Modo Enfoque Profundo</span>
         <div class="flex items-center gap-2">
           <select id="zenSubjectSelect" onchange="app.changePomoSubject(this.value)" class="input-bg border border-stone-300 dark:border-slate-700 rounded-xl px-3 py-1 text-xs font-bold text-stone-900 dark:text-white outline-none cursor-pointer"></select>
           <select id="zenPresetSelect" onchange="app.setPomoPreset(this.value)" class="input-bg border border-stone-300 dark:border-slate-700 rounded-xl px-3 py-1 text-xs text-stone-700 dark:text-slate-300 font-semibold outline-none cursor-pointer">
@@ -201,7 +201,7 @@
         <div class="w-px bg-stone-300 dark:bg-slate-800 my-1"></div>
         <button onclick="app.adjustClock(5)" class="px-2.5 py-1.5 rounded-lg hover:bg-stone-100 dark:hover:bg-slate-800 text-stone-700 dark:text-slate-300 font-bold transition active:translate-y-0.5">+5m</button>
         <div class="w-px bg-stone-300 dark:bg-slate-800 my-1"></div>
-        <button onclick="app.adjustEffective(-5)" class="px-2.5 py-1.5 rounded-lg hover:bg-rose-100 dark:hover:bg-rose-950/40 text-theme-accent font-bold transition active:translate-y-0.5" title="Restar 5m al tiempo acumulado">Distracción</button>
+        <button onclick="app.adjustEffective(-5)" class="px-2.5 py-1.5 rounded-lg hover:bg-theme-negative-soft hover:bg-theme-negative-soft text-theme-accent font-bold transition active:translate-y-0.5" title="Restar 5m al tiempo acumulado">Distracción</button>
         <div class="w-px bg-stone-300 dark:bg-slate-800 my-1"></div>
         <button onclick="app.adjustEffective(5)" class="px-2.5 py-1.5 rounded-lg hover:bg-stone-100 dark:hover:bg-slate-800 text-theme-main font-bold transition active:translate-y-0.5" title="Sumar 5m previos de estudio">Previo +5m</button>
       </div>
@@ -372,17 +372,17 @@
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
               <span>Sincronizar Bidireccional Ahora</span>
             </button>
-            <p class="text-[10px] text-emerald-600 dark:text-emerald-400 text-center">✓ Autoguardado activo. Cada cambio se sube a tu Drive automáticamente.</p>
+            <p class="text-[10px] text-theme-positive dark:text-theme-positive text-center">✓ Autoguardado activo. Cada cambio se sube a tu Drive automáticamente.</p>
           </div>
 
           <!-- Acciones forzadas y cambio de cuenta: siempre visibles para máxima claridad -->
           <div class="grid grid-cols-3 gap-1.5 pt-1.5 text-[10px]">
-            <button type="button" onclick="app.forceUploadToDrive()" class="p-1.5 rounded-lg subpanel-bg border hover:border-blue-500 font-semibold text-stone-700 dark:text-slate-200 flex items-center justify-center gap-1 transition text-center cursor-pointer" title="Sube tus datos locales reemplazando el archivo de la nube">
-              <svg class="w-3 h-3 text-blue-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <button type="button" onclick="app.forceUploadToDrive()" class="p-1.5 rounded-lg subpanel-bg border hover:border-theme font-semibold text-stone-700 dark:text-slate-200 flex items-center justify-center gap-1 transition text-center cursor-pointer" title="Sube tus datos locales reemplazando el archivo de la nube">
+              <svg class="w-3 h-3 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
               <span>Forzar Subida</span>
             </button>
-            <button type="button" onclick="app.forceDownloadFromDrive()" class="p-1.5 rounded-lg subpanel-bg border hover:border-emerald-500 font-semibold text-stone-700 dark:text-slate-200 flex items-center justify-center gap-1 transition text-center cursor-pointer" title="Descarga los datos de Google Drive reemplazando los locales">
-              <svg class="w-3 h-3 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <button type="button" onclick="app.forceDownloadFromDrive()" class="p-1.5 rounded-lg subpanel-bg border hover:border-theme-positive font-semibold text-stone-700 dark:text-slate-200 flex items-center justify-center gap-1 transition text-center cursor-pointer" title="Descarga los datos de Google Drive reemplazando los locales">
+              <svg class="w-3 h-3 text-theme-positive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span>Forzar Bajada</span>
             </button>
             <button type="button" onclick="app.connectGoogleDrive(true)" class="p-1.5 rounded-lg subpanel-bg border hover:border-theme-main font-semibold text-stone-700 dark:text-slate-200 flex items-center justify-center gap-1 transition text-center cursor-pointer">
@@ -427,7 +427,7 @@
             <span>Crear Archivo</span>
           </button>
         </div>
-        <button type="button" onclick="app.unbindLocalFile()" class="w-full py-1 text-[10px] text-stone-500 hover:text-rose-500 hover:underline transition text-center flex items-center justify-center gap-1">
+        <button type="button" onclick="app.unbindLocalFile()" class="w-full py-1 text-[10px] text-stone-500 hover:text-theme-negative hover:underline transition text-center flex items-center justify-center gap-1">
           <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
           <span>Desvincular archivo local de este dispositivo</span>
         </button>
@@ -435,14 +435,14 @@
 
       <div class="grid grid-cols-2 gap-2">
         <button onclick="app.downloadBackupJson()" class="p-2.5 rounded-xl subpanel-bg border hover:border-theme-main text-left transition">
-          <div class="font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+          <div class="font-semibold text-theme-positive dark:text-theme-positive flex items-center gap-1.5">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             <span>Descargar (.json)</span>
           </div>
           <div class="text-[10px] text-stone-500 dark:text-slate-400">Guardar copia manual</div>
         </button>
         <label class="p-2.5 rounded-xl subpanel-bg border hover:border-theme-main text-left cursor-pointer transition">
-          <div class="font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+          <div class="font-semibold text-theme-warning dark:text-theme-warning flex items-center gap-1.5">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             <span>Cargar (.json)</span>
           </div>
@@ -461,11 +461,11 @@
         </div>
       </div>
       <div class="pt-2 border-t space-y-1">
-        <div class="font-bold text-rose-500 flex items-center gap-1.5">
+        <div class="font-bold text-theme-negative flex items-center gap-1.5">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
           <span>Zona de Peligro</span>
         </div>
-        <button onclick="app.factoryReset()" class="w-full p-2 rounded-lg bg-rose-950/60 border border-rose-800/60 text-rose-300 font-semibold hover:bg-rose-900/80 transition flex items-center justify-center gap-1.5">
+        <button onclick="app.factoryReset()" class="w-full p-2 rounded-lg bg-theme-negative-soft border border-theme-negative text-theme-negative font-semibold hover:bg-theme-negative-soft transition flex items-center justify-center gap-1.5">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
           <span>Reiniciar Datos de Fábrica (Empezar de Cero)</span>
         </button>
@@ -577,7 +577,7 @@
                 </p>
               </div>
               <div class="p-2.5 rounded-lg border subpanel-bg space-y-1">
-                <span class="font-bold text-emerald-600 dark:text-emerald-400">¿Cuándo se sincroniza?</span>
+                <span class="font-bold text-theme-positive dark:text-theme-positive">¿Cuándo se sincroniza?</span>
                 <p class="text-stone-500 dark:text-slate-400 leading-relaxed">
                   • <strong>Al guardar:</strong> Cualquier cambio que hagas (completar un hábito, editar notas, registrar gastos) se sube a tu Drive en segundo plano tras 1 segundo.<br/>
                   • <strong>Al entrar o volver a la app:</strong> Al abrir o desbloquear tu iPad/móvil, la app comprueba si hay cambios nuevos en Drive y se actualiza al instante.
@@ -614,7 +614,7 @@
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
             <div class="p-2.5 rounded-lg subpanel-bg border space-y-1">
-              <span class="font-bold text-emerald-600 dark:text-emerald-400">Descargar / Cargar .json</span>
+              <span class="font-bold text-theme-positive dark:text-theme-positive">Descargar / Cargar .json</span>
               <p class="text-stone-500 dark:text-slate-400 leading-relaxed">
                 Puedes descargar un archivo de copia de seguridad físico a tu ordenador o dispositivo cuando quieras, o restaurar un respaldo anterior.
               </p>
@@ -662,7 +662,7 @@
       </div>
       <div class="space-y-1">
         <label class="block text-slate-300 font-semibold">Nombre del Entrenamiento / Ejercicio:</label>
-        <input id="customWorkoutName" type="text" placeholder="Ej. Brazo, Hombro, Calistenia..." class="w-full input-bg border rounded-xl px-3 py-2 text-sm font-bold focus:border-cyan-500 outline-none" autocomplete="off" />
+        <input id="customWorkoutName" type="text" placeholder="Ej. Brazo, Hombro, Calistenia..." class="w-full input-bg border rounded-xl px-3 py-2 text-sm font-bold focus:border-theme outline-none" autocomplete="off" />
       </div>
       <div class="space-y-1.5">
         <span class="block text-slate-300 font-semibold">Grupos musculares estimulados:</span>
@@ -698,7 +698,7 @@
           </div>
           <div class="flex items-center justify-between gap-2">
             <span class="text-slate-400">Km de cardio realizados (Opcional):</span>
-            <input type="number" id="customGymCardioKm" step="0.5" placeholder="0.0" class="w-20 input-bg border rounded-lg px-2 py-1 text-center font-mono font-bold text-cyan-400" autocomplete="off" />
+            <input type="number" id="customGymCardioKm" step="0.5" placeholder="0.0" class="w-20 input-bg border rounded-lg px-2 py-1 text-center font-mono font-bold text-theme-main" autocomplete="off" />
           </div>
         </div>
       </div>
@@ -722,7 +722,7 @@
       </div>
       <div class="space-y-1">
         <label class="block text-slate-300 font-semibold">Nombre de la Actividad / Entrenamiento:</label>
-        <input id="customRunName" type="text" placeholder="Ej. Fartlek, Trail, Cambios de Ritmo, Pista, Cinta..." class="w-full input-bg border rounded-xl px-3 py-2 text-sm font-bold focus:border-blue-500 outline-none" autocomplete="off" />
+        <input id="customRunName" type="text" placeholder="Ej. Fartlek, Trail, Cambios de Ritmo, Pista, Cinta..." class="w-full input-bg border rounded-xl px-3 py-2 text-sm font-bold focus:border-theme outline-none" autocomplete="off" />
       </div>
       <div class="space-y-1.5">
         <span class="block text-slate-300 font-semibold">¿A qué eje del Tri-Sistema aporta principalmente?</span>
@@ -760,7 +760,7 @@
       </div>
       <div class="space-y-1">
         <label id="modalSubjectPromptLabel" class="block text-slate-300 font-semibold">Nombre de la asignatura:</label>
-        <input id="modalSubjectPromptInput" type="text" placeholder="Ej. Cálculo, Física..." class="w-full input-bg border rounded-xl px-3 py-2 text-sm font-bold focus:border-blue-500 outline-none" autocomplete="off" onkeydown="if(event.key==='Enter')app.confirmSubjectPrompt()" />
+        <input id="modalSubjectPromptInput" type="text" placeholder="Ej. Cálculo, Física..." class="w-full input-bg border rounded-xl px-3 py-2 text-sm font-bold focus:border-theme outline-none" autocomplete="off" onkeydown="if(event.key==='Enter')app.confirmSubjectPrompt()" />
       </div>
       <div class="flex justify-end gap-2 pt-2 border-t">
         <button onclick="app.closeModal('modalSubjectPrompt')" class="px-4 py-2 rounded-xl subpanel-bg font-semibold text-xs text-stone-700 dark:text-slate-300">Cancelar</button>
@@ -776,13 +776,13 @@
         <h3 id="modalSubtaskTitle" class="font-bold text-sm flex items-center gap-1.5"><svg class="w-4 h-4 text-theme-main inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg> Añadir Subnota</h3>
         <button onclick="app.closeModal('modalSubtaskPrompt')" class="text-slate-400 hover:text-white">✕</button>
       </div>
-      <div id="modalSubtaskBreadcrumbBox" class="hidden p-2 rounded-xl subpanel-bg border border-blue-800/40 space-y-0.5">
+      <div id="modalSubtaskBreadcrumbBox" class="hidden p-2 rounded-xl subpanel-bg border border-theme space-y-0.5">
         <span class="text-[10px] text-slate-400 block font-medium">Ubicación / Dependencia:</span>
-        <div id="modalSubtaskParentBreadcrumb" class="text-xs text-blue-300 font-extrabold flex items-center flex-wrap gap-1"></div>
+        <div id="modalSubtaskParentBreadcrumb" class="text-xs text-theme-main font-extrabold flex items-center flex-wrap gap-1"></div>
       </div>
       <div class="space-y-1">
         <label class="block text-slate-300 font-semibold">Título o contenido de la subnota:</label>
-        <input id="modalSubtaskInput" type="text" placeholder="Ej. Paso 1, Comprar leche, Capítulo 3..." class="w-full input-bg border rounded-xl px-3 py-2 text-xs font-bold focus:border-blue-500 outline-none" autocomplete="off" onkeydown="if(event.key==='Enter')app.confirmAddSubtask()" />
+        <input id="modalSubtaskInput" type="text" placeholder="Ej. Paso 1, Comprar leche, Capítulo 3..." class="w-full input-bg border rounded-xl px-3 py-2 text-xs font-bold focus:border-theme outline-none" autocomplete="off" onkeydown="if(event.key==='Enter')app.confirmAddSubtask()" />
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <div class="space-y-1">
@@ -800,8 +800,8 @@
         </div>
       </div>
       <div class="flex items-center justify-between gap-2 pt-2 border-t">
-        <button type="button" onclick="app.switchToSubtaskSeries()" class="px-3 py-1.5 rounded-xl border border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-bold text-xs flex items-center gap-1.5 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 active:translate-y-0.5 transition" title="Crear varias subnotas en secuencia con fechas relativas">
-          <svg class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        <button type="button" onclick="app.switchToSubtaskSeries()" class="px-3 py-1.5 rounded-xl border border-theme-positive bg-theme-positive-soft dark:bg-theme-positive-soft text-theme-positive dark:text-theme-positive font-bold text-xs flex items-center gap-1.5 hover:bg-theme-positive-soft hover:bg-theme-positive-soft active:translate-y-0.5 transition" title="Crear varias subnotas en secuencia con fechas relativas">
+          <svg class="w-3.5 h-3.5 text-theme-positive dark:text-theme-positive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
           <span>Generar Serie</span>
         </button>
         <div class="flex items-center gap-2">
@@ -831,9 +831,9 @@
       </div>
 
       <!-- Ruta / Breadcrumb del elemento padre -->
-      <div id="seriesModalBreadcrumbBox" class="p-2.5 rounded-xl subpanel-bg border border-emerald-500/30 space-y-0.5">
+      <div id="seriesModalBreadcrumbBox" class="p-2.5 rounded-xl subpanel-bg border border-theme-positive space-y-0.5">
         <span class="text-[10px] text-stone-500 dark:text-slate-400 block font-medium">Elemento contenedor (padre):</span>
-        <div id="seriesModalParentBreadcrumb" class="text-xs text-emerald-600 dark:text-emerald-400 font-extrabold flex items-center flex-wrap gap-1"></div>
+        <div id="seriesModalParentBreadcrumb" class="text-xs text-theme-positive dark:text-theme-positive font-extrabold flex items-center flex-wrap gap-1"></div>
       </div>
 
       <!-- Formato y Nombre de las subnotas -->
@@ -841,16 +841,16 @@
         <label class="block text-stone-700 dark:text-slate-300 font-semibold">
           Patrón de nombre o lista personalizada:
         </label>
-        <input id="seriesPatternInput" type="text" value="Práctica {n}" oninput="app.updateSubtaskSeriesPreview()" placeholder="Ej. Práctica {n}, Tema {n}, o Paso 1, Paso 2, Paso 3..." class="w-full input-bg border rounded-xl px-3 py-2 text-xs font-bold focus:border-emerald-500 outline-none" autocomplete="off" />
+        <input id="seriesPatternInput" type="text" value="Práctica {n}" oninput="app.updateSubtaskSeriesPreview()" placeholder="Ej. Práctica {n}, Tema {n}, o Paso 1, Paso 2, Paso 3..." class="w-full input-bg border rounded-xl px-3 py-2 text-xs font-bold focus:border-theme-positive outline-none" autocomplete="off" />
         
         <!-- Chips rápidos de patrones comunes -->
         <div class="flex items-center flex-wrap gap-1.5 pt-0.5">
           <span class="text-[10px] text-stone-400 dark:text-slate-500 font-medium">Presets:</span>
-          <button type="button" onclick="app.setSeriesPatternPreset('Práctica {n}')" class="px-2 py-0.5 rounded-lg border border-stone-300 dark:border-slate-700 bg-stone-100 dark:bg-slate-800 text-[10px] font-semibold text-stone-700 dark:text-slate-300 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition">Práctica {n}</button>
-          <button type="button" onclick="app.setSeriesPatternPreset('Tema {n}')" class="px-2 py-0.5 rounded-lg border border-stone-300 dark:border-slate-700 bg-stone-100 dark:bg-slate-800 text-[10px] font-semibold text-stone-700 dark:text-slate-300 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition">Tema {n}</button>
-          <button type="button" onclick="app.setSeriesPatternPreset('Entrega {n}')" class="px-2 py-0.5 rounded-lg border border-stone-300 dark:border-slate-700 bg-stone-100 dark:bg-slate-800 text-[10px] font-semibold text-stone-700 dark:text-slate-300 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition">Entrega {n}</button>
-          <button type="button" onclick="app.setSeriesPatternPreset('Capítulo {n}')" class="px-2 py-0.5 rounded-lg border border-stone-300 dark:border-slate-700 bg-stone-100 dark:bg-slate-800 text-[10px] font-semibold text-stone-700 dark:text-slate-300 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition">Capítulo {n}</button>
-          <button type="button" onclick="app.setSeriesPatternPreset('Semana {n}')" class="px-2 py-0.5 rounded-lg border border-stone-300 dark:border-slate-700 bg-stone-100 dark:bg-slate-800 text-[10px] font-semibold text-stone-700 dark:text-slate-300 hover:border-emerald-500 hover:text-emerald-600 dark:hover:text-emerald-400 transition">Semana {n}</button>
+          <button type="button" onclick="app.setSeriesPatternPreset('Práctica {n}')" class="px-2 py-0.5 rounded-lg border border-stone-300 dark:border-slate-700 bg-stone-100 dark:bg-slate-800 text-[10px] font-semibold text-stone-700 dark:text-slate-300 hover:border-theme-positive hover:text-theme-positive hover:text-theme-positive transition">Práctica {n}</button>
+          <button type="button" onclick="app.setSeriesPatternPreset('Tema {n}')" class="px-2 py-0.5 rounded-lg border border-stone-300 dark:border-slate-700 bg-stone-100 dark:bg-slate-800 text-[10px] font-semibold text-stone-700 dark:text-slate-300 hover:border-theme-positive hover:text-theme-positive hover:text-theme-positive transition">Tema {n}</button>
+          <button type="button" onclick="app.setSeriesPatternPreset('Entrega {n}')" class="px-2 py-0.5 rounded-lg border border-stone-300 dark:border-slate-700 bg-stone-100 dark:bg-slate-800 text-[10px] font-semibold text-stone-700 dark:text-slate-300 hover:border-theme-positive hover:text-theme-positive hover:text-theme-positive transition">Entrega {n}</button>
+          <button type="button" onclick="app.setSeriesPatternPreset('Capítulo {n}')" class="px-2 py-0.5 rounded-lg border border-stone-300 dark:border-slate-700 bg-stone-100 dark:bg-slate-800 text-[10px] font-semibold text-stone-700 dark:text-slate-300 hover:border-theme-positive hover:text-theme-positive hover:text-theme-positive transition">Capítulo {n}</button>
+          <button type="button" onclick="app.setSeriesPatternPreset('Semana {n}')" class="px-2 py-0.5 rounded-lg border border-stone-300 dark:border-slate-700 bg-stone-100 dark:bg-slate-800 text-[10px] font-semibold text-stone-700 dark:text-slate-300 hover:border-theme-positive hover:text-theme-positive hover:text-theme-positive transition">Semana {n}</button>
         </div>
       </div>
 
@@ -858,11 +858,11 @@
       <div class="grid grid-cols-2 gap-2.5 p-2.5 rounded-xl subpanel-bg border border-stone-200 dark:border-slate-800">
         <div class="space-y-1">
           <label class="block text-stone-600 dark:text-slate-400 font-semibold text-[11px]">Desde número:</label>
-          <input id="seriesStartNum" type="number" min="1" max="100" value="1" oninput="app.updateSubtaskSeriesPreview()" class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold focus:border-emerald-500 outline-none" />
+          <input id="seriesStartNum" type="number" min="1" max="100" value="1" oninput="app.updateSubtaskSeriesPreview()" class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold focus:border-theme-positive outline-none" />
         </div>
         <div class="space-y-1">
           <label class="block text-stone-600 dark:text-slate-400 font-semibold text-[11px]">Hasta número (inclusive):</label>
-          <input id="seriesEndNum" type="number" min="1" max="100" value="6" oninput="app.updateSubtaskSeriesPreview()" class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold focus:border-emerald-500 outline-none" />
+          <input id="seriesEndNum" type="number" min="1" max="100" value="6" oninput="app.updateSubtaskSeriesPreview()" class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold focus:border-theme-positive outline-none" />
         </div>
       </div>
 
@@ -870,8 +870,9 @@
       <div class="p-3 rounded-xl border border-stone-200 dark:border-slate-800 space-y-2.5">
         <div class="flex items-center justify-between">
           <label class="flex items-center gap-2 cursor-pointer font-bold text-stone-800 dark:text-slate-200 select-none">
-            <input id="seriesEnableDates" type="checkbox" checked onchange="app.toggleSeriesDatesSection()" class="rounded accent-emerald-600 w-4 h-4" />
-            <span>📅 Asignar fechas relativas en secuencia</span>
+            <input id="seriesEnableDates" type="checkbox" checked onchange="app.toggleSeriesDatesSection()" class="rounded accent-theme-main w-4 h-4" />
+            <svg class="w-3.5 h-3.5 text-theme-main shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <span>Asignar fechas relativas en secuencia</span>
           </label>
         </div>
 
@@ -879,18 +880,18 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div class="space-y-1">
               <label class="block text-stone-600 dark:text-slate-400 font-semibold text-[11px]">Fecha inicial (primer elemento):</label>
-              <input id="seriesStartDate" type="date" oninput="app.updateSubtaskSeriesPreview()" onchange="app.updateSubtaskSeriesPreview()" class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs font-mono outline-none focus:border-emerald-500" />
+              <input id="seriesStartDate" type="date" oninput="app.updateSubtaskSeriesPreview()" onchange="app.updateSubtaskSeriesPreview()" class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs font-mono outline-none focus:border-theme-main" />
             </div>
             <div class="space-y-1">
               <label class="block text-stone-600 dark:text-slate-400 font-semibold text-[11px]">Hora límite (opcional):</label>
-              <input id="seriesStartTime" type="time" value="23:59" oninput="app.updateSubtaskSeriesPreview()" onchange="app.updateSubtaskSeriesPreview()" class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs font-mono outline-none focus:border-emerald-500" />
+              <input id="seriesStartTime" type="time" value="23:59" oninput="app.updateSubtaskSeriesPreview()" onchange="app.updateSubtaskSeriesPreview()" class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs font-mono outline-none focus:border-theme-positive" />
             </div>
           </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div class="space-y-1">
               <label class="block text-stone-600 dark:text-slate-400 font-semibold text-[11px]">Frecuencia / Intervalo:</label>
-              <select id="seriesIntervalType" onchange="app.handleSeriesIntervalChange()" class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-emerald-500 font-medium">
+              <select id="seriesIntervalType" onchange="app.handleSeriesIntervalChange()" class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-theme-positive font-medium">
                 <option value="weekly">Semanal (cada 7 días)</option>
                 <option value="biweekly">Quincenal (cada 14 días)</option>
                 <option value="days">Cada N días</option>
@@ -899,12 +900,12 @@
             </div>
             <div id="seriesIntervalStepBox" class="space-y-1 hidden">
               <label id="seriesIntervalStepLabel" class="block text-stone-600 dark:text-slate-400 font-semibold text-[11px]">Paso (días):</label>
-              <input id="seriesIntervalStep" type="number" min="1" max="365" value="2" oninput="app.updateSubtaskSeriesPreview()" class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold focus:border-emerald-500 outline-none" />
+              <input id="seriesIntervalStep" type="number" min="1" max="365" value="2" oninput="app.updateSubtaskSeriesPreview()" class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold focus:border-theme-positive outline-none" />
             </div>
           </div>
 
           <label class="flex items-center gap-2 cursor-pointer text-stone-600 dark:text-slate-400 text-[11px] select-none">
-            <input id="seriesAdjustWeekend" type="checkbox" checked onchange="app.updateSubtaskSeriesPreview()" class="rounded accent-emerald-600 w-3.5 h-3.5" />
+            <input id="seriesAdjustWeekend" type="checkbox" checked onchange="app.updateSubtaskSeriesPreview()" class="rounded accent-theme-positive w-3.5 h-3.5" />
             <span>Ajustar a viernes si la entrega cae en fin de semana</span>
           </label>
         </div>
@@ -914,7 +915,7 @@
       <div class="space-y-1.5">
         <div class="flex items-center justify-between">
           <span class="text-[11px] font-bold text-stone-700 dark:text-slate-300">Vista previa en tiempo real:</span>
-          <span id="seriesPreviewCountBadge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-500/30">6 elementos</span>
+          <span id="seriesPreviewCountBadge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-theme-positive-soft dark:bg-theme-positive-soft text-theme-positive dark:text-theme-positive font-bold border border-theme-positive">6 elementos</span>
         </div>
         <div id="seriesPreviewList" class="max-h-32 overflow-y-auto space-y-1 p-2 rounded-xl subpanel-bg border border-stone-200 dark:border-slate-800 text-[11px]">
           <!-- Se rellena dinámicamente -->
@@ -924,7 +925,7 @@
       <!-- Botones de Acción -->
       <div class="flex justify-between items-center pt-2 border-t">
         <button type="button" onclick="app.closeModal('modalSubtaskSeriesPrompt')" class="px-4 py-2 rounded-xl subpanel-bg font-semibold text-xs text-stone-700 dark:text-slate-300 hover:bg-stone-200 dark:hover:bg-slate-800 transition">Cancelar</button>
-        <button id="seriesGenerateBtn" type="button" onclick="app.confirmAddSubtaskSeries()" class="px-5 py-2 rounded-xl bg-accent-green hover:opacity-95 text-white border border-emerald-600/60 dark:border-emerald-500/60 font-bold text-xs shadow-md active:translate-y-0.5 transition flex items-center gap-1.5">
+        <button id="seriesGenerateBtn" type="button" onclick="app.confirmAddSubtaskSeries()" class="px-5 py-2 rounded-xl bg-accent-green hover:opacity-95 text-white border border-theme-positive dark:border-theme-positive font-bold text-xs shadow-md active:translate-y-0.5 transition flex items-center gap-1.5">
           <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
           <span id="seriesGenerateBtnText">Generar 6 Subnotas</span>
         </button>
@@ -955,7 +956,7 @@
       <div class="p-2.5 rounded-xl subpanel-bg border border-theme/40 space-y-1.5">
         <div class="flex items-center justify-between gap-2">
           <label for="smartDupSourceTitle" class="text-[10px] text-stone-500 dark:text-slate-400 block font-semibold">Nombre de la nueva copia:</label>
-          <span id="smartDupDateBadge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-500/30 shrink-0">Con fechas</span>
+          <span id="smartDupDateBadge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-theme-positive-soft dark:bg-theme-positive-soft text-theme-positive dark:text-theme-positive font-bold border border-theme-positive shrink-0">Con fechas</span>
         </div>
         <input id="smartDupSourceTitle" type="text" oninput="app.updateSmartDuplicatePreview()" placeholder="Nombre de la copia..." class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs font-bold text-stone-900 dark:text-white focus:border-theme outline-none" />
       </div>
@@ -965,29 +966,29 @@
         <div class="grid grid-cols-2 gap-2.5 p-2.5 rounded-xl subpanel-bg border border-stone-200 dark:border-slate-800">
           <div class="space-y-1">
             <label class="block text-stone-600 dark:text-slate-400 font-semibold text-[11px]">Número de repeticiones:</label>
-            <input id="smartDupCount" type="number" min="1" max="20" value="1" oninput="app.updateSmartDuplicatePreview()" class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold focus:border-emerald-500 outline-none" />
+            <input id="smartDupCount" type="number" min="1" max="20" value="1" oninput="app.updateSmartDuplicatePreview()" class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold focus:border-theme-positive outline-none" />
             <span class="text-[9.5px] text-stone-400 dark:text-slate-500 block">Ej. 5 para Semanas 2 a 6</span>
           </div>
           <div class="space-y-1">
             <label class="block text-stone-600 dark:text-slate-400 font-semibold text-[11px]">Paso por repetición:</label>
-            <select id="smartDupIntervalDays" onchange="app.handleSmartDupIntervalChange()" class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-emerald-500 font-medium">
+            <select id="smartDupIntervalDays" onchange="app.handleSmartDupIntervalChange()" class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-theme-positive font-medium">
               <option value="7">+7 días (1 semana)</option>
               <option value="14">+14 días (2 semanas)</option>
               <option value="custom">Personalizado (N días)</option>
             </select>
             <div id="smartDupCustomDaysBox" class="hidden pt-1">
-              <input id="smartDupCustomDays" type="number" min="1" max="365" value="7" oninput="app.updateSmartDuplicatePreview()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold focus:border-emerald-500 outline-none" />
+              <input id="smartDupCustomDays" type="number" min="1" max="365" value="7" oninput="app.updateSmartDuplicatePreview()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold focus:border-theme-positive outline-none" />
             </div>
           </div>
         </div>
 
         <div class="space-y-2 p-2.5 rounded-xl border border-stone-200 dark:border-slate-800">
           <label class="flex items-center gap-2 cursor-pointer font-bold text-stone-800 dark:text-slate-200 select-none text-[11px]">
-            <input id="smartDupEnableShift" type="checkbox" checked onchange="app.updateSmartDuplicatePreview()" class="rounded accent-emerald-600 w-4 h-4" />
+            <input id="smartDupEnableShift" type="checkbox" checked onchange="app.updateSmartDuplicatePreview()" class="rounded accent-theme-positive w-4 h-4" />
             <span>Desplazar fechas en cada repetición y en sus subnotas</span>
           </label>
           <label class="flex items-center gap-2 cursor-pointer text-stone-600 dark:text-slate-400 text-[11px] select-none pl-6">
-            <input id="smartDupAdjustWeekend" type="checkbox" checked onchange="app.updateSmartDuplicatePreview()" class="rounded accent-emerald-600 w-3.5 h-3.5" />
+            <input id="smartDupAdjustWeekend" type="checkbox" checked onchange="app.updateSmartDuplicatePreview()" class="rounded accent-theme-positive w-3.5 h-3.5" />
             <span>Ajustar a viernes si caen en fin de semana</span>
           </label>
         </div>
@@ -997,7 +998,7 @@
       <div class="space-y-1.5">
         <div class="flex items-center justify-between">
           <span class="text-[11px] font-bold text-stone-700 dark:text-slate-300">Vista previa de copias a crear:</span>
-          <span id="smartDupPreviewBadge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold border border-emerald-500/30">1 copia</span>
+          <span id="smartDupPreviewBadge" class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-theme-positive-soft dark:bg-theme-positive-soft text-theme-positive dark:text-theme-positive font-bold border border-theme-positive">1 copia</span>
         </div>
         <div id="smartDupPreviewList" class="max-h-36 overflow-y-auto space-y-1.5 p-2 rounded-xl subpanel-bg border border-stone-200 dark:border-slate-800 text-[11px]">
           <!-- Se rellena dinámicamente -->
@@ -1010,7 +1011,7 @@
           <button type="button" onclick="app.closeModal('modalSmartDuplicate')" class="px-3 py-1.5 rounded-xl subpanel-bg font-semibold text-xs text-stone-700 dark:text-slate-300 hover:bg-stone-200 dark:hover:bg-slate-800 transition">Cancelar</button>
           <button type="button" onclick="app.confirmSmartDuplicate(true)" class="px-3 py-1.5 rounded-xl border border-stone-300 dark:border-slate-700 text-stone-600 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white transition text-[11px]" title="Crear 1 copia idéntica sin modificar ninguna fecha">Copia exacta</button>
         </div>
-        <button id="smartDupConfirmBtn" type="button" onclick="app.confirmSmartDuplicate(false)" class="w-full sm:w-auto px-5 py-2 rounded-xl bg-accent-green hover:opacity-95 text-white border border-emerald-600/60 dark:border-emerald-500/60 font-bold text-xs shadow-md active:translate-y-0.5 transition flex items-center justify-center gap-1.5">
+        <button id="smartDupConfirmBtn" type="button" onclick="app.confirmSmartDuplicate(false)" class="w-full sm:w-auto px-5 py-2 rounded-xl bg-accent-green hover:opacity-95 text-white border border-theme-positive dark:border-theme-positive font-bold text-xs shadow-md active:translate-y-0.5 transition flex items-center justify-center gap-1.5">
           <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
           <span id="smartDupConfirmBtnText">Duplicar 1 Semana</span>
         </button>
@@ -1035,14 +1036,14 @@
 
       <div class="space-y-1">
         <label class="block text-slate-300 font-semibold">Nombre de la Asignatura:</label>
-        <input id="newClassSubjectInput" type="text" placeholder="Ej. Cálculo, Física, Programación..." class="w-full input-bg border rounded-xl px-3 py-2 text-sm font-bold focus:border-blue-500 outline-none" autocomplete="off" />
+        <input id="newClassSubjectInput" type="text" placeholder="Ej. Cálculo, Física, Programación..." class="w-full input-bg border rounded-xl px-3 py-2 text-sm font-bold focus:border-theme outline-none" autocomplete="off" />
       </div>
 
       <!-- Selector de Tipo de Clase: Teoría, Práctica o General -->
       <div class="space-y-1.5">
         <label class="block text-slate-300 font-semibold">Tipo de Sesión:</label>
         <div class="grid grid-cols-3 gap-2">
-          <button type="button" onclick="app.selectClassTypeRadio('T')" id="classTypeBtn_T" class="p-2 rounded-xl border text-center font-bold bg-theme-main text-white border-blue-500 shadow-sm">
+          <button type="button" onclick="app.selectClassTypeRadio('T')" id="classTypeBtn_T" class="p-2 rounded-xl border text-center font-bold bg-theme-main text-white border-theme shadow-sm">
             <div>Teoría</div>
             <div class="text-[10px] opacity-80 font-mono font-bold">[T]</div>
           </button>
@@ -1059,7 +1060,7 @@
 
       <div class="space-y-1">
         <label class="block text-slate-300 font-semibold">Horario (Opcional):</label>
-        <input id="newClassTimeInput" type="text" placeholder="Ej. 09:00 - 11:00" class="w-full input-bg border rounded-xl px-3 py-2 text-sm focus:border-blue-500 outline-none" autocomplete="off" />
+        <input id="newClassTimeInput" type="text" placeholder="Ej. 09:00 - 11:00" class="w-full input-bg border rounded-xl px-3 py-2 text-sm focus:border-theme outline-none" autocomplete="off" />
       </div>
 
       <div class="flex justify-end gap-2 pt-2 border-t">
@@ -1086,7 +1087,7 @@
       <div class="p-3 rounded-xl subpanel-bg border space-y-2">
         <div class="flex justify-between items-center">
           <span class="text-slate-400">Estímulos Semanales Acumulados:</span>
-          <span id="inspectorMuscleCount" class="font-extrabold font-mono text-base text-cyan-400">0.0 ses.</span>
+          <span id="inspectorMuscleCount" class="font-extrabold font-mono text-base text-theme-main">0.0 ses.</span>
         </div>
         <div class="text-[11px] text-slate-300" id="inspectorMuscleDesc"></div>
       </div>
@@ -1099,7 +1100,7 @@
 
       <!-- Ejercicios sugeridos -->
       <div class="p-2.5 rounded-xl bg-slate-900/60 border border-slate-800 space-y-1">
-        <span class="font-bold text-cyan-300 text-[11px]">💡 Ejercicios clave sugeridos:</span>
+        <span class="font-bold text-theme-main text-[11px]">💡 Ejercicios clave sugeridos:</span>
         <div id="inspectorSuggestedExercises" class="text-[11px] text-slate-300"></div>
       </div>
 
@@ -1107,7 +1108,7 @@
       <div class="pt-2 border-t flex items-center justify-between">
         <span class="text-slate-400 text-[11px]">Ajuste manual de estímulo:</span>
         <div class="flex items-center gap-2">
-          <button onclick="app.adjustMuscleStimulus(-1)" class="px-3 py-1.5 rounded-lg subpanel-bg border hover:bg-slate-800 font-bold text-rose-400">-1 Estímulo</button>
+          <button onclick="app.adjustMuscleStimulus(-1)" class="px-3 py-1.5 rounded-lg subpanel-bg border hover:bg-slate-800 font-bold text-theme-negative">-1 Estímulo</button>
           <button onclick="app.adjustMuscleStimulus(1)" class="px-3 py-1.5 rounded-lg bg-theme-main hover:opacity-90 font-bold text-white shadow-xs active:translate-y-0.5 transition">+1 Estímulo</button>
         </div>
       </div>
@@ -1153,16 +1154,16 @@
       <input type="hidden" id="editExpenseId" />
       <div class="space-y-1">
         <label class="block text-slate-300 font-semibold">Concepto:</label>
-        <input id="editExpenseConcept" type="text" placeholder="Concepto (ej. Súper, Gasolina...)" class="w-full input-bg border rounded-xl px-3 py-2 text-sm focus:border-blue-500 outline-none" autocomplete="off" />
+        <input id="editExpenseConcept" type="text" placeholder="Concepto (ej. Súper, Gasolina...)" class="w-full input-bg border rounded-xl px-3 py-2 text-sm focus:border-theme outline-none" autocomplete="off" />
       </div>
       <div class="grid grid-cols-2 gap-2">
         <div class="space-y-1">
           <label class="block text-slate-300 font-semibold">Importe (€ o cálculo):</label>
-          <input id="editExpenseAmount" type="text" inputmode="decimal" placeholder="0.00 o ej: 15.6-2.3" class="w-full input-bg border rounded-xl px-3 py-2 text-sm font-bold font-mono focus:border-blue-500 outline-none" autocomplete="off" />
+          <input id="editExpenseAmount" type="text" inputmode="decimal" placeholder="0.00 o ej: 15.6-2.3" class="w-full input-bg border rounded-xl px-3 py-2 text-sm font-bold font-mono focus:border-theme outline-none" autocomplete="off" />
         </div>
         <div class="space-y-1">
           <label class="block text-slate-300 font-semibold">Día de la semana:</label>
-          <select id="editExpenseDay" class="w-full input-bg border rounded-xl px-2 py-2 text-xs font-semibold focus:border-blue-500 outline-none"></select>
+          <select id="editExpenseDay" class="w-full input-bg border rounded-xl px-2 py-2 text-xs font-semibold focus:border-theme outline-none"></select>
         </div>
       </div>
       <div class="space-y-1">
@@ -1170,7 +1171,7 @@
           <label class="block text-slate-300 font-semibold">Categoría:</label>
           <button type="button" onclick="app.openManageCategoriesModal()" class="text-[10px] text-theme-main hover:underline font-bold flex items-center gap-1">Gestionar</button>
         </div>
-        <select id="editExpenseCategory" class="w-full input-bg border rounded-xl px-2.5 py-2 text-xs focus:border-blue-500 outline-none"></select>
+        <select id="editExpenseCategory" class="w-full input-bg border rounded-xl px-2.5 py-2 text-xs focus:border-theme outline-none"></select>
       </div>
       <div class="flex justify-end gap-2 pt-2 border-t">
         <button onclick="app.closeModal('modalEditExpense')" class="px-4 py-2 rounded-xl subpanel-bg font-semibold text-xs text-stone-700 dark:text-slate-300">Cancelar</button>
@@ -1194,7 +1195,7 @@
       <div class="p-3 rounded-xl subpanel-bg border space-y-2 shrink-0">
         <div class="flex items-center justify-between">
           <span id="catFormTitle" class="font-bold text-slate-200">Añadir Nueva Categoría</span>
-          <button id="catCancelEditBtn" onclick="app.cancelCategoryEdit()" class="hidden text-[10px] text-slate-400 hover:text-rose-400 font-semibold">Cancelar edición</button>
+          <button id="catCancelEditBtn" onclick="app.cancelCategoryEdit()" class="hidden text-[10px] text-slate-400 hover:text-theme-negative font-semibold">Cancelar edición</button>
         </div>
         <input type="hidden" id="manageCatEditId" value="" />
 
@@ -1225,7 +1226,7 @@
             </button>
           </div>
           <div class="col-span-5 sm:col-span-6">
-            <input id="manageCatNameInput" type="text" placeholder="Nombre (ej. Supermercado, Ocio...)" onkeydown="if(event.key==='Enter')app.saveCategory()" class="w-full input-bg border rounded-xl px-3 py-2 text-xs focus:border-cyan-500 outline-none font-bold" autocomplete="off" />
+            <input id="manageCatNameInput" type="text" placeholder="Nombre (ej. Supermercado, Ocio...)" onkeydown="if(event.key==='Enter')app.saveCategory()" class="w-full input-bg border rounded-xl px-3 py-2 text-xs focus:border-theme outline-none font-bold" autocomplete="off" />
           </div>
           <div class="col-span-3">
             <button id="catSubmitBtn" onclick="app.saveCategory()" class="w-full py-2 bg-theme-main hover:opacity-90 text-white font-bold rounded-xl text-xs shadow-md border border-theme/60 active:translate-y-0.5 transition">+ Añadir</button>
@@ -1240,7 +1241,7 @@
       </div>
 
       <div class="flex items-center justify-between pt-2 border-t shrink-0">
-        <button onclick="app.resetDefaultCategories()" class="px-3 py-1.5 rounded-xl text-slate-400 hover:text-amber-400 text-[11px] font-semibold transition" title="Volver a las categorías originales">↺ Restablecer por defecto</button>
+        <button onclick="app.resetDefaultCategories()" class="px-3 py-1.5 rounded-xl text-slate-400 hover:text-theme-warning text-[11px] font-semibold transition" title="Volver a las categorías originales">↺ Restablecer por defecto</button>
         <button onclick="app.closeModal('modalManageCategories')" class="px-4 py-2 rounded-xl subpanel-bg font-semibold text-xs hover:bg-slate-800 transition">Cerrar</button>
       </div>
     </div>
@@ -1409,11 +1410,11 @@
       <input type="hidden" id="editListItemId" />
       <div class="space-y-1">
         <label class="block text-slate-300 font-semibold">Título:</label>
-        <input id="editListItemTitle" type="text" placeholder="Título de la tarea o carpeta..." class="w-full input-bg border rounded-xl px-3 py-2 text-sm font-bold focus:border-cyan-500 outline-none" autocomplete="off" />
+        <input id="editListItemTitle" type="text" placeholder="Título de la tarea o carpeta..." class="w-full input-bg border rounded-xl px-3 py-2 text-sm font-bold focus:border-theme outline-none" autocomplete="off" />
       </div>
       <div class="space-y-1">
         <label class="block text-slate-300 font-semibold">Nota o Descripción Adicional:</label>
-        <textarea id="editListItemNote" rows="2" placeholder="Detalles, enlaces, instrucciones..." class="w-full input-bg border rounded-xl px-3 py-2 text-xs focus:border-cyan-500 outline-none resize-none"></textarea>
+        <textarea id="editListItemNote" rows="2" placeholder="Detalles, enlaces, instrucciones..." class="w-full input-bg border rounded-xl px-3 py-2 text-xs focus:border-theme outline-none resize-none"></textarea>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div class="space-y-1">
@@ -1433,7 +1434,7 @@
       <div class="space-y-2 pt-1 border-t border-slate-800">
         <label class="flex items-center gap-2 cursor-pointer text-slate-300">
           <input id="editListItemPinned" type="checkbox" class="accent-theme-main w-4 h-4 rounded" />
-          <svg class="w-3.5 h-3.5 text-amber-500 fill-current shrink-0" viewBox="0 0 24 24"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg>
+          <svg class="w-3.5 h-3.5 text-theme-warning fill-current shrink-0" viewBox="0 0 24 24"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg>
           <span class="font-bold">Fijar como importante (Aparece primero destacada)</span>
         </label>
         <label class="flex items-center gap-2 cursor-pointer text-slate-300">
@@ -1444,9 +1445,9 @@
       </div>
       <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
         <div class="flex items-center gap-1.5">
-          <button type="button" onclick="app.duplicateFromEditModal()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border hover:border-cyan-400 text-cyan-300 font-bold text-xs flex items-center gap-1" title="Crear una copia idéntica"><span>📑</span> Duplicar</button>
-          <button type="button" onclick="app.openMoveModalFromEdit()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border hover:border-cyan-400 text-slate-300 font-bold text-xs flex items-center gap-1" title="Mover a otra carpeta o a la raíz"><span>📁</span> Mover...</button>
-          <button type="button" onclick="app.deleteFromEditModal()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border border-rose-800/60 hover:bg-rose-950/50 text-rose-400 font-bold text-xs flex items-center gap-1 transition" title="Eliminar este elemento"><span>🗑️</span> Eliminar</button>
+          <button type="button" onclick="app.duplicateFromEditModal()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border hover:border-theme text-theme-main font-bold text-xs flex items-center gap-1" title="Crear una copia idéntica"><span>📑</span> Duplicar</button>
+          <button type="button" onclick="app.openMoveModalFromEdit()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border hover:border-theme text-slate-300 font-bold text-xs flex items-center gap-1" title="Mover a otra carpeta o a la raíz"><span>📁</span> Mover...</button>
+          <button type="button" onclick="app.deleteFromEditModal()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border border-theme-negative hover:bg-theme-negative-soft text-theme-negative font-bold text-xs flex items-center gap-1 transition" title="Eliminar este elemento"><span>🗑️</span> Eliminar</button>
         </div>
         <div class="flex items-center gap-2">
           <button onclick="app.closeModal('modalEditListItem')" class="px-3.5 py-1.5 rounded-xl subpanel-bg font-semibold text-xs">Cancelar</button>
@@ -1475,11 +1476,11 @@
       <div class="flex items-center justify-between p-3 rounded-xl subpanel-bg border text-xs">
         <div>
           <span class="text-stone-500 dark:text-slate-400 block text-[10px]">Total estudiado esta semana:</span>
-          <strong id="modalStudyWeekTotal" class="text-blue-600 dark:text-blue-400 font-mono text-base font-extrabold">0.0 h</strong>
+          <strong id="modalStudyWeekTotal" class="text-theme-main dark:text-theme-main font-mono text-base font-extrabold">0.0 h</strong>
         </div>
         <div class="text-right">
           <span class="text-stone-500 dark:text-slate-400 block text-[10px]">Histórico global todas las semanas:</span>
-          <strong id="modalStudyGlobalTotal" class="text-emerald-600 dark:text-emerald-400 font-mono text-base font-extrabold">0.0 h</strong>
+          <strong id="modalStudyGlobalTotal" class="text-theme-positive dark:text-theme-positive font-mono text-base font-extrabold">0.0 h</strong>
         </div>
       </div>
 
@@ -1512,7 +1513,7 @@
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 p-3 rounded-xl subpanel-bg border text-xs">
         <div>
           <span class="text-stone-500 dark:text-slate-400 block text-[10px]">Bloques Cumplidos:</span>
-          <strong id="modalKpi1BlocksSummary" class="text-rose-600 dark:text-rose-400 font-mono text-base font-extrabold">0 / 6</strong>
+          <strong id="modalKpi1BlocksSummary" class="text-theme-negative dark:text-theme-negative font-mono text-base font-extrabold">0 / 6</strong>
         </div>
         <div>
           <span class="text-stone-500 dark:text-slate-400 block text-[10px]">Efectividad Global:</span>
@@ -1520,8 +1521,8 @@
         </div>
         <div class="sm:text-right">
           <span class="text-stone-500 dark:text-slate-400 block text-[10px]">Racha Actual:</span>
-          <strong id="modalKpi1StreakSummary" class="text-amber-500 font-mono text-base font-extrabold inline-flex items-center gap-1 sm:justify-end">
-            <svg class="w-4 h-4 text-amber-500 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M12 23c6.075 0 8-5 8-10 0-4.5-3.5-7.5-5-9.5-.5-.6-1.5-.2-1.5.6 0 2.5-1.5 4.5-3.5 4.5C8 8.6 6 6 6 3.5c0-.8-1-1.2-1.5-.6C3 5 1 8.5 1 13c0 5 2.5 10 11 10z"/></svg>
+          <strong id="modalKpi1StreakSummary" class="text-theme-warning font-mono text-base font-extrabold inline-flex items-center gap-1 sm:justify-end">
+            <svg class="w-4 h-4 text-theme-warning shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M12 23c6.075 0 8-5 8-10 0-4.5-3.5-7.5-5-9.5-.5-.6-1.5-.2-1.5.6 0 2.5-1.5 4.5-3.5 4.5C8 8.6 6 6 6 3.5c0-.8-1-1.2-1.5-.6C3 5 1 8.5 1 13c0 5 2.5 10 11 10z"/></svg>
             <span id="modalKpi1StreakText">0 sem</span>
           </strong>
         </div>
@@ -1658,15 +1659,15 @@
         </div>
         <div>
           <span class="text-stone-500 dark:text-slate-400 block text-[10px]">Gastado:</span>
-          <strong id="modalKpi4Spent" class="text-rose-600 dark:text-rose-400 font-mono text-base font-extrabold">0.00 €</strong>
+          <strong id="modalKpi4Spent" class="text-theme-negative dark:text-theme-negative font-mono text-base font-extrabold">0.00 €</strong>
         </div>
         <div>
           <span class="text-stone-500 dark:text-slate-400 block text-[10px]">Disponible:</span>
-          <strong id="modalKpi4Avail" class="text-emerald-600 dark:text-emerald-400 font-mono text-base font-extrabold">0.00 €</strong>
+          <strong id="modalKpi4Avail" class="text-theme-positive dark:text-theme-positive font-mono text-base font-extrabold">0.00 €</strong>
         </div>
         <div>
           <span class="text-stone-500 dark:text-slate-400 block text-[10px]">Ritmo Recomendado:</span>
-          <strong id="modalKpi4Pacing" class="text-amber-500 font-mono text-base font-extrabold">~0.0€/d</strong>
+          <strong id="modalKpi4Pacing" class="text-theme-warning font-mono text-base font-extrabold">~0.0€/d</strong>
         </div>
       </div>
 
@@ -1677,8 +1678,8 @@
           <span id="modalKpi4Projected">Proyección fin de semana: ~0€</span>
         </div>
         <div class="relative h-2.5 w-full rounded-full bg-stone-300 dark:bg-slate-950 overflow-hidden border border-stone-300 dark:border-slate-800">
-          <div class="absolute top-0 bottom-0 left-[80%] w-0.5 bg-amber-400 z-10" title="Aviso 80%"></div>
-          <div id="modalKpi4ThermoBar" class="h-full bg-emerald-500 transition-all duration-300" style="width:0%"></div>
+          <div class="absolute top-0 bottom-0 left-[80%] w-0.5 bg-theme-warning-soft z-10" title="Aviso 80%"></div>
+          <div id="modalKpi4ThermoBar" class="h-full bg-theme-positive-soft transition-all duration-300" style="width:0%"></div>
         </div>
       </div>
 
@@ -2012,7 +2013,7 @@
         <button onclick="app.closeModal('modalBulkEditListItems')" class="text-slate-400 hover:text-white font-bold text-sm">✕</button>
       </div>
 
-      <div class="p-2.5 rounded-xl bg-blue-50/90 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/40 text-[11px] text-blue-900 dark:text-blue-200">
+      <div class="p-2.5 rounded-xl bg-theme-soft dark:bg-theme-soft border border-theme dark:border-theme text-[11px] text-theme-main dark:text-theme-main">
         Se aplicarán las modificaciones marcadas a <strong id="modalBulkEditCount" class="font-mono text-stone-900 dark:text-white font-bold">0</strong> notas seleccionadas.
       </div>
 
@@ -2025,13 +2026,13 @@
           </label>
           <div id="bulkDateFieldBox" class="opacity-40 transition-opacity pl-6 space-y-1.5">
             <div class="flex items-center gap-1.5">
-              <input id="bulkDateInput" type="text" readonly placeholder="AAAA-MM-DD" onclick="app.openCustomDatePicker(this)" class="flex-1 input-bg border rounded-lg px-2.5 py-1 text-xs font-mono cursor-pointer outline-none focus:border-blue-500" />
+              <input id="bulkDateInput" type="text" readonly placeholder="AAAA-MM-DD" onclick="app.openCustomDatePicker(this)" class="flex-1 input-bg border rounded-lg px-2.5 py-1 text-xs font-mono cursor-pointer outline-none focus:border-theme" />
               <button type="button" onclick="app.openCustomDatePicker(document.getElementById('bulkDateInput'))" class="p-1 rounded-lg subpanel-bg border text-stone-600 dark:text-slate-300 hover:text-theme-main transition" title="Elegir fecha">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
               </button>
             </div>
             <label class="flex items-center gap-1.5 text-[10px] text-slate-400 cursor-pointer">
-              <input type="checkbox" id="bulkClearDate" class="accent-rose-500 rounded" onchange="if(this.checked){ document.getElementById('bulkDateInput').value=''; }" />
+              <input type="checkbox" id="bulkClearDate" class="accent-theme-negative rounded" onchange="if(this.checked){ document.getElementById('bulkDateInput').value=''; }" />
               <span>Quitar fecha límite a todas</span>
             </label>
           </div>
@@ -2044,9 +2045,9 @@
             <span>Asignar o Cambiar Hora</span>
           </label>
           <div id="bulkTimeFieldBox" class="opacity-40 transition-opacity pl-6 space-y-1.5">
-            <input id="bulkTimeInput" type="time" class="w-full input-bg border rounded-lg px-2.5 py-1 text-xs font-mono outline-none focus:border-blue-500" />
+            <input id="bulkTimeInput" type="time" class="w-full input-bg border rounded-lg px-2.5 py-1 text-xs font-mono outline-none focus:border-theme" />
             <label class="flex items-center gap-1.5 text-[10px] text-slate-400 cursor-pointer">
-              <input type="checkbox" id="bulkClearTime" class="accent-rose-500 rounded" onchange="if(this.checked){ document.getElementById('bulkTimeInput').value=''; }" />
+              <input type="checkbox" id="bulkClearTime" class="accent-theme-negative rounded" onchange="if(this.checked){ document.getElementById('bulkTimeInput').value=''; }" />
               <span>Quitar hora a todas</span>
             </label>
           </div>
@@ -2059,7 +2060,7 @@
             <span>Mover todas a una Carpeta o Nivel Raíz</span>
           </label>
           <div id="bulkMoveFieldBox" class="opacity-40 transition-opacity pl-6">
-            <select id="bulkDestinationSelect" class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-blue-500">
+            <select id="bulkDestinationSelect" class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-theme">
               <option value="__root__">📁 Nivel Principal (Raíz)</option>
             </select>
           </div>
@@ -2072,7 +2073,7 @@
             <span>Fijar / Desfijar</span>
           </label>
           <div id="bulkPinFieldBox" class="opacity-40 transition-opacity pl-6">
-            <select id="bulkPinSelect" class="w-full input-bg border rounded-lg px-2.5 py-1 text-xs outline-none focus:border-blue-500">
+            <select id="bulkPinSelect" class="w-full input-bg border rounded-lg px-2.5 py-1 text-xs outline-none focus:border-theme">
               <option value="pin">Fijar todas al inicio (destacadas)</option>
               <option value="unpin">Desfijar todas</option>
             </select>
@@ -2086,9 +2087,9 @@
             <span>Estado (Hechas / Pendientes)</span>
           </label>
           <div id="bulkStatusFieldBox" class="opacity-40 transition-opacity pl-6">
-            <select id="bulkStatusSelect" class="w-full input-bg border rounded-lg px-2.5 py-1 text-xs outline-none focus:border-blue-500">
-              <option value="done">✅ Marcar todas como completadas</option>
-              <option value="pending">⬜ Marcar todas como pendientes</option>
+            <select id="bulkStatusSelect" class="w-full input-bg border rounded-lg px-2.5 py-1 text-xs outline-none focus:border-theme-main">
+              <option value="done">Marcar todas como completadas</option>
+              <option value="pending">Marcar todas como pendientes</option>
             </select>
           </div>
         </div>
@@ -2107,7 +2108,7 @@
       <!-- Cabecera Mes/Año y Navegación -->
       <div class="flex items-center justify-between border-b pb-2">
         <button type="button" onclick="app.datePickerPrevMonth()" class="px-2 py-1 rounded-lg subpanel-bg border hover:border-theme text-slate-300 font-bold text-xs transition">◀</button>
-        <div id="datePickerMonthYear" class="font-bold text-sm text-theme-main dark:text-blue-400 font-serif">Octubre 2026</div>
+        <div id="datePickerMonthYear" class="font-bold text-sm text-theme-main dark:text-theme-main font-serif">Octubre 2026</div>
         <button type="button" onclick="app.datePickerNextMonth()" class="px-2 py-1 rounded-lg subpanel-bg border hover:border-theme text-slate-300 font-bold text-xs transition">▶</button>
       </div>
 
@@ -2129,8 +2130,8 @@
 
       <!-- Acciones Inferiores -->
       <div class="flex items-center justify-between pt-2 border-t text-[11px]">
-        <button type="button" onclick="app.datePickerClear()" class="text-rose-400 hover:underline font-semibold">Quitar fecha</button>
-        <button type="button" onclick="app.closeDatePicker()" class="px-3 py-1 rounded-lg subpanel-bg border font-semibold hover:border-cyan-400 transition">Cerrar</button>
+        <button type="button" onclick="app.datePickerClear()" class="text-theme-negative hover:underline font-semibold">Quitar fecha</button>
+        <button type="button" onclick="app.closeDatePicker()" class="px-3 py-1 rounded-lg subpanel-bg border font-semibold hover:border-theme transition">Cerrar</button>
       </div>
     </div>
   </div>
@@ -2145,15 +2146,15 @@
 
       <div>
         <span class="text-slate-400 block text-[11px]">Elemento seleccionado:</span>
-        <div id="modalMoveItemSourceTitle" class="font-bold text-white text-sm truncate text-cyan-300"></div>
+        <div id="modalMoveItemSourceTitle" class="font-bold text-white text-sm truncate text-theme-main"></div>
       </div>
 
       <div class="space-y-1.5">
         <div class="flex items-center justify-between">
           <span class="text-slate-300 font-semibold block">Selecciona el nuevo destino:</span>
           <div class="flex items-center gap-1 text-[10px]">
-            <button type="button" onclick="app.toggleCollapseAllMoveDestinations(true)" class="px-2 py-0.5 rounded subpanel-bg border hover:border-cyan-400 text-slate-300 transition">▶ Plegar todo</button>
-            <button type="button" onclick="app.toggleCollapseAllMoveDestinations(false)" class="px-2 py-0.5 rounded subpanel-bg border hover:border-cyan-400 text-slate-300 transition">▼ Desplegar todo</button>
+            <button type="button" onclick="app.toggleCollapseAllMoveDestinations(true)" class="px-2 py-0.5 rounded subpanel-bg border hover:border-theme text-slate-300 transition">▶ Plegar todo</button>
+            <button type="button" onclick="app.toggleCollapseAllMoveDestinations(false)" class="px-2 py-0.5 rounded subpanel-bg border hover:border-theme text-slate-300 transition">▼ Desplegar todo</button>
           </div>
         </div>
         <div id="modalMoveDestinationsList" class="space-y-1 max-h-64 overflow-y-auto pr-1"></div>
@@ -2168,7 +2169,7 @@
   <!-- TOAST DE NOTIFICACIÓN DESHACER (UNDO) -->
   <div id="undoToast" class="fixed bottom-4 left-4 sm:bottom-6 sm:left-6 z-50 hidden panel-bg border border-stone-300 dark:border-slate-700 text-stone-900 dark:text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 text-xs backdrop-blur-md">
     <span id="undoToastMessage" class="font-medium">Elemento eliminado.</span>
-    <button onclick="app.triggerUndo()" class="px-3 py-1.5 rounded-xl bg-theme-main hover:bg-blue-600 font-bold text-white shadow transition flex items-center gap-1.5">↩️ Deshacer <span class="text-[10px] opacity-75 font-mono">(Ctrl+Z)</span></button>
+    <button onclick="app.triggerUndo()" class="px-3 py-1.5 rounded-xl bg-theme-main hover:bg-theme-soft font-bold text-white shadow transition flex items-center gap-1.5">↩️ Deshacer <span class="text-[10px] opacity-75 font-mono">(Ctrl+Z)</span></button>
   </div>
 
   <!-- CONTENEDOR DE TOASTS FLOTANTES MODERNOS -->
@@ -2345,7 +2346,7 @@
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[65vh] overflow-y-auto pr-1">
         <!-- Navegación y Productividad -->
         <div class="p-3 rounded-xl subpanel-bg border space-y-2">
-          <div class="font-bold text-[11px] text-theme-main dark:text-cyan-400 flex items-center gap-1.5">
+          <div class="font-bold text-[11px] text-theme-main dark:text-theme-main flex items-center gap-1.5">
             <span>🧭</span> Navegación Principal
           </div>
           <div class="space-y-1.5 text-[11px]">
@@ -2361,7 +2362,7 @@
               <kbd class="kbd px-1.5 py-0.5 rounded font-mono text-[10px] font-bold">T</kbd>
             </div>
             <div class="space-y-1 pt-1 border-t border-stone-200/50 dark:border-slate-800/50">
-              <span class="text-[10px] font-bold uppercase tracking-wider text-theme-main dark:text-cyan-400">Ventanas de Trabajo</span>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-theme-main dark:text-theme-main">Ventanas de Trabajo</span>
               <div id="modalShortcutsWorkspacesList" class="space-y-0.5">
                 <div class="flex items-center justify-between">
                   <span class="text-stone-700 dark:text-slate-300">Conmutar Ventanas</span>
@@ -2393,7 +2394,7 @@
 
         <!-- Acciones Globales -->
         <div class="p-3 rounded-xl subpanel-bg border space-y-2">
-          <div class="font-bold text-[11px] text-theme-accent dark:text-rose-400 flex items-center gap-1.5">
+          <div class="font-bold text-[11px] text-theme-accent dark:text-theme-negative flex items-center gap-1.5">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
             <span>Acciones Rápidas</span>
           </div>
@@ -2429,7 +2430,7 @@
               <kbd class="kbd px-1.5 py-0.5 rounded font-mono text-[10px] font-bold">D</kbd>
             </div>
             <div class="flex items-center justify-between">
-              <span class="text-stone-700 dark:text-slate-300 font-bold text-emerald-600 dark:text-emerald-400">Modo Edición / Diseño</span>
+              <span class="text-stone-700 dark:text-slate-300 font-bold text-theme-positive dark:text-theme-positive">Modo Edición / Diseño</span>
               <kbd class="kbd px-1.5 py-0.5 rounded font-mono text-[10px] font-bold">E</kbd>
             </div>
             <div class="flex items-center justify-between">
@@ -2465,7 +2466,7 @@
       </div>
 
       <div class="flex justify-end pt-2 border-t">
-        <button onclick="app.closeModal('modalShortcuts')" class="px-5 py-2 rounded-xl bg-theme-main hover:bg-blue-600 font-bold text-white shadow transition">Entendido</button>
+        <button onclick="app.closeModal('modalShortcuts')" class="px-5 py-2 rounded-xl bg-theme-main hover:bg-theme-soft font-bold text-white shadow transition">Entendido</button>
       </div>
     </div>
   </div>
@@ -2474,8 +2475,8 @@
   <div id="modalCustomConfirm" class="fixed inset-0 z-[10005] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="panel-bg border border-theme rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl text-xs">
       <div class="flex items-start gap-3">
-        <div id="customConfirmIconBox" class="w-10 h-10 rounded-xl bg-amber-950/80 border border-amber-600/60 text-amber-400 flex items-center justify-center shrink-0">
-          <svg class="w-5 h-5 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+        <div id="customConfirmIconBox" class="w-10 h-10 rounded-xl bg-theme-warning-soft border border-theme-warning text-theme-warning flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-theme-warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
         </div>
         <div class="min-w-0 flex-1">
           <h3 id="customConfirmTitle" class="font-bold text-sm text-stone-900 dark:text-white truncate">Confirmar acción</h3>
@@ -2493,8 +2494,8 @@
   <div id="modalCustomPrompt" class="fixed inset-0 z-[10005] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="panel-bg border border-theme rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl text-xs">
       <div class="flex items-start gap-3">
-        <div id="customPromptIconBox" class="w-10 h-10 rounded-xl bg-blue-950/80 border border-blue-600/60 text-blue-400 flex items-center justify-center shrink-0">
-          <svg class="w-5 h-5 text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+        <div id="customPromptIconBox" class="w-10 h-10 rounded-xl bg-theme-soft border border-theme text-theme-main flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
         </div>
         <div class="min-w-0 flex-1">
           <h3 id="customPromptTitle" class="font-bold text-sm text-stone-900 dark:text-white truncate">Introducir dato</h3>
@@ -2660,7 +2661,7 @@
         </div>
         <div class="space-y-1">
           <label class="block text-slate-300 font-semibold text-[11px]">Importe Mensual (€):</label>
-          <input id="newFixedItemAmount" type="number" step="0.5" min="0" placeholder="0.00" class="w-full input-bg border rounded-xl px-3 py-2 font-mono font-bold text-sm text-theme-main dark:text-cyan-300 focus:border-theme outline-none" />
+          <input id="newFixedItemAmount" type="number" step="0.5" min="0" placeholder="0.00" class="w-full input-bg border rounded-xl px-3 py-2 font-mono font-bold text-sm text-theme-main dark:text-theme-main focus:border-theme outline-none" />
         </div>
       </div>
 
@@ -2673,8 +2674,8 @@
 
   <!-- MENÚ CONTEXTUAL FLOTANTE (••• / CLIC DERECHO) PARA ELEMENTOS DE LISTAS -->
   <div id="listActionMenuPopover" class="fixed z-[100] hidden panel-bg border rounded-2xl p-1.5 shadow-2xl backdrop-blur-md text-xs w-52 space-y-0.5 border-stone-300 dark:border-slate-700">
-    <button id="listActionMenuRestoreBtn" type="button" onclick="app.triggerMenuAction('restore')" class="hidden w-full text-left px-3 py-2 rounded-xl subpanel-hover text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 flex items-center gap-2.5 transition font-semibold">
-      <svg class="w-3.5 h-3.5 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+    <button id="listActionMenuRestoreBtn" type="button" onclick="app.triggerMenuAction('restore')" class="hidden w-full text-left px-3 py-2 rounded-xl subpanel-hover text-theme-positive dark:text-theme-positive hover:text-theme-positive flex items-center gap-2.5 transition font-semibold">
+      <svg class="w-3.5 h-3.5 text-theme-positive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
       <span>Restaurar tarea</span>
     </button>
     <button type="button" onclick="app.triggerMenuAction('edit')" class="w-full text-left px-3 py-2 rounded-xl subpanel-hover text-stone-800 dark:text-slate-200 hover:text-theme-main flex items-center gap-2.5 transition font-medium">
@@ -2693,8 +2694,8 @@
       <svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
       <span>Mover de carpeta...</span>
     </button>
-    <button type="button" onclick="app.triggerMenuAction('pin')" class="list-action-non-completed w-full text-left px-3 py-2 rounded-xl subpanel-hover text-stone-800 dark:text-slate-200 hover:text-amber-500 flex items-center gap-2.5 transition font-medium">
-      <svg class="w-3.5 h-3.5 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-2l-3-3V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v7l-3 3v2z"/></svg>
+    <button type="button" onclick="app.triggerMenuAction('pin')" class="list-action-non-completed w-full text-left px-3 py-2 rounded-xl subpanel-hover text-stone-800 dark:text-slate-200 hover:text-theme-warning flex items-center gap-2.5 transition font-medium">
+      <svg class="w-3.5 h-3.5 text-theme-warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-2l-3-3V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v7l-3 3v2z"/></svg>
       <span id="listActionMenuPinText">Fijar arriba</span>
     </button>
     <div class="list-action-non-completed border-t border-stone-200 dark:border-slate-800/80 my-1"></div>
@@ -2707,8 +2708,8 @@
       </button>
     </div>
     <div class="border-t border-stone-200 dark:border-slate-800/80 my-1"></div>
-    <button type="button" onclick="app.triggerMenuAction('delete')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 flex items-center gap-2.5 transition font-semibold">
-      <svg class="w-3.5 h-3.5 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+    <button type="button" onclick="app.triggerMenuAction('delete')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-theme-negative-soft text-theme-negative dark:text-theme-negative hover:text-theme-negative hover:text-theme-negative flex items-center gap-2.5 transition font-semibold">
+      <svg class="w-3.5 h-3.5 text-theme-negative" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
       <span>Eliminar</span>
     </button>
   </div>
@@ -2720,8 +2721,8 @@
       <span>Editar gasto</span>
     </button>
     <div class="border-t border-stone-200 dark:border-slate-800/80 my-1"></div>
-    <button type="button" onclick="app.triggerExpenseMenuAction('delete')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 flex items-center gap-2.5 transition font-semibold">
-      <svg class="w-3.5 h-3.5 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+    <button type="button" onclick="app.triggerExpenseMenuAction('delete')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-theme-negative-soft text-theme-negative dark:text-theme-negative hover:text-theme-negative hover:text-theme-negative flex items-center gap-2.5 transition font-semibold">
+      <svg class="w-3.5 h-3.5 text-theme-negative" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
       <span>Eliminar gasto</span>
     </button>
   </div>
@@ -2732,13 +2733,13 @@
       <svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
       <span>Editar hábito</span>
     </button>
-    <button type="button" onclick="app.triggerHabitMenuAction('toggle')" class="w-full text-left px-3 py-2 rounded-xl subpanel-hover text-stone-800 dark:text-slate-200 hover:text-emerald-500 flex items-center gap-2.5 transition font-medium">
-      <svg class="w-3.5 h-3.5 text-emerald-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+    <button type="button" onclick="app.triggerHabitMenuAction('toggle')" class="w-full text-left px-3 py-2 rounded-xl subpanel-hover text-stone-800 dark:text-slate-200 hover:text-theme-positive flex items-center gap-2.5 transition font-medium">
+      <svg class="w-3.5 h-3.5 text-theme-positive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
       <span id="habitActionMenuToggleText">Pausar / Activar</span>
     </button>
     <div class="border-t border-stone-200 dark:border-slate-800/80 my-1"></div>
-    <button type="button" onclick="app.triggerHabitMenuAction('delete')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 flex items-center gap-2.5 transition font-semibold">
-      <svg class="w-3.5 h-3.5 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+    <button type="button" onclick="app.triggerHabitMenuAction('delete')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-theme-negative-soft text-theme-negative dark:text-theme-negative hover:text-theme-negative hover:text-theme-negative flex items-center gap-2.5 transition font-semibold">
+      <svg class="w-3.5 h-3.5 text-theme-negative" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
       <span>Eliminar hábito</span>
     </button>
   </div>
@@ -2750,8 +2751,8 @@
       <span>Editar clase</span>
     </button>
     <div class="border-t border-stone-200 dark:border-slate-800/80 my-1"></div>
-    <button type="button" onclick="app.triggerClassMenuAction('delete')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 flex items-center gap-2.5 transition font-semibold">
-      <svg class="w-3.5 h-3.5 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+    <button type="button" onclick="app.triggerClassMenuAction('delete')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-theme-negative-soft text-theme-negative dark:text-theme-negative hover:text-theme-negative hover:text-theme-negative flex items-center gap-2.5 transition font-semibold">
+      <svg class="w-3.5 h-3.5 text-theme-negative" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
       <span>Eliminar clase</span>
     </button>
   </div>
@@ -2767,8 +2768,8 @@
       <span>Ver estadísticas</span>
     </button>
     <div class="border-t border-stone-200 dark:border-slate-800/80 my-1"></div>
-    <button type="button" onclick="app.triggerSubjectMenuAction('delete')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 flex items-center gap-2.5 transition font-semibold">
-      <svg class="w-3.5 h-3.5 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+    <button type="button" onclick="app.triggerSubjectMenuAction('delete')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-theme-negative-soft text-theme-negative dark:text-theme-negative hover:text-theme-negative hover:text-theme-negative flex items-center gap-2.5 transition font-semibold">
+      <svg class="w-3.5 h-3.5 text-theme-negative" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
       <span>Eliminar asignatura</span>
     </button>
   </div>
@@ -2788,8 +2789,8 @@
       <span>Restablecer esta ventana</span>
     </button>
     <div class="border-t border-stone-200 dark:border-slate-800/80 my-1"></div>
-    <button type="button" onclick="app.triggerWorkspaceTabMenuAction('delete')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 flex items-center gap-2.5 transition font-semibold">
-      <svg class="w-3.5 h-3.5 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+    <button type="button" onclick="app.triggerWorkspaceTabMenuAction('delete')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-theme-negative-soft text-theme-negative dark:text-theme-negative hover:text-theme-negative hover:text-theme-negative flex items-center gap-2.5 transition font-semibold">
+      <svg class="w-3.5 h-3.5 text-theme-negative" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
       <span>Eliminar ventana</span>
     </button>
   </div>
@@ -2808,8 +2809,8 @@
       <span id="baseModuleMenuToggleText">Pausar / Activar</span>
     </button>
     <div class="border-t border-stone-200 dark:border-slate-800/80 my-1"></div>
-    <button type="button" onclick="app.triggerBaseModuleMenuAction('reset')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center gap-2.5 transition font-semibold">
-      <svg class="w-3.5 h-3.5 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+    <button type="button" onclick="app.triggerBaseModuleMenuAction('reset')" class="w-full text-left px-3 py-2 rounded-xl hover:bg-theme-warning-soft text-theme-warning dark:text-theme-warning flex items-center gap-2.5 transition font-semibold">
+      <svg class="w-3.5 h-3.5 text-theme-warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
       <span>Restaurar por defecto</span>
     </button>
   </div>
@@ -2850,10 +2851,10 @@
   <!-- ========================================================
        DOCK FLOTANTE INFERIOR CENTRADO (macOS STYLE)
        ======================================================== -->
-  <div id="floatingDock" class="fixed bottom-16 sm:bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center justify-center pointer-events-auto select-none print:hidden">
-    <div class="flex items-center gap-2">
+  <div id="floatingDock" class="fixed bottom-16 sm:bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-1rem)] flex items-center justify-center pointer-events-auto select-none print:hidden">
+    <div class="flex items-center gap-2 max-w-full overflow-x-auto no-scrollbar px-1">
       <!-- Pastilla Pomodoro -->
-      <button onclick="app.toggleDockPomo()" id="dockPomoPill" class="dock-glass border px-3 py-1.5 rounded-full flex items-center gap-2 text-xs font-bold shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer" title="Abrir temporizador en panel lateral">
+      <button onclick="app.toggleDockPomo()" id="dockPomoPill" class="dock-glass border px-3 py-1.5 rounded-full flex items-center gap-2 text-xs font-bold shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0 whitespace-nowrap" title="Abrir temporizador en panel lateral">
         <span class="relative flex h-2 w-2">
           <span id="dockPomoLivePing" class="hidden animate-ping absolute inline-flex h-full w-full rounded-full bg-theme-main opacity-75"></span>
           <span id="dockPomoLiveDot" class="relative inline-flex rounded-full h-2 w-2 bg-slate-400"></span>
@@ -2863,7 +2864,7 @@
       </button>
 
       <!-- Pastilla Gasto Rápido -->
-      <button onclick="app.toggleDockExpense()" id="dockExpensePill" class="dock-glass border px-3 py-1.5 rounded-full flex items-center gap-1.5 text-xs font-bold shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer" title="Registrar un gasto rápido">
+      <button onclick="app.toggleDockExpense()" id="dockExpensePill" class="dock-glass border px-3 py-1.5 rounded-full flex items-center gap-1.5 text-xs font-bold shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer shrink-0 whitespace-nowrap" title="Registrar un gasto rápido">
         <svg class="w-3.5 h-3.5 text-theme-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
         <span>+ Gasto</span>
         <span class="text-[10px] opacity-60 font-mono hidden sm:inline">[N]</span>
@@ -2942,9 +2943,9 @@
             
             <!-- Selector de Semanas con Candado -->
             <div class="flex items-center gap-1 subpanel-bg border px-1 py-0.5 rounded-lg shrink-0">
-              <button onclick="app.navWeek(-1)" class="px-1.5 py-0.5 hover:text-stone-900 dark:hover:text-blue-400 text-xs font-bold cursor-pointer" title="Semana anterior">◀</button>
+              <button onclick="app.navWeek(-1)" class="px-1.5 py-0.5 hover:text-stone-900 hover:text-theme-main text-xs font-bold cursor-pointer" title="Semana anterior">◀</button>
               <span id="headerWeekBadge" class="px-2 py-0.5 text-[10px] font-bold rounded bg-stone-200/80 dark:bg-slate-800 text-stone-800 dark:text-slate-200 font-mono border border-stone-300/60 dark:border-slate-700">Semana #1</span>
-              <button onclick="app.navWeek(1)" class="px-1.5 py-0.5 hover:text-stone-900 dark:hover:text-blue-400 text-xs font-bold cursor-pointer" title="Semana siguiente">▶</button>
+              <button onclick="app.navWeek(1)" class="px-1.5 py-0.5 hover:text-stone-900 hover:text-theme-main text-xs font-bold cursor-pointer" title="Semana siguiente">▶</button>
             </div>
 
             <!-- Candado de Seguridad Solo Lectura / Edición -->
@@ -3001,6 +3002,8 @@
             <span id="autoSaveIndicatorDot" onclick="event.stopPropagation(); app.resumeAutoSavePermission();" class="w-2 h-2 rounded-full bg-slate-500 cursor-pointer hover:scale-125 transition shrink-0" title="Estado de autoguardado local"></span>
           </button>
 
+          <button id="headerPendingSyncBadge" type="button" onclick="app.refreshAppAndSync()" class="hidden px-2 py-0.5 rounded-lg bg-theme-warning-soft border border-theme-warning/50 text-theme-warning text-[10px] font-bold cursor-pointer whitespace-nowrap" title="Cambios pendientes de sincronizar">Pendiente</button>
+
           <button id="headerGdriveReconnectChip" onclick="app.connectGoogleDrive()" class="hidden px-2 py-1 rounded-lg bg-theme-warning-soft border border-theme-warning text-theme-warning text-[10px] font-bold animate-pulse cursor-pointer whitespace-nowrap flex items-center gap-1" title="Sesión de Google Drive expirada. Clic para reconectar">
             <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
             <span>Reconectar Drive</span>
@@ -3040,14 +3043,14 @@
          ======================================================== -->
     <div id="topBannersWrapper" class="space-y-2">
       <!-- Banner de Advertencia en Modo Histórico Desbloqueado -->
-      <div id="historicalBanner" class="hidden bg-amber-950/80 border border-amber-600 text-amber-200 px-4 py-2.5 rounded-xl flex items-center justify-between text-xs gap-2">
+      <div id="historicalBanner" class="hidden bg-theme-warning-soft border border-theme-warning text-theme-warning px-4 py-2.5 rounded-xl flex items-center justify-between text-xs gap-2">
         <span class="flex items-center gap-2">
-          <svg class="w-4 h-4 text-amber-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+          <svg class="w-4 h-4 text-theme-warning shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
           <span><strong>Modo Edición Histórica:</strong> Estás editando una semana pasada. Los cambios recalcularán las rachas en cascada.</span>
         </span>
         <div class="flex items-center gap-2 shrink-0">
-          <button onclick="app.returnToActiveWeek()" class="px-3 py-1 rounded-lg bg-amber-500 text-slate-950 font-bold hover:bg-amber-400">Volver a la Semana Actual</button>
-          <button type="button" onclick="app.dismissBanner('historicalBanner')" class="p-1.5 rounded-lg hover:bg-amber-800/60 text-amber-300 hover:text-white font-bold transition" title="Cerrar aviso durante esta sesión">✕</button>
+          <button onclick="app.returnToActiveWeek()" class="px-3 py-1 rounded-lg bg-theme-warning-soft text-slate-950 font-bold hover:bg-theme-warning-soft">Volver a la Semana Actual</button>
+          <button type="button" onclick="app.dismissBanner('historicalBanner')" class="p-1.5 rounded-lg hover:bg-theme-warning-soft text-theme-warning hover:text-white font-bold transition" title="Cerrar aviso durante esta sesión">✕</button>
         </div>
       </div>
 
@@ -3278,7 +3281,7 @@
         <!-- Tier 3: Fila Inferior de Estado -->
         <div>
           <div class="relative h-1.5 sm:h-2 w-full rounded-full bg-stone-300 dark:bg-slate-950 overflow-hidden border border-stone-300 dark:border-slate-800 my-0.5 sm:my-1">
-            <div class="absolute top-0 bottom-0 left-[80%] w-0.5 bg-amber-400/80 z-10" title="Aviso 80%"></div>
+            <div class="absolute top-0 bottom-0 left-[80%] w-0.5 bg-theme-warning-soft z-10" title="Aviso 80%"></div>
             <div id="kpi4Thermo" class="h-full bg-theme-accent transition-all duration-300" style="width:0%"></div>
           </div>
           <div class="flex items-center justify-between text-[9px] sm:text-[10px] font-mono">
@@ -3525,7 +3528,7 @@
               <div class="flex items-center gap-2 col-span-2 sm:col-span-1 justify-end pt-0.5 sm:pt-0">
                 <label class="flex items-center gap-1 cursor-pointer text-stone-700 dark:text-slate-300" title="Fijar nota destacada al inicio">
                   <input id="newListItemPinned" type="checkbox" class="accent-theme-main" />
-                  <svg class="w-3 h-3 text-amber-500 fill-current" viewBox="0 0 24 24"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg>
+                  <svg class="w-3 h-3 text-theme-warning fill-current" viewBox="0 0 24 24"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg>
                   <span>Fijar</span>
                 </label>
                 <label class="flex items-center gap-1 cursor-pointer text-stone-700 dark:text-slate-300" title="Crear como paquete/carpeta fija de entregas">
@@ -3701,15 +3704,15 @@
               <div class="space-y-0.5">
                 <label class="block text-[9.5px] font-bold text-stone-500 dark:text-slate-400 uppercase tracking-wider truncate">Objetivo:</label>
                 <div class="relative">
-                  <input id="goalNutriKcal" type="number" step="50" min="1000" max="6000" placeholder="2800" oninput="app.autoSaveGoalSetting()" onchange="app.autoSaveGoalSetting()" class="w-full input-bg border rounded-lg px-2 py-1.5 text-left font-bold font-mono text-xs pr-7 outline-none focus:border-theme-main" title="Meta de Kcal/día" />
-                  <span class="absolute right-1.5 top-1.5 text-[9px] text-stone-400 font-mono">kcal</span>
+                  <input id="goalNutriKcal" type="number" step="50" min="1000" max="6000" placeholder="2800" oninput="app.autoSaveGoalSetting()" onchange="app.autoSaveGoalSetting()" class="w-full input-bg border rounded-lg px-2 py-1.5 text-left font-bold font-mono text-xs pr-9 outline-none focus:border-theme-main" title="Meta de Kcal/día" />
+                  <span class="absolute right-1.5 top-1.5 text-[9px] text-stone-400 font-mono pointer-events-none">kcal</span>
                 </div>
               </div>
               <div class="space-y-0.5">
                 <label class="block text-[9.5px] font-bold text-stone-500 dark:text-slate-400 uppercase tracking-wider truncate">Margen:</label>
                 <div class="relative">
-                  <input id="goalNutriMargin" type="number" step="25" min="25" max="600" placeholder="150" oninput="app.autoSaveGoalSetting()" onchange="app.autoSaveGoalSetting()" class="w-full input-bg border rounded-lg px-2 py-1.5 text-left font-bold font-mono text-xs pr-8 outline-none focus:border-theme-main" title="Margen de tolerancia (±Kcal)" />
-                  <span class="absolute right-1.5 top-1.5 text-[9px] text-stone-400 font-mono">±kcal</span>
+                  <input id="goalNutriMargin" type="number" step="25" min="25" max="600" placeholder="150" oninput="app.autoSaveGoalSetting()" onchange="app.autoSaveGoalSetting()" class="w-full input-bg border rounded-lg px-2 py-1.5 text-left font-bold font-mono text-xs pr-10 outline-none focus:border-theme-main" title="Margen de tolerancia (±Kcal)" />
+                  <span class="absolute right-1.5 top-1.5 text-[9px] text-stone-400 font-mono pointer-events-none">±kcal</span>
                 </div>
               </div>
               <div class="space-y-0.5">
@@ -4058,9 +4061,9 @@
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <span id="tab3DailyPeakBadge" class="px-2.5 py-1 rounded-xl subpanel-bg border font-mono font-bold text-cyan-400 text-[11px]">Pico: -</span>
-            <span id="tab3DailyAvgBadge" class="px-2.5 py-1 rounded-xl subpanel-bg border font-mono font-bold text-emerald-400 text-[11px]">Media: -</span>
-            <span id="tab3DailyBudgetBadge" class="px-2.5 py-1 rounded-xl subpanel-bg border font-mono font-bold text-amber-400 text-[11px]">Tope: -</span>
+            <span id="tab3DailyPeakBadge" class="px-2.5 py-1 rounded-xl subpanel-bg border font-mono font-bold text-theme-main text-[11px]">Pico: -</span>
+            <span id="tab3DailyAvgBadge" class="px-2.5 py-1 rounded-xl subpanel-bg border font-mono font-bold text-theme-positive text-[11px]">Media: -</span>
+            <span id="tab3DailyBudgetBadge" class="px-2.5 py-1 rounded-xl subpanel-bg border font-mono font-bold text-theme-warning text-[11px]">Tope: -</span>
           </div>
         </div>
 
@@ -4226,10 +4229,10 @@
 
         <!-- Siluetas Frontal y Trasera con Cuadrícula Blueprint Técnica y Pedestal -->
         <div class="blueprint-grid bg-stone-100/60 dark:bg-slate-950/60 rounded-2xl border border-stone-300/80 dark:border-slate-800 p-2.5 sm:p-3 relative overflow-hidden shadow-inner">
-          <span class="absolute top-1 left-2 font-mono text-[10px] text-stone-400 dark:text-cyan-400/40 select-none font-bold">+</span>
-          <span class="absolute top-1 right-2 font-mono text-[10px] text-stone-400 dark:text-cyan-400/40 select-none font-bold">+</span>
-          <span class="absolute bottom-1 left-2 font-mono text-[10px] text-stone-400 dark:text-cyan-400/40 select-none font-bold">+</span>
-          <span class="absolute bottom-1 right-2 font-mono text-[10px] text-stone-400 dark:text-cyan-400/40 select-none font-bold">+</span>
+          <span class="absolute top-1 left-2 font-mono text-[10px] text-stone-400 dark:text-theme-main select-none font-bold">+</span>
+          <span class="absolute top-1 right-2 font-mono text-[10px] text-stone-400 dark:text-theme-main select-none font-bold">+</span>
+          <span class="absolute bottom-1 left-2 font-mono text-[10px] text-stone-400 dark:text-theme-main select-none font-bold">+</span>
+          <span class="absolute bottom-1 right-2 font-mono text-[10px] text-stone-400 dark:text-theme-main select-none font-bold">+</span>
           <div id="anatomySvgContainer" class="grid grid-cols-2 gap-2 sm:gap-3 py-1 relative z-10"></div>
         </div>
       </div>
@@ -4255,10 +4258,10 @@
 
           <!-- Gráfico Radar Triangular SVG con Blueprint Grid -->
           <div class="blueprint-grid rounded-xl border border-stone-300/40 dark:border-slate-800/80 p-2 my-2 relative overflow-hidden">
-            <span class="absolute top-1 left-2 font-mono text-[10px] text-stone-400 dark:text-cyan-400/40 select-none font-bold">+</span>
-            <span class="absolute top-1 right-2 font-mono text-[10px] text-stone-400 dark:text-cyan-400/40 select-none font-bold">+</span>
-            <span class="absolute bottom-1 left-2 font-mono text-[10px] text-stone-400 dark:text-cyan-400/40 select-none font-bold">+</span>
-            <span class="absolute bottom-1 right-2 font-mono text-[10px] text-stone-400 dark:text-cyan-400/40 select-none font-bold">+</span>
+            <span class="absolute top-1 left-2 font-mono text-[10px] text-stone-400 dark:text-theme-main select-none font-bold">+</span>
+            <span class="absolute top-1 right-2 font-mono text-[10px] text-stone-400 dark:text-theme-main select-none font-bold">+</span>
+            <span class="absolute bottom-1 left-2 font-mono text-[10px] text-stone-400 dark:text-theme-main select-none font-bold">+</span>
+            <span class="absolute bottom-1 right-2 font-mono text-[10px] text-stone-400 dark:text-theme-main select-none font-bold">+</span>
             <div id="runningRadarSvgContainer" class="flex justify-center"></div>
           </div>
 
@@ -4350,7 +4353,7 @@
         <!-- VENTANA 1: POMODORO -->
         <div id="dockPomoWindow" class="hidden space-y-3">
           <div class="flex items-center justify-between pb-1.5 border-b border-theme/40">
-            <span id="dockPomoPhaseBadge" class="text-[9px] font-mono uppercase font-extrabold px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800">ENFOQUE</span>
+            <span id="dockPomoPhaseBadge" class="text-[9px] font-mono uppercase font-extrabold px-1.5 py-0.5 rounded bg-theme-soft text-theme-main border border-theme">ENFOQUE</span>
             <button onclick="app.toggleZen(true)" class="px-2 py-0.5 rounded text-stone-500 hover:text-theme-main text-xs font-semibold" title="Modo Zen Pantalla Completa">Modo Zen</button>
           </div>
 
@@ -4359,7 +4362,7 @@
             <select id="dockPomoSubject" onchange="app.changePomoSubject(this.value)" class="w-full input-bg border rounded-xl px-2.5 py-1.5 text-xs font-semibold outline-none cursor-pointer"></select>
             <div id="dockPomoSubjectStats" class="text-[10px] text-stone-500 dark:text-slate-400 font-mono flex items-center justify-between px-1">
               <span>Semana en asignatura:</span>
-              <strong id="dockPomoSubjectHours" class="text-blue-600 dark:text-blue-400">0.0h</strong>
+              <strong id="dockPomoSubjectHours" class="text-theme-main dark:text-theme-main">0.0h</strong>
             </div>
             <div class="flex items-center gap-1.5">
               <select id="dockPomoPreset" onchange="app.setPomoPreset(this.value)" class="flex-1 input-bg border rounded-xl px-2.5 py-1 text-[11px] font-semibold outline-none cursor-pointer">
@@ -4425,7 +4428,7 @@
 
           <!-- Fila dedicada de ajuste de tiempo efectivo (Distracción y Previo) -->
           <div class="flex items-center justify-between gap-1.5">
-            <button type="button" onclick="app.adjustEffective(-5)" class="flex-1 py-1 rounded-lg subpanel-bg border border-rose-500/30 hover:border-rose-500 text-rose-500 font-bold text-[10.5px] transition shadow-2xs active:translate-y-0.5 flex items-center justify-center gap-1" title="Restar 5 minutos de tiempo efectivo si te has distraído">
+            <button type="button" onclick="app.adjustEffective(-5)" class="flex-1 py-1 rounded-lg subpanel-bg border border-theme-negative hover:border-theme-negative text-theme-negative font-bold text-[10.5px] transition shadow-2xs active:translate-y-0.5 flex items-center justify-center gap-1" title="Restar 5 minutos de tiempo efectivo si te has distraído">
               <span>Distracción (-5m)</span>
             </button>
             <button type="button" onclick="app.adjustEffective(5)" class="flex-1 py-1 rounded-lg subpanel-bg border border-theme hover:border-theme-main text-theme-main font-bold text-[10.5px] transition shadow-2xs active:translate-y-0.5 flex items-center justify-center gap-1" title="Sumar 5 minutos de trabajo previo">
@@ -4595,12 +4598,16 @@
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="state-sync.js?v=2.9.0-3e2e994c"></script>
-  <script src="widgets-registry.js?v=2.9.0-3e2e994c"></script>
-  <script src="polymorphic-cards.js?v=2.9.0-3e2e994c"></script>
-  <script src="workspaces.js?v=2.9.0-3e2e994c"></script>
-  <script src="grid-engine.js?v=2.9.0-3e2e994c"></script>
-  <script src="app.js?v=2.9.0-3e2e994c"></script>
+  <script src="state-sync.js?v=2.9.0-00960fc4"></script>
+  <script src="widgets-registry.js?v=2.9.0-00960fc4"></script>
+  <script src="polymorphic-cards.js?v=2.9.0-00960fc4"></script>
+  <script src="workspaces.js?v=2.9.0-00960fc4"></script>
+  <script src="grid-engine.js?v=2.9.0-00960fc4"></script>
+  <script src="metrics-engine.js?v=2.9.0-00960fc4"></script>
+  <script src="analytics-charts.js?v=2.9.0-00960fc4"></script>
+  <script src="lists-calendar.js?v=2.9.0-00960fc4"></script>
+  <script src="finance-module.js?v=2.9.0-00960fc4"></script>
+  <script src="app.js?v=2.9.0-00960fc4"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->

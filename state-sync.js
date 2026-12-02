@@ -1536,7 +1536,7 @@ var gdriveDebounceTimer = null;
       function logDriveDebug(message, isError = false) {
         const box = document.getElementById('driveLiveDebugBox');
         const timeStr = new Date().toLocaleTimeString();
-        const colorClass = isError ? 'text-rose-500 font-semibold' : 'text-stone-600 dark:text-slate-300';
+        const colorClass = isError ? 'text-theme-negative font-semibold' : 'text-stone-600 dark:text-slate-300';
         console.log(`[Drive ${timeStr}] ${message}`);
         if (box) {
           if (box.querySelector('.italic')) {
@@ -1563,7 +1563,9 @@ var gdriveDebounceTimer = null;
         gdriveTokenExpiry = 0;
         localStorage.removeItem('gdrive_access_token');
         localStorage.removeItem('gdrive_token_expiry');
-        updateGdriveUI('RENOVAR SESIÓN', 'bg-amber-950 text-amber-300 border border-amber-700');
+        try { localStorage.setItem('cc_pending_cloud_sync', '1'); } catch (_) {}
+        updateGdriveUI('RENOVAR SESIÓN', 'bg-theme-warning-soft text-theme-warning border border-theme-warning/40');
+        updateHeaderPendingSyncBadge();
         logDriveDebug('Error 401: Sesión de Google Drive expirada.', true);
         const now = Date.now();
         if (now - last401ToastTime > 15000) {
@@ -1573,6 +1575,26 @@ var gdriveDebounceTimer = null;
           }
         }
       }
+
+      function updateHeaderPendingSyncBadge() {
+        if (typeof document === 'undefined') return;
+        const badge = document.getElementById('headerPendingSyncBadge');
+        if (!badge) return;
+        const isOffline = (typeof navigator !== 'undefined' && 'onLine' in navigator && !navigator.onLine);
+        const hasPending = (typeof localStorage !== 'undefined') && (localStorage.getItem('cc_pending_cloud_sync') === '1' || localStorage.getItem('cc_pending_offline_sync') === 'true');
+        if (isOffline) {
+          badge.classList.remove('hidden');
+          badge.textContent = 'Sin red';
+          badge.title = 'Sin conexión: los cambios se guardan en local y se subirán al reconectar';
+        } else if (hasPending && gdriveUserEmail) {
+          badge.classList.remove('hidden');
+          badge.textContent = 'Pendiente';
+          badge.title = 'Hay cambios pendientes de sincronizar con Google Drive (clic para sincronizar)';
+        } else {
+          badge.classList.add('hidden');
+        }
+      }
+      window.updateHeaderPendingSyncBadge = updateHeaderPendingSyncBadge;
 
       function getLocalDeviceId() {
         let devId = localStorage.getItem('cc_local_device_id');
@@ -1820,6 +1842,14 @@ var gdriveDebounceTimer = null;
 var pendingCloudConflictJson = null;
 var pendingCloudMergeResult = null;
 
+      function collectTreeIdsRecursive(nodes, outArr) {
+        if (!Array.isArray(nodes)) return;
+        nodes.forEach(n => {
+          if (n && n.id) outArr.push(n.id);
+          if (n && Array.isArray(n.children)) collectTreeIdsRecursive(n.children, outArr);
+        });
+      }
+
       function saveLastSyncSnapshot(st) {
         try {
           if (!st || typeof localStorage === 'undefined') return;
@@ -1833,18 +1863,20 @@ var pendingCloudMergeResult = null;
           const listIds = [];
           if (st.lists && typeof st.lists === 'object') {
             Object.values(st.lists).forEach(arr => {
-              if (Array.isArray(arr)) arr.forEach(it => { if (it && it.id) listIds.push(it.id); });
+              collectTreeIdsRecursive(arr, listIds);
             });
           }
           const habIds = Array.isArray(st.customHabits) ? st.customHabits.map(h => h && h.id).filter(Boolean) : [];
           const goalIds = Array.isArray(st.savingsGoals) ? st.savingsGoals.map(g => g && g.id).filter(Boolean) : [];
           const fixedIds = Array.isArray(st.monthlyFixedItems) ? st.monthlyFixedItems.map(f => f && f.id).filter(Boolean) : [];
+          const piggyIds = (st.piggyBank && Array.isArray(st.piggyBank.history)) ? st.piggyBank.history.map(p => p && p.id).filter(Boolean) : [];
           localStorage.setItem('gdrive_last_synced_snapshot', JSON.stringify({
             expIds,
             listIds,
             habIds,
             goalIds,
             fixedIds,
+            piggyIds,
             savedAt: Date.now()
           }));
         } catch (_) {}
@@ -2045,7 +2077,7 @@ var pendingCloudMergeResult = null;
             let fileId = await findGdriveFileId(token, true);
             state.updatedAt = Date.now();
             state.deviceId = myDeviceId;
-            const content = JSON.stringify(state, null, 2);
+            const content = JSON.stringify(state);
 
             let uploadSuccess = false;
             if (fileId) {
@@ -2099,11 +2131,14 @@ var pendingCloudMergeResult = null;
 
             if (uploadSuccess) {
               localStorage.setItem('gdrive_last_synced_time', String(state.updatedAt));
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+              localStorage.removeItem('cc_pending_cloud_sync');
+              localStorage.removeItem('cc_pending_offline_sync');
+              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
               saveLastSyncSnapshot(state);
               pendingCloudConflictJson = null;
               pendingCloudMergeResult = null;
               updateGdriveUI();
+              updateHeaderPendingSyncBadge();
               logDriveDebug('¡Subida forzada completada con éxito!');
               if (window.renderSystemToast) {
                 window.renderSystemToast('¡Copia local guardada en Google Drive con éxito!', 'success', 3500);
@@ -2220,7 +2255,7 @@ var pendingCloudMergeResult = null;
           // Si el estado local es más reciente o combinó cambios, subimos a Drive
           state.updatedAt = Date.now();
           state.deviceId = myDeviceId;
-          const content = JSON.stringify(state, null, 2);
+          const content = JSON.stringify(state);
 
           let uploadSuccess = false;
           if (fileId) {
@@ -2273,19 +2308,24 @@ var pendingCloudMergeResult = null;
 
           if (uploadSuccess) {
             localStorage.setItem('gdrive_last_synced_time', String(state.updatedAt));
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            localStorage.removeItem('cc_pending_cloud_sync');
+            localStorage.removeItem('cc_pending_offline_sync');
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
             saveLastSyncSnapshot(state);
             pendingCloudConflictJson = null;
             pendingCloudMergeResult = null;
             updateGdriveUI();
+            updateHeaderPendingSyncBadge();
             return { success: true, action: 'uploaded', timestamp: state.updatedAt };
           } else {
+            try { localStorage.setItem('cc_pending_cloud_sync', '1'); } catch (_) {}
             updateGdriveUI('ERROR', 'bg-theme-negative-soft text-theme-negative border border-theme-negative/40');
+            updateHeaderPendingSyncBadge();
             return { success: false, reason: 'upload_failed' };
           }
         } catch (err) {
           logDriveDebug('Excepción en sincronización: ' + err.message, true);
-          updateGdriveUI('ERROR', 'bg-rose-950 text-rose-300 border border-rose-700');
+          updateGdriveUI('ERROR', 'bg-theme-negative-soft text-theme-negative border border-theme-negative');
           return { success: false, reason: err.message || 'unknown_error' };
         } finally {
           isGdriveSyncing = false;
@@ -2313,10 +2353,10 @@ var pendingCloudMergeResult = null;
 
         if (badge) {
           if (isActive) {
-            badge.className = 'px-2 py-0.5 rounded font-mono text-[9px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-700';
+            badge.className = 'px-2 py-0.5 rounded font-mono text-[9px] font-bold bg-theme-positive-soft text-theme-positive border border-theme-positive';
             badge.textContent = 'ACTIVO';
           } else if (isPending) {
-            badge.className = 'px-2 py-0.5 rounded font-mono text-[9px] font-bold bg-amber-950 text-amber-300 border border-amber-700 cursor-pointer';
+            badge.className = 'px-2 py-0.5 rounded font-mono text-[9px] font-bold bg-theme-warning-soft text-theme-warning border border-theme-warning cursor-pointer';
             badge.textContent = 'REANUDAR';
           } else {
             badge.className = 'px-2 py-0.5 rounded font-mono text-[9px] font-bold bg-slate-800 text-slate-400';
@@ -2910,6 +2950,97 @@ var pendingCloudMergeResult = null;
         return { items: Array.from(map.values()), autoAddedFromCloud, keptLocalOnly };
       }
 
+      function mergeTreeNodesRecursive(localNodes, cloudNodes, lastSnapshotIdsSet, ctx) {
+        const loc = Array.isArray(localNodes) ? localNodes : [];
+        const cld = Array.isArray(cloudNodes) ? cloudNodes : [];
+        const locIds = new Set(loc.map(x => x && x.id).filter(Boolean));
+        const cldIds = new Set(cld.map(x => x && x.id).filter(Boolean));
+        const cldMap = new Map(cld.filter(x => x && x.id).map(x => [x.id, x]));
+        const out = [];
+
+        loc.forEach(lNode => {
+          if (!lNode || !lNode.id) return;
+          const deletedInCloud = lastSnapshotIdsSet && lastSnapshotIdsSet.has(lNode.id) && !cldIds.has(lNode.id);
+          if (deletedInCloud) return;
+
+          const cNode = cldMap.get(lNode.id);
+          if (!cNode) {
+            out.push(JSON.parse(JSON.stringify(lNode)));
+            ctx.localContributedCount++;
+            return;
+          }
+
+          const mergedNode = JSON.parse(JSON.stringify(lNode));
+          // Fusionar subnotas recursivamente
+          if (Array.isArray(lNode.children) || Array.isArray(cNode.children)) {
+            mergedNode.children = mergeTreeNodesRecursive(lNode.children, cNode.children, lastSnapshotIdsSet, ctx);
+          }
+
+          // Auto-rellenar campos vacíos en uno de los extremos
+          ['date', 'time', 'note'].forEach(field => {
+            const lv = lNode[field] || '';
+            const cv = cNode[field] || '';
+            if (!lv && cv) {
+              mergedNode[field] = cv;
+              ctx.autoFilledCount++;
+            } else if (lv && !cv) {
+              ctx.localContributedCount++;
+            }
+          });
+
+          const lDone = !!(lNode.done || lNode.status === 'done');
+          const cDone = !!(cNode.done || cNode.status === 'done');
+          const lTitle = (lNode.title || '').trim();
+          const cTitle = (cNode.title || '').trim();
+          const lDate = lNode.date || '';
+          const cDate = cNode.date || '';
+
+          if (lDone !== cDone || (lTitle && cTitle && lTitle !== cTitle) || (lDate && cDate && lDate !== cDate)) {
+            const catLabel = ctx.cat ? (ctx.cat.charAt(0).toUpperCase() + ctx.cat.slice(1)) : 'Lista';
+            const fmtNode = (n) => `${n.title || 'Sin título'}${(n.done || n.status === 'done') ? ' [Hecha]' : ' [Pend.]'}${n.date ? ' (' + n.date + ')' : ''}`;
+            ctx.collisions.push({
+              id: `list_${ctx.cat}_${lNode.id}`,
+              groupLabel: `${catLabel} · Tareas`,
+              concept: lTitle || cTitle || 'Tarea',
+              fieldType: 'listNode',
+              cat: ctx.cat,
+              nodeId: lNode.id,
+              localText: fmtNode(lNode),
+              cloudText: fmtNode(cNode),
+              localPayload: { title: lNode.title, done: lNode.done, status: lNode.status, date: lNode.date, time: lNode.time, note: lNode.note },
+              cloudPayload: { title: cNode.title, done: cNode.done, status: cNode.status, date: cNode.date, time: cNode.time, note: cNode.note }
+            });
+          }
+
+          out.push(mergedNode);
+        });
+
+        cld.forEach(cNode => {
+          if (!cNode || !cNode.id) return;
+          if (locIds.has(cNode.id)) return;
+          const deletedInLocal = lastSnapshotIdsSet && lastSnapshotIdsSet.has(cNode.id) && !locIds.has(cNode.id);
+          if (deletedInLocal) return;
+          out.push(JSON.parse(JSON.stringify(cNode)));
+          ctx.autoFilledCount++;
+        });
+
+        return out;
+      }
+
+      function updateTreeNodeById(nodes, nodeId, payload) {
+        if (!Array.isArray(nodes)) return false;
+        for (let i = 0; i < nodes.length; i++) {
+          if (nodes[i] && nodes[i].id === nodeId) {
+            Object.assign(nodes[i], JSON.parse(JSON.stringify(payload)));
+            return true;
+          }
+          if (nodes[i] && Array.isArray(nodes[i].children) && updateTreeNodeById(nodes[i].children, nodeId, payload)) {
+            return true;
+          }
+        }
+        return false;
+      }
+
       function mergeStatesByField(localRaw, cloudRaw, lastSnapshot = null) {
         const localSt = sanitizeState(JSON.parse(JSON.stringify(localRaw || {})));
         const cloudSt = sanitizeState(JSON.parse(JSON.stringify(cloudRaw || {})));
@@ -2924,6 +3055,7 @@ var pendingCloudMergeResult = null;
         const snapHabSet = snap && Array.isArray(snap.habIds) ? new Set(snap.habIds) : null;
         const snapGoalSet = snap && Array.isArray(snap.goalIds) ? new Set(snap.goalIds) : null;
         const snapFixedSet = snap && Array.isArray(snap.fixedIds) ? new Set(snap.fixedIds) : null;
+        const snapPiggySet = snap && Array.isArray(snap.piggyIds) ? new Set(snap.piggyIds) : null;
 
         const DAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 
@@ -2936,15 +3068,16 @@ var pendingCloudMergeResult = null;
         const habitMetaMap = new Map();
         merged.customHabits.forEach(h => { if (h && h.id) habitMetaMap.set(h.id, h); });
 
-        // 2. Listas (por categoría e ID)
+        // 2. Listas (fusión recursiva por ID en nodos raíz y subnotas)
+        const treeCtx = { collisions, autoFilledCount: 0, localContributedCount: 0, cat: '' };
         ['entregas', 'notas', 'compras', 'objetivos'].forEach(cat => {
-          const lMerge = mergeByIdCollection(localSt.lists?.[cat], cloudSt.lists?.[cat], snapListSet);
-          merged.lists[cat] = lMerge.items;
-          autoFilledCount += lMerge.autoAddedFromCloud;
-          localContributedCount += lMerge.keptLocalOnly;
+          treeCtx.cat = cat;
+          merged.lists[cat] = mergeTreeNodesRecursive(localSt.lists?.[cat], cloudSt.lists?.[cat], snapListSet, treeCtx);
         });
+        autoFilledCount += treeCtx.autoFilledCount;
+        localContributedCount += treeCtx.localContributedCount;
 
-        // 3. Metas de ahorro, recibos fijos, hucha
+        // 3. Metas de ahorro, recibos fijos, hucha (con recálculo determinista desde historial)
         const gMerge = mergeByIdCollection(localSt.savingsGoals, cloudSt.savingsGoals, snapGoalSet);
         merged.savingsGoals = gMerge.items;
         autoFilledCount += gMerge.autoAddedFromCloud;
@@ -2955,11 +3088,16 @@ var pendingCloudMergeResult = null;
         autoFilledCount += fMerge.autoAddedFromCloud;
         localContributedCount += fMerge.keptLocalOnly;
 
-        const pMerge = mergeByIdCollection(localSt.piggyBank?.history, cloudSt.piggyBank?.history, null);
+        const pMerge = mergeByIdCollection(localSt.piggyBank?.history, cloudSt.piggyBank?.history, snapPiggySet);
         merged.piggyBank.history = pMerge.items;
         autoFilledCount += pMerge.autoAddedFromCloud;
         localContributedCount += pMerge.keptLocalOnly;
-        if ((Number(localSt.piggyBank?.balance) || 0) === 0 && (Number(cloudSt.piggyBank?.balance) || 0) > 0) {
+        const lHistSum = (localSt.piggyBank?.history || []).reduce((s, e) => s + (Number(e?.amount) || 0), 0);
+        const mHistSum = (pMerge.items || []).reduce((s, e) => s + (Number(e?.amount) || 0), 0);
+        const localPiggyOffset = (Number(localSt.piggyBank?.balance) || 0) - lHistSum;
+        if (pMerge.autoAddedFromCloud > 0 || pMerge.keptLocalOnly > 0) {
+          merged.piggyBank.balance = Number((localPiggyOffset + mHistSum).toFixed(2));
+        } else if ((Number(localSt.piggyBank?.balance) || 0) === 0 && (Number(cloudSt.piggyBank?.balance) || 0) > 0) {
           merged.piggyBank.balance = Number(cloudSt.piggyBank.balance);
           autoFilledCount++;
         }
@@ -3156,7 +3294,47 @@ var pendingCloudMergeResult = null;
               });
             }
 
-            // F) Hábitos personalizados
+            // F) Asistencia a clases (day.attendance)
+            const lAtt = Array.isArray(ld.attendance) ? ld.attendance : [];
+            const cAtt = Array.isArray(cd.attendance) ? cd.attendance : [];
+            if (lAtt.length === 0 && cAtt.length > 0) {
+              md.attendance = JSON.parse(JSON.stringify(cAtt));
+              autoFilledCount++;
+            } else if (lAtt.length > 0 && cAtt.length > 0) {
+              const attLabel = (st) => st === 'present' ? 'Asistida' : (st === 'absent' ? 'Falta' : (st === 'holiday' ? 'Festivo' : 'Pendiente'));
+              md.attendance = lAtt.map((lc, cIdx) => {
+                const cc = cAtt[cIdx];
+                if (!cc) return JSON.parse(JSON.stringify(lc));
+                const lSt = lc.status || 'pending';
+                const cSt = cc.status || 'pending';
+                if (lSt === 'pending' && cSt !== 'pending') {
+                  autoFilledCount++;
+                  return JSON.parse(JSON.stringify(cc));
+                }
+                if (cSt === 'pending' && lSt !== 'pending') {
+                  localContributedCount++;
+                  return JSON.parse(JSON.stringify(lc));
+                }
+                if (lSt !== cSt && (lc.subject || '') === (cc.subject || '')) {
+                  collisions.push({
+                    id: `w${wNum}_d${dIdx}_att_${cIdx}`,
+                    weekNum: wNum,
+                    dayIdx: dIdx,
+                    classIndex: cIdx,
+                    groupLabel,
+                    concept: `Clase: ${lc.subject || 'Asignatura'}`,
+                    fieldType: 'attendance',
+                    localText: attLabel(lSt),
+                    cloudText: attLabel(cSt),
+                    localPayload: lSt,
+                    cloudPayload: cSt
+                  });
+                }
+                return JSON.parse(JSON.stringify(lc));
+              });
+            }
+
+            // G) Hábitos personalizados
             const allHabitIds = new Set([
               ...Object.keys(lw.customHabitsData || {}),
               ...Object.keys(cw.customHabitsData || {})
@@ -3324,6 +3502,10 @@ var pendingCloudMergeResult = null;
             if (!wk.customHabitsData) wk.customHabitsData = {};
             if (!Array.isArray(wk.customHabitsData[col.habitId])) wk.customHabitsData[col.habitId] = [null, null, null, null, null, null, null];
             wk.customHabitsData[col.habitId][col.dayIdx] = JSON.parse(JSON.stringify(col.cloudPayload));
+          } else if (col.fieldType === 'attendance' && wk.days && wk.days[col.dayIdx] && Array.isArray(wk.days[col.dayIdx].attendance) && wk.days[col.dayIdx].attendance[col.classIndex]) {
+            wk.days[col.dayIdx].attendance[col.classIndex].status = col.cloudPayload;
+          } else if (col.fieldType === 'listNode' && resultState.lists && resultState.lists[col.cat]) {
+            updateTreeNodeById(resultState.lists[col.cat], col.nodeId, col.cloudPayload);
           } else if (col.fieldType === 'expense' && Array.isArray(wk.expenses)) {
             const idx = wk.expenses.findIndex(e => e && e.id === col.expenseId);
             if (idx !== -1) wk.expenses[idx] = JSON.parse(JSON.stringify(col.cloudPayload));
@@ -3489,10 +3671,17 @@ var pendingCloudMergeResult = null;
             }));
           } catch (_) {}
 
-          // 3. Marca de sincronización offline
-          if (typeof navigator !== 'undefined' && 'onLine' in navigator && !navigator.onLine) {
-            try { localStorage.setItem('cc_pending_offline_sync', 'true'); } catch (_) {}
-          }
+          // 3. Marca persistente de sincronización pendiente en nube / offline
+          const isOfflineNow = (typeof navigator !== 'undefined' && 'onLine' in navigator && !navigator.onLine);
+          try {
+            if (isOfflineNow) {
+              localStorage.setItem('cc_pending_offline_sync', 'true');
+              localStorage.setItem('cc_pending_cloud_sync', '1');
+            } else if (gdriveUserEmail) {
+              localStorage.setItem('cc_pending_cloud_sync', '1');
+            }
+          } catch (_) {}
+          updateHeaderPendingSyncBadge();
 
           if (!skipDiskSync) {
             syncDiskFile();
@@ -3544,14 +3733,22 @@ var pendingCloudMergeResult = null;
 
       // Escucha de reconexión para sincronización offline automática con Google Drive
       if (typeof window !== 'undefined') {
+        window.addEventListener('offline', () => {
+          updateHeaderPendingSyncBadge();
+        });
         window.addEventListener('online', () => {
-          const hasPending = localStorage.getItem('cc_pending_offline_sync') === 'true';
+          updateHeaderPendingSyncBadge();
+          const hasPending = localStorage.getItem('cc_pending_offline_sync') === 'true' || localStorage.getItem('cc_pending_cloud_sync') === '1';
           if (hasPending || gdriveUserEmail) {
-            localStorage.removeItem('cc_pending_offline_sync');
             if (typeof syncGdriveCloud === 'function' && typeof isGdriveConnected === 'function' && isGdriveConnected()) {
               syncGdriveCloud(true, false, false, true).then(res => {
-                if (res && res.success && typeof window.renderSystemToast === 'function') {
-                  window.renderSystemToast('Conexión recuperada: sincronizado con Google Drive.', 'success', 2500);
+                if (res && res.success) {
+                  localStorage.removeItem('cc_pending_offline_sync');
+                  localStorage.removeItem('cc_pending_cloud_sync');
+                  updateHeaderPendingSyncBadge();
+                  if (typeof window.renderSystemToast === 'function') {
+                    window.renderSystemToast('Conexión recuperada: sincronizado con Google Drive.', 'success', 2500);
+                  }
                 }
               }).catch(() => {});
             }
