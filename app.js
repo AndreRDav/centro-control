@@ -9285,18 +9285,73 @@
         },
 
         // GASTOS FIJOS MENSUALES
-        openAddFixedItemModal() {
-          document.getElementById('newFixedItemName').value = '';
-          document.getElementById('newFixedItemAmount').value = '';
+        // GASTOS FIJOS AUTOMÁTICOS + PREVISIÓN DE GASTOS FUTUROS
+        _activeFixedPlannedTab: 'fixed',
+
+        switchFixedPlannedTab(tab) {
+          this._activeFixedPlannedTab = (tab === 'planned') ? 'planned' : 'fixed';
+          const isPlanned = this._activeFixedPlannedTab === 'planned';
+          document.getElementById('tab3FixedTabPanel')?.classList.toggle('hidden', isPlanned);
+          document.getElementById('tab3PlannedTabPanel')?.classList.toggle('hidden', !isPlanned);
+          document.getElementById('tab3FixedFooterBar')?.classList.toggle('hidden', isPlanned);
+          document.getElementById('tab3FixedFooterBar')?.classList.toggle('flex', !isPlanned);
+          document.getElementById('tab3PlannedFooterBar')?.classList.toggle('hidden', !isPlanned);
+          document.getElementById('tab3PlannedFooterBar')?.classList.toggle('flex', isPlanned);
+
+          const btnF = document.getElementById('tab3SubTabFixedBtn');
+          const btnP = document.getElementById('tab3SubTabPlannedBtn');
+          if (btnF && btnP) {
+            btnF.className = !isPlanned
+              ? 'py-1 px-2 rounded-lg font-bold text-[11px] bg-theme-main text-white shadow-xs transition cursor-pointer flex items-center justify-center gap-1.5'
+              : 'py-1 px-2 rounded-lg font-bold text-[11px] text-stone-600 dark:text-slate-300 hover:bg-theme-soft transition cursor-pointer flex items-center justify-center gap-1.5';
+            btnP.className = isPlanned
+              ? 'py-1 px-2 rounded-lg font-bold text-[11px] bg-theme-main text-white shadow-xs transition cursor-pointer flex items-center justify-center gap-1.5'
+              : 'py-1 px-2 rounded-lg font-bold text-[11px] text-stone-600 dark:text-slate-300 hover:bg-theme-soft transition cursor-pointer flex items-center justify-center gap-1.5';
+          }
+          const addBtn = document.getElementById('tab3FixedPlannedAddBtn');
+          if (addBtn) addBtn.textContent = isPlanned ? '+ Gasto Futuro' : '+ Nuevo Fijo';
+          const descEl = document.getElementById('tab3FixedPlannedDesc');
+          if (descEl) {
+            descEl.textContent = isPlanned
+              ? 'Compromisos futuros separados de lo ya gastado; calculan tu Saldo Proyectado.'
+              : 'Recibos recurrentes por fecha; descuentan del Disponible sin alterar el tope semanal.';
+          }
+        },
+
+        openAddFixedPlannedActiveModal() {
+          if (this._activeFixedPlannedTab === 'planned') this.openAddPlannedExpenseModal();
+          else this.openAddFixedItemModal();
+        },
+
+        openAddFixedItemModal(editId = null) {
+          const item = editId ? (state.monthlyFixedItems || []).find(x => x && x.id === editId) : null;
+          document.getElementById('editingFixedItemId').value = item ? item.id : '';
+          document.getElementById('fixedModalTitleText').textContent = item ? 'Editar Recibo Fijo' : 'Nuevo Recibo Fijo';
+          document.getElementById('fixedModalSubmitBtn').textContent = item ? 'Guardar Cambios' : 'Añadir Recibo';
+          document.getElementById('newFixedItemName').value = item ? item.name : '';
+          document.getElementById('newFixedItemAmount').value = item ? item.amount : '';
+          document.getElementById('newFixedItemDueDay').value = item ? (item.dueDay || 1) : 1;
+          const freq = item ? (item.frequency || 'monthly') : 'monthly';
+          document.getElementById('newFixedItemFreq').value = freq;
+          document.getElementById('newFixedItemCategory').value = item ? (item.category || '📦 Otros') : '📦 Otros';
+          document.getElementById('newFixedItemStartMonth').value = String(item ? (item.startMonth || (new Date().getMonth() + 1)) : (new Date().getMonth() + 1));
+          document.getElementById('newFixedStartMonthWrap')?.classList.toggle('hidden', freq === 'monthly');
+          document.getElementById('newFixedItemAutoCharge').checked = !!(item && item.autoCharge);
           document.getElementById('modalAddFixedItem').classList.remove('hidden');
           setTimeout(() => document.getElementById('newFixedItemName').focus(), 50);
         },
 
         confirmAddNewFixedItem() {
+          const editId = document.getElementById('editingFixedItemId')?.value || '';
           const nameInput = document.getElementById('newFixedItemName');
           const amountInput = document.getElementById('newFixedItemAmount');
           const name = nameInput.value.trim();
           const amt = parseFloat(amountInput.value);
+          const dueDay = Math.max(1, Math.min(31, parseInt(document.getElementById('newFixedItemDueDay')?.value, 10) || 1));
+          const frequency = document.getElementById('newFixedItemFreq')?.value || 'monthly';
+          const category = document.getElementById('newFixedItemCategory')?.value || '📦 Otros';
+          const startMonth = Math.max(1, Math.min(12, parseInt(document.getElementById('newFixedItemStartMonth')?.value, 10) || (new Date().getMonth() + 1)));
+          const autoCharge = !!document.getElementById('newFixedItemAutoCharge')?.checked;
 
           if (!name) {
             this.showToast('Introduce el nombre del recibo o servicio.', 'error');
@@ -9304,37 +9359,413 @@
             return;
           }
           if (isNaN(amt) || amt <= 0) {
-            this.showToast('Introduce un importe mensual válido mayor que 0 €.', 'error');
+            this.showToast('Introduce un importe válido mayor que 0 €.', 'error');
             amountInput.focus();
             return;
           }
 
-          pushUndo('Añadir recibo fijo');
+          pushUndo(editId ? 'Editar recibo fijo' : 'Añadir recibo fijo');
           if (!Array.isArray(state.monthlyFixedItems)) state.monthlyFixedItems = [];
-          state.monthlyFixedItems.push({
-            id: 'f_' + Date.now(),
-            name,
-            amount: amt,
-            paid: false
-          });
+          if (editId) {
+            const existing = state.monthlyFixedItems.find(x => x && x.id === editId);
+            if (existing) {
+              Object.assign(existing, { name, amount: amt, dueDay, frequency, startMonth, category, autoCharge });
+            }
+          } else {
+            state.monthlyFixedItems.push({
+              id: 'f_' + Date.now(),
+              name,
+              amount: amt,
+              paid: false,
+              dueDay,
+              frequency,
+              startMonth,
+              category,
+              autoCharge,
+              paused: false,
+              lastChargedMonth: null
+            });
+          }
 
+          if (typeof processMonthlyFixedCycle === 'function') processMonthlyFixedCycle(state, new Date());
           this.closeModal('modalAddFixedItem');
-          this.showToast(`Recibo "${name}" añadido (${amt.toFixed(2)} €).`, 'success');
-          renderTab3();
+          this.showToast(`Recibo "${name}" guardado (${amt.toFixed(2)} €).`, 'success');
+          renderApp();
           saveState();
         },
+
         toggleFixedPaid(id) {
           pushUndo('Cambiar estado de recibo');
-          const item = state.monthlyFixedItems.find(x => x.id === id);
-          if (item) item.paid = !item.paid;
-          renderTab3();
+          const item = (state.monthlyFixedItems || []).find(x => x && x.id === id);
+          if (item) {
+            const curMonthStr = new Date().toISOString().slice(0, 7);
+            item.paid = !item.paid;
+            if (!Array.isArray(state.fixedChargeHistory)) state.fixedChargeHistory = [];
+            if (item.paid) {
+              item.lastChargedMonth = curMonthStr;
+              if (!state.fixedChargeHistory.some(h => h && h.fixedId === item.id && h.month === curMonthStr)) {
+                state.fixedChargeHistory.push({
+                  id: `fchg_${curMonthStr}_${item.id}`,
+                  fixedId: item.id,
+                  name: item.name,
+                  amount: Number(item.amount) || 0,
+                  month: curMonthStr,
+                  chargedAt: new Date().toISOString(),
+                  mode: 'manual',
+                  category: item.category || '📦 Otros'
+                });
+              }
+            } else {
+              item.lastChargedMonth = null;
+              state.fixedChargeHistory = state.fixedChargeHistory.filter(h => !(h && h.fixedId === item.id && h.month === curMonthStr));
+            }
+          }
+          renderApp();
           saveState();
         },
+
+        toggleFixedPaused(id) {
+          pushUndo('Pausar/reanudar recibo fijo');
+          const item = (state.monthlyFixedItems || []).find(x => x && x.id === id);
+          if (item) item.paused = !item.paused;
+          renderApp();
+          saveState();
+        },
+
         deleteFixedItem(id) {
           pushUndo('Eliminar recibo fijo');
-          state.monthlyFixedItems = state.monthlyFixedItems.filter(x => x.id !== id);
-          renderTab3();
+          state.monthlyFixedItems = (state.monthlyFixedItems || []).filter(x => x.id !== id);
+          renderApp();
           saveState();
+        },
+
+        openAddPlannedExpenseModal(editId = null) {
+          const item = editId ? (state.plannedExpenses || []).find(x => x && x.id === editId) : null;
+          document.getElementById('editingPlannedExpenseId').value = item ? item.id : '';
+          document.getElementById('plannedModalTitleText').textContent = item ? 'Editar Gasto Futuro' : 'Previsión de Gasto Futuro';
+          document.getElementById('plannedTitleInput').value = item ? item.title : '';
+          document.getElementById('plannedAmountInput').value = item ? item.amount : '';
+          document.getElementById('plannedDueDateInput').value = item ? (item.dueDate || '') : new Date(Date.now() + 86400000 * 7).toISOString().split('T')[0];
+          const src = item ? (item.source || 'available') : 'available';
+          document.getElementById('plannedSourceSelect').value = src;
+          const goalSel = document.getElementById('plannedGoalIdSelect');
+          if (goalSel) {
+            goalSel.innerHTML = (state.savingsGoals || []).map(g => `<option value="${escapeHtml(g.id)}" ${item && item.goalId === g.id ? 'selected' : ''}>${escapeHtml(g.title)} (${Number(g.saved || 0).toFixed(2)} €)</option>`).join('') || '<option value="">Sin metas creadas</option>';
+          }
+          document.getElementById('plannedGoalSelectWrap')?.classList.toggle('hidden', src !== 'goal');
+          document.getElementById('plannedCategorySelect').value = item ? (item.category || '📦 Otros') : '📦 Otros';
+          document.getElementById('plannedNoteInput').value = item ? (item.note || '') : '';
+          document.getElementById('modalAddPlannedExpense').classList.remove('hidden');
+          setTimeout(() => document.getElementById('plannedTitleInput').focus(), 50);
+        },
+
+        confirmAddPlannedExpense() {
+          const editId = document.getElementById('editingPlannedExpenseId')?.value || '';
+          const title = (document.getElementById('plannedTitleInput')?.value || '').trim();
+          const amount = parseFloat(document.getElementById('plannedAmountInput')?.value || '0');
+          const dueDate = (document.getElementById('plannedDueDateInput')?.value || '').trim();
+          const source = document.getElementById('plannedSourceSelect')?.value || 'available';
+          const goalId = source === 'goal' ? (document.getElementById('plannedGoalIdSelect')?.value || null) : null;
+          const category = document.getElementById('plannedCategorySelect')?.value || '📦 Otros';
+          const note = (document.getElementById('plannedNoteInput')?.value || '').trim();
+
+          if (!title) return this.showToast('Introduce un concepto para el gasto futuro.', 'error');
+          if (isNaN(amount) || amount <= 0) return this.showToast('Introduce un importe estimado mayor que 0 €.', 'error');
+
+          pushUndo(editId ? 'Editar gasto futuro' : 'Añadir gasto futuro');
+          if (!Array.isArray(state.plannedExpenses)) state.plannedExpenses = [];
+          if (editId) {
+            const ex = state.plannedExpenses.find(x => x && x.id === editId);
+            if (ex) Object.assign(ex, { title, amount, dueDate, source, goalId, category, note });
+          } else {
+            state.plannedExpenses.push({
+              id: 'pln_' + Date.now(),
+              title,
+              amount,
+              dueDate,
+              source,
+              goalId,
+              category,
+              note,
+              status: 'planned',
+              createdAt: new Date().toISOString()
+            });
+          }
+          this.closeModal('modalAddPlannedExpense');
+          this.showToast(`Previsión "${title}" (${amount.toFixed(2)} €) guardada.`, 'success');
+          renderApp();
+          saveState();
+        },
+
+        executePlannedExpense(id) {
+          const item = (state.plannedExpenses || []).find(x => x && x.id === id);
+          if (!item || item.status === 'executed') return;
+          const amt = Number(item.amount) || 0;
+          const src = item.source || 'available';
+
+          if (src === 'piggy' && amt > (Number(state.piggyBank?.balance) || 0)) {
+            return this.showToast(`Saldo insuficiente en Hucha Libre (${Number(state.piggyBank?.balance || 0).toFixed(2)} €).`, 'warning');
+          }
+          if (src === 'goal') {
+            const g = (state.savingsGoals || []).find(x => x && x.id === item.goalId);
+            if (!g || amt > (Number(g.saved) || 0)) {
+              return this.showToast(`Saldo insuficiente en la meta asociada.`, 'warning');
+            }
+          }
+
+          pushUndo('Ejecutar gasto futuro');
+          if (src === 'piggy') {
+            state.piggyBank.balance = Number((Number(state.piggyBank.balance || 0) - amt).toFixed(2));
+            if (!Array.isArray(state.piggyBank.history)) state.piggyBank.history = [];
+            state.piggyBank.history.push({
+              id: 'pig_' + Date.now(),
+              date: new Date().toISOString(),
+              type: 'withdraw',
+              amount: Number((-amt).toFixed(2)),
+              note: `Pago previsto: ${item.title}`,
+              balanceAfter: state.piggyBank.balance
+            });
+          } else if (src === 'goal') {
+            const g = (state.savingsGoals || []).find(x => x && x.id === item.goalId);
+            if (g) {
+              g.saved = Number(Math.max(0, (Number(g.saved) || 0) - amt).toFixed(2));
+              if (!Array.isArray(state.piggyBank.history)) state.piggyBank.history = [];
+              state.piggyBank.history.push({
+                id: 'gdir_' + Date.now(),
+                date: new Date().toISOString(),
+                type: 'goal_direct',
+                amount: 0,
+                goalDelta: Number((-amt).toFixed(2)),
+                goalId: g.id,
+                goalTitle: g.title,
+                note: `Pago previsto desde ${g.title}: ${item.title}`,
+                balanceAfter: Number(state.piggyBank?.balance || 0)
+              });
+            }
+          } else {
+            const w = getActiveWeek();
+            if (w) {
+              if (!Array.isArray(w.expenses)) w.expenses = [];
+              const dIdx = (new Date().getDay() + 6) % 7;
+              w.expenses.push({
+                id: 'exp_' + Date.now() + '_pln',
+                dayIndex: dIdx,
+                amount: Number(amt.toFixed(2)),
+                concept: item.title,
+                category: item.category || '📦 Otros',
+                timestamp: Date.now()
+              });
+            }
+          }
+
+          item.status = 'executed';
+          item.executedAt = new Date().toISOString();
+          renderApp();
+          saveState();
+          this.showToast(`Pago ejecutado: "${item.title}" (${amt.toFixed(2)} €)`, 'success', 3500, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
+        },
+
+        deletePlannedExpense(id) {
+          pushUndo('Eliminar gasto futuro');
+          state.plannedExpenses = (state.plannedExpenses || []).filter(x => x && x.id !== id);
+          renderApp();
+          saveState();
+        },
+
+        // RESUMEN MENSUAL FINANCIERO + EXPORTACIÓN CSV
+        _monthlySummaryOffset: 0,
+
+        openMonthlyFinanceSummaryModal() {
+          this._monthlySummaryOffset = 0;
+          this.renderMonthlyFinanceSummaryModal();
+          this.openModal('modalMonthlyFinanceSummary');
+        },
+
+        navMonthlySummary(delta) {
+          this._monthlySummaryOffset = (this._monthlySummaryOffset || 0) + delta;
+          this.renderMonthlyFinanceSummaryModal();
+        },
+
+        _getMonthlySummarySnapshot(offset = 0) {
+          const base = new Date();
+          const ref = new Date(base.getFullYear(), base.getMonth() + offset, 1);
+          const yr = ref.getFullYear();
+          const mo = ref.getMonth();
+          const mo1 = mo + 1;
+          const moStr = `${yr}-${String(mo1).padStart(2, '0')}`;
+          const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+
+          const varExpenses = [];
+          Object.values(state.weeks || {}).forEach(wk => {
+            if (!wk || !Array.isArray(wk.expenses)) return;
+            wk.expenses.forEach(e => {
+              if (!e || !e.timestamp) return;
+              const ed = new Date(e.timestamp);
+              if (ed.getFullYear() === yr && ed.getMonth() === mo) varExpenses.push(e);
+            });
+          });
+          const varTotal = Number(varExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0).toFixed(2));
+
+          // Fijos históricos cargados en ese mes + pendientes si es el mes actual
+          const histFixed = (state.fixedChargeHistory || []).filter(h => h && h.month === moStr);
+          const curMoStr = new Date().toISOString().slice(0, 7);
+          let fixedTotal = histFixed.reduce((s, h) => s + (Number(h.amount) || 0), 0);
+          if (moStr === curMoStr) {
+            (state.monthlyFixedItems || []).forEach(fx => {
+              if (!fx || fx.paused) return;
+              if (typeof isFixedDueInMonth === 'function' && !isFixedDueInMonth(fx, yr, mo1)) return;
+              if (!histFixed.some(h => h.fixedId === fx.id)) {
+                fixedTotal += Number(fx.amount) || 0;
+              }
+            });
+          }
+          fixedTotal = Number(fixedTotal.toFixed(2));
+
+          let netSavings = 0;
+          (state.piggyBank?.history || []).forEach(h => {
+            if (!h || !h.date) return;
+            const d = new Date(h.date);
+            if (d.getFullYear() !== yr || d.getMonth() !== mo) return;
+            if (h.type === 'transfer_to_goal' || h.type === 'transfer_from_goal') return;
+            const v = (h.type === 'goal_direct') ? (Number(h.goalDelta) || 0) : (Number(h.amount) || 0);
+            netSavings += v;
+          });
+          netSavings = Number(netSavings.toFixed(2));
+
+          const income = Number(state.financeSettings?.monthlyIncome) || 0;
+          const balance = Number((income - fixedTotal - varTotal - Math.max(0, netSavings)).toFixed(2));
+          const savingsRate = income > 0 ? Math.round((netSavings / income) * 100) : 0;
+
+          const catMap = {};
+          varExpenses.forEach(e => {
+            const c = e.category || '📦 Otros';
+            catMap[c] = (catMap[c] || 0) + (Number(e.amount) || 0);
+          });
+
+          return { yr, mo, moStr, label: `${monthNames[mo]} ${yr}`, income, fixedTotal, varTotal, netSavings, balance, savingsRate, varExpenses, histFixed, catMap };
+        },
+
+        renderMonthlyFinanceSummaryModal() {
+          const data = this._getMonthlySummarySnapshot(this._monthlySummaryOffset || 0);
+          const lbl = document.getElementById('monthlySummaryMonthLabel');
+          const body = document.getElementById('monthlySummaryBody');
+          if (lbl) lbl.textContent = data.label;
+          if (!body) return;
+
+          const topCats = Object.entries(data.catMap).sort((a, b) => b[1] - a[1]).slice(0, 5);
+          body.innerHTML = `
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div class="p-2.5 rounded-xl subpanel-bg border"><span class="text-[9.5px] text-stone-500 dark:text-slate-400 block">Ingresos</span><strong class="font-mono text-sm">${data.income.toFixed(2)} €</strong></div>
+              <div class="p-2.5 rounded-xl subpanel-bg border"><span class="text-[9.5px] text-stone-500 dark:text-slate-400 block">Fijos del mes</span><strong class="font-mono text-sm text-theme-main">${data.fixedTotal.toFixed(2)} €</strong></div>
+              <div class="p-2.5 rounded-xl subpanel-bg border"><span class="text-[9.5px] text-stone-500 dark:text-slate-400 block">Gastos variables</span><strong class="font-mono text-sm text-theme-accent">${data.varTotal.toFixed(2)} €</strong></div>
+              <div class="p-2.5 rounded-xl subpanel-bg border"><span class="text-[9.5px] text-stone-500 dark:text-slate-400 block">Ahorro Neto (${data.savingsRate}%)</span><strong class="font-mono text-sm text-theme-positive">${data.netSavings >= 0 ? '+' : ''}${data.netSavings.toFixed(2)} €</strong></div>
+            </div>
+            <div class="p-3 rounded-xl subpanel-bg border flex items-center justify-between">
+              <span class="font-semibold text-xs">Sobrante estimado del mes (Ingresos − Fijos − Variables − Ahorro):</span>
+              <span class="font-mono font-extrabold text-base ${data.balance >= 0 ? 'text-theme-positive' : 'text-theme-negative'}">${data.balance.toFixed(2)} €</span>
+            </div>
+            <div class="space-y-1.5">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Top Categorías Variables (${data.varExpenses.length} gastos)</span>
+              ${topCats.length === 0 ? '<p class="text-[11px] text-stone-400 italic">Sin gastos variables registrados en este mes.</p>' : topCats.map(([cat, sum]) => {
+                const pct = data.varTotal > 0 ? Math.round((sum / data.varTotal) * 100) : 0;
+                return `<div class="space-y-0.5"><div class="flex justify-between text-[11px]"><span>${escapeHtml(cat)}</span><span class="font-mono font-bold">${sum.toFixed(2)} € (${pct}%)</span></div><div class="h-1.5 rounded-full bg-stone-200 dark:bg-slate-800 overflow-hidden"><div class="h-full bg-theme-main rounded-full" style="width:${pct}%"></div></div></div>`;
+              }).join('')}
+            </div>
+          `;
+        },
+
+        exportMonthlyFinanceCSV() {
+          const data = this._getMonthlySummarySnapshot(this._monthlySummaryOffset || 0);
+          const rows = [['Tipo', 'Fecha', 'Concepto', 'Categoría', 'Importe (€)']];
+          data.histFixed.forEach(h => rows.push(['Fijo', (h.chargedAt || data.moStr).slice(0, 10), h.name || 'Fijo', h.category || 'Fijos', Number(h.amount || 0).toFixed(2)]));
+          data.varExpenses.forEach(e => rows.push(['Variable', e.timestamp ? new Date(e.timestamp).toISOString().slice(0, 10) : data.moStr, e.concept || 'Gasto', e.category || 'Otros', Number(e.amount || 0).toFixed(2)]));
+          const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `CentroControl_Finanzas_${data.moStr}.csv`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          this.showToast(`CSV exportado: CentroControl_Finanzas_${data.moStr}.csv`, 'success');
+        },
+
+        // ASISTENTE DÍA DE COBRO / INICIO DE MES
+        openPaydayWizardModal() {
+          const w = getActiveWeek();
+          const finSum = (typeof computeFinancialSummary === 'function') ? computeFinancialSummary(state, w) : { monthlyIncome: 0, fixedTotal: 0, monthAvailable: 0 };
+          const curMoStr = new Date().toISOString().slice(0, 7);
+          const alreadyDone = state.monthlyPaydayLog && state.monthlyPaydayLog[curMoStr];
+          const subEl = document.getElementById('paydayWizardSubtitle');
+          if (subEl) subEl.textContent = alreadyDone ? `Ya aplicaste el reparto este mes (${curMoStr}). Puedes ajustarlo aquí.` : `Prepara tu presupuesto y aparta tu ahorro de ${curMoStr}`;
+
+          const sumEl = document.getElementById('paydayWizardSummary');
+          if (sumEl) {
+            sumEl.innerHTML = `
+              <div class="grid grid-cols-3 gap-2 text-center">
+                <div class="p-2 rounded-xl subpanel-bg border"><span class="text-[9.5px] text-stone-400 block">Ingresos</span><strong class="font-mono text-xs">${finSum.monthlyIncome.toFixed(0)} €</strong></div>
+                <div class="p-2 rounded-xl subpanel-bg border"><span class="text-[9.5px] text-stone-400 block">Fijos del mes</span><strong class="font-mono text-xs text-theme-main">${finSum.fixedTotal.toFixed(0)} €</strong></div>
+                <div class="p-2 rounded-xl subpanel-bg border"><span class="text-[9.5px] text-stone-400 block">Margen libre</span><strong class="font-mono text-xs text-theme-positive">${(finSum.monthlyIncome - finSum.fixedTotal).toFixed(0)} €</strong></div>
+              </div>
+            `;
+          }
+
+          const amtInp = document.getElementById('paydaySaveAmountInput');
+          if (amtInp) amtInp.value = String(Number(state.financeSettings?.monthlySavingsGoal) || 200);
+          const destSel = document.getElementById('paydayDestinationSelect');
+          if (destSel) {
+            destSel.innerHTML = `<option value="piggy">Hucha Libre (Reserva general)</option>` +
+              (state.savingsGoals || []).map(g => `<option value="goal:${escapeHtml(g.id)}">Meta: ${escapeHtml(g.title)} (${Number(g.saved || 0).toFixed(0)}/${Number(g.target || 0).toFixed(0)} €)</option>`).join('');
+          }
+          this.openModal('modalPaydayWizard');
+        },
+
+        confirmPaydayWizard() {
+          const amt = parseFloat(document.getElementById('paydaySaveAmountInput')?.value || '0');
+          const dest = document.getElementById('paydayDestinationSelect')?.value || 'piggy';
+          if (isNaN(amt) || amt <= 0) return this.showToast('Introduce un importe mayor que 0 €.', 'warning');
+
+          pushUndo('Asistente Día de Cobro');
+          const curMoStr = new Date().toISOString().slice(0, 7);
+          if (!state.monthlyPaydayLog) state.monthlyPaydayLog = {};
+          state.monthlyPaydayLog[curMoStr] = new Date().toISOString();
+          if (!Array.isArray(state.piggyBank.history)) state.piggyBank.history = [];
+
+          if (dest.startsWith('goal:')) {
+            const gId = dest.slice(5);
+            const g = (state.savingsGoals || []).find(x => x && x.id === gId);
+            if (g) {
+              g.saved = Number((Number(g.saved || 0) + amt).toFixed(2));
+              state.piggyBank.history.push({
+                id: 'payg_' + Date.now(),
+                date: new Date().toISOString(),
+                type: 'goal_direct',
+                amount: 0,
+                goalDelta: Number(amt.toFixed(2)),
+                goalId: g.id,
+                goalTitle: g.title,
+                note: `Día de cobro → ${g.title}`,
+                balanceAfter: Number(state.piggyBank?.balance || 0)
+              });
+            }
+          } else {
+            state.piggyBank.balance = Number((Number(state.piggyBank.balance || 0) + amt).toFixed(2));
+            state.piggyBank.history.push({
+              id: 'pay_' + Date.now(),
+              date: new Date().toISOString(),
+              type: 'deposit',
+              amount: Number(amt.toFixed(2)),
+              note: `Día de cobro (${curMoStr})`,
+              balanceAfter: state.piggyBank.balance
+            });
+          }
+
+          this.closeModal('modalPaydayWizard');
+          renderApp();
+          saveState();
+          this.showToast(`¡Ahorro del mes apartado (${amt.toFixed(2)} €)!`, 'success', 3500, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
         },
         toggleTab3AddExpenseForm() {
           const box = document.getElementById('tab3InlineAddExpenseBox');
@@ -11867,6 +12298,27 @@
             pendingBlocks.push(`<div class="space-y-1.5 pt-1"><span class="text-[10px] font-bold uppercase tracking-wider text-theme-accent block">Entregas hoy o vencidas</span>${dueEntregas.slice(0, 4).map(it => `<div class="p-2 rounded-xl bg-theme-accent-soft border border-theme-accent/40 flex items-center justify-between gap-2"><span class="truncate font-semibold text-[11px]">${escapeHtml(it.title)}</span><button type="button" onclick="app.completeDeliveryFromDailyReview('${escapeHtml(it.id)}')" class="px-2 py-0.5 rounded-lg bg-theme-main text-[10.5px] font-bold shrink-0 cursor-pointer">✓ Hecha</button></div>`).join('')}</div>`);
           }
 
+          // Radar de Pagos próximos (fijos sin cargar hoy/<=3d o futuros <=3d)
+          const nowR = new Date();
+          const rYear = nowR.getFullYear();
+          const rMonth1 = nowR.getMonth() + 1;
+          const rDay = nowR.getDate();
+          const in3DaysIso = new Date(Date.now() + 86400000 * 3).toISOString().split('T')[0];
+          const upcomingFixed = (state.monthlyFixedItems || []).filter(fx => {
+            if (!fx || fx.paused || fx.paid) return false;
+            if (typeof isFixedDueInMonth === 'function' && !isFixedDueInMonth(fx, rYear, rMonth1)) return false;
+            const dDay = parseInt(fx.dueDay, 10) || 1;
+            return dDay <= (rDay + 3);
+          });
+          const upcomingPlanned = (state.plannedExpenses || []).filter(pl => pl && (!pl.status || pl.status === 'planned') && pl.dueDate && pl.dueDate <= in3DaysIso);
+          if (upcomingFixed.length > 0 || upcomingPlanned.length > 0) {
+            const payRows = [
+              ...upcomingFixed.map(fx => `<div class="p-2 rounded-xl bg-theme-warning-soft border border-theme-warning/40 flex items-center justify-between gap-2"><span class="truncate font-semibold text-[11px]">Fijo · ${escapeHtml(fx.name)} (Día ${fx.dueDay || 1}) · ${Number(fx.amount).toFixed(2)} €</span><button type="button" onclick="app.toggleFixedPaid('${escapeHtml(fx.id)}'); app.openDailyReviewModal();" class="px-2 py-0.5 rounded-lg bg-theme-main text-[10.5px] font-bold shrink-0 cursor-pointer">✓ Cargar</button></div>`),
+              ...upcomingPlanned.map(pl => `<div class="p-2 rounded-xl bg-theme-warning-soft border border-theme-warning/40 flex items-center justify-between gap-2"><span class="truncate font-semibold text-[11px]">Futuro · ${escapeHtml(pl.title)} · ${Number(pl.amount).toFixed(2)} €</span><button type="button" onclick="app.executePlannedExpense('${escapeHtml(pl.id)}'); app.openDailyReviewModal();" class="px-2 py-0.5 rounded-lg bg-theme-main text-[10.5px] font-bold shrink-0 cursor-pointer">✓ Pagar</button></div>`)
+            ];
+            pendingBlocks.push(`<div class="space-y-1.5 pt-1"><span class="text-[10px] font-bold uppercase tracking-wider text-theme-warning block">Pagos próximos (≤ 3 días)</span>${payRows.slice(0, 4).join('')}</div>`);
+          }
+
           let htmlOut = '';
           if (pendingBlocks.length > 0) {
             htmlOut += `<div class="space-y-2"><span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Pendientes y registro de hoy</span>${pendingBlocks.join('')}</div>`;
@@ -12885,6 +13337,15 @@
 
       function boot() {
         loadState();
+        if (typeof processMonthlyFixedCycle === 'function') {
+          const cycleRes = processMonthlyFixedCycle(state, new Date());
+          if (cycleRes && cycleRes.autoChargedCount > 0) {
+            saveState();
+            setTimeout(() => {
+              app.showToast(`Auto-cargados ${cycleRes.autoChargedCount} recibo(s) fijo(s): ${cycleRes.autoChargedTotal.toFixed(2)} €`, 'info', 4000);
+            }, 600);
+          }
+        }
         if (window.WorkspacesManager && typeof window.WorkspacesManager.ensureViews === 'function') {
           window.WorkspacesManager.ensureViews();
         }

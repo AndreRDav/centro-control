@@ -228,12 +228,88 @@
         }
       }
 
-      // CÁLCULO CONTABLE REAL UNIFICADO (Disponible del mes, Hucha Libre, Metas y Ahorro Neto)
-      function computeFinancialSummary(st, activeWeek) {
+      // MOTOR DE AUTOMATIZACIÓN DE GASTOS FIJOS POR PERIODICIDAD Y DÍA DEL MES
+      function isFixedDueInMonth(item, year, month1To12) {
+        if (!item) return false;
+        const freq = item.frequency || 'monthly';
+        if (freq === 'monthly') return true;
+        const step = freq === 'bimonthly' ? 2 : (freq === 'quarterly' ? 3 : (freq === 'annual' ? 12 : 1));
+        const startM = Math.max(1, Math.min(12, parseInt(item.startMonth, 10) || 1));
+        const absNow = year * 12 + (month1To12 - 1);
+        const absRef = year * 12 + (startM - 1);
+        const diff = ((absNow - absRef) % step + step) % step;
+        return diff === 0;
+      }
+
+      function getNextFixedDueMonthLabel(item, year, month1To12) {
+        const shortMonths = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+        for (let offset = 1; offset <= 12; offset++) {
+          const totalM = (month1To12 - 1) + offset;
+          const y = year + Math.floor(totalM / 12);
+          const m = (totalM % 12) + 1;
+          if (isFixedDueInMonth(item, y, m)) return shortMonths[m - 1];
+        }
+        return shortMonths[month1To12 - 1];
+      }
+
+      function processMonthlyFixedCycle(st, nowDate = new Date()) {
+        const result = { resetApplied: false, autoChargedCount: 0, autoChargedNames: [], autoChargedTotal: 0 };
+        if (!st || !Array.isArray(st.monthlyFixedItems)) return result;
+
+        const year = nowDate.getFullYear();
+        const month = nowDate.getMonth() + 1;
+        const day = nowDate.getDate();
+        const curMonthStr = `${year}-${String(month).padStart(2, '0')}`;
+
+        if (!Array.isArray(st.fixedChargeHistory)) st.fixedChargeHistory = [];
+        if (st.lastFixedResetMonth && st.lastFixedResetMonth !== curMonthStr) {
+          st.monthlyFixedItems.forEach(item => {
+            if (item) item.paid = false;
+          });
+          st.lastFixedResetMonth = curMonthStr;
+          result.resetApplied = true;
+        } else if (!st.lastFixedResetMonth) {
+          st.lastFixedResetMonth = curMonthStr;
+        }
+
+        st.monthlyFixedItems.forEach(item => {
+          if (!item || item.paused) return;
+          if (!isFixedDueInMonth(item, year, month)) return;
+          const dueDay = Math.max(1, Math.min(31, parseInt(item.dueDay, 10) || 1));
+          const alreadyChargedThisMonth = item.lastChargedMonth === curMonthStr ||
+            st.fixedChargeHistory.some(h => h && h.fixedId === item.id && h.month === curMonthStr);
+
+          if (item.autoCharge && !alreadyChargedThisMonth && dueDay <= day) {
+            item.paid = true;
+            item.lastChargedMonth = curMonthStr;
+            const amt = Number(item.amount) || 0;
+            st.fixedChargeHistory.push({
+              id: `fchg_${curMonthStr}_${item.id}`,
+              fixedId: item.id,
+              name: item.name || 'Gasto fijo',
+              amount: Number(amt.toFixed(2)),
+              month: curMonthStr,
+              chargedAt: nowDate.toISOString(),
+              mode: 'auto',
+              category: item.category || '📦 Otros'
+            });
+            result.autoChargedCount++;
+            result.autoChargedNames.push(item.name || 'Gasto fijo');
+            result.autoChargedTotal = Number((result.autoChargedTotal + amt).toFixed(2));
+          }
+        });
+
+        return result;
+      }
+
+      // CÁLCULO CONTABLE REAL UNIFICADO (Disponible Real, Saldo Proyectado, Fijos Cargados/Pendientes, Hucha Libre Real)
+      function computeFinancialSummary(st, activeWeek, refDate = new Date()) {
         const s = (st && st.financeSettings) || {};
-        const now = new Date();
+        const now = refDate instanceof Date ? refDate : new Date();
         const curYear = now.getFullYear();
         const curMonth = now.getMonth();
+        const curMonth1 = curMonth + 1;
+        const curMonthStr = `${curYear}-${String(curMonth1).padStart(2, '0')}`;
 
         const freePiggy = Number(st && st.piggyBank && st.piggyBank.balance) || 0;
         const goalsTotal = ((st && st.savingsGoals) || []).reduce((acc, g) => acc + (Number(g && g.saved) || 0), 0);
@@ -246,7 +322,6 @@
           if (!h || !h.date) return;
           const d = new Date(h.date);
           if (d.getFullYear() !== curYear || d.getMonth() !== curMonth) return;
-          // Las transferencias internas Hucha <-> Meta no alteran el ahorro neto mensual
           if (h.type === 'transfer_to_goal' || h.type === 'transfer_from_goal') return;
           const netVal = (h.type === 'goal_direct') ? (Number(h.goalDelta) || 0) : (Number(h.amount) || 0);
           if (netVal >= 0) monthDeposits += netVal;
@@ -254,8 +329,60 @@
         });
         const monthNetSavings = Number((monthDeposits - monthWithdrawals).toFixed(2));
 
+        // Gastos Fijos del mes (diferenciando cargados vs pendientes y respetando pausados y periodicidad)
         const fixedItems = (st && Array.isArray(st.monthlyFixedItems)) ? st.monthlyFixedItems : [];
-        const fixedTotal = Number(fixedItems.reduce((acc, it) => acc + (Number(it && it.amount) || 0), 0).toFixed(2));
+        let fixedChargedThisMonth = 0;
+        let fixedPendingThisMonth = 0;
+        let fixedPausedCount = 0;
+        let fixedPendingCount = 0;
+        fixedItems.forEach(it => {
+          if (!it) return;
+          if (it.paused) {
+            fixedPausedCount++;
+            return;
+          }
+          if (!isFixedDueInMonth(it, curYear, curMonth1)) return;
+          const amt = Number(it.amount) || 0;
+          if (it.paid) fixedChargedThisMonth += amt;
+          else {
+            fixedPendingThisMonth += amt;
+            fixedPendingCount++;
+          }
+        });
+        fixedChargedThisMonth = Number(fixedChargedThisMonth.toFixed(2));
+        fixedPendingThisMonth = Number(fixedPendingThisMonth.toFixed(2));
+        const fixedTotal = Number((fixedChargedThisMonth + fixedPendingThisMonth).toFixed(2));
+
+        // Gastos Futuros previstos (sin mezclar con gastos ya ejecutados)
+        const plannedList = (st && Array.isArray(st.plannedExpenses)) ? st.plannedExpenses : [];
+        let plannedAvailableThisMonth = 0;
+        let plannedPiggyTotal = 0;
+        let plannedGoalsTotal = 0;
+        let plannedAllUpcomingTotal = 0;
+        let plannedActiveCount = 0;
+        plannedList.forEach(p => {
+          if (!p || (p.status && p.status !== 'planned')) return;
+          const amt = Number(p.amount) || 0;
+          if (amt <= 0) return;
+          plannedActiveCount++;
+          plannedAllUpcomingTotal += amt;
+          const src = p.source || 'available';
+          if (src === 'piggy') {
+            plannedPiggyTotal += amt;
+          } else if (src === 'goal') {
+            plannedGoalsTotal += amt;
+          } else {
+            // Disponible del mes: resta de Saldo Proyectado si cae en el mes actual (o sin fecha definida)
+            const pMonth = p.dueDate ? String(p.dueDate).slice(0, 7) : curMonthStr;
+            if (pMonth <= curMonthStr) {
+              plannedAvailableThisMonth += amt;
+            }
+          }
+        });
+        plannedAvailableThisMonth = Number(plannedAvailableThisMonth.toFixed(2));
+        plannedPiggyTotal = Number(plannedPiggyTotal.toFixed(2));
+        plannedGoalsTotal = Number(plannedGoalsTotal.toFixed(2));
+        plannedAllUpcomingTotal = Number(plannedAllUpcomingTotal.toFixed(2));
 
         let monthExpenses = 0;
         const weeksObj = (st && st.weeks) || {};
@@ -279,18 +406,33 @@
         const monthAvailable = monthlyIncome > 0
           ? Number((monthlyIncome - fixedTotal - monthExpenses - Math.max(0, monthNetSavings)).toFixed(2))
           : null;
+        const monthProjectedAvailable = monthAvailable !== null
+          ? Number((monthAvailable - plannedAvailableThisMonth).toFixed(2))
+          : null;
+        const freePiggyUncommitted = Number((freePiggy - plannedPiggyTotal).toFixed(2));
 
         return {
           freePiggy: Number(freePiggy.toFixed(2)),
+          freePiggyUncommitted,
           goalsTotal: Number(goalsTotal.toFixed(2)),
           totalSavings,
           monthDeposits: Number(monthDeposits.toFixed(2)),
           monthWithdrawals: Number(monthWithdrawals.toFixed(2)),
           monthNetSavings,
+          fixedChargedThisMonth,
+          fixedPendingThisMonth,
+          fixedPausedCount,
+          fixedPendingCount,
           fixedTotal,
+          plannedAvailableThisMonth,
+          plannedPiggyTotal,
+          plannedGoalsTotal,
+          plannedAllUpcomingTotal,
+          plannedActiveCount,
           monthExpenses,
           monthlyIncome,
-          monthAvailable
+          monthAvailable,
+          monthProjectedAvailable
         };
       }
 
@@ -321,15 +463,36 @@
 
         const availEl = document.getElementById('tab3FinAvailableDisplay');
         const availFormEl = document.getElementById('tab3FinAvailableFormula');
+        const projBadgeEl = document.getElementById('tab3FinProjectedBadge');
         if (availEl) {
           if (finSum.monthAvailable === null) {
             availEl.textContent = 'Sin ingreso';
             availEl.className = 'text-base font-extrabold font-mono text-stone-400 dark:text-slate-500';
             if (availFormEl) availFormEl.textContent = 'Configura tus ingresos mensuales abajo';
+            if (projBadgeEl) projBadgeEl.classList.add('hidden');
           } else {
             availEl.textContent = `${finSum.monthAvailable.toFixed(2)} €`;
             availEl.className = `text-xl font-extrabold font-mono ${finSum.monthAvailable >= 0 ? 'text-stone-900 dark:text-white' : 'text-theme-negative'}`;
-            if (availFormEl) availFormEl.textContent = `${finSum.monthlyIncome.toFixed(0)}€ − ${finSum.fixedTotal.toFixed(0)}€ fijos − ${finSum.monthExpenses.toFixed(0)}€ gastos − ${Math.max(0, finSum.monthNetSavings).toFixed(0)}€ ahorro`;
+            if (availFormEl) availFormEl.textContent = `${finSum.monthlyIncome.toFixed(0)}€ − ${finSum.fixedTotal.toFixed(0)}€ fijos (${finSum.fixedChargedThisMonth.toFixed(0)}€ carg.) − ${finSum.monthExpenses.toFixed(0)}€ var − ${Math.max(0, finSum.monthNetSavings).toFixed(0)}€ ah.`;
+            if (projBadgeEl) {
+              if (finSum.plannedAvailableThisMonth > 0 && finSum.monthProjectedAvailable !== null) {
+                projBadgeEl.classList.remove('hidden');
+                projBadgeEl.textContent = `Proyectado tras futuros: ${finSum.monthProjectedAvailable.toFixed(2)} €`;
+                projBadgeEl.className = `inline-block mt-0.5 px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold ${finSum.monthProjectedAvailable >= 0 ? 'bg-theme-soft text-theme-main' : 'bg-theme-negative-soft text-theme-negative'}`;
+              } else {
+                projBadgeEl.classList.add('hidden');
+              }
+            }
+          }
+        }
+        const piggySubEl = document.getElementById('tab3PiggyFreeSubnote');
+        if (piggySubEl) {
+          if (finSum.plannedPiggyTotal > 0) {
+            piggySubEl.textContent = `Comprometido en futuros: ${finSum.plannedPiggyTotal.toFixed(2)} € · Libre real: ${finSum.freePiggyUncommitted.toFixed(2)} €`;
+            piggySubEl.className = `text-[9.5px] font-mono block truncate ${finSum.freePiggyUncommitted >= 0 ? 'text-theme-warning' : 'text-theme-negative'}`;
+          } else {
+            piggySubEl.textContent = 'Dinero ahorrado sin asignar a metas';
+            piggySubEl.className = 'text-[9.5px] text-stone-500 dark:text-slate-400 block truncate';
           }
         }
         const totalSavEl = document.getElementById('tab3TotalSavingsDisplay');
@@ -434,33 +597,120 @@
           }
         }
 
-        // Gastos Fijos Mensuales (Líneas Editoriales Hairline)
+        // Gastos Fijos Automáticos + Previsión de Gastos Futuros
+        const nowF = new Date();
+        const fYear = nowF.getFullYear();
+        const fMonth1 = nowF.getMonth() + 1;
+        const fDay = nowF.getDate();
+        const freqLabel = { monthly: 'Mensual', bimonthly: 'Bimestral', quarterly: 'Trimestral', annual: 'Anual' };
+
         const fixedContainer = document.getElementById('tab3FixedItemsList');
-        if (state.monthlyFixedItems.length === 0) {
-          fixedContainer.innerHTML = `<span class="text-stone-400 dark:text-slate-500 text-xs py-3 block text-center italic">Sin recibos fijos mensuales.</span>`;
-        } else {
-          fixedContainer.innerHTML = state.monthlyFixedItems.map((item, idx) => `
-            <div class="hairline-row flex items-center justify-between text-xs py-2 px-1 cursor-pointer" oncontextmenu="app.toggleFixedPaid('${item.id}'); return false;">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span class="catalog-idx w-5">${String(idx + 1).padStart(2, '0')}</span>
-                <button onclick="app.toggleFixedPaid('${item.id}')" class="w-4 h-4 rounded flex items-center justify-center transition-all ${item.paid ? 'bg-theme-main text-white' : 'border border-stone-300 dark:border-slate-700 hover:border-theme-main text-transparent'}" title="${item.paid ? 'Marcado como pagado' : 'Pendiente de pago'}">
-                  <svg class="w-3 h-3 stroke-current" viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
-                </button>
-                <span class="font-bold text-slate-100 dark:text-white truncate ${item.paid ? 'line-through opacity-60' : ''}">${item.name}</span>
-              </div>
-              <div class="flex items-center gap-3 shrink-0">
-                <span class="font-mono font-extrabold text-theme-main dark:text-theme-main">${Number(item.amount).toFixed(2)} €</span>
-                <div class="hairline-actions flex items-center gap-1">
-                  <button onclick="app.deleteFixedItem('${item.id}')" class="p-1 rounded text-stone-400 hover:text-theme-negative transition" title="Eliminar recibo">✕</button>
+        if (fixedContainer) {
+          if (state.monthlyFixedItems.length === 0) {
+            fixedContainer.innerHTML = `<div class="py-4 text-center space-y-2"><span class="text-stone-400 dark:text-slate-500 text-xs block italic">Sin recibos fijos configurados.</span><button type="button" onclick="app.openAddFixedItemModal()" class="px-3 py-1 rounded-xl bg-theme-soft border border-theme text-theme-main font-bold text-[11px] cursor-pointer">+ Añadir primer fijo</button></div>`;
+          } else {
+            fixedContainer.innerHTML = state.monthlyFixedItems.map((item) => {
+              const dueThisMonth = isFixedDueInMonth(item, fYear, fMonth1);
+              const dueDay = Math.max(1, Math.min(31, parseInt(item.dueDay, 10) || 1));
+              let statusBadge = '';
+              if (item.paused) {
+                statusBadge = `<span class="px-1.5 py-0.5 rounded font-mono text-[9px] font-bold bg-stone-200 dark:bg-slate-800 text-stone-500 dark:text-slate-400">Pausado</span>`;
+              } else if (!dueThisMonth) {
+                statusBadge = `<span class="px-1.5 py-0.5 rounded font-mono text-[9px] font-bold subpanel-bg border border-theme/20 text-stone-500 dark:text-slate-400">Próx: ${getNextFixedDueMonthLabel(item, fYear, fMonth1)}</span>`;
+              } else if (item.paid) {
+                statusBadge = `<span class="px-1.5 py-0.5 rounded font-mono text-[9px] font-bold bg-theme-positive-soft text-theme-positive">Cargado</span>`;
+              } else if (dueDay <= fDay) {
+                statusBadge = `<span class="px-1.5 py-0.5 rounded font-mono text-[9px] font-bold bg-theme-warning-soft text-theme-warning">Pendiente</span>`;
+              } else {
+                statusBadge = `<span class="px-1.5 py-0.5 rounded font-mono text-[9px] font-bold bg-theme-soft text-theme-main">Día ${dueDay}</span>`;
+              }
+              return `
+                <div class="hairline-row flex items-center justify-between gap-2 text-xs py-2 px-1 ${item.paused ? 'opacity-60' : ''}" oncontextmenu="app.toggleFixedPaid('${escapeHtml(item.id)}'); return false;">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <button type="button" onclick="app.toggleFixedPaid('${escapeHtml(item.id)}')" class="w-4 h-4 rounded flex items-center justify-center transition-all shrink-0 cursor-pointer ${item.paid ? 'bg-theme-main text-white' : 'border border-stone-300 dark:border-slate-700 hover:border-theme-main text-transparent'}" title="${item.paid ? 'Cargado este mes (clic para desmarcar)' : 'Confirmar cobro ahora'}">
+                      <svg class="w-3 h-3 stroke-current" viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                    </button>
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5">
+                        <span class="font-bold text-stone-900 dark:text-white truncate ${item.paid ? 'line-through opacity-65' : ''}">${escapeHtml(item.name)}</span>
+                        ${item.autoCharge ? '<span class="px-1 py-0.2 rounded font-mono text-[8.5px] font-bold bg-theme-soft text-theme-main shrink-0" title="Se carga automáticamente al llegar su día">AUTO</span>' : ''}
+                      </div>
+                      <span class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400">Día ${dueDay} · ${freqLabel[item.frequency || 'monthly'] || 'Mensual'}</span>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    ${statusBadge}
+                    <span class="font-mono font-extrabold text-theme-main">${Number(item.amount).toFixed(2)} €</span>
+                    <div class="hairline-actions flex items-center gap-0.5">
+                      <button type="button" onclick="app.toggleFixedPaused('${escapeHtml(item.id)}')" class="p-1 rounded text-stone-400 hover:text-theme-warning transition cursor-pointer text-[10px] font-mono" title="${item.paused ? 'Reanudar recibo' : 'Pausar recibo'}">${item.paused ? '▶' : '⏸'}</button>
+                      <button type="button" onclick="app.openAddFixedItemModal('${escapeHtml(item.id)}')" class="p-1 rounded text-stone-400 hover:text-theme-main transition cursor-pointer text-[10px]" title="Editar recibo">✎</button>
+                      <button type="button" onclick="app.deleteFixedItem('${escapeHtml(item.id)}')" class="p-1 rounded text-stone-400 hover:text-theme-negative transition cursor-pointer text-[10px]" title="Eliminar recibo">✕</button>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
-          `).join('');
+              `;
+            }).join('');
+          }
         }
 
-        const fixedTotal = state.monthlyFixedItems.reduce((acc, it) => acc + (Number(it.amount) || 0), 0);
+        const fixedTabCountEl = document.getElementById('tab3FixedTabCount');
+        if (fixedTabCountEl) fixedTabCountEl.textContent = `${finSum.fixedPendingCount} pend.`;
+        const fixedBreakdownEl = document.getElementById('tab3FixedBreakdownText');
+        if (fixedBreakdownEl) fixedBreakdownEl.textContent = `Cargados: ${finSum.fixedChargedThisMonth.toFixed(2)} € · Pendientes: ${finSum.fixedPendingThisMonth.toFixed(2)} €`;
         const fixedTotalDisplay = document.getElementById('tab3FixedTotalDisplay');
-        if (fixedTotalDisplay) fixedTotalDisplay.textContent = `${fixedTotal.toFixed(2)} €`;
+        if (fixedTotalDisplay) fixedTotalDisplay.textContent = `${finSum.fixedTotal.toFixed(2)} €`;
+
+        // Previsión de Gastos Futuros
+        const plannedActive = (state.plannedExpenses || []).filter(p => p && (!p.status || p.status === 'planned'))
+          .sort((a, b) => String(a.dueDate || '9999-99-99').localeCompare(String(b.dueDate || '9999-99-99')));
+        const plannedContainer = document.getElementById('tab3PlannedItemsList');
+        const todayIso = nowF.toISOString().split('T')[0];
+        if (plannedContainer) {
+          if (plannedActive.length === 0) {
+            plannedContainer.innerHTML = `<div class="py-4 text-center space-y-2"><span class="text-stone-400 dark:text-slate-500 text-xs block italic">Sin gastos futuros planificados.</span><button type="button" onclick="app.openAddPlannedExpenseModal()" class="px-3 py-1 rounded-xl bg-theme-soft border border-theme text-theme-main font-bold text-[11px] cursor-pointer">+ Planificar gasto futuro</button></div>`;
+          } else {
+            plannedContainer.innerHTML = plannedActive.map(p => {
+              let srcLabel = 'Disponible';
+              if (p.source === 'piggy') srcLabel = 'Hucha Libre';
+              else if (p.source === 'goal') {
+                const gObj = (state.savingsGoals || []).find(g => g.id === p.goalId);
+                srcLabel = gObj ? `Meta: ${gObj.title}` : 'Meta';
+              }
+              let dateBadge = 'Sin fecha';
+              let dateCls = 'subpanel-bg text-stone-500 dark:text-slate-400';
+              if (p.dueDate) {
+                const diffD = Math.round((new Date(p.dueDate + 'T00:00:00') - new Date(todayIso + 'T00:00:00')) / 86400000);
+                if (diffD < 0) { dateBadge = `Vencido ${Math.abs(diffD)}d`; dateCls = 'bg-theme-negative-soft text-theme-negative'; }
+                else if (diffD === 0) { dateBadge = 'Hoy'; dateCls = 'bg-theme-accent-soft text-theme-accent'; }
+                else if (diffD <= 7) { dateBadge = `En ${diffD}d`; dateCls = 'bg-theme-warning-soft text-theme-warning'; }
+                else { dateBadge = p.dueDate.slice(5).split('-').reverse().join('/'); dateCls = 'bg-theme-soft text-theme-main'; }
+              }
+              return `
+                <div class="hairline-row flex items-center justify-between gap-2 text-xs py-2 px-1">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5">
+                      <span class="px-1.5 py-0.5 rounded font-mono text-[9px] font-bold shrink-0 ${dateCls}">${dateBadge}</span>
+                      <span class="font-bold text-stone-900 dark:text-white truncate">${escapeHtml(p.title)}</span>
+                    </div>
+                    <span class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400">${escapeHtml(srcLabel)}${p.note ? ' · ' + escapeHtml(p.note) : ''}</span>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <span class="font-mono font-extrabold text-theme-accent">${Number(p.amount).toFixed(2)} €</span>
+                    <button type="button" onclick="app.executePlannedExpense('${escapeHtml(p.id)}')" class="px-2 py-0.5 rounded-lg bg-theme-positive-soft border border-theme-positive/40 text-theme-positive font-bold text-[10px] hover:opacity-90 cursor-pointer" title="Ejecutar pago real ahora">✓ Pagar</button>
+                    <button type="button" onclick="app.openAddPlannedExpenseModal('${escapeHtml(p.id)}')" class="p-1 rounded text-stone-400 hover:text-theme-main text-[10px] cursor-pointer" title="Editar previsión">✎</button>
+                    <button type="button" onclick="app.deletePlannedExpense('${escapeHtml(p.id)}')" class="p-1 rounded text-stone-400 hover:text-theme-negative text-[10px] cursor-pointer" title="Cancelar previsión">✕</button>
+                  </div>
+                </div>
+              `;
+            }).join('');
+          }
+        }
+        const plannedTabCountEl = document.getElementById('tab3PlannedTabCount');
+        if (plannedTabCountEl) plannedTabCountEl.textContent = `${finSum.plannedAllUpcomingTotal.toFixed(2)} €`;
+        const plannedBreakEl = document.getElementById('tab3PlannedBreakdownText');
+        if (plannedBreakEl) plannedBreakEl.textContent = `Este mes: ${finSum.plannedAvailableThisMonth.toFixed(2)} € · Hucha: ${finSum.plannedPiggyTotal.toFixed(2)} €`;
+        const plannedTotEl = document.getElementById('tab3PlannedTotalDisplay');
+        if (plannedTotEl) plannedTotEl.textContent = `${finSum.plannedAllUpcomingTotal.toFixed(2)} €`;
 
         // Gastos Semanales (Líneas Editoriales Hairline)
         const totalSpend = (w.expenses || []).reduce((acc, it) => acc + (Number(it.amount) || 0), 0);
@@ -682,6 +932,9 @@
 
 
 if (typeof window !== 'undefined') {
+  window.isFixedDueInMonth = isFixedDueInMonth;
+  window.getNextFixedDueMonthLabel = getNextFixedDueMonthLabel;
+  window.processMonthlyFixedCycle = processMonthlyFixedCycle;
   window.computeFinancialSummary = computeFinancialSummary;
-  window.FinanceModule = { computeFinancialSummary, renderQuickExpensesUI, findLearnedCategoryForConcept, applyLearnedCategoryToSelect, getMatchingExpenseConcepts, renderDockExpenseDaySummary, renderDockExpenseUI, updateBulkToolbar, renderTab3, renderSavingsGoals };
+  window.FinanceModule = { isFixedDueInMonth, getNextFixedDueMonthLabel, processMonthlyFixedCycle, computeFinancialSummary, renderQuickExpensesUI, findLearnedCategoryForConcept, applyLearnedCategoryToSelect, getMatchingExpenseConcepts, renderDockExpenseDaySummary, renderDockExpenseUI, updateBulkToolbar, renderTab3, renderSavingsGoals };
 }

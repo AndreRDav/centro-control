@@ -36,7 +36,7 @@
       }
     }
   </script>
-  <link rel="stylesheet" href="styles.css?v=2.9.0-7ee12a19" />
+  <link rel="stylesheet" href="styles.css?v=2.9.0-a8731583" />
 </head>
 <body class="min-h-screen text-slate-100 antialiased selection:bg-theme-main selection:text-white transition-colors duration-200">
   <!-- BARRA INTEGRADA MODO EDICIÓN DE TABLERO 12xH (EN FLUJO NORMAL, CERO SOLAPAMIENTO) -->
@@ -2739,33 +2739,208 @@
     </div>
   </div>
 
-  <!-- MODAL NUEVO GASTO FIJO MENSUAL -->
+  <!-- MODAL NUEVO / EDITAR GASTO FIJO AUTOMÁTICO -->
   <div id="modalAddFixedItem" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="panel-bg border rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl text-xs">
+    <div class="panel-bg border border-theme rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl text-xs">
       <div class="flex justify-between items-center border-b pb-2">
         <h3 class="font-bold text-sm sm:text-base flex items-center gap-2 text-stone-900 dark:text-white">
           <div class="vector-seal bg-theme-main text-white w-6 h-6 shadow-xs">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
           </div>
-          <span>Nuevo Recibo Fijo Mensual</span>
+          <span id="fixedModalTitleText">Nuevo Recibo Fijo</span>
         </h3>
-        <button onclick="app.closeModal('modalAddFixedItem')" class="text-slate-400 hover:text-white font-bold text-sm">✕</button>
+        <button type="button" onclick="app.closeModal('modalAddFixedItem')" class="text-stone-400 hover:text-stone-900 dark:hover:text-white font-bold text-sm cursor-pointer">✕</button>
       </div>
 
+      <input id="editingFixedItemId" type="hidden" value="" />
       <div class="space-y-3">
         <div class="space-y-1">
-          <label class="block text-slate-300 font-semibold text-[11px]">Nombre del Recibo / Servicio:</label>
+          <label class="block text-stone-700 dark:text-slate-300 font-semibold text-[11px]">Nombre del Recibo / Servicio:</label>
           <input id="newFixedItemName" type="text" placeholder="Ej. Spotify, Gimnasio, Alquiler..." class="w-full input-bg border rounded-xl px-3 py-2 text-xs font-semibold focus:border-theme outline-none" />
         </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="space-y-1">
+            <label class="block text-stone-700 dark:text-slate-300 font-semibold text-[11px]">Importe (€):</label>
+            <input id="newFixedItemAmount" type="number" step="0.5" min="0" placeholder="0.00" class="w-full input-bg border rounded-xl px-3 py-2 font-mono font-bold text-sm text-theme-main focus:border-theme outline-none" />
+          </div>
+          <div class="space-y-1">
+            <label class="block text-stone-700 dark:text-slate-300 font-semibold text-[11px]">Día de cobro (1-31):</label>
+            <input id="newFixedItemDueDay" type="number" min="1" max="31" value="1" class="w-full input-bg border rounded-xl px-3 py-2 font-mono font-bold text-sm focus:border-theme outline-none" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="space-y-1">
+            <label class="block text-stone-700 dark:text-slate-300 font-semibold text-[11px]">Periodicidad:</label>
+            <select id="newFixedItemFreq" onchange="document.getElementById('newFixedStartMonthWrap')?.classList.toggle('hidden', this.value === 'monthly')" class="w-full input-bg border rounded-xl px-2.5 py-2 text-xs font-semibold outline-none cursor-pointer">
+              <option value="monthly">Mensual</option>
+              <option value="bimonthly">Bimestral (cada 2m)</option>
+              <option value="quarterly">Trimestral (cada 3m)</option>
+              <option value="annual">Anual (cada 12m)</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label class="block text-stone-700 dark:text-slate-300 font-semibold text-[11px]">Categoría:</label>
+            <select id="newFixedItemCategory" class="w-full input-bg border rounded-xl px-2.5 py-2 text-xs font-semibold outline-none cursor-pointer">
+              <option value="📦 Otros">📦 Otros</option>
+              <option value="📱 Suscripciones">📱 Suscripciones</option>
+              <option value="🏋️ Salud/Gym">🏋️ Salud/Gym</option>
+              <option value="🚇 Transporte">🚇 Transporte</option>
+              <option value="🏠 Hogar">🏠 Hogar</option>
+            </select>
+          </div>
+        </div>
+        <div id="newFixedStartMonthWrap" class="hidden space-y-1">
+          <label class="block text-stone-700 dark:text-slate-300 font-semibold text-[11px]">Mes de referencia del ciclo:</label>
+          <select id="newFixedItemStartMonth" class="w-full input-bg border rounded-xl px-2.5 py-1.5 text-xs font-semibold outline-none cursor-pointer">
+            <option value="1">Enero</option><option value="2">Febrero</option><option value="3">Marzo</option>
+            <option value="4">Abril</option><option value="5">Mayo</option><option value="6">Junio</option>
+            <option value="7">Julio</option><option value="8">Agosto</option><option value="9">Septiembre</option>
+            <option value="10">Octubre</option><option value="11">Noviembre</option><option value="12">Diciembre</option>
+          </select>
+        </div>
+        <label class="flex items-center gap-2 p-2.5 rounded-xl subpanel-bg border cursor-pointer select-none">
+          <input id="newFixedItemAutoCharge" type="checkbox" class="rounded accent-theme-main" />
+          <span class="text-[11px] font-semibold text-stone-700 dark:text-slate-200">Cobro automático al llegar su día del mes</span>
+        </label>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-theme/20">
+        <button type="button" onclick="app.closeModal('modalAddFixedItem')" class="px-4 py-2 rounded-xl subpanel-bg font-semibold text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white cursor-pointer">Cancelar</button>
+        <button id="fixedModalSubmitBtn" type="button" onclick="app.confirmAddNewFixedItem()" class="px-5 py-2 rounded-xl bg-theme-main hover:opacity-90 font-bold text-white shadow-md border border-theme/60 active:translate-y-0.5 transition cursor-pointer">Guardar Recibo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL NUEVO / EDITAR GASTO FUTURO PREVISTO -->
+  <div id="modalAddPlannedExpense" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="panel-bg border border-theme rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl text-xs">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="font-bold text-sm sm:text-base flex items-center gap-2 text-stone-900 dark:text-white">
+          <div class="vector-seal bg-theme-accent text-white w-6 h-6 shadow-xs">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          </div>
+          <span id="plannedModalTitleText">Previsión de Gasto Futuro</span>
+        </h3>
+        <button type="button" onclick="app.closeModal('modalAddPlannedExpense')" class="text-stone-400 hover:text-stone-900 dark:hover:text-white font-bold text-sm cursor-pointer">✕</button>
+      </div>
+
+      <input id="editingPlannedExpenseId" type="hidden" value="" />
+      <div class="space-y-3">
         <div class="space-y-1">
-          <label class="block text-slate-300 font-semibold text-[11px]">Importe Mensual (€):</label>
-          <input id="newFixedItemAmount" type="number" step="0.5" min="0" placeholder="0.00" class="w-full input-bg border rounded-xl px-3 py-2 font-mono font-bold text-sm text-theme-main dark:text-theme-main focus:border-theme outline-none" />
+          <label class="block text-stone-700 dark:text-slate-300 font-semibold text-[11px]">Concepto previsto:</label>
+          <input id="plannedTitleInput" type="text" placeholder="Ej. Seguro coche, Vuelo verano, Teclado..." class="w-full input-bg border rounded-xl px-3 py-2 text-xs font-semibold focus:border-theme outline-none" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="space-y-1">
+            <label class="block text-stone-700 dark:text-slate-300 font-semibold text-[11px]">Importe estimado (€):</label>
+            <input id="plannedAmountInput" type="number" step="1" min="0" placeholder="0.00" class="w-full input-bg border rounded-xl px-3 py-2 font-mono font-bold text-sm text-theme-main focus:border-theme outline-none" />
+          </div>
+          <div class="space-y-1">
+            <label class="block text-stone-700 dark:text-slate-300 font-semibold text-[11px]">Fecha prevista:</label>
+            <input id="plannedDueDateInput" type="text" readonly onclick="app.openDatePicker(this.value, (val)=>{ const el=document.getElementById('plannedDueDateInput'); if(el) el.value=val||''; })" placeholder="Elegir fecha..." class="w-full input-bg border rounded-xl px-3 py-2 font-mono text-xs font-bold outline-none cursor-pointer" />
+          </div>
+        </div>
+        <div class="space-y-1">
+          <label class="block text-stone-700 dark:text-slate-300 font-semibold text-[11px]">¿Con qué dinero se pagará?</label>
+          <select id="plannedSourceSelect" onchange="document.getElementById('plannedGoalSelectWrap')?.classList.toggle('hidden', this.value !== 'goal')" class="w-full input-bg border rounded-xl px-2.5 py-2 text-xs font-semibold outline-none cursor-pointer">
+            <option value="available">Disponible del mes (afecta Saldo Proyectado)</option>
+            <option value="piggy">Hucha Libre (reserva comprometida)</option>
+            <option value="goal">Meta de Ahorro específica</option>
+          </select>
+        </div>
+        <div id="plannedGoalSelectWrap" class="hidden space-y-1">
+          <label class="block text-stone-700 dark:text-slate-300 font-semibold text-[11px]">Meta asociada:</label>
+          <select id="plannedGoalIdSelect" class="w-full input-bg border rounded-xl px-2.5 py-2 text-xs font-semibold outline-none cursor-pointer"></select>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="space-y-1">
+            <label class="block text-stone-700 dark:text-slate-300 font-semibold text-[11px]">Categoría:</label>
+            <select id="plannedCategorySelect" class="w-full input-bg border rounded-xl px-2.5 py-1.5 text-xs font-semibold outline-none cursor-pointer">
+              <option value="📦 Otros">📦 Otros</option>
+              <option value="✈️ Viajes">✈️ Viajes</option>
+              <option value="🛒 Compras">🛒 Compras</option>
+              <option value="🚗 Transporte">🚗 Transporte</option>
+              <option value="🏥 Salud">🏥 Salud</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label class="block text-stone-700 dark:text-slate-300 font-semibold text-[11px]">Nota (opc.):</label>
+            <input id="plannedNoteInput" type="text" placeholder="Detalle..." class="w-full input-bg border rounded-xl px-2.5 py-1.5 text-xs outline-none focus:border-theme" />
+          </div>
         </div>
       </div>
 
-      <div class="flex justify-end gap-2 pt-2 border-t border-slate-700/60">
-        <button onclick="app.closeModal('modalAddFixedItem')" class="px-4 py-2 rounded-xl subpanel-bg font-semibold text-slate-300 hover:text-white">Cancelar</button>
-        <button onclick="app.confirmAddNewFixedItem()" class="px-5 py-2 rounded-xl bg-theme-main hover:opacity-90 font-bold text-white shadow-md border border-theme/60 active:translate-y-0.5 transition">Añadir Recibo</button>
+      <div class="flex justify-end gap-2 pt-2 border-t border-theme/20">
+        <button type="button" onclick="app.closeModal('modalAddPlannedExpense')" class="px-4 py-2 rounded-xl subpanel-bg font-semibold text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white cursor-pointer">Cancelar</button>
+        <button type="button" onclick="app.confirmAddPlannedExpense()" class="px-5 py-2 rounded-xl bg-theme-accent hover:opacity-90 font-bold shadow-md border border-theme-accent/60 active:translate-y-0.5 transition cursor-pointer">Guardar Previsión</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: RESUMEN MENSUAL FINANCIERO + EXPORTACIÓN CSV -->
+  <div id="modalMonthlyFinanceSummary" onclick="if(event.target===this)app.closeModal('modalMonthlyFinanceSummary')" class="fixed inset-0 z-[10008] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="editorial-card panel-bg border border-theme rounded-2xl max-w-xl w-full p-5 space-y-4 shadow-2xl text-xs max-h-[88vh] flex flex-col">
+      <div class="flex justify-between items-center border-b pb-2.5 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="vector-seal bg-theme-main text-white shadow-xs">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          </div>
+          <div>
+            <h3 class="font-serif font-bold text-base text-stone-900 dark:text-white">Resumen Mensual <span class="italic font-normal">Financiero</span></h3>
+            <span class="text-[10px] text-stone-500 dark:text-slate-400">Balance real de ingresos, fijos, variables y ahorro neto del mes</span>
+          </div>
+        </div>
+        <button type="button" onclick="app.closeModal('modalMonthlyFinanceSummary')" class="w-7 h-7 rounded-lg subpanel-bg border flex items-center justify-center text-stone-400 hover:text-stone-900 dark:hover:text-white font-bold cursor-pointer">✕</button>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="app.navMonthlySummary(-1)" class="px-2.5 py-1 rounded-lg subpanel-bg border hover:border-theme-main font-bold cursor-pointer">◀</button>
+          <span id="monthlySummaryMonthLabel" class="font-serif font-bold text-sm px-2 min-w-[140px] text-center">Mes</span>
+          <button type="button" onclick="app.navMonthlySummary(1)" class="px-2.5 py-1 rounded-lg subpanel-bg border hover:border-theme-main font-bold cursor-pointer">▶</button>
+        </div>
+        <button type="button" onclick="app.exportMonthlyFinanceCSV()" class="px-3 py-1.5 rounded-xl bg-theme-soft border border-theme text-theme-main font-bold text-[11px] hover:opacity-90 cursor-pointer flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Exportar CSV del mes</span>
+        </button>
+      </div>
+
+      <div id="monthlySummaryBody" class="space-y-3 overflow-y-auto pr-1 flex-1 min-h-0"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: ASISTENTE DÍA DE COBRO / INICIO DE MES -->
+  <div id="modalPaydayWizard" onclick="if(event.target===this)app.closeModal('modalPaydayWizard')" class="fixed inset-0 z-[10008] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="editorial-card panel-bg border border-theme rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl text-xs">
+      <div class="flex justify-between items-center border-b pb-2.5">
+        <div class="flex items-center gap-2.5">
+          <div class="vector-seal bg-theme-main text-white shadow-xs">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+          </div>
+          <div>
+            <h3 class="font-serif font-bold text-base text-stone-900 dark:text-white">Asistente <span class="italic font-normal">Día de Cobro</span></h3>
+            <span id="paydayWizardSubtitle" class="text-[10px] text-stone-500 dark:text-slate-400">Organiza tu mes y aparta tu ahorro en 1 clic</span>
+          </div>
+        </div>
+        <button type="button" onclick="app.closeModal('modalPaydayWizard')" class="w-7 h-7 rounded-lg subpanel-bg border flex items-center justify-center text-stone-400 hover:text-stone-900 dark:hover:text-white font-bold cursor-pointer">✕</button>
+      </div>
+
+      <div id="paydayWizardSummary" class="space-y-2"></div>
+
+      <div class="space-y-2 p-3 rounded-xl subpanel-bg border">
+        <div class="space-y-1">
+          <label class="block font-bold text-[11px] text-stone-700 dark:text-slate-200">Importe a apartar este mes (€):</label>
+          <input id="paydaySaveAmountInput" type="number" step="10" min="0" class="w-full input-bg border rounded-xl px-3 py-2 font-mono font-bold text-sm text-theme-main outline-none focus:border-theme-main" />
+        </div>
+        <div class="space-y-1">
+          <label class="block font-bold text-[11px] text-stone-700 dark:text-slate-200">Destino del ahorro:</label>
+          <select id="paydayDestinationSelect" class="w-full input-bg border rounded-xl px-2.5 py-2 text-xs font-semibold outline-none cursor-pointer"></select>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-theme/20">
+        <button type="button" onclick="app.closeModal('modalPaydayWizard')" class="px-4 py-2 rounded-xl subpanel-bg font-semibold text-stone-600 dark:text-slate-300 cursor-pointer">Cerrar</button>
+        <button type="button" onclick="app.confirmPaydayWizard()" class="px-5 py-2 rounded-xl bg-theme-main font-bold text-white shadow-md hover:opacity-95 transition cursor-pointer">Apartar Ahorro Ahora</button>
       </div>
     </div>
   </div>
@@ -3938,17 +4113,26 @@
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <div class="p-2 rounded-xl subpanel-bg border space-y-1">
                 <span class="text-stone-500 dark:text-slate-400 font-semibold block text-[10.5px]">Tope Semanal:</span>
-                <input id="tab3ManualBudgetInput" type="number" step="1" class="w-full input-bg border rounded-lg px-2 py-1 font-bold font-mono text-sm" />
+                <div class="flex items-center gap-1">
+                  <input id="tab3ManualBudgetInput" type="number" step="1" class="w-full input-bg border rounded-lg px-2 py-1 font-bold font-mono text-sm" />
+                  <span class="text-[10px] text-stone-400 shrink-0 font-mono">€</span>
+                </div>
                 <span class="text-[9px] text-stone-400 dark:text-slate-500 block truncate">Gasto máx semanal</span>
               </div>
               <div class="p-2 rounded-xl subpanel-bg border space-y-1">
                 <span class="text-stone-500 dark:text-slate-400 font-semibold block text-[10.5px]">Ingresos Mensuales:</span>
-                <input id="tab3MonthlyIncome" type="number" step="10" class="w-full input-bg border rounded-lg px-2 py-1 font-bold font-mono text-sm" />
+                <div class="flex items-center gap-1">
+                  <input id="tab3MonthlyIncome" type="number" step="10" class="w-full input-bg border rounded-lg px-2 py-1 font-bold font-mono text-sm" />
+                  <span class="text-[10px] text-stone-400 shrink-0 font-mono">€</span>
+                </div>
                 <span class="text-[9px] text-stone-400 dark:text-slate-500 block truncate">Sueldo o beca</span>
               </div>
               <div class="p-2 rounded-xl subpanel-bg border space-y-1">
                 <span class="text-stone-500 dark:text-slate-400 font-semibold block text-[10.5px]">Meta de Ahorro:</span>
-                <input id="tab3MonthlySavings" type="number" step="10" class="w-full input-bg border rounded-lg px-2 py-1 font-bold font-mono text-sm" />
+                <div class="flex items-center gap-1">
+                  <input id="tab3MonthlySavings" type="number" step="10" class="w-full input-bg border rounded-lg px-2 py-1 font-bold font-mono text-sm" />
+                  <span class="text-[10px] text-stone-400 shrink-0 font-mono">€</span>
+                </div>
                 <span class="text-[9px] text-stone-400 dark:text-slate-500 block truncate">Destinado a hucha</span>
               </div>
               <div class="p-2 rounded-xl subpanel-bg border space-y-1">
@@ -4012,7 +4196,9 @@
             </div>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="app.openPaydayWizardModal()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border border-theme/40 hover:border-theme-main text-theme-main font-bold text-[11px] transition cursor-pointer" title="Asistente rápido de inicio de mes y reparto de ahorro">Día de Cobro</button>
+            <button type="button" onclick="app.openMonthlyFinanceSummaryModal()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border border-theme/40 hover:border-theme-main text-stone-700 dark:text-slate-200 font-bold text-[11px] transition cursor-pointer" title="Ver balance completo del mes y exportar CSV">Resumen Mes</button>
             <button type="button" onclick="app.openPiggyModal('deposit')" class="px-3.5 py-1.5 rounded-xl bg-theme-main hover:opacity-95 text-white font-bold shadow-md border border-theme active:translate-y-0.5 transition flex items-center justify-center gap-1.5 cursor-pointer">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
               <span>Ingresar en Hucha</span>
@@ -4024,17 +4210,18 @@
           </div>
         </div>
 
-        <!-- 3 KPIs Reales y Claros: Disponible del Mes | Hucha Libre | Patrimonio Total -->
+        <!-- 3 KPIs Reales y Claros: Disponible del Mes (+ Proyectado) | Hucha Libre | Patrimonio Total -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <div class="p-2.5 rounded-xl subpanel-bg border space-y-0.5">
             <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Disponible este mes</span>
             <div id="tab3FinAvailableDisplay" class="text-xl font-extrabold font-mono text-stone-900 dark:text-white">0.00 €</div>
             <span id="tab3FinAvailableFormula" class="text-[9.5px] text-stone-500 dark:text-slate-400 block truncate">Ingresos − Fijos − Gastos − Ahorro</span>
+            <span id="tab3FinProjectedBadge" class="hidden inline-block mt-0.5 px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold bg-theme-soft text-theme-main">Proyectado: 0.00 €</span>
           </div>
           <div class="p-2.5 rounded-xl subpanel-bg border space-y-0.5">
             <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Hucha Libre (Reserva)</span>
             <div id="tab3PiggyBalanceDisplay" class="text-xl font-extrabold font-mono text-theme-main">0.00 €</div>
-            <span class="text-[9.5px] text-stone-500 dark:text-slate-400 block truncate">Dinero ahorrado sin asignar a metas</span>
+            <span id="tab3PiggyFreeSubnote" class="text-[9.5px] text-stone-500 dark:text-slate-400 block truncate">Dinero ahorrado sin asignar a metas</span>
           </div>
           <div class="p-2.5 rounded-xl subpanel-bg border space-y-0.5">
             <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Patrimonio Ahorrado Total</span>
@@ -4085,25 +4272,52 @@
 
       <!-- GASTOS FIJOS MENSUALES + REGISTRO RÁPIDO EN PESTAÑA FINANZAS -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
-        <!-- Gastos Fijos Mensuales -->
-        <div id="tab3FixedExpensesCard" class="lg:col-span-6 editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-3 text-xs">
-          <div class="flex justify-between items-center border-b pb-2">
-            <div class="flex items-center gap-2">
-              <div class="vector-seal bg-theme-main text-white shadow-xs">
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+        <!-- Módulo Maestro: Gastos Fijos Automáticos + Previsión de Gastos Futuros -->
+        <div id="tab3FixedExpensesCard" class="lg:col-span-6 editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-3 text-xs flex flex-col justify-between">
+          <div class="space-y-2.5">
+            <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-2">
+              <div class="flex items-center gap-2">
+                <div class="vector-seal bg-theme-main text-white shadow-xs">
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                </div>
+                <div>
+                  <h3 class="font-serif font-bold text-sm sm:text-base tracking-tight">Fijos y <span class="italic font-normal">Futuros</span></h3>
+                  <span id="tab3FixedPlannedDesc" class="text-[10px] text-stone-500 dark:text-slate-400">Recibos recurrentes por fecha; descuentan del Disponible sin alterar el tope semanal.</span>
+                </div>
               </div>
-              <div>
-                <h3 class="font-serif font-bold text-sm sm:text-base tracking-tight">Gastos Fijos <span class="italic font-normal">Mensuales</span></h3>
-                <span class="text-[10px] text-slate-400">Gimnasio, suscripciones, transporte...</span>
-              </div>
+              <button id="tab3FixedPlannedAddBtn" type="button" onclick="app.openAddFixedPlannedActiveModal()" class="px-2.5 py-1 rounded-lg bg-theme-soft border border-theme font-bold text-theme-main hover:opacity-90 transition cursor-pointer shrink-0">+ Nuevo Fijo</button>
             </div>
-            <button onclick="app.openAddFixedItemModal()" class="px-2.5 py-1 rounded-lg subpanel-bg border font-semibold text-theme-main hover:border-theme transition">+ Nuevo Recibo</button>
+
+            <!-- Pestañas con contadores claros -->
+            <div class="grid grid-cols-2 gap-1.5 subpanel-bg p-1 rounded-xl border border-theme/20">
+              <button id="tab3SubTabFixedBtn" type="button" onclick="app.switchFixedPlannedTab('fixed')" class="py-1 px-2 rounded-lg font-bold text-[11px] bg-theme-main text-white shadow-xs transition cursor-pointer flex items-center justify-center gap-1.5">
+                <span>Fijos</span>
+                <span id="tab3FixedTabCount" class="font-mono text-[9.5px] opacity-90">0 pend.</span>
+              </button>
+              <button id="tab3SubTabPlannedBtn" type="button" onclick="app.switchFixedPlannedTab('planned')" class="py-1 px-2 rounded-lg font-bold text-[11px] text-stone-600 dark:text-slate-300 hover:bg-theme-soft transition cursor-pointer flex items-center justify-center gap-1.5">
+                <span>Futuros</span>
+                <span id="tab3PlannedTabCount" class="font-mono text-[9.5px] opacity-80">0.00 €</span>
+              </button>
+            </div>
+
+            <!-- Panel 1: Gastos Fijos Automáticos -->
+            <div id="tab3FixedTabPanel" class="space-y-2">
+              <div id="tab3FixedItemsList" class="space-y-1.5 max-h-52 overflow-y-auto pr-0.5"></div>
+            </div>
+
+            <!-- Panel 2: Previsión de Gastos Futuros -->
+            <div id="tab3PlannedTabPanel" class="hidden space-y-2">
+              <div id="tab3PlannedItemsList" class="space-y-1.5 max-h-52 overflow-y-auto pr-0.5"></div>
+            </div>
           </div>
 
-          <div id="tab3FixedItemsList" class="space-y-1.5 max-h-48 overflow-y-auto"></div>
-          <div class="flex justify-between items-center pt-2 border-t font-mono text-xs">
-            <span class="text-slate-400">Total Fijos:</span>
-            <span id="tab3FixedTotalDisplay" class="font-bold text-white">0.00 €</span>
+          <div id="tab3FixedFooterBar" class="flex flex-wrap justify-between items-center gap-2 pt-2 border-t font-mono text-[11px]">
+            <span id="tab3FixedBreakdownText" class="text-stone-500 dark:text-slate-400">Cargados: 0.00 € · Pendientes: 0.00 €</span>
+            <span id="tab3FixedTotalDisplay" class="font-bold text-stone-900 dark:text-white">0.00 €</span>
+          </div>
+          <div id="tab3PlannedFooterBar" class="hidden flex-wrap justify-between items-center gap-2 pt-2 border-t font-mono text-[11px]">
+            <span id="tab3PlannedBreakdownText" class="text-stone-500 dark:text-slate-400">Este mes: 0.00 € · Hucha: 0.00 €</span>
+            <span id="tab3PlannedTotalDisplay" class="font-bold text-stone-900 dark:text-white">0.00 €</span>
           </div>
         </div>
 
@@ -4772,16 +4986,16 @@
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="state-sync.js?v=2.9.0-7ee12a19"></script>
-  <script src="widgets-registry.js?v=2.9.0-7ee12a19"></script>
-  <script src="polymorphic-cards.js?v=2.9.0-7ee12a19"></script>
-  <script src="workspaces.js?v=2.9.0-7ee12a19"></script>
-  <script src="grid-engine.js?v=2.9.0-7ee12a19"></script>
-  <script src="metrics-engine.js?v=2.9.0-7ee12a19"></script>
-  <script src="analytics-charts.js?v=2.9.0-7ee12a19"></script>
-  <script src="lists-calendar.js?v=2.9.0-7ee12a19"></script>
-  <script src="finance-module.js?v=2.9.0-7ee12a19"></script>
-  <script src="app.js?v=2.9.0-7ee12a19"></script>
+  <script src="state-sync.js?v=2.9.0-a8731583"></script>
+  <script src="widgets-registry.js?v=2.9.0-a8731583"></script>
+  <script src="polymorphic-cards.js?v=2.9.0-a8731583"></script>
+  <script src="workspaces.js?v=2.9.0-a8731583"></script>
+  <script src="grid-engine.js?v=2.9.0-a8731583"></script>
+  <script src="metrics-engine.js?v=2.9.0-a8731583"></script>
+  <script src="analytics-charts.js?v=2.9.0-a8731583"></script>
+  <script src="lists-calendar.js?v=2.9.0-a8731583"></script>
+  <script src="finance-module.js?v=2.9.0-a8731583"></script>
+  <script src="app.js?v=2.9.0-a8731583"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->

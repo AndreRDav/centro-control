@@ -191,7 +191,8 @@ const WorkspacesManager = (function() {
             tab3PiggyCard: { col: 1, colSpan: 12, row: 1, rowSpan: 7, isPinned: false, compact: false },
             tab3BudgetConfigCard: { col: 1, colSpan: 6, row: 8, rowSpan: 6, isPinned: false, compact: false },
             tab3SavingsGoalsCard: { col: 7, colSpan: 6, row: 8, rowSpan: 6, isPinned: false, compact: false },
-            tab3ExpensesTableCard: { col: 1, colSpan: 12, row: 14, rowSpan: 6, isPinned: false, compact: false }
+            tab3FixedExpensesCard: { col: 1, colSpan: 6, row: 14, rowSpan: 6, isPinned: false, compact: false },
+            tab3ExpensesTableCard: { col: 7, colSpan: 6, row: 14, rowSpan: 6, isPinned: false, compact: false }
           },
           sidebarWidgets: [],
           dockWidgets: []
@@ -482,7 +483,7 @@ const WorkspacesManager = (function() {
         state.views.items = {};
       }
 
-      const needsTemplateV2Refresh = state.views.layoutVersion !== 4;
+      const needsTemplateV2Refresh = state.views.layoutVersion !== 5;
 
       // Asegurar todas las plantillas de serie presentes en la biblioteca de Vistas
       Object.keys(VISTA_TEMPLATES).forEach(key => {
@@ -498,7 +499,7 @@ const WorkspacesManager = (function() {
       });
 
       if (needsTemplateV2Refresh) {
-        state.views.layoutVersion = 4;
+        state.views.layoutVersion = 5;
         const curView = state.views.items[state.views.activeViewId || 'base'] || state.views.items.base;
         if (curView) {
           state.workspaces = JSON.parse(JSON.stringify(curView.workspaces || []));

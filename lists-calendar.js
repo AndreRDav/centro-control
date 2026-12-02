@@ -281,11 +281,13 @@
 
       // RENDERIZADO DEL MINI-CALENDARIO DE NOTAS CON FECHA
       function renderNotesMiniCalendar() {
-        const grid = document.getElementById('miniCalendarGrid');
-        const monthLabel = document.getElementById('miniCalendarMonthYearLabel');
-        const drawer = document.getElementById('miniCalendarSelectedDrawer');
-        const collapseIcon = document.getElementById('miniCalendarCollapseIcon');
-        const body = document.getElementById('miniCalendarBody');
+        const hostPanel = Array.from(document.querySelectorAll('#notesMiniCalendarPanel')).find(el => el.getAttribute('data-is-clone') !== 'true') || document.getElementById('notesMiniCalendarPanel');
+        const q = (sel) => (hostPanel ? hostPanel.querySelector(sel) : null) || document.querySelector(sel);
+        const grid = q('#miniCalendarGrid');
+        const monthLabel = q('#miniCalendarMonthYearLabel');
+        const drawer = q('#miniCalendarSelectedDrawer');
+        const collapseIcon = q('#miniCalendarCollapseIcon');
+        const body = q('#miniCalendarBody');
         if (!grid || !monthLabel) return;
 
         if (collapseIcon && body) {
@@ -335,6 +337,24 @@
         const daysInMonth = lastDayOfMonth.getDate();
         const startDayIdx = (firstDayOfMonth.getDay() + 6) % 7; // Lunes = 0 .. Domingo = 6
 
+        // Mapeo de pagos fijos y gastos futuros previstos por fecha (Radar de Pagos)
+        const datePaymentsMap = {};
+        const moStr = `${yr}-${String(mo + 1).padStart(2, '0')}`;
+        (state?.monthlyFixedItems || []).forEach(fx => {
+          if (!fx || fx.paused) return;
+          if (typeof isFixedDueInMonth === 'function' && !isFixedDueInMonth(fx, yr, mo + 1)) return;
+          const dDay = Math.max(1, Math.min(daysInMonth, parseInt(fx.dueDay, 10) || 1));
+          const dKey = `${moStr}-${String(dDay).padStart(2, '0')}`;
+          if (!datePaymentsMap[dKey]) datePaymentsMap[dKey] = [];
+          datePaymentsMap[dKey].push({ kind: 'fixed', id: fx.id, title: fx.name, amount: Number(fx.amount) || 0, done: !!fx.paid });
+        });
+        (state?.plannedExpenses || []).forEach(pl => {
+          if (!pl || (pl.status && pl.status !== 'planned') || !pl.dueDate) return;
+          if (!String(pl.dueDate).startsWith(moStr)) return;
+          if (!datePaymentsMap[pl.dueDate]) datePaymentsMap[pl.dueDate] = [];
+          datePaymentsMap[pl.dueDate].push({ kind: 'planned', id: pl.id, title: pl.title, amount: Number(pl.amount) || 0, done: false });
+        });
+
         const todayObj = new Date();
         const todayStr = `${todayObj.getFullYear()}-${String(todayObj.getMonth() + 1).padStart(2, '0')}-${String(todayObj.getDate()).padStart(2, '0')}`;
 
@@ -349,8 +369,9 @@
           const isPast = (dateStr < todayStr);
           const isSelected = (dateStr === miniCalendarState.selectedDateStr);
           const notesOnDate = dateNotesMap[dateStr] || [];
-          const hasNotes = notesOnDate.length > 0;
-          const pendingCount = notesOnDate.filter(n => !n.done).length;
+          const paymentsOnDate = datePaymentsMap[dateStr] || [];
+          const hasNotes = notesOnDate.length > 0 || paymentsOnDate.length > 0;
+          const pendingCount = notesOnDate.filter(n => !n.done).length + paymentsOnDate.filter(p => !p.done).length;
 
           let cellClass = 'relative p-1 rounded-xl cursor-pointer transition select-none flex flex-col items-center justify-between min-h-[28px] ';
           let cellStyle = '';
@@ -425,7 +446,11 @@
                   return `<span class="w-1.5 h-1.5 rounded-full ${catBg} shrink-0 ring-1 ring-white/60 dark:ring-black/60 shadow-xs" title="Pendiente (${n.cat})"></span>`;
                 }
               }).join('');
-              dotBadge = `<div class="flex items-center gap-0.5 justify-center mt-0.5">${chips}</div>`;
+              const payChips = paymentsOnDate.map(p => p.done
+                ? `<span class="w-1.5 h-1.5 rounded-full border-[1.8px] border-theme-positive bg-transparent shrink-0" title="Pago cargado: ${escapeHtml(p.title)}"></span>`
+                : `<span class="w-1.5 h-1.5 rounded-full bg-theme-warning shrink-0 shadow-xs" title="Pago previsto: ${escapeHtml(p.title)} (${p.amount.toFixed(2)} €)"></span>`
+              ).join('');
+              dotBadge = `<div class="flex items-center gap-0.5 justify-center mt-0.5">${chips}${payChips}</div>`;
             }
           }
 
@@ -439,8 +464,33 @@
 
         grid.innerHTML = html;
 
-        // Drawer informativo con las notas y hábitos del día seleccionado
+        // Drawer informativo con las notas, pagos y hábitos del día seleccionado
         if (drawer) {
+          const selPayments = miniCalendarState.selectedDateStr ? (datePaymentsMap[miniCalendarState.selectedDateStr] || []) : [];
+          const buildPaymentsHtml = (pList) => {
+            if (!pList || pList.length === 0) return '';
+            return `
+              <div class="p-2 rounded-xl subpanel-bg border border-theme-warning/40 space-y-1.5 my-1.5">
+                <div class="text-[9.5px] font-bold text-theme-warning uppercase tracking-wider flex items-center gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full bg-theme-warning"></span>
+                  <span>Pagos y Previsiones (${pList.length}):</span>
+                </div>
+                <div class="space-y-1">
+                  ${pList.map(p => `
+                    <div class="flex items-center justify-between gap-2 text-[10.5px]">
+                      <span class="truncate font-semibold ${p.done ? 'line-through opacity-60' : 'text-stone-800 dark:text-slate-200'}">${p.kind === 'fixed' ? 'Fijo' : 'Futuro'} · ${escapeHtml(p.title)}</span>
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        <span class="font-mono font-bold text-theme-accent">${p.amount.toFixed(2)} €</span>
+                        ${!p.done ? `<button type="button" onclick="${p.kind === 'fixed' ? `app.toggleFixedPaid('${escapeHtml(p.id)}')` : `app.executePlannedExpense('${escapeHtml(p.id)}')`}; if(typeof renderMiniCalendar==='function')renderMiniCalendar();" class="px-1.5 py-0.5 rounded bg-theme-soft text-theme-main font-bold text-[9.5px] cursor-pointer">✓ ${p.kind === 'fixed' ? 'Cargar' : 'Pagar'}</button>` : '<span class="text-[9px] font-mono text-theme-positive">OK</span>'}
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            `;
+          };
+          const selPaymentsHtml = buildPaymentsHtml(selPayments);
+
           if (miniCalendarState.selectedDateStr && dateNotesMap[miniCalendarState.selectedDateStr]) {
             const list = dateNotesMap[miniCalendarState.selectedDateStr];
             const parts = miniCalendarState.selectedDateStr.split('-');
@@ -557,14 +607,18 @@
                 <button type="button" onclick="app.selectCalendarDate(null)" class="text-[10px] text-stone-400 hover:text-stone-700 dark:hover:text-slate-200 font-bold">✕ Cerrar</button>
               </div>
               ${emptyHabitsHtml}
+              ${selPaymentsHtml}
               <div class="text-stone-500 dark:text-slate-400 text-[10px] italic pt-0.5">
-                Sin notas ni entregas asignadas a esta fecha.
+                ${selPaymentsHtml ? '' : 'Sin notas ni entregas asignadas a esta fecha.'}
               </div>
             `;
           } else {
             drawer.classList.add('hidden');
             drawer.innerHTML = '';
           }
+        }
+        if (window.WidgetsRegistry && typeof window.WidgetsRegistry.syncAllClones === 'function') {
+          window.WidgetsRegistry.syncAllClones();
         }
       }
 

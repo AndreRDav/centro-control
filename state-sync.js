@@ -979,10 +979,13 @@
         },
         lastFixedResetMonth: new Date().toISOString().slice(0, 7),
         monthlyFixedItems: [
-          { id: 'f1', name: 'Gimnasio', amount: 35.00, paid: true },
-          { id: 'f2', name: 'Móvil', amount: 15.00, paid: false },
-          { id: 'f3', name: 'Transporte', amount: 20.00, paid: true }
+          { id: 'f1', name: 'Gimnasio', amount: 35.00, paid: true, dueDay: 1, frequency: 'monthly', startMonth: new Date().getMonth() + 1, category: '🏋️ Salud/Gym', autoCharge: false, paused: false, lastChargedMonth: null },
+          { id: 'f2', name: 'Móvil', amount: 15.00, paid: false, dueDay: 5, frequency: 'monthly', startMonth: new Date().getMonth() + 1, category: '📱 Suscripciones', autoCharge: false, paused: false, lastChargedMonth: null },
+          { id: 'f3', name: 'Transporte', amount: 20.00, paid: true, dueDay: 1, frequency: 'monthly', startMonth: new Date().getMonth() + 1, category: '🚇 Transporte', autoCharge: false, paused: false, lastChargedMonth: null }
         ],
+        plannedExpenses: [],
+        fixedChargeHistory: [],
+        monthlyPaydayLog: {},
         lists: {
           entregas: [
             { id: 'e1', title: 'Entrega Práctica Cálculo', note: 'Ejercicios 1 al 8', date: new Date(Date.now() + 86400000*3).toISOString().split('T')[0], pinned: true, status: 'pending', children: [] }
@@ -1898,6 +1901,8 @@ var pendingCloudMergeResult = null;
           const habIds = Array.isArray(st.customHabits) ? st.customHabits.map(h => h && h.id).filter(Boolean) : [];
           const goalIds = Array.isArray(st.savingsGoals) ? st.savingsGoals.map(g => g && g.id).filter(Boolean) : [];
           const fixedIds = Array.isArray(st.monthlyFixedItems) ? st.monthlyFixedItems.map(f => f && f.id).filter(Boolean) : [];
+          const plannedIds = Array.isArray(st.plannedExpenses) ? st.plannedExpenses.map(p => p && p.id).filter(Boolean) : [];
+          const fixedHistIds = Array.isArray(st.fixedChargeHistory) ? st.fixedChargeHistory.map(h => h && h.id).filter(Boolean) : [];
           const piggyIds = (st.piggyBank && Array.isArray(st.piggyBank.history)) ? st.piggyBank.history.map(p => p && p.id).filter(Boolean) : [];
           localStorage.setItem('gdrive_last_synced_snapshot', JSON.stringify({
             expIds,
@@ -1905,6 +1910,8 @@ var pendingCloudMergeResult = null;
             habIds,
             goalIds,
             fixedIds,
+            plannedIds,
+            fixedHistIds,
             piggyIds,
             savedAt: Date.now()
           }));
@@ -2672,8 +2679,31 @@ var pendingCloudMergeResult = null;
         if (!s.pomo.sound) s.pomo.sound = 'bowl';
         s.dictionary = Object.assign({}, DEFAULT_STATE.dictionary, s.dictionary);
 
-        // Auto-reinicio mensual de recibos fijos (se desmarcan al entrar al nuevo mes)
-        const currentMonth = new Date().toISOString().slice(0, 7);
+        // Auto-reinicio mensual de recibos fijos y normalización retrocompatible
+        const nowObj = new Date();
+        const currentMonth = nowObj.toISOString().slice(0, 7);
+        const currentMonthNum = nowObj.getMonth() + 1;
+        if (!Array.isArray(s.monthlyFixedItems)) s.monthlyFixedItems = [];
+        s.monthlyFixedItems.forEach(item => {
+          if (!item || typeof item !== 'object') return;
+          item.dueDay = Math.max(1, Math.min(31, parseInt(item.dueDay, 10) || 1));
+          if (!['monthly', 'bimonthly', 'quarterly', 'annual'].includes(item.frequency)) item.frequency = 'monthly';
+          item.startMonth = Math.max(1, Math.min(12, parseInt(item.startMonth, 10) || currentMonthNum));
+          if (!item.category) item.category = '📦 Otros';
+          item.autoCharge = !!item.autoCharge;
+          item.paused = !!item.paused;
+          if (item.lastChargedMonth === undefined) item.lastChargedMonth = item.paid ? currentMonth : null;
+        });
+        if (!Array.isArray(s.plannedExpenses)) s.plannedExpenses = [];
+        s.plannedExpenses.forEach(p => {
+          if (!p || typeof p !== 'object') return;
+          if (!['planned', 'executed', 'cancelled'].includes(p.status)) p.status = 'planned';
+          if (!['available', 'piggy', 'goal'].includes(p.source)) p.source = 'available';
+          if (!p.category) p.category = '📦 Otros';
+        });
+        if (!Array.isArray(s.fixedChargeHistory)) s.fixedChargeHistory = [];
+        if (!s.monthlyPaydayLog || typeof s.monthlyPaydayLog !== 'object') s.monthlyPaydayLog = {};
+
         if (!s.lastFixedResetMonth) {
           s.lastFixedResetMonth = currentMonth;
         } else if (s.lastFixedResetMonth !== currentMonth) {
@@ -3089,6 +3119,8 @@ var pendingCloudMergeResult = null;
         const snapHabSet = snap && Array.isArray(snap.habIds) ? new Set(snap.habIds) : null;
         const snapGoalSet = snap && Array.isArray(snap.goalIds) ? new Set(snap.goalIds) : null;
         const snapFixedSet = snap && Array.isArray(snap.fixedIds) ? new Set(snap.fixedIds) : null;
+        const snapPlannedSet = snap && Array.isArray(snap.plannedIds) ? new Set(snap.plannedIds) : null;
+        const snapFixedHistSet = snap && Array.isArray(snap.fixedHistIds) ? new Set(snap.fixedHistIds) : null;
         const snapPiggySet = snap && Array.isArray(snap.piggyIds) ? new Set(snap.piggyIds) : null;
 
         const DAY_NAMES = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
@@ -3121,6 +3153,16 @@ var pendingCloudMergeResult = null;
         merged.monthlyFixedItems = fMerge.items;
         autoFilledCount += fMerge.autoAddedFromCloud;
         localContributedCount += fMerge.keptLocalOnly;
+
+        const plMerge = mergeByIdCollection(localSt.plannedExpenses, cloudSt.plannedExpenses, snapPlannedSet);
+        merged.plannedExpenses = plMerge.items;
+        autoFilledCount += plMerge.autoAddedFromCloud;
+        localContributedCount += plMerge.keptLocalOnly;
+
+        const fhMerge = mergeByIdCollection(localSt.fixedChargeHistory, cloudSt.fixedChargeHistory, snapFixedHistSet);
+        merged.fixedChargeHistory = fhMerge.items;
+        autoFilledCount += fhMerge.autoAddedFromCloud;
+        localContributedCount += fhMerge.keptLocalOnly;
 
         const pMerge = mergeByIdCollection(localSt.piggyBank?.history, cloudSt.piggyBank?.history, snapPiggySet);
         merged.piggyBank.history = pMerge.items;
