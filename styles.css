@@ -1410,12 +1410,12 @@
     .editorial-card[data-cols="2"] .compact-hide,
     .editorial-card[data-cols="3"] .compact-hide,
     .editorial-card[data-cols="4"] .compact-hide,
-    #sidebarWidgetsContainer .editorial-card h3 + span,
-    #dockRightSidebar .editorial-card h3 + span,
-    .editorial-card[data-cols="1"] h3 + span,
-    .editorial-card[data-cols="2"] h3 + span,
-    .editorial-card[data-cols="3"] h3 + span,
-    .editorial-card[data-cols="4"] h3 + span {
+    #sidebarWidgetsContainer .editorial-card h3 + span:not(#tab3WeekTotalSpend),
+    #dockRightSidebar .editorial-card h3 + span:not(#tab3WeekTotalSpend),
+    .editorial-card[data-cols="1"] h3 + span:not(#tab3WeekTotalSpend),
+    .editorial-card[data-cols="2"] h3 + span:not(#tab3WeekTotalSpend),
+    .editorial-card[data-cols="3"] h3 + span:not(#tab3WeekTotalSpend),
+    .editorial-card[data-cols="4"] h3 + span:not(#tab3WeekTotalSpend) {
       display: none !important;
     }
 
@@ -2459,7 +2459,12 @@
     .editorial-card[data-cols="2"]#tab3ExpenseChartsSection .grid,
     .editorial-card[data-cols="3"]#tab3ExpenseChartsSection .grid,
     .editorial-card[data-cols="4"]#tab3ExpenseChartsSection .grid,
-    .editorial-card[data-cols="5"]#tab3ExpenseChartsSection .grid {
+    .editorial-card[data-cols="5"]#tab3ExpenseChartsSection .grid,
+    .editorial-card[data-cols="1"]#tab3AntExpensesCard .lg\:grid-cols-2,
+    .editorial-card[data-cols="2"]#tab3AntExpensesCard .lg\:grid-cols-2,
+    .editorial-card[data-cols="3"]#tab3AntExpensesCard .lg\:grid-cols-2,
+    .editorial-card[data-cols="4"]#tab3AntExpensesCard .lg\:grid-cols-2,
+    .editorial-card[data-cols="5"]#tab3AntExpensesCard .lg\:grid-cols-2 {
       grid-template-columns: 1fr !important;
     }
     .editorial-card[data-cols="1"]#tab4EvolutionSection .grid,
@@ -2976,7 +2981,12 @@
       max-height: none !important;
     }
 
-    /* Topología C: Diagramas y pedestales SVG */
+    /* Topología C: Diagramas, gráficas y pedestales SVG */
+    .editorial-card.card-has-extra-height#tab3ExpenseChartsSection {
+      display: flex !important;
+      flex-direction: column !important;
+      justify-content: space-between !important;
+    }
     .editorial-card.card-has-extra-height #anatomySvgContainer,
     .editorial-card.card-has-extra-height #runningRadarSvgContainer,
     .editorial-card.card-has-extra-height #evolutionChartContainer {
@@ -3641,7 +3651,7 @@
         flex-wrap: wrap;
         gap: 0.5rem;
       }
-      .editorial-card .grid.grid-cols-2,
+      .editorial-card .grid.grid-cols-2:not(.segmented-tabs-2),
       .editorial-card .grid.grid-cols-3,
       .editorial-card .grid.grid-cols-4,
       .editorial-card .grid.sm\:grid-cols-2,

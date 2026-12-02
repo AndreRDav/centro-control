@@ -943,13 +943,18 @@ var GridEngine = {
                 if (curEnd >= maxEnd) return;
                 const gapSpan = maxEnd - curEnd;
 
-                // Si existe una tarjeta apilable exclusivamente bajo esta columna y cabe en el hueco restante, no estirar esta banda aún
-                const hasTuckableChild = list.some(other => {
+                // Si existe una tarjeta apilada debajo exclusivamente en esta columna y otra hermana tiene hueco libre debajo, no estirar esta banda aún
+                const hasExclusiveStackedChild = list.some(other => {
                   if (other.id === item.id || other.isPinned || other.row < curEnd) return false;
-                  const fitsUnderThisOnly = colsOverlap(other, item) && !group.some(sib => sib.id !== item.id && colsOverlap(other, sib));
-                  return fitsUnderThisOnly && other.rowSpan <= gapSpan;
+                  return colsOverlap(other, item) && !group.some(sib => sib.id !== item.id && colsOverlap(other, sib));
                 });
-                if (hasTuckableChild) return;
+                const tallerSibHasRoomBelow = group.some(sib => {
+                  if (sib.id === item.id) return false;
+                  const sibEnd = sib.row + sib.rowSpan;
+                  if (sibEnd <= curEnd) return false;
+                  return !list.some(other => other.id !== sib.id && colsOverlap(other, sib) && other.row >= sibEnd);
+                });
+                if (hasExclusiveStackedChild && tallerSibHasRoomBelow) return;
 
                 item.rowSpan += gapSpan;
                 bandChanged = true;
