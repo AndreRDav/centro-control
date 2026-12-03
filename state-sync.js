@@ -1279,13 +1279,16 @@
       }
       window.syncPomoImmediate = syncPomoImmediate;
 
-      // Polling liviano cada 10 segundos en primer plano para sincronización multi-dispositivo en tiempo real (segundo plano silencioso)
+      // Polling liviano cada 60 segundos en primer plano (bloqueado si hay edición local pendiente de subir)
       if (typeof window !== 'undefined') {
         setInterval(() => {
           if (document.visibilityState === 'visible' && typeof isGdriveConnected === 'function' && isGdriveConnected() && !isGdriveSyncing) {
+            if (typeof hasLocalPendingSync === 'function' && hasLocalPendingSync()) {
+              return; // Dejar que la subida debounced local termine primero sin competir con descargas
+            }
             syncGdriveCloud(true, false, false, true); // comprobar en silencio total
           }
-        }, 10000);
+        }, 60000);
       }
 
       function playSoundAlarm(type = 'bowl') {
@@ -1951,6 +1954,31 @@ var gdriveDebounceTimer = null;
       }
 var pendingCloudConflictJson = null;
 var pendingCloudMergeResult = null;
+let lastLocalEditAt = 0;
+
+      function hasLocalPendingSync() {
+        try {
+          if (gdriveDebounceTimer !== null) return true;
+          if (Date.now() - lastLocalEditAt < 5000) return true;
+          if (typeof localStorage !== 'undefined' && localStorage.getItem('cc_pending_cloud_sync') === '1') return true;
+        } catch (_) {}
+        return false;
+      }
+
+      function buildCompactSyncBase(st) {
+        if (!st || typeof st !== 'object') return null;
+        return {
+          currentWeek: Number(st.currentWeek) || 1,
+          lists: JSON.parse(JSON.stringify(st.lists || {})),
+          customHabits: JSON.parse(JSON.stringify(st.customHabits || [])),
+          savingsGoals: JSON.parse(JSON.stringify(st.savingsGoals || [])),
+          monthlyFixedItems: JSON.parse(JSON.stringify(st.monthlyFixedItems || [])),
+          plannedExpenses: JSON.parse(JSON.stringify(st.plannedExpenses || [])),
+          fixedChargeHistory: JSON.parse(JSON.stringify(st.fixedChargeHistory || [])),
+          piggyBank: JSON.parse(JSON.stringify(st.piggyBank || { balance: 0, history: [] })),
+          weeks: JSON.parse(JSON.stringify(st.weeks || {}))
+        };
+      }
 
       function collectTreeIdsRecursive(nodes, outArr) {
         if (!Array.isArray(nodes)) return;
@@ -1982,7 +2010,7 @@ var pendingCloudMergeResult = null;
           const plannedIds = Array.isArray(st.plannedExpenses) ? st.plannedExpenses.map(p => p && p.id).filter(Boolean) : [];
           const fixedHistIds = Array.isArray(st.fixedChargeHistory) ? st.fixedChargeHistory.map(h => h && h.id).filter(Boolean) : [];
           const piggyIds = (st.piggyBank && Array.isArray(st.piggyBank.history)) ? st.piggyBank.history.map(p => p && p.id).filter(Boolean) : [];
-          localStorage.setItem('gdrive_last_synced_snapshot', JSON.stringify({
+          const payload = {
             expIds,
             listIds,
             habIds,
@@ -1991,8 +2019,16 @@ var pendingCloudMergeResult = null;
             plannedIds,
             fixedHistIds,
             piggyIds,
+            baseState: buildCompactSyncBase(st),
             savedAt: Date.now()
-          }));
+          };
+          try {
+            localStorage.setItem('gdrive_last_synced_snapshot', JSON.stringify(payload));
+          } catch (_) {
+            // Respaldo ligero si la cuota de localStorage estuviera justa
+            delete payload.baseState;
+            localStorage.setItem('gdrive_last_synced_snapshot', JSON.stringify(payload));
+          }
         } catch (_) {}
       }
 
@@ -2288,6 +2324,9 @@ var pendingCloudMergeResult = null;
                   const cloudTimestamp = Number(cloudJson.updatedAt) || 0;
                   const localTimestamp = Number(state.updatedAt) || 0;
                   const lastSynced = Number(localStorage.getItem('gdrive_last_synced_time') || 0);
+                  const pendingFlag = localStorage.getItem('cc_pending_cloud_sync') === '1';
+                  const hasPendingLocal = pendingFlag || (gdriveDebounceTimer !== null) || (localTimestamp > (lastSynced + 1500));
+                  const cloudChangedSinceLastSync = (lastSynced === 0) ? true : (cloudTimestamp > (lastSynced + 1500));
 
                   const cloudHasData = hasUserData(cloudJson);
                   const localHasData = hasUserData(state);
@@ -2298,8 +2337,22 @@ var pendingCloudMergeResult = null;
                     return applyCloudDownload(cloudJson, cloudTimestamp, myDeviceId, isSilentBackground, false);
                   }
 
-                  if (cloudHasData && localHasData) {
-                    const mergeRes = mergeStatesByField(state, cloudJson);
+                  // FAST-FORWARD DESDE ESTE EQUIPO: Drive NO cambió desde nuestra última sincronización.
+                  // Si hay ediciones locales nuevas, nunca abrir conflicto: subir directamente a Drive.
+                  if (lastSynced > 0 && !cloudChangedSinceLastSync) {
+                    if (hasPendingLocal) {
+                      logDriveDebug('Fast-forward local: Drive sin cambios externos; subiendo ediciones locales...');
+                      // Continúa directo al bloque de subida PATCH
+                    } else {
+                      localStorage.setItem('gdrive_last_synced_time', String(Math.max(cloudTimestamp, localTimestamp)));
+                      saveLastSyncSnapshot(state);
+                      updateGdriveUI();
+                      logDriveDebug('Todo está al día (sin cambios remotos ni locales).');
+                      return { success: true, action: 'up_to_date', timestamp: Math.max(cloudTimestamp, localTimestamp) };
+                    }
+                  } else if (cloudHasData && localHasData) {
+                    const lastSnap = getLastSyncSnapshot();
+                    const mergeRes = mergeStatesByField(state, cloudJson, lastSnap);
 
                     if (mergeRes.collisions.length > 0) {
                       logDriveDebug(`Conflicto real detectado (${mergeRes.collisions.length} diferencias reales).`);
@@ -2316,9 +2369,9 @@ var pendingCloudMergeResult = null;
                       return { success: true, action: 'conflict', collisions: mergeRes.collisions.length };
                     }
 
-                    // Sin colisiones reales: fusión limpia por campo
+                    // Sin colisiones reales: fusión limpia en 3 vías
                     if (mergeRes.autoFilledCount > 0 && mergeRes.localContributedCount === 0) {
-                      logDriveDebug(`Actualización sin conflictos (${mergeRes.autoFilledCount} datos nuevos desde la nube).`);
+                      logDriveDebug(`Actualización automática sin conflictos (${mergeRes.autoFilledCount} cambios desde la nube).`);
                       return applyCloudDownload(mergeRes.mergedState, Math.max(cloudTimestamp, localTimestamp), myDeviceId, isSilentBackground, true);
                     }
 
@@ -2345,6 +2398,9 @@ var pendingCloudMergeResult = null;
                         window.renderSystemToast('Cambios de ambos dispositivos combinados sin conflictos.', 'success', 3000);
                       }
                       // Continúa abajo para subir el estado combinado a Drive
+                    } else if (mergeRes.localContributedCount > 0 && mergeRes.autoFilledCount === 0) {
+                      logDriveDebug('Solo cambios locales detectados tras comparación en 3 vías: subiendo a Drive...');
+                      // Continúa abajo para subir a Drive
                     } else if (cloudTimestamp > (localTimestamp + 1500) && cloudTimestamp > (lastSynced + 1500)) {
                       logDriveDebug('Versión en la nube más reciente (sin conflictos): sincronizando...');
                       return applyCloudDownload(mergeRes.mergedState, cloudTimestamp, myDeviceId, isSilentBackground, true);
@@ -3114,7 +3170,28 @@ var pendingCloudMergeResult = null;
         return { items: Array.from(map.values()), autoAddedFromCloud, keptLocalOnly };
       }
 
-      function mergeTreeNodesRecursive(localNodes, cloudNodes, lastSnapshotIdsSet, ctx) {
+      function indexTreeNodesById(nodes, outMap = new Map()) {
+        if (!Array.isArray(nodes)) return outMap;
+        nodes.forEach(n => {
+          if (n && n.id) outMap.set(n.id, n);
+          if (n && Array.isArray(n.children)) indexTreeNodesById(n.children, outMap);
+        });
+        return outMap;
+      }
+
+      function resolveThreeWayField(localVal, cloudVal, baseVal, eqFn = syncDeepEqual) {
+        if (eqFn(localVal, cloudVal)) return { status: 'same', value: localVal };
+        if (baseVal !== undefined) {
+          const locChg = !eqFn(localVal, baseVal);
+          const cldChg = !eqFn(cloudVal, baseVal);
+          if (!locChg && cldChg) return { status: 'cloud', value: cloudVal };
+          if (locChg && !cldChg) return { status: 'local', value: localVal };
+          return { status: 'conflict' };
+        }
+        return { status: 'no_base' };
+      }
+
+      function mergeTreeNodesRecursive(localNodes, cloudNodes, lastSnapshotIdsSet, ctx, baseNodesMap = null) {
         const loc = Array.isArray(localNodes) ? localNodes : [];
         const cld = Array.isArray(cloudNodes) ? cloudNodes : [];
         const locIds = new Set(loc.map(x => x && x.id).filter(Boolean));
@@ -3135,20 +3212,31 @@ var pendingCloudMergeResult = null;
           }
 
           const mergedNode = JSON.parse(JSON.stringify(lNode));
+          const bNode = baseNodesMap ? baseNodesMap.get(lNode.id) : null;
+
           // Fusionar subnotas recursivamente
           if (Array.isArray(lNode.children) || Array.isArray(cNode.children)) {
-            mergedNode.children = mergeTreeNodesRecursive(lNode.children, cNode.children, lastSnapshotIdsSet, ctx);
+            mergedNode.children = mergeTreeNodesRecursive(lNode.children, cNode.children, lastSnapshotIdsSet, ctx, baseNodesMap);
           }
 
-          // Auto-rellenar campos vacíos en uno de los extremos
+          // Auto-rellenar campos vacíos en uno de los extremos o resolver en 3 vías
           ['date', 'time', 'note'].forEach(field => {
             const lv = lNode[field] || '';
             const cv = cNode[field] || '';
-            if (!lv && cv) {
+            const bv = bNode ? (bNode[field] || '') : undefined;
+            const tw = resolveThreeWayField(lv, cv, bv, (a, b) => a === b);
+            if (tw.status === 'cloud') {
               mergedNode[field] = cv;
               ctx.autoFilledCount++;
-            } else if (lv && !cv) {
+            } else if (tw.status === 'local') {
               ctx.localContributedCount++;
+            } else if (tw.status === 'no_base') {
+              if (!lv && cv) {
+                mergedNode[field] = cv;
+                ctx.autoFilledCount++;
+              } else if (lv && !cv) {
+                ctx.localContributedCount++;
+              }
             }
           });
 
@@ -3159,7 +3247,22 @@ var pendingCloudMergeResult = null;
           const lDate = lNode.date || '';
           const cDate = cNode.date || '';
 
-          if (lDone !== cDone || (lTitle && cTitle && lTitle !== cTitle) || (lDate && cDate && lDate !== cDate)) {
+          const lCore = { done: lDone, title: lTitle, date: lDate };
+          const cCore = { done: cDone, title: cTitle, date: cDate };
+          const bCore = bNode
+            ? { done: !!(bNode.done || bNode.status === 'done'), title: (bNode.title || '').trim(), date: bNode.date || '' }
+            : undefined;
+
+          const coreTw = resolveThreeWayField(lCore, cCore, bCore, syncDeepEqual);
+          if (coreTw.status === 'cloud') {
+            mergedNode.title = cNode.title;
+            mergedNode.done = cNode.done;
+            mergedNode.status = cNode.status;
+            mergedNode.date = cNode.date;
+            ctx.autoFilledCount++;
+          } else if (coreTw.status === 'local') {
+            ctx.localContributedCount++;
+          } else if (coreTw.status === 'conflict' || (coreTw.status === 'no_base' && (lDone !== cDone || (lTitle && cTitle && lTitle !== cTitle) || (lDate && cDate && lDate !== cDate)))) {
             const catLabel = ctx.cat ? (ctx.cat.charAt(0).toUpperCase() + ctx.cat.slice(1)) : 'Lista';
             const fmtNode = (n) => `${n.title || 'Sin título'}${(n.done || n.status === 'done') ? ' [Hecha]' : ' [Pend.]'}${n.date ? ' (' + n.date + ')' : ''}`;
             ctx.collisions.push({
@@ -3214,6 +3317,7 @@ var pendingCloudMergeResult = null;
         let localContributedCount = 0;
 
         const snap = lastSnapshot || getLastSyncSnapshot();
+        const baseSt = (snap && snap.baseState) ? sanitizeState(JSON.parse(JSON.stringify(snap.baseState))) : null;
         const snapExpSet = snap && Array.isArray(snap.expIds) ? new Set(snap.expIds) : null;
         const snapListSet = snap && Array.isArray(snap.listIds) ? new Set(snap.listIds) : null;
         const snapHabSet = snap && Array.isArray(snap.habIds) ? new Set(snap.habIds) : null;
@@ -3234,11 +3338,14 @@ var pendingCloudMergeResult = null;
         const habitMetaMap = new Map();
         merged.customHabits.forEach(h => { if (h && h.id) habitMetaMap.set(h.id, h); });
 
-        // 2. Listas (fusión recursiva por ID en nodos raíz y subnotas)
+        // 2. Listas (fusión recursiva en 3 vías por ID en nodos raíz y subnotas)
         const treeCtx = { collisions, autoFilledCount: 0, localContributedCount: 0, cat: '' };
         ['entregas', 'notas', 'compras', 'objetivos'].forEach(cat => {
           treeCtx.cat = cat;
-          merged.lists[cat] = mergeTreeNodesRecursive(localSt.lists?.[cat], cloudSt.lists?.[cat], snapListSet, treeCtx);
+          const baseCatMap = (baseSt && baseSt.lists && Array.isArray(baseSt.lists[cat]))
+            ? indexTreeNodesById(baseSt.lists[cat])
+            : null;
+          merged.lists[cat] = mergeTreeNodesRecursive(localSt.lists?.[cat], cloudSt.lists?.[cat], snapListSet, treeCtx, baseCatMap);
         });
         autoFilledCount += treeCtx.autoFilledCount;
         localContributedCount += treeCtx.localContributedCount;
@@ -3278,7 +3385,7 @@ var pendingCloudMergeResult = null;
           autoFilledCount++;
         }
 
-        // 4. Semanas (fusión día a día y campo a campo)
+        // 4. Semanas (fusión día a día y campo a campo con 3-way base)
         const toWeekMap = (wks) => {
           const m = new Map();
           if (!wks) return m;
@@ -3291,12 +3398,14 @@ var pendingCloudMergeResult = null;
 
         const lWeeksMap = toWeekMap(localSt.weeks);
         const cWeeksMap = toWeekMap(cloudSt.weeks);
+        const bWeeksMap = baseSt ? toWeekMap(baseSt.weeks) : null;
         const allWeekNums = Array.from(new Set([...lWeeksMap.keys(), ...cWeeksMap.keys()])).sort((a, b) => a - b);
         const mergedWeeksObj = {};
 
         allWeekNums.forEach(wNum => {
           const lw = lWeeksMap.get(wNum);
           const cw = cWeeksMap.get(wNum);
+          const bw = bWeeksMap ? bWeeksMap.get(wNum) : null;
 
           if (!lw && cw) {
             mergedWeeksObj[wNum] = JSON.parse(JSON.stringify(cw));
@@ -3313,10 +3422,12 @@ var pendingCloudMergeResult = null;
           const weekLabel = `Semana #${wNum}`;
           const lDays = Array.isArray(lw.days) ? lw.days : [];
           const cDays = Array.isArray(cw.days) ? cw.days : [];
+          const bDays = bw && Array.isArray(bw.days) ? bw.days : [];
 
           for (let dIdx = 0; dIdx < 7; dIdx++) {
             const ld = lDays[dIdx] || {};
             const cd = cDays[dIdx] || {};
+            const bd = bDays[dIdx] || null;
             const md = mw.days[dIdx] || {};
             const dayName = DAY_NAMES[dIdx] || `Día ${dIdx + 1}`;
             const groupLabel = `${dayName} (${weekLabel})`;
@@ -3324,97 +3435,136 @@ var pendingCloudMergeResult = null;
             // A) Calorías / Nutrición
             const lKcal = Number(ld.nutritionKcal) || 0;
             const cKcal = Number(cd.nutritionKcal) || 0;
-            if (lKcal === 0 && cKcal > 0) {
+            const bKcal = bd ? (Number(bd.nutritionKcal) || 0) : undefined;
+            const kcalTw = resolveThreeWayField(lKcal, cKcal, bKcal, (a, b) => a === b);
+            if (kcalTw.status === 'cloud') {
               md.nutritionKcal = cKcal;
               md.nutrition = cd.nutrition || md.nutrition;
               md.nutritionScore = cd.nutritionScore !== undefined ? cd.nutritionScore : md.nutritionScore;
               autoFilledCount++;
-            } else if (cKcal === 0 && lKcal > 0) {
+            } else if (kcalTw.status === 'local') {
               localContributedCount++;
-            } else if (lKcal > 0 && cKcal > 0 && lKcal !== cKcal) {
-              collisions.push({
-                id: `w${wNum}_d${dIdx}_kcal`,
-                weekNum: wNum,
-                dayIdx: dIdx,
-                groupLabel,
-                concept: 'Calorías',
-                fieldType: 'nutritionKcal',
-                localText: `${lKcal} kcal`,
-                cloudText: `${cKcal} kcal`,
-                localPayload: { nutritionKcal: ld.nutritionKcal, nutrition: ld.nutrition, nutritionScore: ld.nutritionScore },
-                cloudPayload: { nutritionKcal: cd.nutritionKcal, nutrition: cd.nutrition, nutritionScore: cd.nutritionScore }
-              });
-            } else if (lKcal === 0 && cKcal === 0) {
-              const lNut = ld.nutrition || 'pending';
-              const cNut = cd.nutrition || 'pending';
-              if (lNut === 'pending' && cNut !== 'pending') {
-                md.nutrition = cNut;
-                md.nutritionScore = cd.nutritionScore;
+            } else if (kcalTw.status === 'conflict' || (kcalTw.status === 'no_base' && lKcal !== cKcal)) {
+              if (lKcal === 0 && cKcal > 0) {
+                md.nutritionKcal = cKcal;
+                md.nutrition = cd.nutrition || md.nutrition;
+                md.nutritionScore = cd.nutritionScore !== undefined ? cd.nutritionScore : md.nutritionScore;
                 autoFilledCount++;
-              } else if (cNut === 'pending' && lNut !== 'pending') {
+              } else if (cKcal === 0 && lKcal > 0) {
                 localContributedCount++;
-              } else if (lNut !== cNut) {
+              } else if (lKcal !== cKcal) {
                 collisions.push({
-                  id: `w${wNum}_d${dIdx}_nutstatus`,
+                  id: `w${wNum}_d${dIdx}_kcal`,
                   weekNum: wNum,
                   dayIdx: dIdx,
                   groupLabel,
-                  concept: 'Estado Nutrición',
-                  fieldType: 'nutritionStatus',
-                  localText: lNut === 'success' ? 'Cumplido' : 'No cumplido',
-                  cloudText: cNut === 'success' ? 'Cumplido' : 'No cumplido',
-                  localPayload: { nutrition: lNut, nutritionScore: ld.nutritionScore },
-                  cloudPayload: { nutrition: cNut, nutritionScore: cd.nutritionScore }
+                  concept: 'Calorías',
+                  fieldType: 'nutritionKcal',
+                  localText: `${lKcal} kcal`,
+                  cloudText: `${cKcal} kcal`,
+                  localPayload: { nutritionKcal: ld.nutritionKcal, nutrition: ld.nutrition, nutritionScore: ld.nutritionScore },
+                  cloudPayload: { nutritionKcal: cd.nutritionKcal, nutrition: cd.nutrition, nutritionScore: cd.nutritionScore }
                 });
+              }
+            } else if (lKcal === 0 && cKcal === 0) {
+              const lNut = ld.nutrition || 'pending';
+              const cNut = cd.nutrition || 'pending';
+              const bNut = bd ? (bd.nutrition || 'pending') : undefined;
+              const nutTw = resolveThreeWayField(lNut, cNut, bNut, (a, b) => a === b);
+              if (nutTw.status === 'cloud') {
+                md.nutrition = cNut;
+                md.nutritionScore = cd.nutritionScore;
+                autoFilledCount++;
+              } else if (nutTw.status === 'local') {
+                localContributedCount++;
+              } else if (nutTw.status === 'conflict' || (nutTw.status === 'no_base' && lNut !== cNut)) {
+                if (lNut === 'pending' && cNut !== 'pending') {
+                  md.nutrition = cNut;
+                  md.nutritionScore = cd.nutritionScore;
+                  autoFilledCount++;
+                } else if (cNut === 'pending' && lNut !== 'pending') {
+                  localContributedCount++;
+                } else if (lNut !== cNut) {
+                  collisions.push({
+                    id: `w${wNum}_d${dIdx}_nutstatus`,
+                    weekNum: wNum,
+                    dayIdx: dIdx,
+                    groupLabel,
+                    concept: 'Estado Nutrición',
+                    fieldType: 'nutritionStatus',
+                    localText: lNut === 'success' ? 'Cumplido' : 'No cumplido',
+                    cloudText: cNut === 'success' ? 'Cumplido' : 'No cumplido',
+                    localPayload: { nutrition: lNut, nutritionScore: ld.nutritionScore },
+                    cloudPayload: { nutrition: cNut, nutritionScore: cd.nutritionScore }
+                  });
+                }
               }
             }
 
             // B) Proteína (g)
             const lProt = Number(ld.nutritionProt) || 0;
             const cProt = Number(cd.nutritionProt) || 0;
-            if (lProt === 0 && cProt > 0) {
+            const bProt = bd ? (Number(bd.nutritionProt) || 0) : undefined;
+            const protTw = resolveThreeWayField(lProt, cProt, bProt, (a, b) => a === b);
+            if (protTw.status === 'cloud') {
               md.nutritionProt = cProt;
               autoFilledCount++;
-            } else if (cProt === 0 && lProt > 0) {
+            } else if (protTw.status === 'local') {
               localContributedCount++;
-            } else if (lProt > 0 && cProt > 0 && lProt !== cProt) {
-              collisions.push({
-                id: `w${wNum}_d${dIdx}_prot`,
-                weekNum: wNum,
-                dayIdx: dIdx,
-                groupLabel,
-                concept: 'Proteína',
-                fieldType: 'nutritionProt',
-                localText: `${lProt} g`,
-                cloudText: `${cProt} g`,
-                localPayload: ld.nutritionProt,
-                cloudPayload: cd.nutritionProt
-              });
+            } else if (protTw.status === 'conflict' || (protTw.status === 'no_base' && lProt !== cProt)) {
+              if (lProt === 0 && cProt > 0) {
+                md.nutritionProt = cProt;
+                autoFilledCount++;
+              } else if (cProt === 0 && lProt > 0) {
+                localContributedCount++;
+              } else if (lProt !== cProt) {
+                collisions.push({
+                  id: `w${wNum}_d${dIdx}_prot`,
+                  weekNum: wNum,
+                  dayIdx: dIdx,
+                  groupLabel,
+                  concept: 'Proteína',
+                  fieldType: 'nutritionProt',
+                  localText: `${lProt} g`,
+                  cloudText: `${cProt} g`,
+                  localPayload: ld.nutritionProt,
+                  cloudPayload: cd.nutritionProt
+                });
+              }
             }
 
             // C) Gimnasio
             const lGymSess = Number(ld.gym?.sessions) || 0;
             const cGymSess = Number(cd.gym?.sessions) || 0;
-            if (lGymSess === 0 && cGymSess > 0) {
+            const bGymVal = bd ? (bd.gym || { sessions: 0 }) : undefined;
+            const gymTw = resolveThreeWayField(ld.gym, cd.gym, bGymVal, syncDeepEqual);
+            if (gymTw.status === 'cloud') {
               md.gym = JSON.parse(JSON.stringify(cd.gym));
               autoFilledCount++;
-            } else if (cGymSess === 0 && lGymSess > 0) {
+            } else if (gymTw.status === 'local') {
               localContributedCount++;
-            } else if (lGymSess > 0 && cGymSess > 0 && !syncDeepEqual(ld.gym, cd.gym)) {
-              const lType = ld.gym?.s1?.custom || ld.gym?.s1?.type || 'Sesión';
-              const cType = cd.gym?.s1?.custom || cd.gym?.s1?.type || 'Sesión';
-              collisions.push({
-                id: `w${wNum}_d${dIdx}_gym`,
-                weekNum: wNum,
-                dayIdx: dIdx,
-                groupLabel,
-                concept: 'Gimnasio',
-                fieldType: 'gym',
-                localText: `${lType} (${lGymSess} ses.)`,
-                cloudText: `${cType} (${cGymSess} ses.)`,
-                localPayload: JSON.parse(JSON.stringify(ld.gym)),
-                cloudPayload: JSON.parse(JSON.stringify(cd.gym))
-              });
+            } else if (gymTw.status === 'conflict' || gymTw.status === 'no_base') {
+              if (lGymSess === 0 && cGymSess > 0) {
+                md.gym = JSON.parse(JSON.stringify(cd.gym));
+                autoFilledCount++;
+              } else if (cGymSess === 0 && lGymSess > 0) {
+                localContributedCount++;
+              } else if (!syncDeepEqual(ld.gym, cd.gym) && (gymTw.status === 'conflict' || (lGymSess > 0 && cGymSess > 0))) {
+                const lType = ld.gym?.s1?.custom || ld.gym?.s1?.type || 'Sesión';
+                const cType = cd.gym?.s1?.custom || cd.gym?.s1?.type || 'Sesión';
+                collisions.push({
+                  id: `w${wNum}_d${dIdx}_gym`,
+                  weekNum: wNum,
+                  dayIdx: dIdx,
+                  groupLabel,
+                  concept: 'Gimnasio',
+                  fieldType: 'gym',
+                  localText: `${lType} (${lGymSess} ses.)`,
+                  cloudText: `${cType} (${cGymSess} ses.)`,
+                  localPayload: JSON.parse(JSON.stringify(ld.gym)),
+                  cloudPayload: JSON.parse(JSON.stringify(cd.gym))
+                });
+              }
             }
 
             // D) Running
@@ -3424,55 +3574,75 @@ var pendingCloudMergeResult = null;
             const cRunKm = Number(cd.run?.km) || 0;
             const lRunActive = lRunSess > 0 || lRunKm > 0;
             const cRunActive = cRunSess > 0 || cRunKm > 0;
-            if (!lRunActive && cRunActive) {
+            const bRunVal = bd ? (bd.run || { sessions: 0, km: 0 }) : undefined;
+            const runTw = resolveThreeWayField(ld.run, cd.run, bRunVal, syncDeepEqual);
+            if (runTw.status === 'cloud') {
               md.run = JSON.parse(JSON.stringify(cd.run));
               autoFilledCount++;
-            } else if (lRunActive && !cRunActive) {
+            } else if (runTw.status === 'local') {
               localContributedCount++;
-            } else if (lRunActive && cRunActive && !syncDeepEqual(ld.run, cd.run)) {
-              const lRType = ld.run?.s1?.type ? ` (${ld.run.s1.type})` : '';
-              const cRType = cd.run?.s1?.type ? ` (${cd.run.s1.type})` : '';
-              collisions.push({
-                id: `w${wNum}_d${dIdx}_run`,
-                weekNum: wNum,
-                dayIdx: dIdx,
-                groupLabel,
-                concept: 'Running',
-                fieldType: 'run',
-                localText: `${lRunKm} km${lRType}`,
-                cloudText: `${cRunKm} km${cRType}`,
-                localPayload: JSON.parse(JSON.stringify(ld.run)),
-                cloudPayload: JSON.parse(JSON.stringify(cd.run))
-              });
+            } else if (runTw.status === 'conflict' || runTw.status === 'no_base') {
+              if (!lRunActive && cRunActive) {
+                md.run = JSON.parse(JSON.stringify(cd.run));
+                autoFilledCount++;
+              } else if (lRunActive && !cRunActive) {
+                localContributedCount++;
+              } else if (!syncDeepEqual(ld.run, cd.run) && (runTw.status === 'conflict' || (lRunActive && cRunActive))) {
+                const lRType = ld.run?.s1?.type ? ` (${ld.run.s1.type})` : '';
+                const cRType = cd.run?.s1?.type ? ` (${cd.run.s1.type})` : '';
+                collisions.push({
+                  id: `w${wNum}_d${dIdx}_run`,
+                  weekNum: wNum,
+                  dayIdx: dIdx,
+                  groupLabel,
+                  concept: 'Running',
+                  fieldType: 'run',
+                  localText: `${lRunKm} km${lRType}`,
+                  cloudText: `${cRunKm} km${cRType}`,
+                  localPayload: JSON.parse(JSON.stringify(ld.run)),
+                  cloudPayload: JSON.parse(JSON.stringify(cd.run))
+                });
+              }
             }
 
             // E) Estudio
             const lStudy = Number(lw.studyRealHours?.[dIdx]) || 0;
             const cStudy = Number(cw.studyRealHours?.[dIdx]) || 0;
-            if (lStudy === 0 && cStudy > 0) {
+            const bStudy = bw ? (Number(bw.studyRealHours?.[dIdx]) || 0) : undefined;
+            const studyTw = resolveThreeWayField(lStudy, cStudy, bStudy, (a, b) => Math.abs((Number(a) || 0) - (Number(b) || 0)) <= 0.01);
+            if (studyTw.status === 'cloud') {
               if (!Array.isArray(mw.studyRealHours)) mw.studyRealHours = [0, 0, 0, 0, 0, 0, 0];
               mw.studyRealHours[dIdx] = cStudy;
               autoFilledCount++;
-            } else if (cStudy === 0 && lStudy > 0) {
+            } else if (studyTw.status === 'local') {
               localContributedCount++;
-            } else if (lStudy > 0 && cStudy > 0 && Math.abs(lStudy - cStudy) > 0.01) {
-              collisions.push({
-                id: `w${wNum}_d${dIdx}_study`,
-                weekNum: wNum,
-                dayIdx: dIdx,
-                groupLabel,
-                concept: 'Estudio',
-                fieldType: 'studyRealHours',
-                localText: formatSyncHoursHuman(lStudy),
-                cloudText: formatSyncHoursHuman(cStudy),
-                localPayload: lStudy,
-                cloudPayload: cStudy
-              });
+            } else if (studyTw.status === 'conflict' || (studyTw.status === 'no_base' && Math.abs(lStudy - cStudy) > 0.01)) {
+              if (lStudy === 0 && cStudy > 0) {
+                if (!Array.isArray(mw.studyRealHours)) mw.studyRealHours = [0, 0, 0, 0, 0, 0, 0];
+                mw.studyRealHours[dIdx] = cStudy;
+                autoFilledCount++;
+              } else if (cStudy === 0 && lStudy > 0) {
+                localContributedCount++;
+              } else if (Math.abs(lStudy - cStudy) > 0.01) {
+                collisions.push({
+                  id: `w${wNum}_d${dIdx}_study`,
+                  weekNum: wNum,
+                  dayIdx: dIdx,
+                  groupLabel,
+                  concept: 'Estudio',
+                  fieldType: 'studyRealHours',
+                  localText: formatSyncHoursHuman(lStudy),
+                  cloudText: formatSyncHoursHuman(cStudy),
+                  localPayload: lStudy,
+                  cloudPayload: cStudy
+                });
+              }
             }
 
             // F) Asistencia a clases (day.attendance)
             const lAtt = Array.isArray(ld.attendance) ? ld.attendance : [];
             const cAtt = Array.isArray(cd.attendance) ? cd.attendance : [];
+            const bAtt = bd && Array.isArray(bd.attendance) ? bd.attendance : [];
             if (lAtt.length === 0 && cAtt.length > 0) {
               md.attendance = JSON.parse(JSON.stringify(cAtt));
               autoFilledCount++;
@@ -3481,15 +3651,28 @@ var pendingCloudMergeResult = null;
               md.attendance = lAtt.map((lc, cIdx) => {
                 const cc = cAtt[cIdx];
                 if (!cc) return JSON.parse(JSON.stringify(lc));
+                const bc = bAtt[cIdx];
                 const lSt = lc.status || 'pending';
                 const cSt = cc.status || 'pending';
-                if (lSt === 'pending' && cSt !== 'pending') {
+                const bSt = bc ? (bc.status || 'pending') : undefined;
+                const attTw = resolveThreeWayField(lSt, cSt, bSt, (a, b) => a === b);
+                if (attTw.status === 'cloud') {
                   autoFilledCount++;
                   return JSON.parse(JSON.stringify(cc));
                 }
-                if (cSt === 'pending' && lSt !== 'pending') {
+                if (attTw.status === 'local') {
                   localContributedCount++;
                   return JSON.parse(JSON.stringify(lc));
+                }
+                if (attTw.status === 'no_base') {
+                  if (lSt === 'pending' && cSt !== 'pending') {
+                    autoFilledCount++;
+                    return JSON.parse(JSON.stringify(cc));
+                  }
+                  if (cSt === 'pending' && lSt !== 'pending') {
+                    localContributedCount++;
+                    return JSON.parse(JSON.stringify(lc));
+                  }
                 }
                 if (lSt !== cSt && (lc.subject || '') === (cc.subject || '')) {
                   collisions.push({
@@ -3520,16 +3703,30 @@ var pendingCloudMergeResult = null;
               const cVal = (cw.customHabitsData && Array.isArray(cw.customHabitsData[hId])) ? cw.customHabitsData[hId][dIdx] : null;
               if (syncDeepEqual(lVal, cVal)) return;
 
-              const lEmpty = isHabitFieldEmpty(lVal);
-              const cEmpty = isHabitFieldEmpty(cVal);
-              if (lEmpty && !cEmpty) {
+              const bVal = (bw && bw.customHabitsData && Array.isArray(bw.customHabitsData[hId])) ? bw.customHabitsData[hId][dIdx] : (bw ? null : undefined);
+              const habTw = resolveThreeWayField(lVal, cVal, bVal, syncDeepEqual);
+              if (habTw.status === 'cloud') {
                 if (!mw.customHabitsData) mw.customHabitsData = {};
                 if (!Array.isArray(mw.customHabitsData[hId])) mw.customHabitsData[hId] = [null, null, null, null, null, null, null];
                 mw.customHabitsData[hId][dIdx] = JSON.parse(JSON.stringify(cVal));
                 autoFilledCount++;
-              } else if (!lEmpty && cEmpty) {
+                return;
+              }
+              if (habTw.status === 'local') {
                 localContributedCount++;
-              } else if (!lEmpty && !cEmpty) {
+                return;
+              }
+
+              const lEmpty = isHabitFieldEmpty(lVal);
+              const cEmpty = isHabitFieldEmpty(cVal);
+              if (habTw.status === 'no_base' && lEmpty && !cEmpty) {
+                if (!mw.customHabitsData) mw.customHabitsData = {};
+                if (!Array.isArray(mw.customHabitsData[hId])) mw.customHabitsData[hId] = [null, null, null, null, null, null, null];
+                mw.customHabitsData[hId][dIdx] = JSON.parse(JSON.stringify(cVal));
+                autoFilledCount++;
+              } else if (habTw.status === 'no_base' && !lEmpty && cEmpty) {
+                localContributedCount++;
+              } else if (habTw.status === 'conflict' || (!lEmpty && !cEmpty)) {
                 const hDef = habitMetaMap.get(hId) || { id: hId, name: 'Hábito' };
                 collisions.push({
                   id: `w${wNum}_d${dIdx}_hab_${hId}`,
@@ -3553,14 +3750,23 @@ var pendingCloudMergeResult = null;
           // G) Gastos de la semana por ID
           const lExps = Array.isArray(lw.expenses) ? lw.expenses : [];
           const cExps = Array.isArray(cw.expenses) ? cw.expenses : [];
+          const bExps = bw && Array.isArray(bw.expenses) ? bw.expenses : [];
           const lExpMap = new Map(lExps.filter(e => e && e.id).map(e => [e.id, e]));
           const cExpMap = new Map(cExps.filter(e => e && e.id).map(e => [e.id, e]));
+          const bExpMap = new Map(bExps.filter(e => e && e.id).map(e => [e.id, e]));
           const allExpIds = new Set([...lExpMap.keys(), ...cExpMap.keys()]);
           const mergedExps = [];
+
+          const sameExpenseObj = (ea, eb) => Math.abs((Number(ea?.amount) || 0) - (Number(eb?.amount) || 0)) < 0.01 &&
+            (ea?.concept || '') === (eb?.concept || '') &&
+            (stripCategoryEmoji(ea?.category) || '') === (stripCategoryEmoji(eb?.category) || '') &&
+            Boolean(ea?.excludeFromWeeklyLimit) === Boolean(eb?.excludeFromWeeklyLimit) &&
+            Number(ea?.dayIndex) === Number(eb?.dayIndex);
 
           allExpIds.forEach(expId => {
             const le = lExpMap.get(expId);
             const ce = cExpMap.get(expId);
+            const be = bExpMap.get(expId);
             if (le && !ce) {
               const deletedInCloud = snapExpSet && snapExpSet.has(expId);
               if (!deletedInCloud) {
@@ -3574,27 +3780,31 @@ var pendingCloudMergeResult = null;
                 autoFilledCount++;
               }
             } else if (le && ce) {
-              const sameExp = Math.abs((Number(le.amount) || 0) - (Number(ce.amount) || 0)) < 0.01 &&
-                (le.concept || '') === (ce.concept || '') &&
-                (stripCategoryEmoji(le.category) || '') === (stripCategoryEmoji(ce.category) || '') &&
-                Boolean(le.excludeFromWeeklyLimit) === Boolean(ce.excludeFromWeeklyLimit) &&
-                Number(le.dayIndex) === Number(ce.dayIndex);
-              mergedExps.push(JSON.parse(JSON.stringify(le)));
-              if (!sameExp) {
-                const dName = DAY_NAMES[Number(le.dayIndex)] || 'Gasto';
-                collisions.push({
-                  id: `w${wNum}_exp_${expId}`,
-                  weekNum: wNum,
-                  dayIdx: Number(le.dayIndex) || 0,
-                  groupLabel: `${dName} (${weekLabel})`,
-                  concept: `Gasto: ${le.concept || ce.concept || 'Movimiento'}`,
-                  fieldType: 'expense',
-                  expenseId: expId,
-                  localText: `${(Number(le.amount) || 0).toFixed(2)} € (${le.concept || ''})`,
-                  cloudText: `${(Number(ce.amount) || 0).toFixed(2)} € (${ce.concept || ''})`,
-                  localPayload: JSON.parse(JSON.stringify(le)),
-                  cloudPayload: JSON.parse(JSON.stringify(ce))
-                });
+              const expTw = resolveThreeWayField(le, ce, be, sameExpenseObj);
+              if (expTw.status === 'cloud') {
+                mergedExps.push(JSON.parse(JSON.stringify(ce)));
+                autoFilledCount++;
+              } else if (expTw.status === 'local') {
+                mergedExps.push(JSON.parse(JSON.stringify(le)));
+                localContributedCount++;
+              } else {
+                mergedExps.push(JSON.parse(JSON.stringify(le)));
+                if (!sameExpenseObj(le, ce)) {
+                  const dName = DAY_NAMES[Number(le.dayIndex)] || 'Gasto';
+                  collisions.push({
+                    id: `w${wNum}_exp_${expId}`,
+                    weekNum: wNum,
+                    dayIdx: Number(le.dayIndex) || 0,
+                    groupLabel: `${dName} (${weekLabel})`,
+                    concept: `Gasto: ${le.concept || ce.concept || 'Movimiento'}`,
+                    fieldType: 'expense',
+                    expenseId: expId,
+                    localText: `${(Number(le.amount) || 0).toFixed(2)} € (${le.concept || ''})`,
+                    cloudText: `${(Number(ce.amount) || 0).toFixed(2)} € (${ce.concept || ''})`,
+                    localPayload: JSON.parse(JSON.stringify(le)),
+                    cloudPayload: JSON.parse(JSON.stringify(ce))
+                  });
+                }
               }
             }
           });
@@ -3829,7 +4039,9 @@ var pendingCloudMergeResult = null;
 
       function saveState(skipDiskSync = false) {
         try {
-          state.updatedAt = Date.now();
+          const nowTs = Date.now();
+          state.updatedAt = nowTs;
+          lastLocalEditAt = nowTs;
           
           // 1. Guardar en IndexedDB (Almacenamiento Ilimitado de Grado Máximo)
           idbSet('root_state', state);
@@ -3900,6 +4112,7 @@ var pendingCloudMergeResult = null;
         const now = Date.now();
         if (now - lastFocusPullTime < 30000) return;
         lastFocusPullTime = now;
+        if (typeof hasLocalPendingSync === 'function' && hasLocalPendingSync()) return;
         if (typeof isGdriveConnected === 'function' && isGdriveConnected()) {
           syncGdriveCloud(true, false, false, true);
         } else if (gdriveUserEmail) {
