@@ -617,7 +617,6 @@
       body > div[id*="Modal"][class*="fixed"][class*="inset-0"]:not(#zenModal):not(#modalCustomPrompt):not(#modalCustomConfirm) {
         justify-content: flex-end !important;
         align-items: flex-end !important;
-;
       }
       body > div[id*="modal"][class*="fixed"][class*="inset-0"]:not(#zenModal):not(#modalCustomPrompt):not(#modalCustomConfirm) > div[class*="panel-bg"],
       body > div[id*="Modal"][class*="fixed"][class*="inset-0"]:not(#zenModal):not(#modalCustomPrompt):not(#modalCustomConfirm) > div[class*="panel-bg"] {
@@ -629,7 +628,6 @@
         border-top-left-radius: 1.5rem !important;
         border-top-right-radius: 1.5rem !important;
         border-bottom: none !important;
-;
         box-shadow: 0 -10px 30px -5px rgba(0, 0, 0, 0.45) !important;
         animation: modalSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
       }
@@ -3707,4 +3705,87 @@
     body.focus-mode-active #floatingDock {
       opacity: 1;
       filter: none;
+    }
+
+    /* ========================================================
+       MICROINTERACCIONES EDITORIALES Y FLUIDEZ TÁCTIL
+       ======================================================== */
+    @keyframes ccCheckPop {
+      0% { transform: scale(0.86); }
+      55% { transform: scale(1.16); }
+      100% { transform: scale(1); }
+    }
+    .cc-check-pop {
+      animation: ccCheckPop 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes ccModalIn {
+      from { opacity: 0; transform: translateY(6px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @media (min-width: 1024px) {
+      body > div[id*="modal"]:not(.hidden) > div.panel-bg,
+      body > div[id*="Modal"]:not(.hidden) > div.panel-bg,
+      #zenModal:not(.hidden) > div {
+        animation: ccModalIn 180ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+    }
+
+    @keyframes ccPopoverIn {
+      from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .cc-popover-enter {
+      animation: ccPopoverIn 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes ccCompletePulse {
+      0% { box-shadow: 0 0 0 0 var(--theme-main, #2563EB); }
+      50% { box-shadow: 0 0 0 6px transparent; border-color: var(--theme-positive, #16A34A); }
+      100% { box-shadow: 0 0 0 0 transparent; }
+    }
+    .cc-complete-pulse {
+      animation: ccCompletePulse 600ms ease-out;
+    }
+
+    @keyframes ccToastDrain {
+      from { transform: scaleX(1); }
+      to { transform: scaleX(0); }
+    }
+    .toast-progress-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2.5px;
+      background: currentColor;
+      opacity: 0.35;
+      transform-origin: left center;
+      animation: ccToastDrain 3000ms linear forwards;
+      pointer-events: none;
+    }
+    .toast-card:hover .toast-progress-bar {
+      animation-play-state: paused;
+    }
+
+    button:focus-visible,
+    a:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible {
+      outline: 2px solid var(--theme-main, #2563EB);
+      outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .cc-check-pop,
+      .cc-popover-enter,
+      .cc-complete-pulse,
+      .toast-progress-bar,
+      body > div[id*="modal"]:not(.hidden) > div.panel-bg,
+      body > div[id*="Modal"]:not(.hidden) > div.panel-bg,
+      #zenModal:not(.hidden) > div {
+        animation: none !important;
+        transition: none !important;
+      }
     }

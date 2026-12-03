@@ -855,8 +855,26 @@
         return { total, done, pct };
       }
 
-      function renderSubnotesTree(children, cat, depth = 1) {
+      function _nodeMatchesListSearch(node, searchQ) {
+        if (!searchQ || !node) return true;
+        const normFn = (typeof normalizeSearchText === 'function')
+          ? normalizeSearchText
+          : (s) => String(s || '').toLowerCase();
+        const selfMatch = normFn(`${node.title || ''} ${node.note || ''}`).includes(searchQ);
+        if (selfMatch) return true;
+        return Array.isArray(node.children) && node.children.some(ch => _nodeMatchesListSearch(ch, searchQ));
+      }
+
+      function renderSubnotesTree(children, cat, depth = 1, searchQ = '') {
         if (!Array.isArray(children) || children.length === 0) return '';
+
+        const normFn = (typeof normalizeSearchText === 'function')
+          ? normalizeSearchText
+          : (s) => String(s || '').toLowerCase();
+        const visibleChildren = searchQ
+          ? children.filter(sub => sub && _nodeMatchesListSearch(sub, searchQ))
+          : children;
+        if (visibleChildren.length === 0) return '';
 
         // Líneas de hilo con degradado y alternancia de dos tonos según la profundidad
         const isOdd = depth % 2 === 1;
@@ -864,14 +882,18 @@
 
         return `
           <div class="space-y-1.5 ${depth === 1 ? 'pt-1.5' : 'pt-1'}">
-            ${children.map(sub => {
+            ${visibleChildren.map(sub => {
               visibleListItemIds.push(sub.id);
               const isSelected = selectedListItemIds.has(sub.id);
               const selectClass = isSelected ? 'ring-2 ring-theme-main bg-theme-soft border-theme-main shadow-sm' : '';
               const hasSubs = Array.isArray(sub.children) && sub.children.length > 0;
               const subStats = hasSubs ? countTreeStats(sub.children) : null;
-              const isCollapsed = !!sub.collapsed;
+              const selfDirectMatch = searchQ ? normFn(`${sub.title || ''} ${sub.note || ''}`).includes(searchQ) : false;
+              const childSearchQ = (searchQ && !selfDirectMatch) ? searchQ : '';
+              const isCollapsed = searchQ ? false : !!sub.collapsed;
               const allDone = subStats && subStats.total > 0 && subStats.done === subStats.total;
+              const isSubDone = Boolean(sub.done || sub.status === 'done' || sub.status === 'completed');
+              const popCls = (typeof window !== 'undefined' && window._ccJustCheckedListId === sub.id && isSubDone) ? 'cc-check-pop' : '';
 
               return `
                 <div class="pl-3 sm:pl-4 ${threadBorderClass} space-y-1 transition-colors">
@@ -885,12 +907,12 @@
                           ${isCollapsed ? '▶' : '▼'}
                         </button>
                       ` : ''}
-                      <button type="button" onclick="app.toggleSubtaskStatus('${cat}', '${sub.id}')" class="w-4 h-4 rounded-md flex items-center justify-center border transition shrink-0 ${sub.done ? 'bg-theme-main border-theme-main text-white' : 'border-stone-400 dark:border-slate-600 hover:border-theme-main'}" title="${sub.done ? 'Marcar pendiente' : 'Marcar completado'}">
-                        ${sub.done ? '<svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
+                      <button type="button" onclick="app.toggleSubtaskStatus('${cat}', '${sub.id}')" class="w-4 h-4 rounded-md flex items-center justify-center border transition shrink-0 ${popCls} ${isSubDone ? 'bg-theme-main border-theme-main text-white' : 'border-stone-400 dark:border-slate-600 hover:border-theme-main'}" title="${isSubDone ? 'Marcar pendiente' : 'Marcar completado'}">
+                        ${isSubDone ? '<svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
                       </button>
                       <div class="flex-1 min-w-0 flex flex-wrap items-center gap-1.5">
-                        <span class="${sub.done ? 'line-through text-stone-400 dark:text-slate-500' : 'text-stone-800 dark:text-slate-200 font-semibold'} break-words">${escapeHtml(sub.title)}</span>
-                        ${(sub.date || sub.time) ? getUrgencyBadge(sub.date, sub.time, sub.done || sub.status === 'done') : ''}
+                        <span ondblclick="event.stopPropagation(); app.startInlineRenameListNode(event, '${cat}', '${sub.id}')" title="Doble clic para renombrar" class="${isSubDone ? 'line-through text-stone-400 dark:text-slate-500' : 'text-stone-800 dark:text-slate-200 font-semibold'} break-words">${escapeHtml(sub.title)}</span>
+                        ${(sub.date || sub.time) ? getUrgencyBadge(sub.date, sub.time, isSubDone) : ''}
                         ${hasSubs ? `
                           <button type="button" onclick="app.toggleCollapseListNode('${cat}', '${sub.id}')" class="text-[9px] px-1.5 py-0.2 rounded-full font-mono font-bold ${allDone ? 'bg-theme-accent text-white' : (isCollapsed ? 'bg-theme-warning-soft text-theme-warning dark:text-theme-warning border border-theme-warning' : 'bg-theme-soft text-theme-main border border-theme')} shrink-0 hover:scale-105 transition" title="${isCollapsed ? 'Plegado. Clic para desplegar' : 'Desplegado. Clic para plegar'}">
                             ${isCollapsed ? '▶ ' : ''}${subStats.done}/${subStats.total}
@@ -899,14 +921,15 @@
                       </div>
                     </div>
                     <!-- Acciones Descongestionadas Atenuadas -->
-                    <div class="flex items-center gap-1 shrink-0 opacity-60 hover:opacity-100 transition">
-                      <button type="button" onclick="app.openAddSubtaskModal('${cat}', '${sub.id}')" class="px-2 py-0.5 rounded-lg bg-theme-soft hover:bg-theme-main hover:text-white border border-theme text-theme-main font-semibold text-[9px] flex items-center gap-0.5 transition" title="Añadir subnota dentro de '${sub.title.replace(/'/g, "\\'")}'"><span>+</span> Subnota</button>
+                    <div class="flex items-center gap-0.5 sm:gap-1 shrink-0 opacity-80 hover:opacity-100 transition">
+                      ${!isSubDone ? `<button type="button" onclick="event.stopPropagation(); app.openFocusForTask('${cat}', '${sub.id}')" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-500 dark:text-slate-300 hover:text-theme-main flex items-center justify-center transition shadow-xs" title="Abrir paso en Modo Enfoque"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg></button>` : ''}
+                      <button type="button" onclick="app.openAddSubtaskModal('${cat}', '${sub.id}')" class="px-1.5 sm:px-2 py-0.5 rounded-lg bg-theme-soft hover:bg-theme-main hover:text-white border border-theme text-theme-main font-semibold text-[9px] flex items-center gap-0.5 transition" title="Añadir subnota dentro de '${sub.title.replace(/'/g, "\\'")}'"><span>+</span><span class="hidden sm:inline"> Subnota</span><span class="sm:hidden"> Sub</span></button>
                       <button type="button" onclick="app.openItemActionsMenu(event, '${cat}', '${sub.id}')" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${sub.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
                     </div>
                   </div>
 
                   <!-- Nivel Siguiente Recursivo si no está plegado -->
-                  ${hasSubs && !isCollapsed ? renderSubnotesTree(sub.children, cat, depth + 1) : ''}
+                  ${hasSubs && !isCollapsed ? renderSubnotesTree(sub.children, cat, depth + 1, childSearchQ) : ''}
                 </div>
               `;
             }).join('')}
@@ -922,6 +945,18 @@
         visibleListItemIds = [];
         const cat = state.ui.listTab || 'entregas';
         const sort = state.ui.listSort || 'manual';
+        const rawSearch = (state.ui && state.ui.listSearchQuery) ? String(state.ui.listSearchQuery) : '';
+        const searchQ = (typeof normalizeSearchText === 'function')
+          ? normalizeSearchText(rawSearch)
+          : rawSearch.trim().toLowerCase();
+
+        const searchInp = document.getElementById('listSearchInput');
+        if (searchInp && document.activeElement !== searchInp && searchInp.value !== rawSearch) {
+          searchInp.value = rawSearch;
+        }
+        const searchClearBtn = document.getElementById('listSearchClearBtn');
+        if (searchClearBtn) searchClearBtn.classList.toggle('hidden', !searchQ);
+
         ['entregas', 'notas', 'compras', 'objetivos'].forEach(c => {
           const btn = document.getElementById(`listTab_${c}`);
           if (!btn) return;
@@ -978,6 +1013,9 @@
         if (filteredIdsSet) {
           activeItems = activeItems.filter(it => nodeMatchesFilter(it));
         }
+        if (searchQ) {
+          activeItems = activeItems.filter(it => _nodeMatchesListSearch(it, searchQ));
+        }
 
         // Ordenación de activos: Pinned arriba primero, luego por criterio elegido
         activeItems.sort((a, b) => {
@@ -994,8 +1032,13 @@
 
         const container = document.getElementById('listItemsTree');
         if (activeItems.length === 0) {
-          container.innerHTML = `<div class="py-5 px-3 text-center space-y-2"><span class="text-slate-400 text-[11px] block">No hay tareas o elementos activos en esta lista.</span><button type="button" onclick="const el=document.getElementById('newListItemInput'); if(el){el.focus();}" class="px-3 py-1.5 rounded-xl bg-theme-soft border border-theme text-theme-main text-[11px] font-bold hover:opacity-90 transition cursor-pointer">+ Añadir primer elemento</button></div>`;
+          container.innerHTML = searchQ
+            ? `<div class="py-5 px-3 text-center space-y-2"><span class="text-stone-400 text-[11px] block">Sin resultados para "${escapeHtml(rawSearch.trim())}".</span><button type="button" onclick="app.clearListSearch()" class="px-3 py-1.5 rounded-xl bg-theme-soft border border-theme text-theme-main text-[11px] font-bold hover:opacity-90 transition cursor-pointer">Limpiar búsqueda</button></div>`
+            : `<div class="py-5 px-3 text-center space-y-2"><span class="text-slate-400 text-[11px] block">No hay tareas o elementos activos en esta lista.</span><button type="button" onclick="const el=document.getElementById('newListItemInput'); if(el){el.focus();}" class="px-3 py-1.5 rounded-xl bg-theme-soft border border-theme text-theme-main text-[11px] font-bold hover:opacity-90 transition cursor-pointer">+ Añadir primer elemento</button></div>`;
         } else {
+          const normFn = (typeof normalizeSearchText === 'function')
+            ? normalizeSearchText
+            : (s) => String(s || '').toLowerCase();
           container.innerHTML = activeItems.map((item, idx) => {
             visibleListItemIds.push(item.id);
             const isSelected = selectedListItemIds.has(item.id);
@@ -1003,6 +1046,8 @@
             const isPinned = !!item.pinned;
             const isContainer = !!item.isContainer;
             const pinClass = isPinned ? 'border-l-4 border-theme-warning bg-theme-warning-soft' : '';
+            const selfDirectMatch = searchQ ? normFn(`${item.title || ''} ${item.note || ''}`).includes(searchQ) : false;
+            const childSearchQ = (searchQ && !selfDirectMatch) ? searchQ : '';
 
             // Renderizado de Carpeta / Paquete Permanente
             if (isContainer) {
@@ -1012,13 +1057,13 @@
               const doneSubs = stats.done;
               const allDone = totalSubs > 0 && doneSubs === totalSubs;
               const subPct = stats.pct;
-              const isCollapsed = !!item.collapsed;
+              const isCollapsed = searchQ ? false : !!item.collapsed;
 
               return `
                 <div id="list-item-${item.id}" data-item-id="${item.id}" draggable="true" ondragstart="app.handleListDragStart(event, '${cat}', '${item.id}')" ondragend="app.handleListDragEnd(event)" ondragover="app.handleListDragOver(event, '${cat}', '${item.id}')" ondragleave="app.handleListDragLeave(event)" ondrop="app.handleListDrop(event, '${cat}', '${item.id}')" ontouchstart="app.handleListTouchStart(event, '${cat}', '${item.id}')" ontouchmove="app.handleListTouchMove(event)" ontouchend="app.handleListTouchEnd(event)" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${item.id}'); return false;" onclick="if(event.target.tagName !== 'BUTTON' && event.target.tagName !== 'INPUT' && (event.ctrlKey || event.metaKey || event.shiftKey || app.isSelectionModeActive())) { app.handleItemCheckboxToggle('${item.id}', event); }" class="p-2.5 rounded-xl subpanel-bg border ${pinClass} space-y-2 text-xs shadow-sm draggable-card cursor-pointer ${selectClass}">
                   <!-- Cabecera de la Carpeta Permanente (Título Máxima Prioridad + •••) -->
-                  <div class="flex items-center justify-between gap-2 border-b border-stone-200/70 dark:border-slate-800/80 pb-1.5">
-                    <div class="flex items-center gap-1.5 flex-1 min-w-0">
+                  <div class="flex items-center justify-between gap-1.5 border-b border-stone-200/70 dark:border-slate-800/80 pb-1.5">
+                    <div class="flex items-center gap-1.5 flex-1 min-w-0 pr-1">
                       <label class="cursor-pointer flex items-center pr-0.5 shrink-0 ${selectionModeActive || selectedListItemIds.size > 0 ? '' : 'hidden'}" onclick="event.stopPropagation()">
                         <input type="checkbox" ${isSelected ? 'checked' : ''} onchange="app.handleItemCheckboxToggle('${item.id}', event)" class="rounded accent-theme-main w-3.5 h-3.5 cursor-pointer">
                       </label>
@@ -1030,15 +1075,16 @@
                       <span class="cursor-pointer text-theme-main shrink-0 flex items-center" onclick="app.toggleCollapseListNode('${cat}', '${item.id}')" title="Plegar/Desplegar">
                         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
                       </span>
-                      <div class="flex-1 min-w-0 flex flex-wrap items-center gap-1.5 cursor-pointer" onclick="app.toggleCollapseListNode('${cat}', '${item.id}')">
-                        <span class="font-extrabold text-stone-900 dark:text-white text-[13px] break-words">${escapeHtml(item.title)}</span>
+                      <div class="flex-1 min-w-0 flex flex-wrap items-center gap-1 cursor-pointer" onclick="app.toggleCollapseListNode('${cat}', '${item.id}')">
+                        <span ondblclick="event.stopPropagation(); app.startInlineRenameListNode(event, '${cat}', '${item.id}')" title="Doble clic para renombrar" class="font-extrabold text-stone-900 dark:text-white text-[13px] break-words min-w-0">${escapeHtml(item.title)}</span>
                         ${isPinned ? `<span class="inline-flex items-center text-theme-warning shrink-0" title="Nota fijada"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg></span>` : ''}
                         ${(item.date || item.time) ? getUrgencyBadge(item.date, item.time, allDone) : ''}
                       </div>
                     </div>
                     <!-- Acciones Carpeta Descongestionadas con ••• -->
-                    <div class="flex items-center gap-1 shrink-0 opacity-80 hover:opacity-100 transition">
-                      <button type="button" onclick="app.openAddSubtaskModal('${cat}', '${item.id}')" class="px-2 py-0.5 rounded-lg bg-theme-soft hover:bg-theme-main hover:text-white border border-theme text-theme-main font-bold text-[10px] transition" title="Añadir subnota o entrega a este paquete">+ Subnota</button>
+                    <div class="flex items-center gap-0.5 sm:gap-1 shrink-0 opacity-85 hover:opacity-100 transition">
+                      <button type="button" onclick="event.stopPropagation(); app.openFocusForTask('${cat}', '${item.id}')" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-500 dark:text-slate-300 hover:text-theme-main flex items-center justify-center transition shadow-xs" title="Abrir paquete en Modo Enfoque"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg></button>
+                      <button type="button" onclick="app.openAddSubtaskModal('${cat}', '${item.id}')" class="px-1.5 sm:px-2 py-0.5 rounded-lg bg-theme-soft hover:bg-theme-main hover:text-white border border-theme text-theme-main font-bold text-[9.5px] sm:text-[10px] transition flex items-center gap-0.5" title="Añadir subnota o entrega a este paquete"><span>+</span><span class="hidden sm:inline"> Subnota</span><span class="sm:hidden"> Sub</span></button>
                       <button type="button" onclick="app.openItemActionsMenu(event, '${cat}', '${item.id}')" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${item.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
                     </div>
                   </div>
@@ -1062,7 +1108,7 @@
                   ` : ''}
 
                   <!-- Subtareas / Entregas dentro del Paquete (Recursivo si no está plegado) -->
-                  ${totalSubs > 0 && !isCollapsed ? renderSubnotesTree(children, cat, 1) : ''}
+                  ${totalSubs > 0 && !isCollapsed ? renderSubnotesTree(children, cat, 1, childSearchQ) : ''}
                 </div>
               `;
             }
@@ -1071,8 +1117,10 @@
             const children = Array.isArray(item.children) ? item.children : [];
             const stats = countTreeStats(children);
             const hasChildren = stats.total > 0;
-            const isCollapsed = !!item.collapsed;
+            const isCollapsed = searchQ ? false : !!item.collapsed;
             const allDone = hasChildren && stats.total > 0 && stats.done === stats.total;
+            const isItemDone = Boolean(item.done || item.status === 'done' || item.status === 'completed');
+            const popCls = (typeof window !== 'undefined' && window._ccJustCheckedListId === item.id && isItemDone) ? 'cc-check-pop' : '';
 
             return `
               <div id="list-item-${item.id}" data-item-id="${item.id}" draggable="true" ondragstart="app.handleListDragStart(event, '${cat}', '${item.id}')" ondragend="app.handleListDragEnd(event)" ondragover="app.handleListDragOver(event, '${cat}', '${item.id}')" ondragleave="app.handleListDragLeave(event)" ondrop="app.handleListDrop(event, '${cat}', '${item.id}')" ontouchstart="app.handleListTouchStart(event, '${cat}', '${item.id}')" ontouchmove="app.handleListTouchMove(event)" ontouchend="app.handleListTouchEnd(event)" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${item.id}'); return false;" onclick="if(event.target.tagName !== 'BUTTON' && event.target.tagName !== 'INPUT' && (event.ctrlKey || event.metaKey || event.shiftKey || app.isSelectionModeActive())) { app.handleItemCheckboxToggle('${item.id}', event); }" class="p-2.5 rounded-xl subpanel-bg border ${pinClass} space-y-2 text-xs transition shadow-sm draggable-card cursor-pointer ${selectClass}">
@@ -1086,14 +1134,14 @@
                         ${isCollapsed ? '▶' : '▼'}
                       </button>
                     ` : ''}
-                    <button type="button" onclick="app.toggleListItemStatus('${cat}', '${item.id}')" class="w-4 h-4 rounded-md flex items-center justify-center border transition shrink-0 mt-0.5 ${item.done || item.status === 'done' ? 'bg-theme-main border-theme-main text-white' : 'border-stone-400 dark:border-slate-600 hover:border-theme-main'}" title="${item.done || item.status === 'done' ? 'Marcar pendiente' : 'Marcar completado'}">
-                      ${item.done || item.status === 'done' ? '<svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
+                    <button type="button" onclick="app.toggleListItemStatus('${cat}', '${item.id}')" class="w-4 h-4 rounded-md flex items-center justify-center border transition shrink-0 mt-0.5 ${popCls} ${isItemDone ? 'bg-theme-main border-theme-main text-white' : 'border-stone-400 dark:border-slate-600 hover:border-theme-main'}" title="${isItemDone ? 'Marcar pendiente' : 'Marcar completado'}">
+                      ${isItemDone ? '<svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
                     </button>
                     <div class="flex-1 min-w-0">
                       <div class="flex flex-wrap items-center gap-1.5">
-                        <span class="font-bold text-stone-900 dark:text-white break-words">${escapeHtml(item.title)}</span>
+                        <span ondblclick="event.stopPropagation(); app.startInlineRenameListNode(event, '${cat}', '${item.id}')" title="Doble clic para renombrar" class="font-bold text-stone-900 dark:text-white break-words">${escapeHtml(item.title)}</span>
                         ${isPinned ? `<span class="inline-flex items-center text-theme-warning shrink-0" title="Nota fijada"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg></span>` : ''}
-                        ${(item.date || item.time) ? getUrgencyBadge(item.date, item.time, item.done || item.status === 'done') : ''}
+                        ${(item.date || item.time) ? getUrgencyBadge(item.date, item.time, isItemDone) : ''}
                         ${hasChildren ? `
                           <button type="button" onclick="app.toggleCollapseListNode('${cat}', '${item.id}')" class="text-[9px] px-1.5 py-0.2 rounded-full font-mono ${allDone ? 'bg-theme-accent text-white' : (isCollapsed ? 'bg-theme-warning-soft text-theme-warning dark:text-theme-warning border border-theme-warning' : 'bg-theme-soft text-theme-main border border-theme')} font-bold hover:scale-105 transition" title="${isCollapsed ? 'Plegado. Clic para desplegar' : 'Desplegado. Clic para plegar'}">
                             ${isCollapsed ? '▶ ' : ''}${stats.done}/${stats.total}
@@ -1104,14 +1152,15 @@
                     </div>
                   </div>
                   <!-- Acciones Tarea con ••• -->
-                  <div class="flex items-center gap-1 shrink-0 opacity-80 hover:opacity-100 transition">
-                    <button type="button" onclick="app.openAddSubtaskModal('${cat}', '${item.id}')" class="px-1.5 py-0.5 rounded-lg bg-theme-soft hover:bg-theme-main hover:text-white border border-theme text-theme-main font-semibold text-[10px] flex items-center gap-0.5 transition" title="Añadir subnota"><span>+</span> Subnota</button>
+                  <div class="flex items-center gap-0.5 sm:gap-1 shrink-0 opacity-85 hover:opacity-100 transition">
+                    ${!isItemDone ? `<button type="button" onclick="event.stopPropagation(); app.openFocusForTask('${cat}', '${item.id}')" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-500 dark:text-slate-300 hover:text-theme-main flex items-center justify-center transition shadow-xs" title="Abrir en Modo Enfoque"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg></button>` : ''}
+                    <button type="button" onclick="app.openAddSubtaskModal('${cat}', '${item.id}')" class="px-1.5 py-0.5 rounded-lg bg-theme-soft hover:bg-theme-main hover:text-white border border-theme text-theme-main font-semibold text-[9.5px] sm:text-[10px] flex items-center gap-0.5 transition" title="Añadir subnota"><span>+</span><span class="hidden sm:inline"> Subnota</span><span class="sm:hidden"> Sub</span></button>
                     <button type="button" onclick="app.openItemActionsMenu(event, '${cat}', '${item.id}')" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${item.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
                   </div>
                 </div>
 
                 <!-- Subnotas dentro del Item (Recursivo si no está plegado) -->
-                ${hasChildren && !isCollapsed ? renderSubnotesTree(children, cat, 1) : ''}
+                ${hasChildren && !isCollapsed ? renderSubnotesTree(children, cat, 1, childSearchQ) : ''}
               </div>
             `;
           }).join('');

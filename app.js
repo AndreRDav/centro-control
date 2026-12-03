@@ -1725,6 +1725,91 @@
       }
 
 
+      function normalizeSearchText(str) {
+        return String(str || '')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .trim();
+      }
+      window.normalizeSearchText = normalizeSearchText;
+
+      function isListNodeDone(node) {
+        return Boolean(node && (node.done === true || node.status === 'done' || node.status === 'completed'));
+      }
+
+      function getNodeObjectPath(nodes, targetId, currentPath = []) {
+        if (!Array.isArray(nodes) || !targetId) return null;
+        for (const node of nodes) {
+          if (!node) continue;
+          const nextPath = [...currentPath, { id: node.id, title: node.title || 'Sin título', node }];
+          if (node.id === targetId) return nextPath;
+          if (Array.isArray(node.children) && node.children.length > 0) {
+            const found = getNodeObjectPath(node.children, targetId, nextPath);
+            if (found) return found;
+          }
+        }
+        return null;
+      }
+      window.getNodeObjectPath = getNodeObjectPath;
+
+      function nodeHasPendingWork(node) {
+        if (!node || node.archived) return false;
+        if (!isListNodeDone(node)) return true;
+        return Array.isArray(node.children) && node.children.some(nodeHasPendingWork);
+      }
+
+      function flattenFocusTaskTree(catFilter = 'all', query = '') {
+        const cats = (catFilter && catFilter !== 'all') ? [catFilter] : ['entregas', 'objetivos', 'notas', 'compras'];
+        const qNorm = normalizeSearchText(query);
+        const results = [];
+        const listsObj = (typeof state !== 'undefined' && state && state.lists) ? state.lists : {};
+
+        cats.forEach(cat => {
+          const arr = Array.isArray(listsObj[cat]) ? listsObj[cat] : [];
+          function walk(nodes, depth, pathTitles, pathIds) {
+            nodes.forEach(node => {
+              if (!node || node.archived) return;
+              const hasPending = nodeHasPendingWork(node);
+              if (!hasPending) return;
+              const title = node.title || 'Tarea';
+              const nextTitles = [...pathTitles, title];
+              const nextIds = [...pathIds, node.id];
+              const children = Array.isArray(node.children) ? node.children : [];
+              const stats = (typeof countTreeStats === 'function')
+                ? countTreeStats(children)
+                : { total: children.length, done: children.filter(isListNodeDone).length };
+              const matches = !qNorm
+                || normalizeSearchText(title).includes(qNorm)
+                || normalizeSearchText(nextTitles.join(' ')).includes(qNorm);
+
+              if (matches) {
+                results.push({
+                  cat,
+                  id: node.id,
+                  title,
+                  depth,
+                  pathTitles: nextTitles,
+                  pathIds: nextIds,
+                  isContainer: Boolean(node.isContainer),
+                  isDone: isListNodeDone(node),
+                  date: node.date || '',
+                  time: node.time || '',
+                  stats,
+                  node
+                });
+              }
+              if (children.length > 0) {
+                walk(children, depth + 1, nextTitles, nextIds);
+              }
+            });
+          }
+          walk(arr, 0, [], []);
+        });
+        return results;
+      }
+      window.flattenFocusTaskTree = flattenFocusTaskTree;
+
       function renderPomodoroUI() {
         const p = state.pomo;
         const mins = Math.floor(p.timeLeft / 60);
@@ -1736,13 +1821,22 @@
         const zenTimer = document.getElementById('zenTimerDisplay');
         if (zenTimer && !zenTimer.querySelector('input')) zenTimer.textContent = timeStr;
 
-        const effectiveHrs = (p.effectiveSeconds / 3600).toFixed(2);
-        const effectiveMins = Math.floor(p.effectiveSeconds / 60);
-        const effStr = `${effectiveMins}m (${effectiveHrs}h)`;
+        const effStr = (typeof formatHoursToHMin === 'function')
+          ? formatHoursToHMin((p.effectiveSeconds || 0) / 3600, true)
+          : `${Math.floor((p.effectiveSeconds || 0) / 60)}m`;
         const elEff = document.getElementById('pomoEffectiveDisplay');
         if (elEff && !elEff.querySelector('input')) elEff.textContent = effStr;
         const zenEff = document.getElementById('zenEffectiveTime');
         if (zenEff && !zenEff.querySelector('input')) zenEff.textContent = effStr;
+        const commitBadge = document.getElementById('zenCommitBadge');
+        if (commitBadge) {
+          if ((p.effectiveSeconds || 0) >= 60) {
+            commitBadge.textContent = `+${effStr}`;
+            commitBadge.classList.remove('hidden');
+          } else {
+            commitBadge.classList.add('hidden');
+          }
+        }
 
         const phaseText = p.phase === 'work' ? 'ENFOQUE' : 'DESCANSO';
         const elPhase = document.getElementById('pomoPhasePill');
@@ -1753,8 +1847,14 @@
         const playText = p.isRunning ? 'Pausar' : 'Iniciar';
         const elPlay = document.getElementById('pomoMainBtn');
         if (elPlay) elPlay.textContent = playText;
-        const zenPlay = document.getElementById('zenPlayBtn');
-        if (zenPlay) zenPlay.textContent = `${playText} (Espacio)`;
+        const zenPlayLabel = document.getElementById('zenPlayBtnLabel');
+        if (zenPlayLabel) zenPlayLabel.textContent = `${playText} (Espacio)`;
+        const zenPlayIcon = document.getElementById('zenPlayBtnIcon');
+        if (zenPlayIcon) {
+          zenPlayIcon.innerHTML = p.isRunning
+            ? '<svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>'
+            : '<svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>';
+        }
 
         const mobQuickTime = document.getElementById('mobileQuickPomoTime');
         if (mobQuickTime) mobQuickTime.textContent = timeStr;
@@ -1768,68 +1868,41 @@
         const zenSub = document.getElementById('zenSubjectSelect');
         if (zenSub) zenSub.innerHTML = subHtml;
 
+        // Sincronizar selector del dock con árbol multinivel y actualizar Escenario de Foco (memoizado)
         const dockTaskSel = document.getElementById('dockPomoTaskSelect');
-        const focusTaskSel = document.getElementById('focusStageTaskSelect');
-        if (dockTaskSel || focusTaskSel) {
-          const pendingTasks = [];
-          ['entregas', 'objetivos', 'notas'].forEach(listKey => {
-            const arr = (state.lists && Array.isArray(state.lists[listKey])) ? state.lists[listKey] : [];
-            arr.forEach(it => {
-              if (it && it.status !== 'completed' && !it.archived) {
-                pendingTasks.push({ listKey, id: it.id, title: it.title || 'Tarea', item: it });
-              }
-            });
-          });
-          const curVal = (p.linkedTaskList && p.linkedTaskId) ? `${p.linkedTaskList}:${p.linkedTaskId}` : '';
-          const optHtml = `<option value="">Sin tarea vinculada</option>` + pendingTasks.map(t => {
-            const val = `${t.listKey}:${t.id}`;
-            return `<option value="${escapeHtml(val)}" ${val === curVal ? 'selected' : ''}>${escapeHtml(t.title)}</option>`;
+        const allFocusTasks = flattenFocusTaskTree('all', '');
+        const curVal = (p.linkedTaskList && p.linkedTaskId) ? `${p.linkedTaskList}:${p.linkedTaskId}` : '';
+        if (dockTaskSel) {
+          const optHtml = `<option value="">Sin tarea vinculada</option>` + allFocusTasks.map(t => {
+            const val = `${t.cat}:${t.id}`;
+            const indent = t.depth > 0 ? `${'\u00A0\u00A0'.repeat(Math.min(3, t.depth))}└─ ` : '';
+            return `<option value="${escapeHtml(val)}" ${val === curVal ? 'selected' : ''}>${indent}${escapeHtml(t.title)}</option>`;
           }).join('');
-          if (dockTaskSel) dockTaskSel.innerHTML = optHtml;
-          if (focusTaskSel) focusTaskSel.innerHTML = optHtml;
+          if (dockTaskSel.innerHTML !== optHtml) dockTaskSel.innerHTML = optHtml;
+        }
+        const activeEntry = allFocusTasks.find(t => `${t.cat}:${t.id}` === curVal);
+        const doneBtn = document.getElementById('dockPomoCompleteTaskBtn');
+        if (doneBtn) doneBtn.classList.toggle('hidden', !activeEntry);
 
-          const activeEntry = pendingTasks.find(t => `${t.listKey}:${t.id}` === curVal);
-          const doneBtn = document.getElementById('dockPomoCompleteTaskBtn');
-          const stageDoneBtn = document.getElementById('focusStageCompleteTaskBtn');
-          if (doneBtn) doneBtn.classList.toggle('hidden', !activeEntry);
-          if (stageDoneBtn) stageDoneBtn.classList.toggle('hidden', !activeEntry);
+        if (typeof app !== 'undefined' && typeof app.renderFocusStageTaskPanel === 'function') {
+          app.renderFocusStageTaskPanel(false);
+        }
 
-          // Render detalle + subtareas interactivas en Escenario de Foco
-          const detailBox = document.getElementById('focusStageTaskDetail');
-          const addSubRow = document.getElementById('focusStageAddSubtaskRow');
-          if (detailBox) {
-            if (!activeEntry) {
-              detailBox.innerHTML = `<p class="text-[11px] text-stone-400 dark:text-slate-500 italic">Elige una tarea o entrega arriba para fijarla como objetivo de este bloque y tachar pasos sin salir del enfoque.</p>`;
-              if (addSubRow) addSubRow.classList.add('hidden');
-            } else {
-              const it = activeEntry.item;
-              const children = Array.isArray(it.children) ? it.children : [];
-              const doneKids = children.filter(c => c && c.status === 'completed').length;
-              detailBox.innerHTML = `
-                <div class="space-y-2">
-                  <div>
-                    <div class="font-bold text-sm text-stone-900 dark:text-white leading-snug">${escapeHtml(it.title)}</div>
-                    ${it.note ? `<p class="text-[11px] text-stone-500 dark:text-slate-400 mt-0.5">${escapeHtml(it.note)}</p>` : ''}
-                    ${it.date ? `<span class="inline-block mt-1 px-2 py-0.5 rounded-full bg-theme-soft text-theme-main font-mono text-[10px] font-bold">Fecha: ${escapeHtml(it.date)}</span>` : ''}
-                  </div>
-                  <div class="pt-2 border-t border-theme/15 space-y-1.5">
-                    <div class="flex items-center justify-between text-[10px] font-mono text-stone-500 dark:text-slate-400">
-                      <span class="uppercase font-bold">Subtareas / Pasos</span>
-                      <span>${doneKids}/${children.length}</span>
-                    </div>
-                    ${children.length === 0
-                      ? `<p class="text-[10.5px] text-stone-400 italic">Sin pasos todavía. Añade uno abajo para dividir la sesión.</p>`
-                      : `<div class="space-y-1 max-h-44 overflow-y-auto pr-1">${children.map(ch => {
-                          const isDone = ch.status === 'completed';
-                          return `<button type="button" onclick="app.toggleFocusSubtask('${escapeHtml(ch.id)}')" class="w-full px-2.5 py-1.5 rounded-lg border text-left text-[11px] flex items-center gap-2 transition cursor-pointer ${isDone ? 'bg-theme-positive-soft border-theme-positive/40 text-theme-positive line-through opacity-80' : 'panel-bg border-theme/20 text-stone-800 dark:text-slate-200 hover:border-theme-main'}"><span class="font-mono text-[10px] font-bold shrink-0">${isDone ? '✓' : '○'}</span><span class="truncate">${escapeHtml(ch.title || 'Paso')}</span></button>`;
-                        }).join('')}</div>`
-                    }
-                  </div>
-                </div>
-              `;
-              if (addSubRow) addSubRow.classList.remove('hidden');
-            }
-          }
+        // Resaltar pill de duración unificada activa en Escenario de Foco
+        const durBar = document.getElementById('zenUnifiedDurationBar');
+        if (durBar) {
+          durBar.querySelectorAll('[data-zen-preset], [data-zen-min]').forEach(btn => {
+            const bPre = btn.getAttribute('data-zen-preset');
+            const bMin = btn.getAttribute('data-zen-min');
+            let isAct = false;
+            if (bPre === '25-5' && p.preset === '25-5') isAct = true;
+            else if (bPre === '50-10' && p.preset === '50-10') isAct = true;
+            else if (bMin && p.preset === 'free' && Number(bMin) === Number(p.studyMin)) isAct = true;
+            else if (bPre === 'free' && p.preset === 'free' && ![15, 45, 60].includes(Number(p.studyMin))) isAct = true;
+            btn.className = isAct
+              ? 'px-2.5 py-1 rounded-xl bg-theme-main text-white border border-theme-main font-mono font-bold text-[11px] shadow-xs transition cursor-pointer'
+              : 'px-2.5 py-1 rounded-xl subpanel-bg border hover:border-theme-main font-mono font-bold text-[11px] text-stone-700 dark:text-slate-200 transition cursor-pointer';
+          });
         }
 
         // Actualizar Anillo SVG del Escenario de Foco
@@ -3429,9 +3502,9 @@
         const styleClass = borderColors[normType] || borderColors.info;
 
         const toast = document.createElement('div');
-        toast.className = `p-3 rounded-2xl border shadow-2xl backdrop-blur-md flex items-center gap-2.5 text-xs font-semibold transition-all duration-300 pointer-events-auto cursor-pointer transform translate-y-2 opacity-0 ${styleClass}`;
+        toast.className = `toast-card relative overflow-hidden p-3 pb-3.5 rounded-2xl border shadow-2xl backdrop-blur-md flex items-center gap-2.5 text-xs font-semibold transition-all duration-300 pointer-events-auto cursor-pointer transform translate-y-2 opacity-0 ${styleClass}`;
         const hasAction = options && typeof options.onAction === 'function' && options.actionLabel;
-        toast.innerHTML = `<span class="shrink-0 flex items-center">${icon}</span><span class="flex-1 leading-snug">${message}</span>${hasAction ? `<button type="button" class="toast-action-btn px-2 py-0.5 rounded-lg bg-theme-main text-white text-[10px] font-bold shrink-0 hover:opacity-90 transition cursor-pointer">${escapeHtml(options.actionLabel)}</button>` : ''}`;
+        toast.innerHTML = `<span class="shrink-0 flex items-center">${icon}</span><span class="flex-1 leading-snug">${message}</span>${hasAction ? `<button type="button" class="toast-action-btn px-2 py-0.5 rounded-lg bg-theme-main text-white text-[10px] font-bold shrink-0 hover:opacity-90 transition cursor-pointer">${escapeHtml(options.actionLabel)}</button>` : ''}<span class="toast-progress-bar" style="animation-duration: ${Math.max(500, duration)}ms;"></span>`;
         if (hasAction) {
           const actBtn = toast.querySelector('.toast-action-btn');
           if (actBtn) {
@@ -3442,7 +3515,31 @@
             };
           }
         }
+        let dismissTimer = null;
+        let remainingMs = Math.max(500, duration);
+        let startTs = Date.now();
+        const scheduleDismiss = (ms) => {
+          if (dismissTimer) clearTimeout(dismissTimer);
+          startTs = Date.now();
+          dismissTimer = setTimeout(() => {
+            if (toast.parentNode) {
+              toast.classList.add('opacity-0', '-translate-y-2');
+              setTimeout(() => toast.remove(), 250);
+            }
+          }, ms);
+        };
+        toast.onmouseenter = () => {
+          if (dismissTimer) {
+            clearTimeout(dismissTimer);
+            dismissTimer = null;
+            remainingMs = Math.max(400, remainingMs - (Date.now() - startTs));
+          }
+        };
+        toast.onmouseleave = () => {
+          scheduleDismiss(remainingMs);
+        };
         toast.onclick = () => {
+          if (dismissTimer) clearTimeout(dismissTimer);
           toast.classList.add('opacity-0', 'translate-y-2');
           setTimeout(() => toast.remove(), 250);
         };
@@ -3451,13 +3548,7 @@
         requestAnimationFrame(() => {
           toast.classList.remove('opacity-0', 'translate-y-2');
         });
-
-        setTimeout(() => {
-          if (toast.parentNode) {
-            toast.classList.add('opacity-0', '-translate-y-2');
-            setTimeout(() => toast.remove(), 250);
-          }
-        }, duration);
+        scheduleDismiss(remainingMs);
       }
       window.renderSystemToast = renderSystemToast;
       window.showToast = renderSystemToast;
@@ -5967,17 +6058,294 @@
           }
         },
 
+        _focusPickerCat: 'all',
+        _focusPickerQuery: '',
+        _focusNextSuggestion: null,
+        _lastFocusPanelRenderKey: '',
+        _focusLastCheckedId: null,
+
+        toggleFocusTaskPicker(forceOpen = null) {
+          const dd = document.getElementById('focusTaskPickerDropdown');
+          if (!dd) return;
+          const willOpen = forceOpen !== null ? Boolean(forceOpen) : dd.classList.contains('hidden');
+          if (willOpen) {
+            this._focusPickerQuery = '';
+            const inp = document.getElementById('focusTaskSearchInput');
+            if (inp) inp.value = '';
+            this.setFocusPickerCategory(this._focusPickerCat || 'all');
+            dd.classList.remove('hidden');
+            this.renderFocusTaskPickerList();
+            setTimeout(() => { if (inp) inp.focus(); }, 30);
+          } else {
+            dd.classList.add('hidden');
+          }
+        },
+
+        closeFocusTaskPicker() {
+          const dd = document.getElementById('focusTaskPickerDropdown');
+          if (dd) dd.classList.add('hidden');
+        },
+
+        setFocusPickerCategory(cat) {
+          this._focusPickerCat = cat || 'all';
+          document.querySelectorAll('#focusTaskPickerCats [data-fp-cat]').forEach(btn => {
+            const act = btn.getAttribute('data-fp-cat') === this._focusPickerCat;
+            btn.className = act
+              ? 'px-2 py-0.5 rounded-lg font-bold bg-theme-main text-white cursor-pointer'
+              : 'px-2 py-0.5 rounded-lg font-semibold subpanel-bg text-stone-600 dark:text-slate-300 hover:border-theme-main cursor-pointer';
+          });
+          this.renderFocusTaskPickerList();
+        },
+
+        filterFocusTaskPicker(q) {
+          this._focusPickerQuery = String(q || '');
+          this.renderFocusTaskPickerList();
+        },
+
+        selectFocusTask(compositeVal) {
+          this.closeFocusTaskPicker();
+          this.linkPomoTask(compositeVal);
+        },
+
+        renderFocusTaskPickerList() {
+          const box = document.getElementById('focusTaskPickerList');
+          if (!box) return;
+          const p = state.pomo || {};
+          const curVal = (p.linkedTaskList && p.linkedTaskId) ? `${p.linkedTaskList}:${p.linkedTaskId}` : '';
+          const entries = flattenFocusTaskTree(this._focusPickerCat || 'all', this._focusPickerQuery || '');
+          const qActive = Boolean((this._focusPickerQuery || '').trim());
+          const catNames = { entregas: 'Entregas', objetivos: 'Objetivos', notas: 'Notas', compras: 'Compras' };
+
+          let html = `
+            <button type="button" onclick="app.selectFocusTask('')" class="w-full px-2.5 py-1.5 rounded-xl text-left text-[11px] font-semibold flex items-center justify-between transition cursor-pointer ${!curVal ? 'bg-theme-soft text-theme-main border border-theme/40' : 'text-stone-500 dark:text-slate-400 hover:bg-theme-soft/50'}">
+              <span>Sin tarea vinculada (Enfoque libre)</span>
+              ${!curVal ? '<span class="font-mono text-[10px] font-bold">Activa</span>' : ''}
+            </button>
+          `;
+
+          if (entries.length === 0) {
+            html += `<div class="py-4 text-center text-[11px] text-stone-400 italic">No hay tareas pendientes que coincidan.</div>`;
+          } else {
+            html += entries.map(ent => {
+              const val = `${ent.cat}:${ent.id}`;
+              const isSel = val === curVal;
+              const indentPx = qActive ? 8 : Math.min(3, ent.depth) * 14 + 8;
+              const hasParent = ent.pathTitles.length > 1;
+              const parentPath = hasParent ? ent.pathTitles.slice(0, -1).join(' › ') : (catNames[ent.cat] || ent.cat);
+              const badgeStr = (ent.stats && ent.stats.total > 0) ? `${ent.stats.done}/${ent.stats.total}` : '';
+              return `
+                <button type="button" onclick="app.selectFocusTask('${escapeHtml(val)}')" style="padding-left: ${indentPx}px" class="w-full pr-2.5 py-1.5 rounded-xl text-left flex items-center justify-between gap-2 transition cursor-pointer ${isSel ? 'bg-theme-main text-white shadow-2xs' : 'hover:bg-theme-soft/70 text-stone-800 dark:text-slate-100'}">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                      ${ent.depth > 0 && !qActive ? '<span class="opacity-50 font-mono text-[10px] shrink-0">└</span>' : ''}
+                      ${ent.isContainer ? '<svg class="w-3 h-3 shrink-0 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>' : ''}
+                      <span class="font-semibold text-[11.5px] truncate">${escapeHtml(ent.title)}</span>
+                    </div>
+                    <div class="text-[9.5px] font-mono truncate ${isSel ? 'text-white/80' : 'text-stone-400 dark:text-slate-400'}">${escapeHtml(parentPath)}</div>
+                  </div>
+                  ${badgeStr ? `<span class="px-1.5 py-0.5 rounded-md font-mono text-[9.5px] font-bold shrink-0 ${isSel ? 'bg-white/20 text-white' : 'subpanel-bg border text-theme-main'}">${badgeStr}</span>` : ''}
+                </button>
+              `;
+            }).join('');
+          }
+          box.innerHTML = html;
+        },
+
+        _renderFocusSubtaskBranch(children, cat, depth = 1) {
+          if (!Array.isArray(children) || children.length === 0) return '';
+          const indentClass = depth > 1 ? 'pl-3 ml-1.5 border-l border-theme/20' : '';
+          return `<div class="space-y-1 ${indentClass}">${children.map(ch => {
+            if (!ch || ch.archived) return '';
+            const isDone = isListNodeDone(ch);
+            const subKids = Array.isArray(ch.children) ? ch.children : [];
+            const popCls = (this._focusLastCheckedId === ch.id && isDone) ? 'cc-check-pop' : '';
+            const subStats = (subKids.length > 0 && typeof countTreeStats === 'function') ? countTreeStats(subKids) : null;
+            return `
+              <div class="space-y-1">
+                <div class="group px-2.5 py-1.5 rounded-xl border text-left text-[11px] flex items-center justify-between gap-2 transition ${isDone ? 'bg-theme-positive-soft/70 border-theme-positive/35 text-theme-positive opacity-85' : 'panel-bg border-theme/20 text-stone-800 dark:text-slate-200 hover:border-theme-main'}">
+                  <button type="button" onclick="app.toggleFocusSubtask('${escapeHtml(ch.id)}')" class="flex items-center gap-2 flex-1 min-w-0 text-left cursor-pointer">
+                    <span class="w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition ${popCls} ${isDone ? 'bg-theme-positive border-theme-positive text-white' : 'border-stone-400 dark:border-slate-600'}">
+                      ${isDone ? '<svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>' : ''}
+                    </span>
+                    <span class="truncate font-semibold ${isDone ? 'line-through' : ''}">${escapeHtml(ch.title || 'Paso')}</span>
+                    ${subStats ? `<span class="px-1.5 py-0.2 rounded-full font-mono text-[9px] font-bold subpanel-bg border text-theme-main shrink-0">${subStats.done}/${subStats.total}</span>` : ''}
+                  </button>
+                  ${!isDone ? `<button type="button" onclick="event.stopPropagation(); app.linkPomoTask('${escapeHtml(cat)}:${escapeHtml(ch.id)}')" class="px-2 py-0.5 rounded-lg subpanel-bg border border-theme/30 hover:border-theme-main hover:text-theme-main text-[9.5px] font-bold text-stone-600 dark:text-slate-300 opacity-85 hover:opacity-100 transition shrink-0 cursor-pointer" title="Hacer foco directo en este paso">Enfocar</button>` : ''}
+                </div>
+                ${subKids.length > 0 ? this._renderFocusSubtaskBranch(subKids, cat, depth + 1) : ''}
+              </div>
+            `;
+          }).join('')}</div>`;
+        },
+
+        renderFocusStageTaskPanel(force = false) {
+          const detailBox = document.getElementById('focusStageTaskDetail');
+          if (!detailBox) return;
+          const p = state.pomo || {};
+          const cat = p.linkedTaskList;
+          const taskId = p.linkedTaskId;
+          const nextSug = this._focusNextSuggestion;
+
+          let found = null;
+          let pathArr = [];
+          if (cat && taskId && state.lists && Array.isArray(state.lists[cat]) && typeof findNodeAndParentInTree === 'function') {
+            found = findNodeAndParentInTree(state.lists[cat], taskId);
+            if (found && found.node) {
+              pathArr = getNodeObjectPath(state.lists[cat], taskId) || [];
+            }
+          }
+
+          // Evitar reconstruir el DOM cada 1s del cronómetro si la tarea y sus pasos no cambiaron
+          const treeSig = found && found.node ? JSON.stringify({
+            t: found.node.title, n: found.node.note, d: found.node.date, s: found.node.status, dn: found.node.done, c: found.node.children
+          }) : 'empty';
+          const renderKey = `${cat || ''}:${taskId || ''}:${treeSig}:${nextSug ? nextSug.id : ''}:${this._focusLastCheckedId || ''}`;
+          if (!force && renderKey === this._lastFocusPanelRenderKey) return;
+          this._lastFocusPanelRenderKey = renderKey;
+
+          const trigTitle = document.getElementById('focusTaskPickerTriggerTitle');
+          const trigPath = document.getElementById('focusTaskPickerTriggerPath');
+          const stageDoneBtn = document.getElementById('focusStageCompleteTaskBtn');
+          const addSubRow = document.getElementById('focusStageAddSubtaskRow');
+          const nextPromptEl = document.getElementById('focusStageNextPrompt');
+
+          if (!found || !found.node) {
+            if (trigTitle) trigTitle.textContent = 'Elegir tarea, entrega o subtarea...';
+            if (trigPath) { trigPath.textContent = ''; trigPath.classList.add('hidden'); }
+            if (stageDoneBtn) stageDoneBtn.classList.add('hidden');
+            if (addSubRow) addSubRow.classList.add('hidden');
+            detailBox.innerHTML = `
+              <div class="flex-1 flex flex-col items-center justify-center text-center p-4 space-y-2.5">
+                <div class="w-9 h-9 rounded-full bg-theme-soft text-theme-main flex items-center justify-center">
+                  <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                </div>
+                <p class="text-[11.5px] text-stone-500 dark:text-slate-400 max-w-xs leading-relaxed">Elige arriba una tarea, carpeta o subtarea específica para trabajarla paso a paso sin distracciones.</p>
+                <button type="button" onclick="app.toggleFocusTaskPicker(true)" class="px-3 py-1.5 rounded-xl bg-theme-soft border border-theme/40 text-theme-main font-bold text-[11px] hover:opacity-90 transition cursor-pointer">Explorar tareas y subtareas</button>
+              </div>
+            `;
+          } else {
+            const it = found.node;
+            const ancestors = pathArr.length > 1 ? pathArr.slice(0, -1) : [];
+            if (trigTitle) trigTitle.textContent = it.title || 'Tarea';
+            if (trigPath) {
+              if (ancestors.length > 0) {
+                trigPath.textContent = ancestors.map(a => a.title).join(' › ');
+                trigPath.classList.remove('hidden');
+              } else {
+                trigPath.textContent = '';
+                trigPath.classList.add('hidden');
+              }
+            }
+            if (stageDoneBtn) stageDoneBtn.classList.toggle('hidden', Boolean(it.isContainer));
+            if (addSubRow) addSubRow.classList.remove('hidden');
+
+            const children = Array.isArray(it.children) ? it.children : [];
+            const stats = (typeof countTreeStats === 'function')
+              ? countTreeStats(children)
+              : { total: children.length, done: children.filter(isListNodeDone).length, pct: children.length ? Math.round((children.filter(isListNodeDone).length / children.length) * 100) : 0 };
+
+            const breadcrumbHtml = ancestors.length > 0 ? `
+              <div id="focusStageBreadcrumb" class="flex flex-wrap items-center gap-1 text-[10px] font-mono text-stone-500 dark:text-slate-400 pb-1">
+                ${ancestors.map(a => `
+                  <button type="button" onclick="app.linkPomoTask('${escapeHtml(cat)}:${escapeHtml(a.id)}')" class="hover:text-theme-main hover:underline truncate max-w-[140px] cursor-pointer">${escapeHtml(a.title)}</button>
+                  <span class="opacity-50">›</span>
+                `).join('')}
+                <span class="font-bold text-theme-main truncate max-w-[160px]">${escapeHtml(it.title)}</span>
+              </div>
+            ` : '';
+
+            const urgencyBadge = (it.date && typeof getUrgencyBadge === 'function') ? getUrgencyBadge(it.date, it.time, isListNodeDone(it)) : '';
+
+            detailBox.innerHTML = `
+              <div class="shrink-0 space-y-1.5 pb-2 border-b border-theme/15">
+                ${breadcrumbHtml}
+                <div class="flex items-start justify-between gap-2">
+                  <div class="font-bold text-sm text-stone-900 dark:text-white leading-snug break-words">${escapeHtml(it.title)}</div>
+                  ${urgencyBadge}
+                </div>
+                ${it.note ? `<p class="text-[11px] text-stone-500 dark:text-slate-400 leading-snug">${escapeHtml(it.note)}</p>` : ''}
+                ${stats.total > 0 ? `
+                  <div class="space-y-1 pt-0.5">
+                    <div class="flex items-center justify-between text-[10px] font-mono text-stone-500 dark:text-slate-400">
+                      <span class="uppercase font-bold">Progreso de pasos</span>
+                      <span class="font-bold text-theme-main">${stats.done}/${stats.total} (${stats.pct}%)</span>
+                    </div>
+                    <div class="h-1.5 w-full bg-stone-200 dark:bg-slate-900 rounded-full overflow-hidden border border-theme/15">
+                      <div style="width: ${stats.pct}%" class="h-full bg-theme-main transition-all duration-300"></div>
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+              <div class="flex-1 min-h-0 overflow-y-auto pt-2 pr-1">
+                ${children.length === 0
+                  ? `<p class="text-[11px] text-stone-400 dark:text-slate-500 italic py-2">Sin pasos todavía. Añade subtareas abajo para dividir este bloque en pasos concretos.</p>`
+                  : this._renderFocusSubtaskBranch(children, cat, 1)
+                }
+              </div>
+            `;
+          }
+
+          if (nextPromptEl) {
+            if (nextSug && nextSug.id && (!found || !found.node)) {
+              nextPromptEl.innerHTML = `
+                <div class="min-w-0">
+                  <span class="text-[9.5px] font-mono font-bold uppercase text-theme-positive block">Siguiente pendiente</span>
+                  <span class="text-[11px] font-bold text-stone-800 dark:text-slate-100 truncate block">${escapeHtml(nextSug.title)}</span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" onclick="app.acceptFocusNextSuggestion()" class="px-2.5 py-1 rounded-lg bg-theme-main text-white font-bold text-[10.5px] cursor-pointer hover:opacity-90">Enfocar siguiente</button>
+                  <button type="button" onclick="app.dismissFocusNextSuggestion()" class="px-1.5 py-1 rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-white text-xs cursor-pointer">✕</button>
+                </div>
+              `;
+              nextPromptEl.classList.remove('hidden');
+            } else {
+              nextPromptEl.classList.add('hidden');
+            }
+          }
+        },
+
+        acceptFocusNextSuggestion() {
+          const sug = this._focusNextSuggestion;
+          this._focusNextSuggestion = null;
+          this._lastFocusPanelRenderKey = '';
+          if (sug && sug.cat && sug.id) {
+            this.linkPomoTask(`${sug.cat}:${sug.id}`);
+          } else {
+            this.renderFocusStageTaskPanel(true);
+          }
+        },
+
+        dismissFocusNextSuggestion() {
+          this._focusNextSuggestion = null;
+          this.renderFocusStageTaskPanel(true);
+        },
+
         toggleFocusSubtask(subId) {
           const p = state.pomo;
-          if (!p || !p.linkedTaskList || !p.linkedTaskId) return;
-          const arr = state.lists && state.lists[p.linkedTaskList];
-          const parent = Array.isArray(arr) ? arr.find(it => it && it.id === p.linkedTaskId) : null;
-          if (!parent || !Array.isArray(parent.children)) return;
-          const child = parent.children.find(c => c && c.id === subId);
-          if (!child) return;
-          child.status = child.status === 'completed' ? 'pending' : 'completed';
+          if (!p || !p.linkedTaskList || !subId) return;
+          const listArr = state.lists && state.lists[p.linkedTaskList];
+          if (!Array.isArray(listArr) || typeof findNodeAndParentInTree !== 'function') return;
+          const found = findNodeAndParentInTree(listArr, subId);
+          if (!found || !found.node) return;
+          if (typeof pushUndo === 'function') pushUndo('Cambiar paso en Enfoque');
+          if (typeof triggerHaptic === 'function') triggerHaptic('light');
+          const node = found.node;
+          const newDone = !isListNodeDone(node);
+          node.done = newDone;
+          node.status = newDone ? 'done' : 'pending';
+          if (newDone) node.completedAt = Date.now();
+          if (typeof setChildrenStatusCascade === 'function') setChildrenStatusCascade(node, newDone);
+          if (typeof updateParentsStatusCascade === 'function') updateParentsStatusCascade(listArr, subId);
+
+          this._focusLastCheckedId = newDone ? node.id : null;
+          if (newDone) {
+            setTimeout(() => { if (this._focusLastCheckedId === node.id) this._focusLastCheckedId = null; }, 450);
+          }
+          this.renderFocusStageTaskPanel(true);
           renderPomodoroUI();
           if (typeof renderListsTree === 'function') renderListsTree();
+          if (typeof renderMilestoneWidget === 'function') renderMilestoneWidget();
+          if (typeof renderHeaderAndKPIs === 'function') renderHeaderAndKPIs();
           saveState();
         },
 
@@ -5986,17 +6354,22 @@
           const title = (inp?.value || '').trim();
           const p = state.pomo;
           if (!title || !p || !p.linkedTaskList || !p.linkedTaskId) return;
-          const arr = state.lists && state.lists[p.linkedTaskList];
-          const parent = Array.isArray(arr) ? arr.find(it => it && it.id === p.linkedTaskId) : null;
-          if (!parent) return;
+          const listArr = state.lists && state.lists[p.linkedTaskList];
+          if (!Array.isArray(listArr) || typeof findNodeAndParentInTree !== 'function') return;
+          const found = findNodeAndParentInTree(listArr, p.linkedTaskId);
+          if (!found || !found.node) return;
+          if (typeof pushUndo === 'function') pushUndo('Añadir paso en Enfoque');
+          const parent = found.node;
           if (!Array.isArray(parent.children)) parent.children = [];
           parent.children.push({
             id: 'sub_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
             title,
+            done: false,
             status: 'pending',
             children: []
           });
           if (inp) inp.value = '';
+          this.renderFocusStageTaskPanel(true);
           renderPomodoroUI();
           if (typeof renderListsTree === 'function') renderListsTree();
           saveState();
@@ -6006,6 +6379,8 @@
         linkPomoTask(compositeVal) {
           const p = state.pomo;
           if (!p) return;
+          this._focusNextSuggestion = null;
+          this._lastFocusPanelRenderKey = '';
           if (!compositeVal || !compositeVal.includes(':')) {
             p.linkedTaskList = null;
             p.linkedTaskId = null;
@@ -6014,6 +6389,7 @@
             p.linkedTaskList = compositeVal.slice(0, idx);
             p.linkedTaskId = compositeVal.slice(idx + 1);
           }
+          this.renderFocusStageTaskPanel(true);
           renderPomodoroUI();
           saveState();
         },
@@ -6021,18 +6397,69 @@
         completeLinkedPomoTask() {
           const p = state.pomo;
           if (!p || !p.linkedTaskList || !p.linkedTaskId) return;
-          const arr = state.lists && state.lists[p.linkedTaskList];
-          const item = Array.isArray(arr) ? arr.find(it => it && it.id === p.linkedTaskId) : null;
-          if (item) {
-            if (typeof pushUndo === 'function') pushUndo('Completar tarea');
-            item.status = 'completed';
+          const listArr = state.lists && state.lists[p.linkedTaskList];
+          const found = (Array.isArray(listArr) && typeof findNodeAndParentInTree === 'function')
+            ? findNodeAndParentInTree(listArr, p.linkedTaskId)
+            : null;
+          if (found && found.node) {
+            const cat = p.linkedTaskList;
+            const item = found.node;
+            if (typeof pushUndo === 'function') pushUndo('Completar tarea en Enfoque');
+            if (typeof triggerHaptic === 'function') triggerHaptic('success');
+            item.done = true;
+            item.status = 'done';
             item.completedAt = Date.now();
+            if (typeof setChildrenStatusCascade === 'function') setChildrenStatusCascade(item, true);
+            if (typeof updateParentsStatusCascade === 'function') updateParentsStatusCascade(listArr, item.id);
+
+            // Buscar siguiente hermana pendiente en el mismo nivel
+            let nextSib = null;
+            if (Array.isArray(found.array)) {
+              for (let i = found.index + 1; i < found.array.length; i++) {
+                if (found.array[i] && !isListNodeDone(found.array[i]) && !found.array[i].archived && !found.array[i].isContainer) {
+                  nextSib = found.array[i];
+                  break;
+                }
+              }
+              if (!nextSib) {
+                nextSib = found.array.find(s => s && s.id !== item.id && !isListNodeDone(s) && !s.archived && !s.isContainer) || null;
+              }
+            }
+            this._focusNextSuggestion = nextSib ? { cat, id: nextSib.id, title: nextSib.title || 'Siguiente paso' } : null;
             p.linkedTaskId = null;
             p.linkedTaskList = null;
+
+            const panel = document.getElementById('focusStageTaskPanel');
+            if (panel) {
+              panel.classList.remove('cc-complete-pulse');
+              void panel.offsetWidth;
+              panel.classList.add('cc-complete-pulse');
+            }
+
             renderApp();
+            this.renderFocusStageTaskPanel(true);
+            renderPomodoroUI();
             saveState();
-            this.showToast(`Tarea completada: "${item.title}"`, 'success', 3000, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
+            this.showToast(`Tarea completada: "${item.title}"`, 'success', 3500, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
           }
+        },
+
+        resetOrSwitchPomoPhase(action = 'reset') {
+          const p = state.pomo;
+          if (!p) return;
+          if (typeof triggerHaptic === 'function') triggerHaptic('light');
+          if (action === 'switch') {
+            p.phase = p.phase === 'work' ? 'rest' : 'work';
+          }
+          const targetMins = p.phase === 'work' ? (p.studyMin || 25) : (p.restMin || 5);
+          p.timeLeft = targetMins * 60;
+          if (p.isRunning) {
+            p.targetEndTime = Date.now() + (p.timeLeft * 1000);
+            p.lastTick = Date.now();
+          }
+          renderPomodoroUI();
+          if (typeof window.syncPomoImmediate === 'function') window.syncPomoImmediate();
+          else saveState();
         },
 
         togglePomo() {
@@ -6067,13 +6494,14 @@
           const p = state.pomo;
           const hrs = parseFloat((p.effectiveSeconds / 3600).toFixed(2));
           if (hrs <= 0) return this.showToast('No hay tiempo efectivo acumulado para volcar.', 'warning');
+          if (typeof pushUndo === 'function') pushUndo('Volcar estudio Pomodoro');
           const todayIdx = (new Date().getDay() + 6) % 7;
           const sub = p.selectedSubject || 'Estudio General';
           app.addStudyToDay(todayIdx, hrs, sub);
           p.effectiveSeconds = 0;
           if (typeof triggerHaptic === 'function') triggerHaptic('success');
           renderPomodoroUI();
-          this.showToast(`¡Se han volcado ${formatHoursToHMin(hrs)} a "${sub}" y al total de hoy!`, 'success');
+          this.showToast(`¡Se han volcado ${formatHoursToHMin(hrs)} a "${sub}" y al total de hoy!`, 'success', 3500, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
         },
 
         setPomoPreset(val) {
@@ -6141,6 +6569,8 @@
 
             modal.classList.remove('hidden');
             document.body.classList.add('overflow-hidden');
+            this.closeFocusTaskPicker();
+            this.renderFocusStageTaskPanel(true);
             const vol = state.pomo.volume !== undefined ? state.pomo.volume : 80;
             const slider = document.getElementById('zenVolumeSlider');
             if (slider) slider.value = vol;
@@ -6223,9 +6653,11 @@
           input.onkeydown = (e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
+              e.stopPropagation();
               commitValue();
             } else if (e.key === 'Escape') {
               e.preventDefault();
+              e.stopPropagation();
               committed = true;
               input.remove();
               el.innerHTML = '';
@@ -6281,9 +6713,11 @@
           input.onkeydown = (e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
+              e.stopPropagation();
               commitValue();
             } else if (e.key === 'Escape') {
               e.preventDefault();
+              e.stopPropagation();
               committed = true;
               input.remove();
               el.innerHTML = '';
@@ -6449,8 +6883,11 @@
         adjustEffective(mins) {
           if (typeof triggerHaptic === 'function') triggerHaptic('light');
           const p = state.pomo;
-          p.effectiveSeconds = Math.max(0, p.effectiveSeconds + mins * 60);
+          if (!p) return;
+          p.effectiveSeconds = Math.max(0, (p.effectiveSeconds || 0) + mins * 60);
           renderPomodoroUI();
+          saveState();
+          if (typeof window.syncPomoImmediate === 'function') window.syncPomoImmediate();
         },
         updateFreePomoTimes() {
           const p = state.pomo;
@@ -6642,6 +7079,102 @@
             setTimeout(() => el.classList.remove('cyan-glow'), 2000);
           }
         },
+        openFocusForTask(cat, nodeId) {
+          if (!cat || !nodeId) return;
+          const p = state.pomo || (state.pomo = {});
+          p.linkedTaskList = cat;
+          p.linkedTaskId = nodeId;
+          this._focusNextSuggestion = null;
+
+          // Autoseleccionar asignatura si el título o algún ancestro coincide con subjectRules
+          let matchedSub = null;
+          if (state.lists && Array.isArray(state.lists[cat])) {
+            const pathNodes = getNodeObjectPath(state.lists[cat], nodeId) || [];
+            const subjects = Object.keys(state.subjectRules || {});
+            for (let i = pathNodes.length - 1; i >= 0 && !matchedSub; i--) {
+              const titleNorm = normalizeSearchText(pathNodes[i]?.title || '');
+              if (!titleNorm) continue;
+              matchedSub = subjects.find(s => {
+                const sNorm = normalizeSearchText(s);
+                return sNorm && (titleNorm === sNorm || titleNorm.includes(sNorm) || sNorm.includes(titleNorm));
+              }) || null;
+            }
+          }
+          if (matchedSub) {
+            p.selectedSubject = matchedSub;
+          }
+
+          this.toggleZen(true);
+          this.renderFocusStageTaskPanel(true);
+          renderPomodoroUI();
+          saveState();
+          if (matchedSub) {
+            this.showToast(`Asignatura detectada: ${matchedSub}`, 'info', 2200);
+          }
+        },
+
+        setListSearchQuery(val) {
+          if (!state.ui) state.ui = {};
+          state.ui.listSearchQuery = String(val || '');
+          if (typeof renderListsTree === 'function') renderListsTree();
+        },
+
+        clearListSearch() {
+          if (!state.ui) state.ui = {};
+          state.ui.listSearchQuery = '';
+          const inp = document.getElementById('listSearchInput');
+          if (inp) {
+            inp.value = '';
+            inp.focus();
+          }
+          if (typeof renderListsTree === 'function') renderListsTree();
+        },
+
+        startInlineRenameListNode(event, cat, nodeId) {
+          if (event && event.stopPropagation) event.stopPropagation();
+          const spanEl = event?.currentTarget;
+          if (!spanEl || spanEl.querySelector('input')) return;
+          const listArr = (state.lists && state.lists[cat]) || [];
+          const found = (typeof findNodeAndParentInTree === 'function') ? findNodeAndParentInTree(listArr, nodeId) : null;
+          if (!found || !found.node) return;
+          const prevTitle = found.node.title || '';
+
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.value = prevTitle;
+          inp.className = 'w-full min-w-[120px] input-bg border-2 border-theme-main rounded-lg px-2 py-0.5 text-xs font-bold text-stone-900 dark:text-white outline-none';
+          inp.onclick = (ev) => ev.stopPropagation();
+
+          let finished = false;
+          const commit = (save) => {
+            if (finished) return;
+            finished = true;
+            const nextTitle = inp.value.trim();
+            if (save && nextTitle && nextTitle !== prevTitle) {
+              if (typeof pushUndo === 'function') pushUndo('Renombrar tarea');
+              found.node.title = nextTitle;
+              renderListsTree();
+              renderMilestoneWidget();
+              if (typeof renderPomodoroUI === 'function') renderPomodoroUI();
+              saveState();
+              this.showToast('Título actualizado', 'success', 2000, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
+            } else {
+              renderListsTree();
+            }
+          };
+
+          inp.onkeydown = (ev) => {
+            ev.stopPropagation();
+            if (ev.key === 'Enter') { ev.preventDefault(); commit(true); }
+            else if (ev.key === 'Escape') { ev.preventDefault(); commit(false); }
+          };
+          inp.onblur = () => commit(true);
+
+          spanEl.textContent = '';
+          spanEl.appendChild(inp);
+          setTimeout(() => { inp.focus(); inp.select(); }, 15);
+        },
+
         setListSort(sort) { state.ui.listSort = sort; renderListsTree(); saveState(); },
         toggleListItemStatus(cat, id) {
           if (typeof triggerHaptic === 'function') triggerHaptic('light');
@@ -6660,12 +7193,21 @@
           const newDone = !(node.status === 'done' || node.done);
           node.status = newDone ? 'done' : 'pending';
           node.done = newDone;
+          if (newDone) {
+            node.completedAt = Date.now();
+            window._ccJustCheckedListId = node.id;
+            setTimeout(() => { if (window._ccJustCheckedListId === node.id) window._ccJustCheckedListId = null; }, 450);
+          }
           setChildrenStatusCascade(node, newDone);
           updateParentsStatusCascade(state.lists[actualCat] || [], id);
           renderListsTree();
           renderMilestoneWidget();
           renderHeaderAndKPIs();
+          if (typeof renderPomodoroUI === 'function') renderPomodoroUI();
           saveState();
+          if (newDone) {
+            this.showToast(`Completada: "${node.title}"`, 'success', 2800, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
+          }
         },
         deleteListItem(cat, id) {
           if (!id) return;
@@ -7121,14 +7663,21 @@
           const found = findNodeAndParentInTree(state.lists[cat] || [], targetId);
           if (!found) return;
           pushUndo('Cambiar estado de subnota');
+          if (typeof triggerHaptic === 'function') triggerHaptic('light');
           const newDone = !(found.node.status === 'done' || found.node.done);
           found.node.done = newDone;
-          if (found.node.status !== undefined) found.node.status = newDone ? 'done' : 'pending';
+          found.node.status = newDone ? 'done' : 'pending';
+          if (newDone) {
+            found.node.completedAt = Date.now();
+            window._ccJustCheckedListId = found.node.id;
+            setTimeout(() => { if (window._ccJustCheckedListId === found.node.id) window._ccJustCheckedListId = null; }, 450);
+          }
           setChildrenStatusCascade(found.node, newDone);
           updateParentsStatusCascade(state.lists[cat] || [], targetId);
           renderListsTree();
           renderMilestoneWidget();
           renderHeaderAndKPIs();
+          if (typeof renderPomodoroUI === 'function') renderPomodoroUI();
           saveState();
         },
 
@@ -14067,6 +14616,11 @@
 
         if (tag === 'input' || tag === 'select' || tag === 'textarea') {
           if (e.key === 'Escape') {
+            if (id === 'focusTaskSearchInput') {
+              e.target.blur();
+              app.closeFocusTaskPicker();
+              return;
+            }
             e.target.blur();
             app.closeTopOverlay();
           } else if (e.key === 'Enter') {
@@ -14100,6 +14654,11 @@
 
         // Escape siempre funciona sobre cualquier capa (orden LIFO)
         if (e.key === 'Escape') {
+          const fpDd = document.getElementById('focusTaskPickerDropdown');
+          if (fpDd && !fpDd.classList.contains('hidden')) {
+            app.closeFocusTaskPicker();
+            return;
+          }
           if (selectedListItemIds.size > 0 || selectionModeActive) {
             app.clearListSelection();
             return;
@@ -14108,11 +14667,15 @@
           return;
         }
 
-        // Espacio controla Iniciar/Pausar dentro del Escenario de Foco
+        // Espacio controla Iniciar/Pausar dentro del Escenario de Foco (salvo si se escribe en un input)
         if (e.code === 'Space' && isZenOpen) {
-          e.preventDefault();
-          app.togglePomo();
-          return;
+          const act = document.activeElement;
+          const inText = act && (act.tagName === 'INPUT' || act.tagName === 'TEXTAREA' || act.tagName === 'SELECT' || act.isContentEditable);
+          if (!inText) {
+            e.preventDefault();
+            app.togglePomo();
+            return;
+          }
         }
 
         // Bloquear atajos de una sola tecla mientras haya un modal abierto (salvo cerrar modalShortcuts con ?)
@@ -14188,6 +14751,9 @@
 
       // CERRAR MENÚ CONTEXTUAL AL HACER CLIC FUERA
       document.addEventListener('click', (e) => {
+        if (!e.target.closest('#focusTaskPickerWrap')) {
+          app.closeFocusTaskPicker();
+        }
         const isActionBtn = e.target.closest('[title="Más opciones"], [title="Más opciones de diseño"]');
         const isAnyMenu = e.target.closest('#listActionMenuPopover, #expenseActionMenuPopover, #habitActionMenuPopover, #classActionMenuPopover, #subjectActionMenuPopover, #workspaceTabActionMenuPopover, #boardCardMenuPopover, #baseModuleActionMenuPopover');
         if (!isActionBtn && !isAnyMenu) {

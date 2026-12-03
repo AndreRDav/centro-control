@@ -36,7 +36,7 @@
       }
     }
   </script>
-  <link rel="stylesheet" href="styles.css?v=2.9.0-57aa8d1e" />
+  <link rel="stylesheet" href="styles.css?v=2.9.0-f45fd1ea" />
 </head>
 <body class="min-h-screen text-slate-100 antialiased selection:bg-theme-main selection:text-white transition-colors duration-200">
   <!-- BARRA INTEGRADA MODO EDICIÓN DE TABLERO 12xH (EN FLUJO NORMAL, CERO SOLAPAMIENTO) -->
@@ -86,172 +86,197 @@
        MODALES Y VENTANAS FLOTANTES
        ======================================================== -->
 
-  <!-- ESCENARIO DE FOCO INMERSIVO UNIFICADO (POMODORO + TAREA ACTIVA) -->
-  <div id="zenModal" class="fixed inset-0 z-[10000] hidden bg-[#FBF7F0]/96 dark:bg-[#070B14]/96 backdrop-blur-xl flex flex-col items-center justify-center py-6 px-4 text-center select-none text-stone-900 dark:text-white transition-all duration-200 overflow-y-auto overscroll-contain">
-    <div class="w-full max-w-4xl flex items-center justify-between pb-4 mb-2 border-b border-theme/20">
-      <div class="flex items-center gap-2.5 text-left">
-        <div class="vector-seal bg-theme-main text-white shadow-xs">
+  <!-- ESCENARIO DE FOCO INMERSIVO UNIFICADO (POMODORO + TAREA ACTIVA MULTINIVEL) -->
+  <div id="zenModal" class="fixed inset-0 z-[10000] hidden bg-[#FBF7F0]/96 dark:bg-[#070B14]/96 backdrop-blur-xl flex flex-col items-center justify-start lg:justify-center pt-4 pb-12 lg:py-6 px-3 sm:px-4 text-center select-none text-stone-900 dark:text-white transition-all duration-200 overflow-y-auto overflow-x-hidden overscroll-contain">
+    <div class="w-full max-w-5xl min-w-0 flex items-center justify-between gap-2 pb-3 mb-3 border-b border-theme/20 shrink-0">
+      <div class="flex items-center gap-2.5 text-left min-w-0">
+        <div class="vector-seal bg-theme-main text-white shadow-xs shrink-0">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         </div>
-        <div>
+        <div class="min-w-0">
           <span class="text-[10px] font-bold tracking-widest uppercase text-theme-main font-mono block">Escenario de Foco</span>
-          <h2 class="font-serif font-bold text-base sm:text-lg leading-tight">Sesión de <span class="italic font-normal">Trabajo Profundo</span></h2>
+          <h2 class="font-serif font-bold text-base sm:text-lg leading-tight truncate">Sesión de <span class="italic font-normal">Trabajo Profundo</span></h2>
         </div>
       </div>
-      <button type="button" onclick="app.toggleZen(false)" class="px-3.5 py-1.5 rounded-xl subpanel-bg border border-theme/40 text-stone-700 dark:text-slate-200 hover:border-theme-main hover:text-theme-main text-xs font-bold tracking-wide flex items-center gap-1.5 transition cursor-pointer">
+      <button type="button" onclick="app.toggleZen(false)" class="px-3 py-1.5 rounded-xl subpanel-bg border border-theme/40 text-stone-700 dark:text-slate-200 hover:border-theme-main hover:text-theme-main text-xs font-bold tracking-wide flex items-center gap-1.5 transition cursor-pointer shrink-0">
         <span>✕</span>
-        <span>Salir de Enfoque (Esc)</span>
+        <span class="hidden sm:inline">Salir de Enfoque (Esc)</span>
+        <span class="sm:hidden">Salir</span>
       </button>
     </div>
 
-    <div class="max-w-4xl w-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+    <div class="max-w-5xl w-full min-w-0 grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch flex-1 min-h-0 lg:flex-initial">
       <!-- COLUMNA IZQUIERDA: CRONÓGRAFO CON ANILLO SVG EN VIVO -->
-      <div class="lg:col-span-7 flex flex-col items-center space-y-4">
-      <!-- Selector de Materia y Preset -->
-      <div class="flex flex-wrap items-center justify-center gap-2">
-        <div class="flex items-center gap-2">
-          <select id="zenSubjectSelect" onchange="app.changePomoSubject(this.value)" class="input-bg border border-stone-300 dark:border-slate-700 rounded-xl px-3 py-1 text-xs font-bold text-stone-900 dark:text-white outline-none cursor-pointer"></select>
-          <select id="zenPresetSelect" onchange="app.setPomoPreset(this.value)" class="input-bg border border-stone-300 dark:border-slate-700 rounded-xl px-3 py-1 text-xs text-stone-700 dark:text-slate-300 font-semibold outline-none cursor-pointer">
-            <option value="25-5">25 / 5 min (Clásico)</option>
-            <option value="50-10">50 / 10 min (Extenso)</option>
-            <option value="free">Libre / Manual</option>
-          </select>
-        </div>
-      </div>
-      <div id="zenSubjectStatsDisplay" class="text-[11px] font-mono text-stone-600 dark:text-slate-400 bg-stone-200/50 dark:bg-slate-900/60 border border-stone-300/60 dark:border-slate-800 px-3 py-1 rounded-full">
-        <span>Semana en <strong id="zenSubjectName" class="text-theme-main font-bold">Estudio General</strong>:</span>
-        <strong id="zenSubjectHours" class="text-theme-main font-black ml-1">0m</strong>
-      </div>
-
-      <div id="zenFreeInputs" class="hidden flex items-center justify-center gap-3 text-xs">
-        <label class="text-stone-600 dark:text-slate-400">Estudio: <input id="zenFreeStudyMin" type="number" min="1" max="180" class="w-14 input-bg border border-stone-300 dark:border-slate-700 rounded px-1.5 py-0.5 text-center text-stone-900 dark:text-white font-mono font-bold" oninput="app.updateFreeStudyMin(this.value)" onchange="app.updateFreeStudyMin(this.value)" />m</label>
-        <label class="text-stone-600 dark:text-slate-400">Descanso: <input id="zenFreeRestMin" type="number" min="1" max="60" class="w-14 input-bg border border-stone-300 dark:border-slate-700 rounded px-1.5 py-0.5 text-center text-stone-900 dark:text-white font-mono font-bold" oninput="app.updateFreeRestMin(this.value)" onchange="app.updateFreeRestMin(this.value)" />m</label>
-      </div>
-
-      <!-- Dial de Cronógrafo Concéntrico con Anillo SVG de Progreso -->
-      <div class="relative w-[236px] h-[236px] sm:w-[272px] sm:h-[272px] rounded-full flex flex-col items-center justify-center shadow-inner my-1">
-        <svg class="absolute inset-0 w-full h-full -rotate-90 pointer-events-none" viewBox="0 0 260 260" aria-hidden="true">
-          <circle cx="130" cy="130" r="120" fill="none" stroke="currentColor" stroke-opacity="0.12" stroke-width="6" />
-          <circle id="focusStageRingProgress" cx="130" cy="130" r="120" fill="none" stroke="var(--theme-main, #2563EB)" stroke-width="6.5" stroke-linecap="round" stroke-dasharray="753.98" stroke-dashoffset="0" style="transition: stroke-dashoffset 0.6s ease;" />
-        </svg>
-        <div class="absolute inset-5 rounded-full border border-dashed border-stone-300/40 dark:border-slate-800/70 pointer-events-none"></div>
-
-        <div id="zenPhaseLabel" class="text-xs sm:text-sm font-extrabold uppercase tracking-widest text-theme-main font-mono z-10">BLOQUE DE ENFOQUE</div>
-        <div id="zenTimerDisplay" onclick="app.editPomoTimeInline(event)" class="text-4xl sm:text-6xl font-black tracking-tight font-mono text-stone-900 dark:text-white cursor-pointer select-none hover:text-theme-main transition duration-150 my-1 z-10" title="Haz clic para escribir los minutos exactos">25:00</div>
-        
-        <div class="flex flex-col items-center justify-center gap-1 z-10 my-0.5">
-          <div onclick="app.editEffectiveTimeInline(event)" class="text-xs sm:text-sm text-stone-600 dark:text-slate-400 font-mono cursor-pointer hover:underline" title="Haz clic para escribir el tiempo efectivo acumulado">
-            Efectivo: <strong id="zenEffectiveTime" class="text-theme-main font-bold">0m (0.00h)</strong>
-          </div>
-          <div class="inline-flex items-center justify-center gap-1.5 mt-0.5">
-            <button type="button" onclick="app.adjustEffectiveMinutes(-1)" class="px-2 py-0.5 rounded-lg text-[10.5px] font-mono font-bold subpanel-bg border hover:border-theme text-stone-600 dark:text-slate-300 active:scale-95 transition" title="Restar 1 minuto efectivo">-1m</button>
-            <button type="button" onclick="app.adjustEffectiveMinutes(1)" class="px-2 py-0.5 rounded-lg text-[10.5px] font-mono font-bold subpanel-bg border hover:border-theme text-theme-main active:scale-95 transition" title="Sumar 1 minuto efectivo">+1m</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Presets Rápidos de Tiempo y Botón Ajustes -->
-      <div class="flex items-center justify-center gap-1.5 flex-wrap">
-        <button type="button" onclick="app.setQuickPomoMinutes(15)" class="px-3 py-1 rounded-xl subpanel-bg border hover:border-theme font-mono font-bold text-xs text-stone-700 dark:text-slate-200 transition">15m</button>
-        <button type="button" onclick="app.setQuickPomoMinutes(25)" class="px-3 py-1 rounded-xl subpanel-bg border hover:border-theme font-mono font-bold text-xs text-stone-700 dark:text-slate-200 transition">25m</button>
-        <button type="button" onclick="app.setQuickPomoMinutes(45)" class="px-3 py-1 rounded-xl subpanel-bg border hover:border-theme font-mono font-bold text-xs text-stone-700 dark:text-slate-200 transition">45m</button>
-        <button type="button" onclick="app.setQuickPomoMinutes(60)" class="px-3 py-1 rounded-xl subpanel-bg border hover:border-theme font-mono font-bold text-xs text-stone-700 dark:text-slate-200 transition">60m</button>
-        <button type="button" onclick="app.toggleZenSettingsDrawer()" id="zenSettingsToggleBtn" class="px-3 py-1 rounded-xl subpanel-bg border hover:border-theme font-bold text-xs text-stone-700 dark:text-slate-200 transition flex items-center gap-1.5">
-          <svg class="w-3.5 h-3.5 text-stone-500 dark:text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          <span id="zenSettingsToggleText">Ajustes</span>
-        </button>
-      </div>
-
-      <!-- Drawer Colapsable de Ajustes Integrados en Modo Zen -->
-      <div id="zenSettingsDrawer" class="hidden w-full max-w-sm p-3.5 rounded-2xl subpanel-bg border space-y-3 text-xs text-left animate-fadeIn">
-        <div class="space-y-1">
-          <label class="block text-stone-700 dark:text-slate-300 font-bold text-[11px] flex items-center gap-1.5">
-            <svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
-            <span>Sonido de Alarma:</span>
-          </label>
-          <div class="flex items-center gap-2">
-            <select id="zenPomoSoundSelect" onchange="app.changePomoSound(this.value)" class="flex-1 input-bg border rounded-xl px-2.5 py-1.5 text-xs font-semibold outline-none cursor-pointer">
-              <option value="bowl">Cuenco Zen Tibetano</option>
-              <option value="chord">Acorde Armónico</option>
-              <option value="bell">Campana Cristalina</option>
-              <option value="pulse">Pulso Digital Moderno</option>
-              <option value="silent">Silencioso (Parpadeo y título)</option>
-            </select>
-            <button type="button" onclick="app.testPomoSound()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border hover:border-theme text-theme-main font-bold transition shrink-0 flex items-center gap-1" title="Probar sonido">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
-              <span>Probar</span>
-            </button>
+      <div class="lg:col-span-7 min-w-0 w-full flex flex-col items-center justify-center space-y-3.5">
+        <!-- Materia + Estadística Semanal -->
+        <div class="flex flex-wrap items-center justify-center gap-2">
+          <select id="zenSubjectSelect" onchange="app.changePomoSubject(this.value)" class="input-bg border border-stone-300 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-stone-900 dark:text-white outline-none focus:border-theme-main cursor-pointer"></select>
+          <div id="zenSubjectStatsDisplay" class="text-[11px] font-mono text-stone-600 dark:text-slate-400 subpanel-bg border px-3 py-1.5 rounded-xl">
+            <span>Semana en <strong id="zenSubjectName" class="text-theme-main font-bold">Estudio General</strong>:</span>
+            <strong id="zenSubjectHours" class="text-theme-main font-black ml-1">0m</strong>
           </div>
         </div>
 
-        <div class="space-y-1">
-          <div class="flex items-center justify-between text-[11px] font-bold">
-            <span class="text-stone-700 dark:text-slate-300 flex items-center gap-1.5">
-              <svg class="w-3.5 h-3.5 text-stone-500 dark:text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
-              <span>Volumen:</span>
-            </span>
-            <span id="zenVolumeLabel" class="font-mono text-theme-main">80%</span>
+        <!-- Dial de Cronógrafo Concéntrico Limpio (Sin botones internos) -->
+        <div class="relative w-[228px] h-[228px] sm:w-[264px] sm:h-[264px] rounded-full flex flex-col items-center justify-center shadow-inner my-1">
+          <svg class="absolute inset-0 w-full h-full -rotate-90 pointer-events-none" viewBox="0 0 260 260" aria-hidden="true">
+            <circle cx="130" cy="130" r="120" fill="none" stroke="currentColor" stroke-opacity="0.12" stroke-width="6" />
+            <circle id="focusStageRingProgress" cx="130" cy="130" r="120" fill="none" stroke="var(--theme-main, #2563EB)" stroke-width="6.5" stroke-linecap="round" stroke-dasharray="753.98" stroke-dashoffset="0" style="transition: stroke-dashoffset 0.6s ease;" />
+          </svg>
+          <div class="absolute inset-5 rounded-full border border-dashed border-stone-300/40 dark:border-slate-800/70 pointer-events-none"></div>
+
+          <div id="zenPhaseLabel" class="text-[11px] sm:text-xs font-extrabold uppercase tracking-widest text-theme-main font-mono z-10">BLOQUE DE ENFOQUE</div>
+          <div id="zenTimerDisplay" onclick="app.editPomoTimeInline(event)" class="text-4xl sm:text-6xl font-black tracking-tight font-mono text-stone-900 dark:text-white cursor-pointer select-none hover:text-theme-main transition duration-150 my-1 z-10" title="Haz clic para escribir los minutos exactos">25:00</div>
+          <div class="text-xs sm:text-sm text-stone-600 dark:text-slate-400 font-mono z-10">
+            Efectivo: <strong id="zenEffectiveTime" onclick="app.editEffectiveTimeInline(event)" class="text-theme-main font-bold cursor-pointer hover:underline px-1 rounded" title="Haz clic para ajustar el tiempo efectivo acumulado">0m</strong>
           </div>
-          <input id="zenVolumeSlider" type="range" min="0" max="100" value="80" oninput="app.changePomoVolume(this.value)" class="w-full accent-theme-main cursor-pointer" />
         </div>
 
-        <div class="pt-2 border-t border-theme flex items-center justify-between">
-          <div class="space-y-0.5">
-            <div class="font-bold text-[11px] text-stone-900 dark:text-slate-100">Notificaciones de Escritorio</div>
-            <div class="text-[10px] text-stone-500 dark:text-slate-400">Avisar si la pestaña no está abierta</div>
-          </div>
-          <button type="button" onclick="app.requestNotificationPermission()" id="zenNotificationPermBtn" class="px-2.5 py-1 rounded-xl subpanel-bg border hover:border-theme font-bold text-[10px] text-theme-main transition">Activar</button>
+        <!-- Selector Unificado de Duración + Ajustes -->
+        <div id="zenUnifiedDurationBar" class="flex items-center justify-center gap-1.5 flex-wrap">
+          <button type="button" data-zen-preset="25-5" onclick="app.setPomoPreset('25-5')" class="px-2.5 py-1 rounded-xl subpanel-bg border hover:border-theme-main font-mono font-bold text-[11px] text-stone-700 dark:text-slate-200 transition cursor-pointer">25/5</button>
+          <button type="button" data-zen-preset="50-10" onclick="app.setPomoPreset('50-10')" class="px-2.5 py-1 rounded-xl subpanel-bg border hover:border-theme-main font-mono font-bold text-[11px] text-stone-700 dark:text-slate-200 transition cursor-pointer">50/10</button>
+          <button type="button" data-zen-min="15" onclick="app.setQuickPomoMinutes(15)" class="px-2.5 py-1 rounded-xl subpanel-bg border hover:border-theme-main font-mono font-bold text-[11px] text-stone-700 dark:text-slate-200 transition cursor-pointer">15m</button>
+          <button type="button" data-zen-min="45" onclick="app.setQuickPomoMinutes(45)" class="px-2.5 py-1 rounded-xl subpanel-bg border hover:border-theme-main font-mono font-bold text-[11px] text-stone-700 dark:text-slate-200 transition cursor-pointer">45m</button>
+          <button type="button" data-zen-min="60" onclick="app.setQuickPomoMinutes(60)" class="px-2.5 py-1 rounded-xl subpanel-bg border hover:border-theme-main font-mono font-bold text-[11px] text-stone-700 dark:text-slate-200 transition cursor-pointer">60m</button>
+          <button type="button" data-zen-preset="free" onclick="app.setPomoPreset('free')" class="px-2.5 py-1 rounded-xl subpanel-bg border hover:border-theme-main font-bold text-[11px] text-stone-700 dark:text-slate-200 transition cursor-pointer">Libre</button>
+          <button type="button" onclick="app.toggleZenSettingsDrawer()" id="zenSettingsToggleBtn" class="px-2.5 py-1 rounded-xl subpanel-bg border hover:border-theme-main font-bold text-[11px] text-stone-700 dark:text-slate-200 transition flex items-center gap-1 cursor-pointer">
+            <svg class="w-3.5 h-3.5 text-stone-500 dark:text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span id="zenSettingsToggleText">Ajustes</span>
+          </button>
         </div>
-      </div>
 
-      <!-- Botonera Unificada Tipo Hardware (Braun / Teenage Engineering) -->
-      <div class="inline-flex rounded-xl border border-stone-300 dark:border-slate-800 p-0.5 bg-stone-200/50 dark:bg-slate-900/80 shadow-xs font-mono text-xs">
-        <button onclick="app.adjustClock(-5)" class="px-2.5 py-1.5 rounded-lg hover:bg-stone-100 dark:hover:bg-slate-800 text-stone-700 dark:text-slate-300 font-bold transition active:translate-y-0.5">-5m</button>
-        <div class="w-px bg-stone-300 dark:bg-slate-800 my-1"></div>
-        <button onclick="app.adjustClock(-1)" class="px-2.5 py-1.5 rounded-lg hover:bg-stone-100 dark:hover:bg-slate-800 text-stone-700 dark:text-slate-300 font-bold transition active:translate-y-0.5">-1m</button>
-        <div class="w-px bg-stone-300 dark:bg-slate-800 my-1"></div>
-        <button onclick="app.adjustClock(1)" class="px-2.5 py-1.5 rounded-lg hover:bg-stone-100 dark:hover:bg-slate-800 text-stone-700 dark:text-slate-300 font-bold transition active:translate-y-0.5">+1m</button>
-        <div class="w-px bg-stone-300 dark:bg-slate-800 my-1"></div>
-        <button onclick="app.adjustClock(5)" class="px-2.5 py-1.5 rounded-lg hover:bg-stone-100 dark:hover:bg-slate-800 text-stone-700 dark:text-slate-300 font-bold transition active:translate-y-0.5">+5m</button>
-        <div class="w-px bg-stone-300 dark:bg-slate-800 my-1"></div>
-        <button onclick="app.adjustEffective(-5)" class="px-2.5 py-1.5 rounded-lg hover:bg-theme-negative-soft hover:bg-theme-negative-soft text-theme-accent font-bold transition active:translate-y-0.5" title="Restar 5m al tiempo acumulado">Distracción</button>
-        <div class="w-px bg-stone-300 dark:bg-slate-800 my-1"></div>
-        <button onclick="app.adjustEffective(5)" class="px-2.5 py-1.5 rounded-lg hover:bg-stone-100 dark:hover:bg-slate-800 text-theme-main font-bold transition active:translate-y-0.5" title="Sumar 5m previos de estudio">Previo +5m</button>
-      </div>
+        <div id="zenFreeInputs" class="hidden flex items-center justify-center gap-3 text-xs">
+          <label class="text-stone-600 dark:text-slate-400">Estudio: <input id="zenFreeStudyMin" type="number" min="1" max="180" class="w-14 input-bg border border-stone-300 dark:border-slate-700 rounded px-1.5 py-0.5 text-center text-stone-900 dark:text-white font-mono font-bold" oninput="app.updateFreeStudyMin(this.value)" onchange="app.updateFreeStudyMin(this.value)" />m</label>
+          <label class="text-stone-600 dark:text-slate-400">Descanso: <input id="zenFreeRestMin" type="number" min="1" max="60" class="w-14 input-bg border border-stone-300 dark:border-slate-700 rounded px-1.5 py-0.5 text-center text-stone-900 dark:text-white font-mono font-bold" oninput="app.updateFreeRestMin(this.value)" onchange="app.updateFreeRestMin(this.value)" />m</label>
+        </div>
 
-      <!-- Acciones Principales -->
-      <div class="flex justify-center gap-3 pt-1">
-        <button onclick="app.togglePomo()" id="zenPlayBtn" class="px-7 py-3 rounded-xl bg-theme-accent hover:bg-theme-accent text-white font-bold text-sm shadow-md border border-theme-accent active:translate-y-0.5 transition flex items-center gap-2">
-          <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          <span id="zenPlayBtnLabel">Iniciar (Espacio)</span>
-        </button>
-        <button onclick="app.commitStudyToToday()" class="px-6 py-3 rounded-xl bg-theme-main hover:bg-theme-main text-white font-bold text-sm shadow-md border border-theme-main active:translate-y-0.5 transition flex items-center gap-2 cursor-pointer">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>
-          <span>Volcar a Hoy</span>
-        </button>
-      </div>
-      </div>
-
-      <!-- COLUMNA DERECHA: PANEL DE TAREA ACTIVA Y SUBTAREAS EN VIVO -->
-      <div id="focusStageTaskPanel" class="lg:col-span-5 panel-bg border border-theme/40 rounded-2xl p-4 shadow-2xl text-left space-y-3 text-xs self-stretch flex flex-col justify-between">
-        <div class="space-y-3">
-          <div class="flex items-center justify-between border-b border-theme/20 pb-2">
-            <div>
-              <span class="text-[9.5px] font-mono font-bold uppercase tracking-widest text-theme-main block">Objetivo de la sesión</span>
-              <h3 class="font-serif font-bold text-sm sm:text-base">Tarea <span class="italic font-normal">Activa</span></h3>
+        <!-- Drawer Colapsable de Ajustes Integrados en Modo Zen -->
+        <div id="zenSettingsDrawer" class="hidden w-full max-w-sm p-3.5 rounded-2xl subpanel-bg border space-y-3 text-xs text-left animate-fadeIn">
+          <div class="space-y-1">
+            <label class="block text-stone-700 dark:text-slate-300 font-bold text-[11px] flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>
+              <span>Sonido de Alarma:</span>
+            </label>
+            <div class="flex items-center gap-2">
+              <select id="zenPomoSoundSelect" onchange="app.changePomoSound(this.value)" class="flex-1 input-bg border rounded-xl px-2.5 py-1.5 text-xs font-semibold outline-none cursor-pointer">
+                <option value="bowl">Cuenco Zen Tibetano</option>
+                <option value="chord">Acorde Armónico</option>
+                <option value="bell">Campana Cristalina</option>
+                <option value="pulse">Pulso Digital Moderno</option>
+                <option value="silent">Silencioso (Parpadeo y título)</option>
+              </select>
+              <button type="button" onclick="app.testPomoSound()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border hover:border-theme text-theme-main font-bold transition shrink-0 flex items-center gap-1" title="Probar sonido">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+                <span>Probar</span>
+              </button>
             </div>
-            <button id="focusStageCompleteTaskBtn" type="button" onclick="app.completeLinkedPomoTask()" class="hidden px-2.5 py-1 rounded-xl bg-theme-positive-soft border border-theme-positive text-theme-positive font-bold text-[11px] hover:opacity-90 transition cursor-pointer">✓ Completar</button>
           </div>
 
-          <select id="focusStageTaskSelect" onchange="app.linkPomoTask(this.value)" class="w-full input-bg border rounded-xl px-2.5 py-2 text-xs font-semibold outline-none focus:border-theme-main cursor-pointer"></select>
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-[11px] font-bold">
+              <span class="text-stone-700 dark:text-slate-300 flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5 text-stone-500 dark:text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+                <span>Volumen:</span>
+              </span>
+              <span id="zenVolumeLabel" class="font-mono text-theme-main">80%</span>
+            </div>
+            <input id="zenVolumeSlider" type="range" min="0" max="100" value="80" oninput="app.changePomoVolume(this.value)" class="w-full accent-theme-main cursor-pointer" />
+          </div>
 
-          <div id="focusStageTaskDetail" class="p-3 rounded-xl subpanel-bg border border-theme/20 space-y-2 min-h-[120px]">
-            <p class="text-[11px] text-stone-400 italic">Elige una tarea o entrega para ver sus pasos aquí y marcarlos sin salir del enfoque.</p>
+          <div class="pt-2 border-t border-theme flex items-center justify-between">
+            <div class="space-y-0.5">
+              <div class="font-bold text-[11px] text-stone-900 dark:text-slate-100">Notificaciones de Escritorio</div>
+              <div class="text-[10px] text-stone-500 dark:text-slate-400">Avisar si la pestaña no está abierta</div>
+            </div>
+            <button type="button" onclick="app.requestNotificationPermission()" id="zenNotificationPermBtn" class="px-2.5 py-1 rounded-xl subpanel-bg border hover:border-theme font-bold text-[10px] text-theme-main transition">Activar</button>
           </div>
         </div>
 
-        <div id="focusStageAddSubtaskRow" class="hidden pt-2 border-t border-theme/20 flex items-center gap-1.5">
-          <input id="focusStageNewSubtaskInput" type="text" placeholder="Añadir paso o subtarea..." onkeydown="if(event.key==='Enter'){event.preventDefault(); app.addFocusSubtask();}" class="flex-1 min-w-0 input-bg border rounded-xl px-2.5 py-1.5 text-xs outline-none focus:border-theme-main" autocomplete="off" />
+        <!-- Controles finos separados: Reloj vs Efectivo -->
+        <div class="flex flex-wrap items-center justify-center gap-2 text-[11px] font-mono">
+          <div class="inline-flex items-center rounded-xl border border-theme/25 p-0.5 subpanel-bg shadow-xs">
+            <span class="px-2 text-[9.5px] font-sans font-bold uppercase tracking-wider text-stone-400 dark:text-slate-500">Reloj</span>
+            <button type="button" onclick="app.adjustClock(-5)" class="px-2 py-1 rounded-lg hover:bg-theme-soft text-stone-700 dark:text-slate-200 font-bold transition active:scale-95 cursor-pointer" title="Restar 5m al reloj">-5m</button>
+            <button type="button" onclick="app.adjustClock(-1)" class="px-2 py-1 rounded-lg hover:bg-theme-soft text-stone-700 dark:text-slate-200 font-bold transition active:scale-95 cursor-pointer" title="Restar 1m al reloj">-1m</button>
+            <button type="button" onclick="app.adjustClock(1)" class="px-2 py-1 rounded-lg hover:bg-theme-soft text-stone-700 dark:text-slate-200 font-bold transition active:scale-95 cursor-pointer" title="Sumar 1m al reloj">+1m</button>
+            <button type="button" onclick="app.adjustClock(5)" class="px-2 py-1 rounded-lg hover:bg-theme-soft text-stone-700 dark:text-slate-200 font-bold transition active:scale-95 cursor-pointer" title="Sumar 5m al reloj">+5m</button>
+          </div>
+          <div class="inline-flex items-center rounded-xl border border-theme/25 p-0.5 subpanel-bg shadow-xs">
+            <span class="px-2 text-[9.5px] font-sans font-bold uppercase tracking-wider text-stone-400 dark:text-slate-500">Efectivo</span>
+            <button type="button" onclick="app.adjustEffective(-5)" class="px-2 py-1 rounded-lg hover:bg-theme-negative-soft text-theme-accent font-bold transition active:scale-95 cursor-pointer" title="Restar 5m al tiempo efectivo por distracción">-5m</button>
+            <button type="button" onclick="app.adjustEffective(5)" class="px-2 py-1 rounded-lg hover:bg-theme-soft text-theme-main font-bold transition active:scale-95 cursor-pointer" title="Sumar 5m previos al tiempo efectivo">+5m</button>
+          </div>
+        </div>
+
+        <!-- Acciones Principales -->
+        <div class="flex flex-wrap justify-center items-center gap-2.5 pt-1">
+          <button type="button" onclick="app.resetOrSwitchPomoPhase('reset')" class="p-3 rounded-xl subpanel-bg border border-theme/30 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-theme-main transition active:scale-95 cursor-pointer" title="Reiniciar reloj de la fase actual">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+          </button>
+          <button type="button" onclick="app.togglePomo()" id="zenPlayBtn" class="px-6 py-3 rounded-xl bg-theme-accent hover:opacity-95 text-white font-bold text-sm shadow-md border border-theme-accent active:translate-y-0.5 transition flex items-center gap-2 cursor-pointer">
+            <span id="zenPlayBtnIcon" class="flex items-center"><svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg></span>
+            <span id="zenPlayBtnLabel">Iniciar (Espacio)</span>
+          </button>
+          <button type="button" id="zenCommitBtn" onclick="app.commitStudyToToday()" class="px-5 py-3 rounded-xl bg-theme-main hover:opacity-95 text-white font-bold text-sm shadow-md border border-theme-main active:translate-y-0.5 transition flex items-center gap-2 cursor-pointer">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>
+            <span>Volcar a Hoy</span>
+            <span id="zenCommitBadge" class="hidden px-1.5 py-0.5 rounded-md bg-white/20 font-mono text-[10px] font-bold"></span>
+          </button>
+          <button type="button" onclick="app.resetOrSwitchPomoPhase('switch')" class="px-3 py-3 rounded-xl subpanel-bg border border-theme/30 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-theme-main text-xs font-bold transition active:scale-95 cursor-pointer" title="Cambiar entre Enfoque y Descanso">Fase</button>
+        </div>
+      </div>
+
+      <!-- COLUMNA DERECHA: PANEL DE TAREA ACTIVA MULTINIVEL (ALTURA COMPLETA) -->
+      <div id="focusStageTaskPanel" class="lg:col-span-5 min-w-0 w-full panel-bg border border-theme/40 rounded-2xl p-3.5 sm:p-4 shadow-2xl text-left text-xs flex flex-col gap-3 min-h-[360px] lg:max-h-[calc(100dvh-130px)]">
+        <div class="flex items-center justify-between gap-2 border-b border-theme/20 pb-2 shrink-0 min-w-0">
+          <div class="min-w-0">
+            <span class="text-[9.5px] font-mono font-bold uppercase tracking-widest text-theme-main block">Objetivo de la sesión</span>
+            <h3 class="font-serif font-bold text-sm sm:text-base">Tarea <span class="italic font-normal">Activa</span></h3>
+          </div>
+          <button id="focusStageCompleteTaskBtn" type="button" onclick="app.completeLinkedPomoTask()" class="hidden px-2.5 py-1 rounded-xl bg-theme-positive-soft border border-theme-positive text-theme-positive font-bold text-[11px] hover:opacity-90 transition cursor-pointer flex items-center gap-1 shrink-0">
+            <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+            <span>Completar</span>
+          </button>
+        </div>
+
+        <!-- Selector Inteligente Jerárquico con Buscador -->
+        <div id="focusTaskPickerWrap" onclick="event.stopPropagation()" class="relative shrink-0 min-w-0">
+          <button id="focusTaskPickerTrigger" type="button" onclick="event.stopPropagation(); app.toggleFocusTaskPicker()" class="w-full input-bg border border-theme/30 hover:border-theme-main rounded-xl px-3 py-2 text-left flex items-center justify-between gap-2 transition cursor-pointer">
+            <div class="min-w-0 flex-1">
+              <div id="focusTaskPickerTriggerTitle" class="font-bold text-xs text-stone-900 dark:text-white truncate">Elegir tarea, entrega o subtarea...</div>
+              <div id="focusTaskPickerTriggerPath" class="hidden text-[10px] font-mono text-stone-500 dark:text-slate-400 truncate"></div>
+            </div>
+            <svg class="w-4 h-4 text-stone-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+
+          <div id="focusTaskPickerDropdown" onclick="event.stopPropagation()" class="hidden absolute left-0 right-0 top-full mt-1.5 z-30 max-w-full panel-bg border border-theme rounded-2xl shadow-2xl p-2.5 space-y-2 cc-popover-enter">
+            <div class="relative">
+              <input id="focusTaskSearchInput" type="text" placeholder="Buscar tarea, entrega o paso..." oninput="app.filterFocusTaskPicker(this.value)" class="w-full input-bg border border-theme/30 rounded-xl pl-8 pr-3 py-1.5 text-xs font-medium text-stone-900 dark:text-white outline-none focus:border-theme-main" autocomplete="off" />
+              <svg class="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </div>
+            <div id="focusTaskPickerCats" class="flex flex-wrap gap-1 text-[10px]">
+              <button type="button" data-fp-cat="all" onclick="app.setFocusPickerCategory('all')" class="px-2 py-0.5 rounded-lg font-bold bg-theme-main text-white cursor-pointer">Todas</button>
+              <button type="button" data-fp-cat="entregas" onclick="app.setFocusPickerCategory('entregas')" class="px-2 py-0.5 rounded-lg font-semibold subpanel-bg text-stone-600 dark:text-slate-300 cursor-pointer">Entregas</button>
+              <button type="button" data-fp-cat="objetivos" onclick="app.setFocusPickerCategory('objetivos')" class="px-2 py-0.5 rounded-lg font-semibold subpanel-bg text-stone-600 dark:text-slate-300 cursor-pointer">Objetivos</button>
+              <button type="button" data-fp-cat="notas" onclick="app.setFocusPickerCategory('notas')" class="px-2 py-0.5 rounded-lg font-semibold subpanel-bg text-stone-600 dark:text-slate-300 cursor-pointer">Notas</button>
+              <button type="button" data-fp-cat="compras" onclick="app.setFocusPickerCategory('compras')" class="px-2 py-0.5 rounded-lg font-semibold subpanel-bg text-stone-600 dark:text-slate-300 cursor-pointer">Compras</button>
+            </div>
+            <div id="focusTaskPickerList" class="max-h-60 overflow-y-auto space-y-0.5 pr-0.5"></div>
+          </div>
+        </div>
+
+        <!-- Detalle y Árbol de Subtareas a Altura Completa -->
+        <div id="focusStageTaskDetail" class="p-3 rounded-xl subpanel-bg border border-theme/20 flex-1 min-h-0 flex flex-col overflow-hidden">
+          <p class="text-[11px] text-stone-400 italic">Elige una tarea, carpeta o subtarea concreta arriba para ver su árbol y marcar pasos sin salir del enfoque.</p>
+        </div>
+
+        <!-- Sugerencia contextual al completar paso con hermanas pendientes -->
+        <div id="focusStageNextPrompt" class="hidden p-2.5 rounded-xl bg-theme-positive-soft border border-theme-positive/40 flex items-center justify-between gap-2 shrink-0"></div>
+
+        <!-- Añadir nuevo paso/subtarea al vuelo -->
+        <div id="focusStageAddSubtaskRow" class="hidden pt-2 border-t border-theme/20 flex items-center gap-1.5 shrink-0">
+          <input id="focusStageNewSubtaskInput" type="text" placeholder="Añadir paso o subtarea dentro del foco..." onkeydown="if(event.key==='Enter'){event.preventDefault(); app.addFocusSubtask();}" class="flex-1 min-w-0 input-bg border rounded-xl px-2.5 py-1.5 text-xs outline-none focus:border-theme-main" autocomplete="off" />
           <button type="button" onclick="app.addFocusSubtask()" class="px-3 py-1.5 rounded-xl bg-theme-soft border border-theme text-theme-main font-bold text-xs shrink-0 hover:opacity-90 cursor-pointer">+ Paso</button>
         </div>
       </div>
@@ -3938,6 +3963,13 @@
             </button>
           </div>
 
+          <!-- Buscador Rápido en Árbol de Listas y Subnotas -->
+          <div class="relative flex items-center">
+            <svg class="w-3.5 h-3.5 text-stone-400 absolute left-2.5 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="listSearchInput" type="text" placeholder="Buscar tarea o subtarea..." oninput="app.setListSearchQuery(this.value)" onkeydown="if(event.key==='Escape'){this.value=''; app.setListSearchQuery(''); this.blur();}" class="w-full input-bg border border-theme/25 rounded-xl pl-8 pr-7 py-1.5 text-[11px] font-medium text-stone-800 dark:text-slate-100 outline-none focus:border-theme-main transition" autocomplete="off" />
+            <button id="listSearchClearBtn" type="button" onclick="app.clearListSearch()" class="hidden absolute right-2 w-4 h-4 rounded-full subpanel-bg text-stone-500 hover:text-stone-900 dark:hover:text-white flex items-center justify-center text-[10px] font-bold cursor-pointer" title="Limpiar búsqueda">✕</button>
+          </div>
+
           <!-- Barra de Ordenación y Controles de Plegado de Árbol -->
           <div class="flex flex-wrap items-center justify-between gap-1 text-[10px] text-stone-500 dark:text-slate-400">
             <div class="flex items-center gap-2">
@@ -5074,8 +5106,8 @@
           <!-- Reloj Grande + Tiempo Efectivo -->
           <div class="text-center py-2.5 subpanel-bg rounded-xl border">
             <div id="dockPomoDisplay" onclick="app.editPomoTimeInline(event)" class="text-4xl font-extrabold font-mono tracking-tight cursor-pointer hover:text-theme-main transition" title="Haz clic para escribir los minutos exactos">25:00</div>
-            <div onclick="app.editEffectiveTimeInline(event)" class="text-[11px] text-slate-400 mt-1 cursor-pointer hover:underline" title="Haz clic para escribir el tiempo efectivo acumulado">
-              Efectivo: <span id="dockPomoEffective" class="font-mono font-bold text-theme-main">0m (0.00h)</span>
+            <div class="text-[11px] text-slate-400 mt-1">
+              Efectivo: <span id="dockPomoEffective" onclick="app.editEffectiveTimeInline(event)" class="font-mono font-bold text-theme-main cursor-pointer hover:underline px-1 rounded" title="Haz clic para escribir el tiempo efectivo acumulado">0m</span>
             </div>
             <div class="flex items-center justify-center gap-1 mt-1.5">
               <button type="button" onclick="app.adjustEffectiveMinutes(-1)" class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold subpanel-bg border hover:border-theme text-stone-600 dark:text-slate-300 active:scale-95 transition" title="Restar 1 minuto efectivo">-1m</button>
@@ -5259,16 +5291,16 @@
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="state-sync.js?v=2.9.0-57aa8d1e"></script>
-  <script src="widgets-registry.js?v=2.9.0-57aa8d1e"></script>
-  <script src="polymorphic-cards.js?v=2.9.0-57aa8d1e"></script>
-  <script src="workspaces.js?v=2.9.0-57aa8d1e"></script>
-  <script src="grid-engine.js?v=2.9.0-57aa8d1e"></script>
-  <script src="metrics-engine.js?v=2.9.0-57aa8d1e"></script>
-  <script src="analytics-charts.js?v=2.9.0-57aa8d1e"></script>
-  <script src="lists-calendar.js?v=2.9.0-57aa8d1e"></script>
-  <script src="finance-module.js?v=2.9.0-57aa8d1e"></script>
-  <script src="app.js?v=2.9.0-57aa8d1e"></script>
+  <script src="state-sync.js?v=2.9.0-f45fd1ea"></script>
+  <script src="widgets-registry.js?v=2.9.0-f45fd1ea"></script>
+  <script src="polymorphic-cards.js?v=2.9.0-f45fd1ea"></script>
+  <script src="workspaces.js?v=2.9.0-f45fd1ea"></script>
+  <script src="grid-engine.js?v=2.9.0-f45fd1ea"></script>
+  <script src="metrics-engine.js?v=2.9.0-f45fd1ea"></script>
+  <script src="analytics-charts.js?v=2.9.0-f45fd1ea"></script>
+  <script src="lists-calendar.js?v=2.9.0-f45fd1ea"></script>
+  <script src="finance-module.js?v=2.9.0-f45fd1ea"></script>
+  <script src="app.js?v=2.9.0-f45fd1ea"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->
