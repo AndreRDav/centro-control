@@ -12646,34 +12646,44 @@
           const dayName = (typeof DAY_FULL !== 'undefined' && DAY_FULL[dIdx]) ? DAY_FULL[dIdx] : (DAYS[dIdx] || 'Hoy');
           if (subEl) subEl.textContent = `${dayName} · Semana #${w.weekNum} · Simulador de Score en vivo`;
 
+          const pendingTrackers = [];
+          const completedTrackers = [];
           const pendingBlocks = [];
           const completedBlocks = [];
 
           if (enabled.gym) {
             const gymDone = (day.gym?.sessions || 0) > 0;
-            const html = `<div class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between gap-2"><div><span class="font-bold text-xs">Gimnasio</span><span class="block text-[10px] text-stone-500 dark:text-slate-400">${gymDone ? (day.gym.sessions + ' sesión registrada') : 'Sin sesión hoy'}</span></div><button type="button" onclick="app.cycleGymSessionCount(${dIdx}); app.openDailyReviewModal();" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${gymDone ? 'bg-theme-main border-theme-main' : 'panel-bg text-stone-600 dark:text-slate-300'}">${gymDone ? 'Hecho' : '+ Marcar'}</button></div>`;
-            (gymDone ? completedBlocks : pendingBlocks).push(html);
+            const html = `<div class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between gap-2"><div class="min-w-0"><span class="font-bold text-xs block truncate">Gimnasio</span><span class="block text-[10px] text-stone-500 dark:text-slate-400 truncate">${gymDone ? (day.gym.sessions + ' sesión') : 'Sin sesión hoy'}</span></div><button type="button" onclick="app.cycleGymSessionCount(${dIdx}); app.openDailyReviewModal();" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold shrink-0 cursor-pointer ${gymDone ? 'bg-theme-main border-theme-main text-white' : 'panel-bg text-stone-700 dark:text-slate-200 hover:border-theme-main'}">${gymDone ? 'Hecho' : '+ Marcar'}</button></div>`;
+            (gymDone ? completedTrackers : pendingTrackers).push(html);
           }
           if (enabled.run) {
             const runDone = (day.run?.km || 0) > 0;
-            const html = `<div class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between gap-2"><div><span class="font-bold text-xs">Running</span><span class="block text-[10px] text-stone-500 dark:text-slate-400">${runDone ? (day.run.km + ' km registrados') : 'Sin carrera hoy'}</span></div><button type="button" onclick="app.closeModal('modalDailyReview'); app.openCustomRunModal(${dIdx});" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer ${runDone ? 'bg-theme-main border-theme-main' : 'panel-bg text-stone-600 dark:text-slate-300'}">${runDone ? 'Editar km' : '+ Registrar'}</button></div>`;
-            (runDone ? completedBlocks : pendingBlocks).push(html);
+            const html = `<div class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between gap-2"><div class="min-w-0"><span class="font-bold text-xs block truncate">Running</span><span class="block text-[10px] text-stone-500 dark:text-slate-400 truncate">${runDone ? (day.run.km + ' km') : 'Sin carrera'}</span></div><button type="button" onclick="app.closeModal('modalDailyReview'); app.openCustomRunModal(${dIdx});" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold shrink-0 cursor-pointer ${runDone ? 'bg-theme-main border-theme-main text-white' : 'panel-bg text-stone-700 dark:text-slate-200 hover:border-theme-main'}">${runDone ? 'Editar' : '+ Añadir'}</button></div>`;
+            (runDone ? completedTrackers : pendingTrackers).push(html);
           }
           if (enabled.nutri) {
             const kcalVal = Number(day.nutritionKcal) || 0;
-            const html = `<div class="p-2.5 rounded-xl subpanel-bg border flex flex-wrap items-center justify-between gap-2"><div><span class="font-bold text-xs">Nutrición</span><span class="block text-[10px] text-stone-500 dark:text-slate-400">Objetivo: ${w.goals?.nutri?.kcal || 2800} kcal</span></div><div class="flex items-center gap-1.5"><input type="text" inputmode="decimal" value="${kcalVal > 0 ? kcalVal : ''}" placeholder="Kcal hoy" onchange="app.commitDayKcal(${dIdx}, this.value); app.openDailyReviewModal();" class="w-24 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none focus:border-theme-main" /></div></div>`;
-            (kcalVal > 0 ? completedBlocks : pendingBlocks).push(html);
+            const html = `<div class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between gap-2"><div class="min-w-0"><span class="font-bold text-xs block truncate">Nutrición</span><span class="block text-[10px] text-stone-500 dark:text-slate-400 truncate">Meta: ${w.goals?.nutri?.kcal || 2800} kcal</span></div><input type="text" inputmode="decimal" value="${kcalVal > 0 ? kcalVal : ''}" placeholder="Kcal" onchange="app.commitDayKcal(${dIdx}, this.value); app.openDailyReviewModal();" class="w-20 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none focus:border-theme-main shrink-0 text-right" /></div>`;
+            (kcalVal > 0 ? completedTrackers : pendingTrackers).push(html);
           }
           if (enabled.study) {
             const sReal = Number(w.studyRealHours?.[dIdx]) || 0;
             const sPlan = Number(w.studyHoursPlan?.[dIdx]) || 0;
             const studyMet = sPlan > 0 ? (sReal >= sPlan) : (sReal > 0);
-            const html = `<div class="p-2.5 rounded-xl subpanel-bg border flex flex-wrap items-center justify-between gap-2"><div><span class="font-bold text-xs">Estudio</span><span class="block text-[10px] text-stone-500 dark:text-slate-400">${formatHoursToHMin(sReal)} de ${formatHoursToHMin(sPlan)}</span></div><div class="flex items-center gap-1"><button type="button" onclick="app.addStudyToDay(${dIdx}, 0.5, 'Estudio General'); app.openDailyReviewModal();" class="px-2 py-1 rounded-lg panel-bg border text-[10.5px] font-mono font-bold text-theme-main hover:bg-theme-soft cursor-pointer">+30m</button><button type="button" onclick="app.addStudyToDay(${dIdx}, 1, 'Estudio General'); app.openDailyReviewModal();" class="px-2 py-1 rounded-lg panel-bg border text-[10.5px] font-mono font-bold text-theme-main hover:bg-theme-soft cursor-pointer">+1h</button></div></div>`;
-            (studyMet ? completedBlocks : pendingBlocks).push(html);
+            const html = `<div class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between gap-2"><div class="min-w-0"><span class="font-bold text-xs block truncate">Estudio</span><span class="block text-[10px] text-stone-500 dark:text-slate-400 truncate">${formatHoursToHMin(sReal)} / ${formatHoursToHMin(sPlan)}</span></div><div class="flex items-center gap-1 shrink-0"><button type="button" onclick="app.addStudyToDay(${dIdx}, 0.5, 'Estudio General'); app.openDailyReviewModal();" class="px-1.5 py-1 rounded-lg panel-bg border text-[10px] font-mono font-bold text-theme-main hover:bg-theme-soft cursor-pointer">+30m</button><button type="button" onclick="app.addStudyToDay(${dIdx}, 1, 'Estudio General'); app.openDailyReviewModal();" class="px-1.5 py-1 rounded-lg panel-bg border text-[10px] font-mono font-bold text-theme-main hover:bg-theme-soft cursor-pointer">+1h</button></div></div>`;
+            (studyMet ? completedTrackers : pendingTrackers).push(html);
           }
+
+          if (pendingTrackers.length > 0) {
+            pendingBlocks.push(`<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${pendingTrackers.join('')}</div>`);
+          }
+          if (completedTrackers.length > 0) {
+            completedBlocks.push(`<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${completedTrackers.join('')}</div>`);
+          }
+
           if (enabled.budget) {
             const daySpend = (w.expenses || []).filter(e => Number(e.dayIndex) === dIdx).reduce((a, b) => a + Number(b.amount || 0), 0);
-            pendingBlocks.push(`<div class="p-2.5 rounded-xl subpanel-bg border space-y-2"><div class="flex items-center justify-between gap-2"><div><span class="font-bold text-xs">Gastos de Hoy</span><span class="block text-[10px] text-stone-500 dark:text-slate-400">Acumulado: <span class="font-mono font-bold">${daySpend.toFixed(2)} €</span></span></div></div><div class="flex items-center gap-1.5"><input id="dailyReviewExpAmt" type="text" inputmode="decimal" placeholder="€" class="w-16 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none focus:border-theme-main" /><input id="dailyReviewExpConcept" type="text" placeholder="Concepto rápido..." onkeydown="if(event.key==='Enter'){event.preventDefault(); app.addQuickExpenseFromDailyReview(${dIdx});}" class="flex-1 min-w-0 input-bg border rounded-lg px-2 py-1 text-xs outline-none focus:border-theme-main" /><button type="button" onclick="app.addQuickExpenseFromDailyReview(${dIdx})" class="px-2.5 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main font-bold text-[11px] shrink-0 cursor-pointer">+ Añadir</button></div></div>`);
+            pendingBlocks.push(`<div class="p-2.5 rounded-xl subpanel-bg border space-y-1.5"><div class="flex items-center justify-between gap-2"><span class="font-bold text-xs">Gastos de Hoy</span><span class="text-[10.5px] font-mono font-bold text-theme-main">${daySpend.toFixed(2)} € acumulados</span></div><div class="flex items-center gap-1.5"><input id="dailyReviewExpAmt" type="text" inputmode="decimal" placeholder="€" class="w-16 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none focus:border-theme-main" /><input id="dailyReviewExpConcept" type="text" placeholder="Concepto rápido..." onkeydown="if(event.key==='Enter'){event.preventDefault(); app.addQuickExpenseFromDailyReview(${dIdx});}" class="flex-1 min-w-0 input-bg border rounded-lg px-2 py-1 text-xs outline-none focus:border-theme-main" /><button type="button" onclick="app.addQuickExpenseFromDailyReview(${dIdx})" class="px-2.5 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main font-bold text-[11px] shrink-0 cursor-pointer">+ Añadir</button></div></div>`);
           }
 
           const customHabits = (state.customHabits || []).filter(h => !h.archived && !h.isReminderOnly);
@@ -12683,13 +12693,13 @@
               const isDone = Array.isArray(raw) ? raw.some(Boolean) : (raw === true || (typeof raw === 'number' && raw > 0));
               return `<button type="button" onclick="app.toggleHabitSlotCheck('${escapeHtml(h.id)}', ${dIdx}, 0); app.openDailyReviewModal();" class="px-2.5 py-1.5 rounded-xl border text-left text-[11px] font-semibold flex items-center justify-between gap-1.5 cursor-pointer ${isDone ? 'bg-theme-soft border-theme-main text-theme-main' : 'subpanel-bg text-stone-600 dark:text-slate-300'}"><span class="truncate">${escapeHtml(h.name || 'Hábito')}</span><span class="font-mono text-[10px]">${isDone ? 'OK' : '—'}</span></button>`;
             }).join('');
-            pendingBlocks.push(`<div class="space-y-1.5 pt-1"><span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Hábitos de hoy</span><div class="grid grid-cols-2 gap-1.5">${habitBtns}</div></div>`);
+            pendingBlocks.push(`<div class="space-y-1.5 pt-0.5"><span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Hábitos de hoy</span><div class="grid grid-cols-2 gap-1.5">${habitBtns}</div></div>`);
           }
 
           const todayIso = new Date().toISOString().split('T')[0];
           const dueEntregas = ((state.lists && state.lists.entregas) || []).filter(e => e && e.status !== 'completed' && !e.archived && e.date && e.date <= todayIso);
           if (dueEntregas.length > 0) {
-            pendingBlocks.push(`<div class="space-y-1.5 pt-1"><span class="text-[10px] font-bold uppercase tracking-wider text-theme-accent block">Entregas hoy o vencidas</span>${dueEntregas.slice(0, 4).map(it => `<div class="p-2 rounded-xl bg-theme-accent-soft border border-theme-accent/40 flex items-center justify-between gap-2"><span class="truncate font-semibold text-[11px]">${escapeHtml(it.title)}</span><button type="button" onclick="app.completeDeliveryFromDailyReview('${escapeHtml(it.id)}')" class="px-2 py-0.5 rounded-lg bg-theme-main text-[10.5px] font-bold shrink-0 cursor-pointer">✓ Hecha</button></div>`).join('')}</div>`);
+            pendingBlocks.push(`<div class="space-y-1.5 pt-0.5"><span class="text-[10px] font-bold uppercase tracking-wider text-theme-accent block">Entregas hoy o vencidas</span>${dueEntregas.slice(0, 4).map(it => `<div class="p-2 rounded-xl bg-theme-accent-soft border border-theme-accent/40 flex items-center justify-between gap-2"><span class="truncate font-semibold text-[11px]">${escapeHtml(it.title)}</span><button type="button" onclick="app.completeDeliveryFromDailyReview('${escapeHtml(it.id)}')" class="px-2 py-0.5 rounded-lg bg-theme-main text-white text-[10.5px] font-bold shrink-0 cursor-pointer">✓ Hecha</button></div>`).join('')}</div>`);
           }
 
           // Radar de Pagos próximos (fijos sin cargar hoy/<=3d o futuros <=3d)
@@ -12707,10 +12717,10 @@
           const upcomingPlanned = (state.plannedExpenses || []).filter(pl => pl && (!pl.status || pl.status === 'planned') && pl.dueDate && pl.dueDate <= in3DaysIso);
           if (upcomingFixed.length > 0 || upcomingPlanned.length > 0) {
             const payRows = [
-              ...upcomingFixed.map(fx => `<div class="p-2 rounded-xl bg-theme-warning-soft border border-theme-warning/40 flex items-center justify-between gap-2"><span class="truncate font-semibold text-[11px]">Fijo · ${escapeHtml(fx.name)} (Día ${fx.dueDay || 1}) · ${Number(fx.amount).toFixed(2)} €</span><button type="button" onclick="app.toggleFixedPaid('${escapeHtml(fx.id)}'); app.openDailyReviewModal();" class="px-2 py-0.5 rounded-lg bg-theme-main text-[10.5px] font-bold shrink-0 cursor-pointer">✓ Cargar</button></div>`),
-              ...upcomingPlanned.map(pl => `<div class="p-2 rounded-xl bg-theme-warning-soft border border-theme-warning/40 flex items-center justify-between gap-2"><span class="truncate font-semibold text-[11px]">Futuro · ${escapeHtml(pl.title)} · ${Number(pl.amount).toFixed(2)} €</span><button type="button" onclick="app.executePlannedExpense('${escapeHtml(pl.id)}'); app.openDailyReviewModal();" class="px-2 py-0.5 rounded-lg bg-theme-main text-[10.5px] font-bold shrink-0 cursor-pointer">✓ Pagar</button></div>`)
+              ...upcomingFixed.map(fx => `<div class="p-2 rounded-xl bg-theme-warning-soft border border-theme-warning/40 flex items-center justify-between gap-2"><span class="truncate font-semibold text-[11px]">Fijo · ${escapeHtml(fx.name)} (Día ${fx.dueDay || 1}) · ${Number(fx.amount).toFixed(2)} €</span><button type="button" onclick="app.toggleFixedPaid('${escapeHtml(fx.id)}'); app.openDailyReviewModal();" class="px-2 py-0.5 rounded-lg bg-theme-main text-white text-[10.5px] font-bold shrink-0 cursor-pointer">✓ Cargar</button></div>`),
+              ...upcomingPlanned.map(pl => `<div class="p-2 rounded-xl bg-theme-warning-soft border border-theme-warning/40 flex items-center justify-between gap-2"><span class="truncate font-semibold text-[11px]">Futuro · ${escapeHtml(pl.title)} · ${Number(pl.amount).toFixed(2)} €</span><button type="button" onclick="app.executePlannedExpense('${escapeHtml(pl.id)}'); app.openDailyReviewModal();" class="px-2 py-0.5 rounded-lg bg-theme-main text-white text-[10.5px] font-bold shrink-0 cursor-pointer">✓ Pagar</button></div>`)
             ];
-            pendingBlocks.push(`<div class="space-y-1.5 pt-1"><span class="text-[10px] font-bold uppercase tracking-wider text-theme-warning block">Pagos próximos (≤ 3 días)</span>${payRows.slice(0, 4).join('')}</div>`);
+            pendingBlocks.push(`<div class="space-y-1.5 pt-0.5"><span class="text-[10px] font-bold uppercase tracking-wider text-theme-warning block">Pagos próximos (≤ 3 días)</span>${payRows.slice(0, 4).join('')}</div>`);
           }
 
           let htmlOut = '';

@@ -3629,7 +3629,7 @@
     }
 
     /* INVARIANTE UNIVERSAL DE CONTENCIÓN HORIZONTAL EN TARJETAS Y CONTROLES */
-    .editorial-card,
+    .editorial-card:not([class*="max-w-"]),
     .today-habit-card {
       min-width: 0 !important;
       max-width: 100% !important;
