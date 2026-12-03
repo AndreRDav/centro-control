@@ -13,18 +13,26 @@
         const html = document.documentElement;
         const metaTheme = document.querySelector('meta[name="theme-color"]');
         const themeIconEl = document.getElementById('themeToggleIcon');
+        const quickThemeIconEl = document.getElementById('headerQuickThemeIcon');
+        const sunSvg = '<svg class="w-3.5 h-3.5 text-theme-warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
+        const moonSvg = '<svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
         if (state.theme === 'light') {
           html.classList.remove('dark');
-          if (themeIconEl) themeIconEl.innerHTML = '<svg class="w-3.5 h-3.5 text-theme-warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
+          if (themeIconEl) themeIconEl.innerHTML = sunSvg;
+          if (quickThemeIconEl) quickThemeIconEl.innerHTML = sunSvg;
           document.getElementById('themeToggleText').textContent = 'Modo Claro';
           if (metaTheme) metaTheme.content = '#f5f0e8';
         } else {
           html.classList.add('dark');
-          if (themeIconEl) themeIconEl.innerHTML = '<svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+          if (themeIconEl) themeIconEl.innerHTML = moonSvg;
+          if (quickThemeIconEl) quickThemeIconEl.innerHTML = moonSvg;
           document.getElementById('themeToggleText').textContent = 'Modo Oscuro';
           if (metaTheme) metaTheme.content = '#080d1a';
         }
         applyAccentPalette(state.themePalette || 'blue_red');
+        if (typeof app !== 'undefined' && typeof app.renderOnboardingChecklistAndBanners === 'function') {
+          app.renderOnboardingChecklistAndBanners();
+        }
 
         // Header Semanas y Fechas
         document.getElementById('headerWeekBadge').textContent = `Semana #${w.weekNum}`;
@@ -2088,7 +2096,7 @@
               <div class="inline-flex items-center rounded-xl border transition shadow-xs ${isAct ? 'bg-theme-main text-white border-theme' : 'subpanel-bg border-stone-300 dark:border-slate-700 text-stone-400 dark:text-slate-500 opacity-60'}" data-base-module-key="${item.key}" oncontextmenu="${contextFn}">
                 <button type="button" onclick="${toggleFn}" data-base-module-key="${item.key}" oncontextmenu="${contextFn}" class="px-2.5 py-1.5 text-xs font-bold flex items-center gap-1.5 transition active:scale-95" title="${isAct ? 'Clic para pausar · Clic derecho para opciones' : 'Clic para activar · Clic derecho para opciones'}">
                   <span class="w-3.5 h-3.5 flex items-center justify-center shrink-0">${renderItemIcon(item.iconId, 'w-3.5 h-3.5')}</span>
-                  <span class="truncate max-w-[120px]">${escapeHtml(item.label)}</span>
+                  <span class="truncate max-w-[180px]">${escapeHtml(item.label)}</span>
                   <span class="w-1.5 h-1.5 rounded-full ${isAct ? 'bg-white' : 'bg-stone-400 dark:bg-slate-600'}"></span>
                 </button>
                 <button type="button" onclick="${deleteFn}" class="pr-2 pl-1 py-1.5 text-xs opacity-60 hover:opacity-100 hover:text-theme-negative transition" title="Eliminar módulo de la plantilla">
@@ -8829,13 +8837,56 @@
         },
 
         // Tab 3 Finanzas
+        _budgetLiveSaveTimer: null,
         setFinanceMode(mode) {
           state.financeSettings.mode = mode;
           getActiveWeek().budgetLimit = mode === 'auto' ? calculateAutoWeeklyBudget() : state.financeSettings.manualBudget;
           renderDomains(['kpis', 'finance']);
           saveState();
         },
+        adjustManualBudget(val, isExact = false) {
+          if (!state.financeSettings) state.financeSettings = {};
+          if (state.financeSettings.mode === 'auto') state.financeSettings.mode = 'manual';
+          const cur = Number(state.financeSettings.manualBudget) || 60;
+          const nextVal = Math.max(5, isExact ? Number(val) : (cur + Number(val)));
+          state.financeSettings.manualBudget = Number(nextVal.toFixed(2));
+          const inp = document.getElementById('tab3ManualBudgetInput');
+          if (inp) inp.value = state.financeSettings.manualBudget;
+          getActiveWeek().budgetLimit = state.financeSettings.manualBudget;
+          renderDomains(['kpis', 'finance']);
+          saveState();
+        },
+        onBudgetInputLiveChange() {
+          const s = state.financeSettings;
+          const manEl = document.getElementById('tab3ManualBudgetInput');
+          const incEl = document.getElementById('tab3MonthlyIncome');
+          const savEl = document.getElementById('tab3MonthlySavings');
+          const antEl = document.getElementById('tab3AntThreshold');
+          if (s.mode !== 'auto' && manEl && manEl.value !== '') {
+            s.manualBudget = Math.max(0, parseFloat(manEl.value) || 0);
+          }
+          if (incEl && incEl.value !== '') s.monthlyIncome = Math.max(0, parseFloat(incEl.value) || 0);
+          if (savEl && savEl.value !== '') s.monthlySavingsGoal = Math.max(0, parseFloat(savEl.value) || 0);
+          if (antEl && antEl.value !== '') s.antThreshold = Math.max(0, parseFloat(antEl.value) || 0);
+
+          getActiveWeek().budgetLimit = s.mode === 'auto' ? calculateAutoWeeklyBudget() : s.manualBudget;
+          if (typeof renderBudgetConfigVisuals === 'function') {
+            renderBudgetConfigVisuals(getActiveWeek(), s);
+          }
+          const stHint = document.getElementById('tab3BudgetLiveStatus');
+          if (stHint) stHint.textContent = 'Actualizando...';
+
+          clearTimeout(this._budgetLiveSaveTimer);
+          this._budgetLiveSaveTimer = setTimeout(() => {
+            renderDomains(['kpis', 'finance']);
+            saveState(true);
+            const hEl = document.getElementById('tab3BudgetLiveStatus');
+            if (hEl) hEl.textContent = 'Guardado automáticamente';
+          }, 350);
+        },
         saveFinanceSettings() {
+          clearTimeout(this._budgetLiveSaveTimer);
+          pushUndo('Guardar parámetros financieros');
           const s = state.financeSettings;
           s.manualBudget = parseFloat(document.getElementById('tab3ManualBudgetInput').value) || 60;
           s.monthlyIncome = parseFloat(document.getElementById('tab3MonthlyIncome').value) || 0;
@@ -8844,7 +8895,9 @@
           getActiveWeek().budgetLimit = s.mode === 'auto' ? calculateAutoWeeklyBudget() : s.manualBudget;
           renderDomains(['kpis', 'finance']);
           saveState();
-          this.showToast('¡Parámetros financieros guardados!', 'success');
+          const hEl = document.getElementById('tab3BudgetLiveStatus');
+          if (hEl) hEl.textContent = 'Parámetros guardados';
+          this.showToast('¡Parámetros financieros guardados!', 'success', 2500, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
         },
 
         // GESTIÓN DE CATEGORÍAS DE GASTOS
@@ -9925,6 +9978,23 @@
           state.ui.selectedExpenseChartDayIndex = Number(dIdx);
           renderDailyExpenseChart();
         },
+        setFinanceHorizon(horizon) {
+          if (!state.ui) state.ui = {};
+          state.ui.financeHorizon = ['today', 'week', 'month', 'year'].includes(horizon) ? horizon : 'week';
+          state.ui.financePeriodOffset = 0;
+          if (typeof renderFinanceTimeExplorer === 'function') renderFinanceTimeExplorer(getActiveWeek());
+          if (typeof saveUiOnly === 'function') saveUiOnly();
+        },
+        navFinancePeriod(delta) {
+          if (!state.ui) state.ui = {};
+          if (delta === 0) {
+            state.ui.financePeriodOffset = 0;
+          } else {
+            state.ui.financePeriodOffset = (parseInt(state.ui.financePeriodOffset, 10) || 0) + Number(delta);
+          }
+          if (typeof renderFinanceTimeExplorer === 'function') renderFinanceTimeExplorer(getActiveWeek());
+          if (typeof saveUiOnly === 'function') saveUiOnly();
+        },
         onTab3InlineDayChange(val) {
           const dIdx = parseInt(val, 10);
           if (!isNaN(dIdx) && dIdx >= 0 && dIdx <= 6) {
@@ -10493,11 +10563,12 @@
           const tour = document.getElementById('welcomeStepTour');
           if (home) home.classList.remove('hidden');
           if (tour) tour.classList.add('hidden');
-          this.selectOnboardingStarter(state.activeViewId || 'base', true);
+          const curVid = (state.views && state.views.activeViewId) ? state.views.activeViewId : 'base';
+          this.selectOnboardingStarter(curVid === 'minimal' ? 'base' : curVid, true);
           this.openModal('modalWelcomeIntro');
         },
         selectOnboardingStarter(viewId, preserveExistingModules = false) {
-          this._onboardingStarterView = viewId || 'base';
+          this._onboardingStarterView = (!viewId || viewId === 'minimal') ? 'base' : viewId;
           document.querySelectorAll('.onboarding-starter-btn').forEach(btn => {
             const isSel = btn.getAttribute('data-starter') === this._onboardingStarterView;
             btn.className = isSel
@@ -10509,7 +10580,6 @@
             student: { gym: false, run: false, nutri: false, study: true, academic: true, budget: true },
             athlete: { gym: true, run: true, nutri: true, study: false, academic: false, budget: false },
             finance: { gym: false, run: false, nutri: false, study: false, academic: false, budget: true },
-            minimal: { gym: false, run: false, nutri: false, study: false, academic: false, budget: false },
             complete: { gym: true, run: true, nutri: true, study: true, academic: true, budget: true }
           };
           const chosen = (preserveExistingModules && state.activeAreasSetupDone && state.enabledModules)
@@ -10520,8 +10590,9 @@
             if (k && k in chosen) chk.checked = !!chosen[k];
           });
         },
-        applyOnboardingSetup() {
-          const viewId = this._onboardingStarterView || 'base';
+        applyOnboardingSetup(withDemo = false) {
+          pushUndo('Configuración inicial');
+          const viewId = (!this._onboardingStarterView || this._onboardingStarterView === 'minimal') ? 'base' : this._onboardingStarterView;
           if (!state.enabledModules) state.enabledModules = {};
           document.querySelectorAll('#onboardingAreasCheckboxes input[data-area]').forEach(chk => {
             const k = chk.getAttribute('data-area');
@@ -10531,6 +10602,34 @@
           if (curWk) {
             curWk.enabledModules = Object.assign({}, curWk.enabledModules || {}, state.enabledModules);
           }
+
+          if (withDemo) {
+            state.isDemoData = true;
+            state.onboardingChecklistDismissed = false;
+            const dIdx = (new Date().getDay() + 6) % 7;
+            const demoWk = getActiveWeek();
+            if (demoWk && (!Array.isArray(demoWk.expenses) || demoWk.expenses.length === 0)) {
+              const nowIso = new Date().toISOString();
+              demoWk.expenses = [
+                { id: 'demo_e1', dayIndex: dIdx, concept: 'Café y tostadas', category: 'Café', amount: 4.20, timestamp: nowIso, excludeFromWeeklyLimit: false },
+                { id: 'demo_e2', dayIndex: Math.max(0, dIdx - 1), concept: 'Compra súper', category: 'Súper', amount: 18.50, timestamp: nowIso, excludeFromWeeklyLimit: false },
+                { id: 'demo_e3', dayIndex: dIdx, concept: 'Dentista (ejemplo puntual)', category: 'Salud', amount: 90.00, timestamp: nowIso, excludeFromWeeklyLimit: true }
+              ];
+            }
+            if (demoWk && Array.isArray(demoWk.studyRealHours) && demoWk.studyRealHours.every(h => !h)) {
+              demoWk.studyRealHours[dIdx] = 2.0;
+            }
+            if (!state.savingsGoals || state.savingsGoals.length === 0) {
+              state.savingsGoals = [{ id: 'demo_g1', title: 'Fondo Reserva', target: 1000, saved: 250 }];
+            }
+            if (state.financeSettings) {
+              state.financeSettings.monthlyIncome = state.financeSettings.monthlyIncome || 1200;
+              state.financeSettings.monthlySavingsGoal = state.financeSettings.monthlySavingsGoal || 250;
+            }
+          } else {
+            state.isDemoData = false;
+          }
+
           state.activeAreasSetupDone = true;
           localStorage.setItem('centro_onboarding_shown', 'true');
           this.closeModal('modalWelcomeIntro');
@@ -10541,7 +10640,124 @@
           if (typeof this.renderViewSwitcherUI === 'function') this.renderViewSwitcherUI();
           renderApp();
           saveState();
-          this.showToast('Configuración inicial aplicada. Puedes cambiar de Vista o Áreas cuando quieras.', 'success', 3500);
+          this.showToast(withDemo ? 'Semana de ejemplo lista para explorar (borrable en 1 clic).' : 'Configuración inicial aplicada. Puedes cambiar de Vista o Áreas cuando quieras.', 'success', 3500);
+        },
+        async clearDemoData() {
+          const ok = await this.showConfirm({
+            title: 'Limpiar datos de ejemplo',
+            message: 'Se borrarán los movimientos de ejemplo cargados al explorar para dejarte el panel limpio con tu Vista y Áreas elegidas.',
+            confirmText: 'Limpiar ejemplo',
+            cancelText: 'Conservar'
+          });
+          if (!ok) return;
+          pushUndo('Limpiar semana de ejemplo');
+          state.isDemoData = false;
+          Object.values(state.weeks || {}).forEach(wk => {
+            if (!wk) return;
+            if (Array.isArray(wk.expenses)) {
+              wk.expenses = wk.expenses.filter(e => !e || !String(e.id || '').startsWith('demo_'));
+            }
+            if (Array.isArray(wk.studyRealHours)) {
+              wk.studyRealHours = wk.studyRealHours.map(() => 0);
+            }
+          });
+          if (Array.isArray(state.savingsGoals)) {
+            state.savingsGoals = state.savingsGoals.filter(g => !g || !String(g.id || '').startsWith('demo_'));
+          }
+          renderApp();
+          saveState();
+          this.showToast('Ejemplo eliminado. Panel limpio listo para tus datos reales.', 'success', 3000, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
+        },
+        renderOnboardingChecklistAndBanners() {
+          const demoBanner = document.getElementById('demoDataBanner');
+          if (demoBanner) {
+            demoBanner.classList.toggle('hidden', !state.isDemoData);
+          }
+          const strip = document.getElementById('onboardingChecklistStrip');
+          const grid = document.getElementById('onboardingChecklistGrid');
+          const badge = document.getElementById('onboardingChecklistBadge');
+          if (!strip || !grid) return;
+
+          const wk = getActiveWeek();
+          const hasBudgetCfg = Boolean(state.financeSettings && (Number(state.financeSettings.monthlyIncome) > 0 || Number(state.financeSettings.manualBudget) !== 60));
+          const hasExpense = Object.values(state.weeks || {}).some(wItem => Array.isArray(wItem && wItem.expenses) && wItem.expenses.length > 0);
+          const dIdx = (new Date().getDay() + 6) % 7;
+          const dayObj = wk && wk.days && wk.days[dIdx];
+          const hasHabitToday = Boolean((wk && wk.studyRealHours && Number(wk.studyRealHours[dIdx]) > 0) || (dayObj && ((dayObj.gym && dayObj.gym.sessions > 0) || (dayObj.run && dayObj.run.sessions > 0) || (dayObj.nutritionKcal > 0))));
+          const hasViewExplored = Boolean(state.ui && state.ui.viewExplored);
+
+          const steps = [
+            { label: 'Configurar presupuesto', done: hasBudgetCfg, onClick: "app.openKpi4BudgetModal()" },
+            { label: 'Anotar primer gasto', done: hasExpense, onClick: "app.toggleDockExpense(true)" },
+            { label: 'Registrar 1 hábito hoy', done: hasHabitToday, onClick: "app.switchTab(1)" },
+            { label: 'Probar selector de Vistas', done: hasViewExplored, onClick: "app.openViewGalleryModal()" }
+          ];
+          const doneCount = steps.filter(stItem => stItem.done).length;
+          const allDone = doneCount === steps.length;
+          const allowBanners = !state.uiPreferences || state.uiPreferences.showSystemBanners !== false;
+          const shouldHide = !allowBanners || state.onboardingChecklistDismissed || (allDone && !state.isDemoData);
+          strip.classList.toggle('hidden', shouldHide);
+          if (shouldHide) return;
+
+          if (badge) badge.textContent = `${doneCount}/${steps.length}`;
+          grid.innerHTML = steps.map(stItem => `
+            <button type="button" onclick="${stItem.onClick}" class="px-2.5 py-2 rounded-xl border text-left transition cursor-pointer flex items-center justify-between gap-2 ${stItem.done ? 'bg-theme-positive-soft border-theme-positive/40 text-theme-positive' : 'subpanel-bg border-theme/20 hover:border-theme-main text-stone-700 dark:text-slate-200'}">
+              <span class="font-semibold text-[11px] truncate">${escapeHtml(stItem.label)}</span>
+              <span class="w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${stItem.done ? 'bg-theme-positive text-white' : 'border border-stone-400/50 text-transparent'}">
+                <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+              </span>
+            </button>
+          `).join('');
+        },
+        dismissOnboardingChecklist() {
+          state.onboardingChecklistDismissed = true;
+          this.renderOnboardingChecklistAndBanners();
+          saveUiOnly();
+        },
+        reopenOnboardingChecklist() {
+          state.onboardingChecklistDismissed = false;
+          this.renderOnboardingChecklistAndBanners();
+          saveUiOnly();
+          this.showToast('Checklist de primeros pasos visible en cabecera.', 'info', 2000);
+        },
+        toggleQuickHelpPopover(e, topic) {
+          if (e) e.stopPropagation();
+          const pop = document.getElementById('quickHelpPopover');
+          const titleEl = document.getElementById('quickHelpTitle');
+          const bodyEl = document.getElementById('quickHelpBody');
+          if (!pop || !titleEl || !bodyEl) return;
+
+          const topics = {
+            budget: {
+              title: 'Presupuesto Semanal: Manual vs Automático',
+              body: 'En Modo Manual fijas un tope semanal fijo de ocio/gastos diarios. En Automático se calcula dividiendo entre 4,33 lo que queda de tus Ingresos tras restar Fijos activos y tu Meta de Ahorro mensual.'
+            },
+            ant: {
+              title: '¿Qué es el Gasto Hormiga?',
+              body: 'Son compras pequeñas frecuentes (cafés, snacks, entregas rápidas) iguales o menores al umbral que definas. Sirve para detectar fugas discretas sin incluir gastos puntuales grandes.'
+            },
+            score: {
+              title: 'Score Semanal (0 a 100)',
+              body: 'Mide el cumplimiento equilibrado de tus áreas activas esta semana (hábitos, estudio, entreno, nutrición y respetar el tope semanal). Los hábitos marcados como "Solo recordatorio" no restan nota.'
+            },
+            available: {
+              title: 'Disponible este mes',
+              body: 'Dinero real que te queda para gastar este mes: Ingresos mensuales menos Recibos fijos (cargados y pendientes), menos tus Gastos variables del mes (generales y puntuales) y menos el Ahorro neto aportado.'
+            }
+          };
+          const data = topics[topic] || topics.budget;
+          if (!pop.classList.contains('hidden') && pop.getAttribute('data-topic') === topic) {
+            pop.classList.add('hidden');
+            return;
+          }
+          pop.setAttribute('data-topic', topic);
+          titleEl.textContent = data.title;
+          bodyEl.textContent = data.body;
+          this._positionHeaderPopover(pop, e, false);
+        },
+        closeQuickHelpPopover() {
+          const pop = document.getElementById('quickHelpPopover');
+          if (pop) pop.classList.add('hidden');
         },
         startWelcomeTour() {
           this.startGuidedTour();
@@ -11326,11 +11542,20 @@
 
           pushUndo('Reinicio a estado de fábrica');
           localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem('centro_onboarding_shown');
           state = sanitizeState({});
+          if (window.WorkspacesManager && typeof window.WorkspacesManager.ensureViews === 'function') {
+            window.WorkspacesManager.ensureViews();
+          }
           renderApp();
+          if (typeof this.renderViewSwitcherUI === 'function') this.renderViewSwitcherUI();
+          this.applyUiPreferences();
           saveState();
           app.closeModal('backupModal');
           this.showToast('¡Aplicación reiniciada a valores de fábrica!', 'success');
+          setTimeout(() => {
+            if (typeof this.openWelcomeIntroModal === 'function') this.openWelcomeIntroModal();
+          }, 180);
         },
 
         triggerUndo() {
@@ -11944,13 +12169,17 @@
           listEl.innerHTML = views.map(v => {
             const isAct = v.id === activeId;
             const winCount = Array.isArray(v.workspaces) ? v.workspaces.length : 0;
+            const hasSide = !!(v.globalSidebar && v.globalSidebar.isOpen);
             return `
               <button type="button" onclick="app.selectVistaFromPopover('${escapeHtml(v.id)}')" class="w-full px-2.5 py-2 rounded-xl border text-left transition cursor-pointer flex items-center justify-between gap-2 ${isAct ? 'border-theme-main bg-theme-soft text-theme-main font-bold' : 'border-transparent hover:bg-theme-soft/50 text-stone-700 dark:text-slate-200 font-semibold'}">
                 <div class="min-w-0">
-                  <div class="text-xs truncate">${escapeHtml(v.name)}</div>
-                  <div class="text-[9.5px] opacity-70 truncate">${escapeHtml(v.description || (winCount + ' ventanas'))}</div>
+                  <div class="text-xs truncate flex items-center gap-1.5">
+                    <span>${escapeHtml(v.name)}</span>
+                    ${hasSide ? '<span class="px-1 py-0.2 rounded text-[8.5px] font-mono subpanel-bg border border-theme/20 text-stone-500 dark:text-slate-400">Lateral</span>' : ''}
+                  </div>
+                  <div class="text-[9.5px] opacity-75 truncate">${escapeHtml(v.description || (winCount + ' ventanas'))}</div>
                 </div>
-                <span class="text-[9.5px] font-mono shrink-0 ${isAct ? 'text-theme-main font-bold' : 'opacity-55'}">${isAct ? 'Activa' : winCount + 'v'}</span>
+                <span class="text-[9.5px] font-mono shrink-0 ${isAct ? 'text-theme-main font-bold' : 'opacity-65'}">${isAct ? 'Activa' : winCount + 'v'}</span>
               </button>
             `;
           }).join('');
@@ -11995,6 +12224,8 @@
 
         selectVistaFromPopover(viewId) {
           this.closeViewSwitcherPopover();
+          if (!state.ui) state.ui = {};
+          state.ui.viewExplored = true;
           if (window.WorkspacesManager && window.WorkspacesManager.switchVista) {
             window.WorkspacesManager.switchVista(viewId);
             this.renderViewSwitcherUI();
@@ -12056,15 +12287,16 @@
           grid.innerHTML = views.map(v => {
             const isAct = v.id === activeId;
             const winCount = Array.isArray(v.workspaces) ? v.workspaces.length : 0;
+            const hasSide = !!(v.globalSidebar && v.globalSidebar.isOpen);
             return `
               <div class="p-3 rounded-xl border transition flex flex-col justify-between gap-2.5 ${isAct ? 'border-theme-main bg-theme-soft/50 shadow-md' : 'subpanel-bg border-theme/25 hover:border-theme-main/60'}">
                 <div class="space-y-2">
                   <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
                       <div class="font-serif font-bold text-sm text-stone-900 dark:text-white truncate">${escapeHtml(v.name)}</div>
-                      <span class="text-[10px] font-mono text-stone-500 dark:text-slate-400">${winCount} ventanas</span>
+                      <span class="text-[10px] font-mono text-stone-500 dark:text-slate-400">${winCount} ventanas${hasSide ? ' · Barra lateral' : ''}</span>
                     </div>
-                    ${isAct ? '<span class="px-2 py-0.5 rounded-full bg-theme-main text-[9.5px] font-bold shrink-0">Activa</span>' : ''}
+                    ${isAct ? '<span class="px-2 py-0.5 rounded-full bg-theme-main text-white text-[9.5px] font-bold shrink-0">Activa</span>' : ''}
                   </div>
                   <div class="text-theme-main">${this._buildViewWireframeSvg(v)}</div>
                   <p class="text-[10.5px] text-stone-600 dark:text-slate-400 leading-snug line-clamp-2">${escapeHtml(v.description || 'Vista personalizada')}</p>
@@ -13423,6 +13655,13 @@
         if (utilPop && !utilPop.classList.contains('hidden')) {
           if (!utilPop.contains(e.target) && !e.target.closest('#headerUtilitiesBtn')) {
             app.closeHeaderUtilitiesPopover();
+          }
+        }
+
+        const helpPop = document.getElementById('quickHelpPopover');
+        if (helpPop && !helpPop.classList.contains('hidden')) {
+          if (!helpPop.contains(e.target) && !e.target.closest('[data-quick-help-trigger="true"]')) {
+            app.closeQuickHelpPopover();
           }
         }
       });

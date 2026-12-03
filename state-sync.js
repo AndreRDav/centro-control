@@ -845,6 +845,8 @@
           items: {}
         },
         activeAreasSetupDone: false,
+        isDemoData: false,
+        onboardingChecklistDismissed: false,
         uiPreferences: {
           activePreset: 'balanced',
           showSystemBanners: true,
@@ -1031,7 +1033,9 @@
           listSort: 'manual',
           labScope: 'week',
           evolMetric: 'score',
-          selectedMuscle: null
+          selectedMuscle: null,
+          financeHorizon: 'week',
+          financePeriodOffset: 0
         }
       };
 
@@ -2554,10 +2558,12 @@ var pendingCloudMergeResult = null;
           s.views = { activeViewId: 'base', items: {} };
         }
         if (!s.views.items || typeof s.views.items !== 'object') s.views.items = {};
-        if (!s.views.activeViewId) s.views.activeViewId = 'base';
+        if (!s.views.activeViewId || s.views.activeViewId === 'minimal') s.views.activeViewId = 'base';
         if (s.activeAreasSetupDone === undefined) {
           s.activeAreasSetupDone = Object.keys((loaded && loaded.weeks) || {}).length > 0;
         }
+        s.isDemoData = Boolean(s.isDemoData);
+        s.onboardingChecklistDismissed = Boolean(s.onboardingChecklistDismissed);
         if (!Array.isArray(s.workspaces)) s.workspaces = [];
         if (!s.activeWorkspaceId) s.activeWorkspaceId = 'ws-1';
         if (!s.globalSidebar || typeof s.globalSidebar !== 'object') s.globalSidebar = { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: [] };
@@ -2610,6 +2616,9 @@ var pendingCloudMergeResult = null;
         s.uiPreferences.tab4ShowEvolution = true;
         s.uiPreferences.habitsSplitPercent = Math.max(32, Math.min(62, Number(s.uiPreferences.habitsSplitPercent) || 42));
         if (!s.deviceId) s.deviceId = 'dev_' + Math.random().toString(36).substr(2, 9);
+        s.ui = Object.assign({}, DEFAULT_STATE.ui, (loaded && loaded.ui) || s.ui || {});
+        if (!['today', 'week', 'month', 'year'].includes(s.ui.financeHorizon)) s.ui.financeHorizon = 'week';
+        s.ui.financePeriodOffset = parseInt(s.ui.financePeriodOffset, 10) || 0;
         if (s.ui && s.ui.dismissedBanners) delete s.ui.dismissedBanners;
         s.goalsTemplate = Object.assign({}, DEFAULT_STATE.goalsTemplate, s.goalsTemplate);
         s.financeSettings = Object.assign({}, DEFAULT_STATE.financeSettings, s.financeSettings);

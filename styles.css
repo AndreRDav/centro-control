@@ -2455,11 +2455,11 @@
       grid-template-columns: 1fr !important;
 ;
     }
-    .editorial-card[data-cols="1"]#tab3ExpenseChartsSection .grid,
-    .editorial-card[data-cols="2"]#tab3ExpenseChartsSection .grid,
-    .editorial-card[data-cols="3"]#tab3ExpenseChartsSection .grid,
-    .editorial-card[data-cols="4"]#tab3ExpenseChartsSection .grid,
-    .editorial-card[data-cols="5"]#tab3ExpenseChartsSection .grid,
+    .editorial-card[data-cols="1"]#tab3ExpenseChartsSection .grid:not(.grid-keep-2),
+    .editorial-card[data-cols="2"]#tab3ExpenseChartsSection .grid:not(.grid-keep-2),
+    .editorial-card[data-cols="3"]#tab3ExpenseChartsSection .grid:not(.grid-keep-2),
+    .editorial-card[data-cols="4"]#tab3ExpenseChartsSection .grid:not(.grid-keep-2),
+    .editorial-card[data-cols="5"]#tab3ExpenseChartsSection .grid:not(.grid-keep-2),
     .editorial-card[data-cols="1"]#tab3AntExpensesCard .lg\:grid-cols-2,
     .editorial-card[data-cols="2"]#tab3AntExpensesCard .lg\:grid-cols-2,
     .editorial-card[data-cols="3"]#tab3AntExpensesCard .lg\:grid-cols-2,
@@ -3651,7 +3651,7 @@
         flex-wrap: wrap;
         gap: 0.5rem;
       }
-      .editorial-card .grid.grid-cols-2:not(.segmented-tabs-2),
+      .editorial-card .grid.grid-cols-2:not(.segmented-tabs-2):not(.grid-keep-2),
       .editorial-card .grid.grid-cols-3,
       .editorial-card .grid.grid-cols-4,
       .editorial-card .grid.sm\:grid-cols-2,

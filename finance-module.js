@@ -318,6 +318,340 @@
         return result;
       }
 
+      function resolveExpenseDate(exp, wk, st) {
+        const wNum = Number(wk && wk.weekNum) || 1;
+        const dIdx = Math.max(0, Math.min(6, parseInt(exp && exp.dayIndex, 10) || 0));
+        if (typeof getWeekDateRange === 'function') {
+          const range = getWeekDateRange(wNum, st);
+          if (range && range.start instanceof Date && !isNaN(range.start.getTime())) {
+            const d = new Date(range.start.getFullYear(), range.start.getMonth(), range.start.getDate() + dIdx);
+            d.setHours(12, 0, 0, 0);
+            return d;
+          }
+        }
+        if (exp && exp.timestamp) {
+          const td = new Date(exp.timestamp);
+          if (!isNaN(td.getTime())) return td;
+        }
+        return new Date();
+      }
+
+      function computePeriodFinanceBreakdown(st, horizon = 'week', offset = 0, refDate = new Date()) {
+        const refState = st || (typeof state !== 'undefined' ? state : {});
+        const now = refDate instanceof Date ? new Date(refDate.getTime()) : new Date();
+        now.setHours(12, 0, 0, 0);
+        const h = ['today', 'week', 'month', 'year'].includes(horizon) ? horizon : 'week';
+        const off = parseInt(offset, 10) || 0;
+        const shortMonths = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+        const normCat = (raw) => {
+          const clean = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(raw) : String(raw || '').trim();
+          return clean || 'Otros';
+        };
+
+        const actW = (refState && refState.weeks && refState.weeks[refState.viewingWeek || refState.currentWeek || 1])
+          || (typeof getActiveWeek === 'function' && typeof state !== 'undefined' && state ? getActiveWeek() : null);
+        let start, end, prevStart, prevEnd, label, sublabel, periodBudgetLimit = 60, targetWeekNum = null;
+        if (h === 'today') {
+          start = new Date(now.getFullYear(), now.getMonth(), now.getDate() + off, 0, 0, 0, 0);
+          end = new Date(start.getFullYear(), start.getMonth(), start.getDate(), 23, 59, 59, 999);
+          prevStart = new Date(start.getFullYear(), start.getMonth(), start.getDate() - 1, 0, 0, 0, 0);
+          prevEnd = new Date(prevStart.getFullYear(), prevStart.getMonth(), prevStart.getDate(), 23, 59, 59, 999);
+          label = off === 0 ? `Hoy · ${start.getDate()} ${shortMonths[start.getMonth()]}` : `${start.getDate()} ${shortMonths[start.getMonth()]} ${start.getFullYear()}`;
+          sublabel = 'Control diario: ritmo frente a tu media semanal recomendada';
+          periodBudgetLimit = (Number(actW && actW.budgetLimit) || Number(refState.financeSettings && refState.financeSettings.manualBudget) || 60) / 7;
+        } else if (h === 'week') {
+          const baseWk = Number(refState.viewingWeek || refState.currentWeek || 1);
+          targetWeekNum = Math.max(1, baseWk + off);
+          const wkObj = (refState.weeks && refState.weeks[targetWeekNum]) || null;
+          const rng = (typeof getWeekDateRange === 'function') ? getWeekDateRange(targetWeekNum, refState) : null;
+          start = rng && rng.start ? new Date(rng.start.getTime()) : new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+          end = rng && rng.end ? new Date(rng.end.getTime()) : new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6, 23, 59, 59, 999);
+          const prevRng = targetWeekNum > 1 && typeof getWeekDateRange === 'function' ? getWeekDateRange(targetWeekNum - 1, refState) : null;
+          prevStart = prevRng && prevRng.start ? new Date(prevRng.start.getTime()) : new Date(start.getFullYear(), start.getMonth(), start.getDate() - 7);
+          prevEnd = prevRng && prevRng.end ? new Date(prevRng.end.getTime()) : new Date(prevStart.getFullYear(), prevStart.getMonth(), prevStart.getDate() + 6, 23, 59, 59, 999);
+          label = `Sem. #${targetWeekNum}${rng && rng.label ? ' · ' + rng.label.split(' ')[0] + ' ' + rng.label.split(' ')[1] : ''}`;
+          sublabel = 'Gasto diario de Lunes a Domingo por categorías y comparativa semanal';
+          periodBudgetLimit = Number(wkObj && wkObj.budgetLimit) || Number(refState.financeSettings && refState.financeSettings.manualBudget) || 60;
+        } else if (h === 'month') {
+          const baseM = new Date(now.getFullYear(), now.getMonth() + off, 1);
+          start = new Date(baseM.getFullYear(), baseM.getMonth(), 1, 0, 0, 0, 0);
+          end = new Date(baseM.getFullYear(), baseM.getMonth() + 1, 0, 23, 59, 59, 999);
+          prevStart = new Date(baseM.getFullYear(), baseM.getMonth() - 1, 1, 0, 0, 0, 0);
+          prevEnd = new Date(baseM.getFullYear(), baseM.getMonth(), 0, 23, 59, 59, 999);
+          label = `${shortMonths[start.getMonth()]} ${start.getFullYear()}`;
+          sublabel = 'Desglose semanal del mes separando generales, puntuales, fijos y ahorro neto';
+          periodBudgetLimit = (Number(actW && actW.budgetLimit) || Number(refState.financeSettings && refState.financeSettings.manualBudget) || 60) * 4.333;
+        } else {
+          const yr = now.getFullYear() + off;
+          start = new Date(yr, 0, 1, 0, 0, 0, 0);
+          end = new Date(yr, 11, 31, 23, 59, 59, 999);
+          prevStart = new Date(yr - 1, 0, 1, 0, 0, 0, 0);
+          prevEnd = new Date(yr - 1, 11, 31, 23, 59, 59, 999);
+          label = `Año ${yr}`;
+          sublabel = 'Evolución anual mes a mes (enero a diciembre) con totales acumulados';
+          periodBudgetLimit = (Number(actW && actW.budgetLimit) || Number(refState.financeSettings && refState.financeSettings.manualBudget) || 60) * 52;
+        }
+
+        const collectRange = (rStart, rEnd, wkOverrideNum = null) => {
+          let regular = 0;
+          let punctual = 0;
+          const items = [];
+          const catMap = {};
+          Object.values(refState.weeks || {}).forEach(wk => {
+            if (!wk || !Array.isArray(wk.expenses)) return;
+            if (wkOverrideNum !== null && Number(wk.weekNum) !== wkOverrideNum) return;
+            wk.expenses.forEach(exp => {
+              if (!exp) return;
+              const dObj = resolveExpenseDate(exp, wk, refState);
+              if (wkOverrideNum === null && (dObj < rStart || dObj > rEnd)) return;
+              const amt = Number(exp.amount) || 0;
+              const isExcl = Boolean(exp.excludeFromWeeklyLimit);
+              if (isExcl) punctual += amt;
+              else regular += amt;
+              const cat = normCat(exp.category);
+              if (!catMap[cat]) catMap[cat] = { cat, regular: 0, punctual: 0, sum: 0, count: 0 };
+              catMap[cat].sum += amt;
+              catMap[cat].count++;
+              if (isExcl) catMap[cat].punctual += amt;
+              else catMap[cat].regular += amt;
+              items.push({ ...exp, category: cat, dateObj: dObj, weekNum: wk.weekNum });
+            });
+          });
+
+          // Recibos fijos cargados en el rango de meses [rStart..rEnd] (sin duplicar historial + estado actual)
+          const monthKeys = [];
+          const mCur = new Date(rStart.getFullYear(), rStart.getMonth(), 1);
+          const mLimit = new Date(rEnd.getFullYear(), rEnd.getMonth(), 1);
+          while (mCur <= mLimit) {
+            monthKeys.push(`${mCur.getFullYear()}-${String(mCur.getMonth() + 1).padStart(2, '0')}`);
+            mCur.setMonth(mCur.getMonth() + 1);
+          }
+
+          let fixed = 0;
+          const fixedByMonth = {};
+          const countedFixedKeys = new Set();
+          (refState.fixedChargeHistory || []).forEach(fc => {
+            if (!fc || !fc.month || !monthKeys.includes(fc.month)) return;
+            const amt = Number(fc.amount) || 0;
+            fixed += amt;
+            fixedByMonth[fc.month] = (fixedByMonth[fc.month] || 0) + amt;
+            if (fc.fixedId) countedFixedKeys.add(`${fc.month}_${fc.fixedId}`);
+          });
+
+          const curMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+          if (monthKeys.includes(curMonthKey) && h !== 'today') {
+            (refState.monthlyFixedItems || []).forEach(it => {
+              if (!it || it.paused || !it.paid) return;
+              if (!isFixedDueInMonth(it, now.getFullYear(), now.getMonth() + 1)) return;
+              const k = `${curMonthKey}_${it.id}`;
+              if (countedFixedKeys.has(k)) return;
+              const amt = Number(it.amount) || 0;
+              fixed += amt;
+              fixedByMonth[curMonthKey] = (fixedByMonth[curMonthKey] || 0) + amt;
+              countedFixedKeys.add(k);
+            });
+          } else if (h === 'today') {
+            fixed = 0; // En vista de día, los recibos fijos del mes no distorsionan el ritmo diario
+          }
+
+          let netSavings = 0;
+          ((refState.piggyBank && refState.piggyBank.history) || []).forEach(tr => {
+            if (!tr || !tr.date) return;
+            const td = new Date(tr.date);
+            if (td < rStart || td > rEnd) return;
+            if (tr.type === 'transfer_to_goal' || tr.type === 'transfer_from_goal') return;
+            const delta = tr.type === 'goal_direct' ? (Number(tr.goalDelta) || 0) : (Number(tr.amount) || 0);
+            netSavings += delta;
+          });
+
+          const categories = Object.values(catMap).sort((a, b) => b.sum - a.sum);
+          return {
+            regular: Number(regular.toFixed(2)),
+            punctual: Number(punctual.toFixed(2)),
+            fixed: Number(fixed.toFixed(2)),
+            variableTotal: Number((regular + punctual).toFixed(2)),
+            totalSpend: Number((regular + punctual + fixed).toFixed(2)),
+            netSavings: Number(netSavings.toFixed(2)),
+            fixedByMonth,
+            categories,
+            items
+          };
+        };
+
+        const totals = collectRange(start, end, h === 'week' ? targetWeekNum : null);
+        const prevTotals = collectRange(prevStart, prevEnd, h === 'week' && targetWeekNum > 1 ? (targetWeekNum - 1) : null);
+
+        let deltaVariablePct = null;
+        if (prevTotals.variableTotal > 0) {
+          deltaVariablePct = Number((((totals.variableTotal - prevTotals.variableTotal) / prevTotals.variableTotal) * 100).toFixed(1));
+        }
+
+        // Buckets específicos para gráfica SVG de Mes / Año / Hoy
+        const buckets = [];
+        if (h === 'month') {
+          const daysInMonth = end.getDate();
+          const curMonthStr = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}`;
+          const fixedMonthTotal = totals.fixedByMonth[curMonthStr] || 0;
+          const totalWeeks = Math.ceil(daysInMonth / 7);
+          for (let wIdx = 0; wIdx < totalWeeks; wIdx++) {
+            const dFrom = wIdx * 7 + 1;
+            const dTo = Math.min(daysInMonth, (wIdx + 1) * 7);
+            const bItems = totals.items.filter(it => it.dateObj.getDate() >= dFrom && it.dateObj.getDate() <= dTo);
+            const reg = bItems.filter(it => !it.excludeFromWeeklyLimit).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+            const punc = bItems.filter(it => it.excludeFromWeeklyLimit).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+            const fx = wIdx === 0 ? fixedMonthTotal : 0;
+            buckets.push({
+              label: `Sem ${wIdx + 1}`,
+              rangeLabel: `${dFrom}-${dTo} ${shortMonths[start.getMonth()]}`,
+              regular: Number(reg.toFixed(2)),
+              punctual: Number(punc.toFixed(2)),
+              fixed: Number(fx.toFixed(2)),
+              total: Number((reg + punc + fx).toFixed(2)),
+              items: bItems
+            });
+          }
+        } else if (h === 'year') {
+          const yr = start.getFullYear();
+          for (let mIdx = 0; mIdx < 12; mIdx++) {
+            const mKey = `${yr}-${String(mIdx + 1).padStart(2, '0')}`;
+            const bItems = totals.items.filter(it => it.dateObj.getFullYear() === yr && it.dateObj.getMonth() === mIdx);
+            const reg = bItems.filter(it => !it.excludeFromWeeklyLimit).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+            const punc = bItems.filter(it => it.excludeFromWeeklyLimit).reduce((a, b) => a + (Number(b.amount) || 0), 0);
+            const fx = Number((totals.fixedByMonth[mKey] || 0).toFixed(2));
+            buckets.push({
+              label: shortMonths[mIdx],
+              monthKey: mKey,
+              regular: Number(reg.toFixed(2)),
+              punctual: Number(punc.toFixed(2)),
+              fixed: fx,
+              total: Number((reg + punc + fx).toFixed(2)),
+              items: bItems
+            });
+          }
+        } else if (h === 'today') {
+          totals.categories.forEach(c => {
+            buckets.push({
+              label: c.cat,
+              regular: Number(c.regular.toFixed(2)),
+              punctual: Number(c.punctual.toFixed(2)),
+              fixed: 0,
+              total: Number(c.sum.toFixed(2))
+            });
+          });
+        }
+
+        return {
+          horizon: h,
+          offset: off,
+          targetWeekNum,
+          label,
+          sublabel,
+          start,
+          end,
+          periodBudgetLimit: Number(periodBudgetLimit.toFixed(2)),
+          totals,
+          prevTotals,
+          deltaVariablePct,
+          buckets
+        };
+      }
+
+      function renderBudgetConfigVisuals(w, s) {
+        if (!s) s = state.financeSettings || {};
+        const finManBtn = document.getElementById('finModeManualBtn');
+        const finAutoBtn = document.getElementById('finModeAutoBtn');
+        const manBudInp = document.getElementById('tab3ManualBudgetInput');
+        const quickChips = document.getElementById('tab3ManualQuickChips');
+        const autoHintEl = document.getElementById('tab3AutoFormulaHint');
+        const modeTagEl = document.getElementById('tab3WeeklyModeTag');
+
+        const breakdown = (typeof getAutoWeeklyBudgetBreakdown === 'function')
+          ? getAutoWeeklyBudgetBreakdown(state)
+          : { monthlyIncome: Number(s.monthlyIncome) || 0, fixedEquivalent: 0, monthlySavingsGoal: Number(s.monthlySavingsGoal) || 0, netMonth: 0, deficit: 0, weeklyAutoCap: Number(s.manualBudget) || 60 };
+
+        const isAuto = s.mode === 'auto';
+        if (finManBtn) finManBtn.className = !isAuto ? 'px-2.5 py-1 rounded-lg font-bold bg-theme-main text-white shadow-xs cursor-pointer transition' : 'px-2.5 py-1 rounded-lg font-bold text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white cursor-pointer transition';
+        if (finAutoBtn) finAutoBtn.className = isAuto ? 'px-2.5 py-1 rounded-lg font-bold bg-theme-main text-white shadow-xs cursor-pointer transition' : 'px-2.5 py-1 rounded-lg font-bold text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white cursor-pointer transition';
+
+        if (manBudInp) {
+          manBudInp.readOnly = isAuto;
+          manBudInp.value = isAuto ? breakdown.weeklyAutoCap.toFixed(2) : (Number(s.manualBudget) || 60);
+          manBudInp.classList.toggle('opacity-80', isAuto);
+          manBudInp.classList.toggle('cursor-not-allowed', isAuto);
+        }
+        if (modeTagEl) {
+          modeTagEl.textContent = isAuto ? 'Auto' : 'Manual';
+          modeTagEl.className = isAuto
+            ? 'px-1.5 py-0.2 rounded font-mono text-[8.5px] font-bold bg-theme-positive-soft text-theme-positive'
+            : 'px-1.5 py-0.2 rounded font-mono text-[8.5px] font-bold bg-theme-soft text-theme-main';
+        }
+        if (quickChips) quickChips.classList.toggle('hidden', isAuto);
+        if (autoHintEl) {
+          if (isAuto) {
+            autoHintEl.classList.remove('hidden');
+            autoHintEl.innerHTML = `<div>(${breakdown.monthlyIncome.toFixed(0)}€ − ${breakdown.fixedEquivalent.toFixed(0)}€ fijos − ${breakdown.monthlySavingsGoal.toFixed(0)}€ ah.) ÷ 4,33</div><button type="button" onclick="app.setFinanceMode('manual')" class="underline text-[9px] text-stone-500 dark:text-slate-400 hover:text-theme-main cursor-pointer mt-0.5">Cambiar a tope manual</button>`;
+          } else {
+            autoHintEl.classList.add('hidden');
+          }
+        }
+
+        const effectiveWeekly = isAuto ? breakdown.weeklyAutoCap : (Number(s.manualBudget) || 60);
+        const monthlyWeeklyBudget = Number((effectiveWeekly * 4.333).toFixed(2));
+        const inc = breakdown.monthlyIncome;
+        const fixedEq = breakdown.fixedEquivalent;
+        const savGoal = breakdown.monthlySavingsGoal;
+        let freeMargin = Number((inc - fixedEq - savGoal - monthlyWeeklyBudget).toFixed(2));
+        if (Math.abs(freeMargin) < 0.5) freeMargin = 0;
+
+        const headlineEl = document.getElementById('tab3AllocHeadline');
+        const fixedBar = document.getElementById('tab3AllocFixedBar');
+        const savBar = document.getElementById('tab3AllocSavingsBar');
+        const weekBar = document.getElementById('tab3AllocWeeklyBar');
+        const marginBar = document.getElementById('tab3AllocMarginBar');
+        const legendEl = document.getElementById('tab3AllocLegend');
+
+        if (headlineEl) {
+          if (inc <= 0) {
+            headlineEl.textContent = 'Configura tus ingresos para ver el reparto';
+            headlineEl.className = 'font-mono text-[10px] text-stone-500 dark:text-slate-400';
+          } else if (freeMargin >= 0) {
+            headlineEl.textContent = `Margen libre: +${freeMargin.toFixed(0)} €/mes`;
+            headlineEl.className = 'font-mono font-bold text-theme-positive';
+          } else {
+            headlineEl.textContent = `Ajuste: ${freeMargin.toFixed(0)} €/mes (supera ingresos)`;
+            headlineEl.className = 'font-mono font-bold text-theme-negative';
+          }
+        }
+
+        const denom = Math.max(inc, fixedEq + savGoal + monthlyWeeklyBudget, 1);
+        const pctF = Math.min(100, (fixedEq / denom) * 100);
+        const pctS = Math.min(100 - pctF, (savGoal / denom) * 100);
+        const pctW = Math.min(100 - pctF - pctS, (monthlyWeeklyBudget / denom) * 100);
+        const pctM = Math.max(0, 100 - pctF - pctS - pctW);
+
+        if (fixedBar) fixedBar.style.width = `${pctF.toFixed(1)}%`;
+        if (savBar) savBar.style.width = `${pctS.toFixed(1)}%`;
+        if (weekBar) weekBar.style.width = `${pctW.toFixed(1)}%`;
+        if (marginBar) marginBar.style.width = `${pctM.toFixed(1)}%`;
+
+        if (legendEl) {
+          legendEl.innerHTML = `
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-theme-main shrink-0"></span>Fijos: <strong>${fixedEq.toFixed(0)}€</strong></span>
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-theme-positive shrink-0"></span>Ahorro: <strong>${savGoal.toFixed(0)}€</strong></span>
+            <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-theme-accent shrink-0"></span>Ocio 4,3sem: <strong>${monthlyWeeklyBudget.toFixed(0)}€</strong></span>
+            ${freeMargin > 0 ? `<span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-stone-400 dark:bg-slate-500 shrink-0"></span>Libre: <strong>${freeMargin.toFixed(0)}€</strong></span>` : ''}
+          `;
+        }
+
+        const antPreviewEl = document.getElementById('tab3AntCountPreview');
+        if (antPreviewEl) {
+          const antTh = Number(s.antThreshold) || 5.0;
+          const regularExps = ((w && w.expenses) || []).filter(e => e && !e.excludeFromWeeklyLimit);
+          const matchingAnt = regularExps.filter(e => Number(e.amount) <= antTh).length;
+          antPreviewEl.textContent = `Detecta ${matchingAnt} de ${regularExps.length} compras esta semana`;
+        }
+      }
+
       // CÁLCULO CONTABLE REAL UNIFICADO (Disponible Real, Saldo Proyectado, Fijos Cargados/Pendientes, Hucha Libre Real)
       function computeFinancialSummary(st, activeWeek, refDate = new Date()) {
         const s = (st && st.financeSettings) || {};
@@ -456,20 +790,24 @@
       function renderTab3() {
         const w = getActiveWeek();
         const s = state.financeSettings;
+        if (w && s && Number(w.weekNum) === Number(state.currentWeek)) {
+          const expectedLimit = s.mode === 'auto' && typeof calculateAutoWeeklyBudget === 'function'
+            ? calculateAutoWeeklyBudget()
+            : (Number(s.manualBudget) || 60);
+          if (Math.abs((Number(w.budgetLimit) || 0) - expectedLimit) > 0.01) {
+            w.budgetLimit = expectedLimit;
+          }
+        }
 
-        const finManBtn = document.getElementById('finModeManualBtn');
-        if (finManBtn) finManBtn.className = s.mode === 'manual' ? 'px-2.5 py-1 rounded-lg font-bold bg-theme-main text-white shadow-xs' : 'px-2.5 py-1 rounded-lg font-bold text-slate-400 hover:text-white transition';
-        const finAutoBtn = document.getElementById('finModeAutoBtn');
-        if (finAutoBtn) finAutoBtn.className = s.mode === 'auto' ? 'px-2.5 py-1 rounded-lg font-bold bg-theme-main text-white shadow-xs' : 'px-2.5 py-1 rounded-lg font-bold text-slate-400 hover:text-white transition';
-
-        const manBudInp = document.getElementById('tab3ManualBudgetInput');
-        if (manBudInp) manBudInp.value = s.manualBudget;
         const monIncInp = document.getElementById('tab3MonthlyIncome');
-        if (monIncInp) monIncInp.value = s.monthlyIncome;
+        if (monIncInp && document.activeElement !== monIncInp) monIncInp.value = s.monthlyIncome;
         const monSavInp = document.getElementById('tab3MonthlySavings');
-        if (monSavInp) monSavInp.value = s.monthlySavingsGoal;
+        if (monSavInp && document.activeElement !== monSavInp) monSavInp.value = s.monthlySavingsGoal;
         const antThInp = document.getElementById('tab3AntThreshold');
-        if (antThInp) antThInp.value = s.antThreshold;
+        if (antThInp && document.activeElement !== antThInp) antThInp.value = s.antThreshold;
+        const manBudInp = document.getElementById('tab3ManualBudgetInput');
+        if (manBudInp && document.activeElement !== manBudInp) manBudInp.value = s.manualBudget;
+        renderBudgetConfigVisuals(w, s);
 
         // Resumen Contable Real: Disponible del mes, Hucha Libre, Patrimonio Total y Ahorro Neto
         const finSum = computeFinancialSummary(state, w);
@@ -807,8 +1145,10 @@
           app.renderTab3ConceptChips(document.getElementById('tab3InlineConcept')?.value || '');
         }
 
-        // Gráfica de Distribución de Gastos Diarios por Categoría (Lunes a Domingo)
-        if (typeof renderDailyExpenseChart === 'function') {
+        // Gráfica de Distribución y Explorador Financiero Temporal (Hoy / Semana / Mes / Año)
+        if (typeof renderFinanceTimeExplorer === 'function') {
+          renderFinanceTimeExplorer(w, totalSpend);
+        } else if (typeof renderDailyExpenseChart === 'function') {
           renderDailyExpenseChart(w, totalSpend);
         }
 
@@ -979,5 +1319,8 @@ if (typeof window !== 'undefined') {
   window.getNextFixedDueMonthLabel = getNextFixedDueMonthLabel;
   window.processMonthlyFixedCycle = processMonthlyFixedCycle;
   window.computeFinancialSummary = computeFinancialSummary;
-  window.FinanceModule = { isFixedDueInMonth, getNextFixedDueMonthLabel, processMonthlyFixedCycle, computeFinancialSummary, renderQuickExpensesUI, findLearnedCategoryForConcept, applyLearnedCategoryToSelect, getMatchingExpenseConcepts, renderDockExpenseDaySummary, renderDockExpenseUI, updateBulkToolbar, renderTab3, renderSavingsGoals };
+  window.resolveExpenseDate = resolveExpenseDate;
+  window.computePeriodFinanceBreakdown = computePeriodFinanceBreakdown;
+  window.renderBudgetConfigVisuals = renderBudgetConfigVisuals;
+  window.FinanceModule = { isFixedDueInMonth, getNextFixedDueMonthLabel, processMonthlyFixedCycle, computeFinancialSummary, resolveExpenseDate, computePeriodFinanceBreakdown, renderBudgetConfigVisuals, renderQuickExpensesUI, findLearnedCategoryForConcept, applyLearnedCategoryToSelect, getMatchingExpenseConcepts, renderDockExpenseDaySummary, renderDockExpenseUI, updateBulkToolbar, renderTab3, renderSavingsGoals };
 }

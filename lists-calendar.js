@@ -225,10 +225,10 @@
             heroBanner.className = `panel-bg border-l-4 border-l-theme-accent border rounded-xl px-2.5 py-1.5 shadow-sm text-xs transition-all ${heroBorderClass}`;
             heroBanner.innerHTML = `
               <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
-                <div class="flex items-center gap-2 min-w-0 flex-1">
+                <div class="flex flex-wrap sm:flex-nowrap items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
                   <span class="px-1.5 py-0.5 rounded bg-theme-soft text-theme-main border border-theme/30 font-mono font-bold text-[10px] shrink-0">HITO</span>
                   ${urgencyBadge}
-                  <span class="font-bold text-xs text-stone-900 dark:text-white truncate cursor-pointer hover:underline" onclick="app.jumpToMilestone('${current.cat}', '${current.id}')" title="${escapeHtml(current.title)}">${escapeHtml(current.title)}</span>
+                  <span class="font-bold text-xs text-stone-900 dark:text-white line-clamp-2 sm:line-clamp-none sm:truncate cursor-pointer hover:underline" onclick="app.jumpToMilestone('${current.cat}', '${current.id}')" title="${escapeHtml(current.title)}">${escapeHtml(current.title)}</span>
                   <span class="hidden md:inline text-[10.5px] font-mono text-stone-500 dark:text-slate-400 shrink-0">· ${formattedDate}${current.time ? ' ' + current.time : ''}</span>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">

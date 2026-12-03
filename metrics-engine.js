@@ -13,11 +13,44 @@
         return Object.assign({}, fallback);
       }
 
-      function calculateAutoWeeklyBudget() {
-        const s = state.financeSettings;
-        const fixedSum = state.monthlyFixedItems.reduce((acc, it) => acc + (Number(it.amount) || 0), 0);
-        const netMonth = Math.max(0, (Number(s.monthlyIncome) || 0) - fixedSum - (Number(s.monthlySavingsGoal) || 0));
-        return parseFloat((netMonth / 4.333).toFixed(2));
+      function getAutoWeeklyBudgetBreakdown(refState) {
+        const st = refState || (typeof state !== 'undefined' ? state : {});
+        const s = (st && st.financeSettings) || {};
+        const fixedList = Array.isArray(st && st.monthlyFixedItems) ? st.monthlyFixedItems : [];
+        let fixedEquivalent = 0;
+        let fixedActiveCount = 0;
+        let fixedPausedCount = 0;
+        const divMap = { monthly: 1, bimonthly: 2, quarterly: 3, annual: 12 };
+        fixedList.forEach(it => {
+          if (!it) return;
+          if (it.paused) {
+            fixedPausedCount++;
+            return;
+          }
+          fixedActiveCount++;
+          const div = divMap[it.frequency || 'monthly'] || 1;
+          fixedEquivalent += (Number(it.amount) || 0) / div;
+        });
+        fixedEquivalent = Number(fixedEquivalent.toFixed(2));
+        const monthlyIncome = Number(s.monthlyIncome) || 0;
+        const monthlySavingsGoal = Number(s.monthlySavingsGoal) || 0;
+        const netMonth = Number(Math.max(0, monthlyIncome - fixedEquivalent - monthlySavingsGoal).toFixed(2));
+        const deficit = Number(Math.max(0, (fixedEquivalent + monthlySavingsGoal) - monthlyIncome).toFixed(2));
+        const weeklyAutoCap = monthlyIncome > 0 ? parseFloat((netMonth / 4.333).toFixed(2)) : (Number(s.manualBudget) || 60);
+        return {
+          monthlyIncome,
+          fixedEquivalent,
+          fixedActiveCount,
+          fixedPausedCount,
+          monthlySavingsGoal,
+          netMonth,
+          deficit,
+          weeklyAutoCap
+        };
+      }
+
+      function calculateAutoWeeklyBudget(refState) {
+        return getAutoWeeklyBudgetBreakdown(refState).weeklyAutoCap;
       }
 
       // Evaluador seguro de operaciones matemáticas para inputs de importe (ej: 15.6-2.3, 10+5*2)
@@ -38,9 +71,10 @@
       }
 
       // HELPERS DE FECHAS REALES
-      function getWeekDateRange(weekNum) {
+      function getWeekDateRange(weekNum, refState) {
+        const st = refState || (typeof state !== 'undefined' ? state : {});
         let base;
-        let baseDateStr = state.startDate;
+        let baseDateStr = st.startDate;
         if (typeof baseDateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(baseDateStr)) {
           const [by, bm, bd] = baseDateStr.split('-').map(Number);
           base = new Date(by, bm - 1, bd);
@@ -518,5 +552,6 @@
       }
 
 if (typeof window !== 'undefined') {
-  window.MetricsEngine = { getActiveWeek, getWeekEnabledModules, calculateAutoWeeklyBudget, parseNumericExpression, getWeekDateRange, isWeekOverdue, getHabitDayCompletionRatio, isCustomHabitDoneOnDay, calculateWeekMetrics, calculateStreaks, evalNutritionStatus, getScoreColor, renderProgressCell, formatHoursToHMin };
+  window.getAutoWeeklyBudgetBreakdown = getAutoWeeklyBudgetBreakdown;
+  window.MetricsEngine = { getActiveWeek, getWeekEnabledModules, getAutoWeeklyBudgetBreakdown, calculateAutoWeeklyBudget, parseNumericExpression, getWeekDateRange, isWeekOverdue, getHabitDayCompletionRatio, isCustomHabitDoneOnDay, calculateWeekMetrics, calculateStreaks, evalNutritionStatus, getScoreColor, renderProgressCell, formatHoursToHMin };
 }

@@ -735,7 +735,7 @@
                 ${isSelectedToday ? '<span class="px-2 py-0.5 rounded-full bg-theme-accent-soft border border-theme-accent text-theme-accent font-bold text-[10px]">HOY</span>' : ''}
               </div>
               <div class="flex items-center gap-2">
-                <span class="text-xs text-slate-400">Total Día:</span>
+                <span class="text-xs text-stone-500 dark:text-slate-400">Total Día:</span>
                 <span class="font-mono font-extrabold text-sm ${selectedDay.dayTotal > 0 ? 'text-theme-accent' : 'text-theme-main'}">${selectedDay.dayTotal.toFixed(2)} €</span>
               </div>
             </div>
@@ -789,10 +789,10 @@
                         </div>
                         <div class="flex items-center gap-2 shrink-0">
                           <span class="font-mono font-extrabold text-theme-main">${Number(e.amount).toFixed(2)} €</span>
-                          <button onclick="app.openEditExpenseModal('${e.id}')" class="text-stone-400 hover:text-theme-main p-1 transition" title="Editar gasto">
+                          <button onclick="app.openEditExpenseModal('${e.id}')" class="text-stone-600 dark:text-slate-300 hover:text-theme-main p-1 transition" title="Editar gasto">
                             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                           </button>
-                          <button onclick="app.deleteExpense('${e.id}')" class="text-stone-400 hover:text-theme-negative font-bold px-1" title="Eliminar gasto">✕</button>
+                          <button onclick="app.deleteExpense('${e.id}')" class="text-stone-600 dark:text-slate-300 hover:text-theme-negative font-bold px-1" title="Eliminar gasto">✕</button>
                         </div>
                       </div>
                     `;
@@ -806,7 +806,233 @@
         }
       }
 
+      // EXPLORADOR FINANCIERO MULTI-HORIZONTE (Hoy / Semana / Mes / Año)
+      function renderFinanceTimeExplorer(w, totalSpend) {
+        const horizon = (state.ui && ['today', 'week', 'month', 'year'].includes(state.ui.financeHorizon)) ? state.ui.financeHorizon : 'week';
+        const offset = (state.ui && typeof state.ui.financePeriodOffset === 'number') ? state.ui.financePeriodOffset : 0;
+
+        document.querySelectorAll('.tab3-horizon-btn').forEach(btn => {
+          const isAct = btn.getAttribute('data-horizon') === horizon;
+          btn.className = isAct
+            ? 'tab3-horizon-btn px-2.5 py-1 rounded-lg bg-theme-main text-white shadow-xs transition cursor-pointer'
+            : 'tab3-horizon-btn px-2.5 py-1 rounded-lg text-stone-600 dark:text-slate-300 hover:bg-theme-soft transition cursor-pointer';
+        });
+
+        if (typeof computePeriodFinanceBreakdown !== 'function') {
+          return renderDailyExpenseChart(w, totalSpend);
+        }
+
+        const summary = computePeriodFinanceBreakdown(state, horizon, offset);
+        const periodLabelEl = document.getElementById('tab3PeriodLabelDisplay');
+        if (periodLabelEl) periodLabelEl.textContent = summary.label;
+        const subtitleEl = document.getElementById('tab3HorizonSubtitle');
+        if (subtitleEl) subtitleEl.textContent = summary.sublabel;
+
+        const deltaEl = document.getElementById('tab3PeriodDeltaBadge');
+        if (deltaEl) {
+          if (summary.deltaVariablePct === null) {
+            deltaEl.textContent = 'Sin periodo previo';
+            deltaEl.className = 'px-2.5 py-1 rounded-xl subpanel-bg border font-mono text-[10.5px] font-bold text-stone-500 dark:text-slate-400';
+          } else {
+            const sign = summary.deltaVariablePct > 0 ? '+' : '';
+            const isUp = summary.deltaVariablePct > 0;
+            deltaEl.textContent = `${sign}${summary.deltaVariablePct}% vs anterior`;
+            deltaEl.className = `px-2.5 py-1 rounded-xl border font-mono text-[10.5px] font-bold ${isUp ? 'bg-theme-warning-soft border-theme-warning/40 text-theme-warning' : 'bg-theme-positive-soft border-theme-positive/40 text-theme-positive'}`;
+          }
+        }
+
+        const cardsEl = document.getElementById('tab3PeriodSummaryCards');
+        if (cardsEl) {
+          const t = summary.totals;
+          const savCls = t.netSavings >= 0 ? 'text-theme-positive' : 'text-theme-negative';
+          const fixedTitle = horizon === 'today' ? 'Ritmo/Día Rec.' : 'Fijos Cargados';
+          const fixedVal = horizon === 'today' ? summary.periodBudgetLimit : t.fixed;
+          cardsEl.innerHTML = `
+            <div class="p-2 rounded-xl subpanel-bg border">
+              <span class="text-[9.5px] uppercase font-bold text-stone-500 dark:text-slate-400 block">Generales</span>
+              <div class="font-mono font-extrabold text-sm text-theme-main">${t.regular.toFixed(2)} €</div>
+            </div>
+            <div class="p-2 rounded-xl subpanel-bg border">
+              <span class="text-[9.5px] uppercase font-bold text-stone-500 dark:text-slate-400 block">Puntuales</span>
+              <div class="font-mono font-extrabold text-sm text-theme-accent">${t.punctual.toFixed(2)} €</div>
+            </div>
+            <div class="p-2 rounded-xl subpanel-bg border">
+              <span class="text-[9.5px] uppercase font-bold text-stone-500 dark:text-slate-400 block">${fixedTitle}</span>
+              <div class="font-mono font-extrabold text-sm text-stone-800 dark:text-slate-200">${fixedVal.toFixed(2)} €</div>
+            </div>
+            <div class="p-2 rounded-xl subpanel-bg border">
+              <span class="text-[9.5px] uppercase font-bold text-stone-500 dark:text-slate-400 block">Ahorro Neto</span>
+              <div class="font-mono font-extrabold text-sm ${savCls}">${t.netSavings >= 0 ? '+' : ''}${t.netSavings.toFixed(2)} €</div>
+            </div>
+          `;
+        }
+
+        const chartSvgBox = document.getElementById('tab3DailyChartSvgContainer');
+        const seriesLegendBox = document.getElementById('tab3HorizonSeriesLegend');
+        if (chartSvgBox) {
+          chartSvgBox.className = (horizon === 'week' || horizon === 'year') ? 'min-w-[440px] sm:min-w-0 w-full' : 'w-full';
+        }
+        if (seriesLegendBox) {
+          seriesLegendBox.classList.toggle('hidden', horizon === 'today' || horizon === 'week');
+          seriesLegendBox.classList.toggle('flex', horizon === 'month' || horizon === 'year');
+        }
+
+        if (horizon === 'week') {
+          const wkObj = (state.weeks && summary.targetWeekNum && state.weeks[summary.targetWeekNum]) ? state.weeks[summary.targetWeekNum] : (w || getActiveWeek());
+          renderDailyExpenseChart(wkObj);
+          return;
+        }
+
+        // Render badges y leyenda para Hoy / Mes / Año
+        const peakEl = document.getElementById('tab3DailyPeakBadge');
+        const avgEl = document.getElementById('tab3DailyAvgBadge');
+        const budgetEl = document.getElementById('tab3DailyBudgetBadge');
+        const legendEl = document.getElementById('tab3DailyCategoryLegend');
+        const chartEl = document.getElementById('tab3DailyChartSvgContainer');
+        const detailEl = document.getElementById('tab3DailyDayDetailBox');
+
+        if (legendEl) {
+          if (summary.totals.categories.length === 0) {
+            legendEl.innerHTML = `<span class="text-stone-500 dark:text-slate-400 text-xs italic">Sin gastos variables registrados en este periodo.</span>`;
+          } else {
+            const totalVar = summary.totals.variableTotal || 1;
+            legendEl.innerHTML = summary.totals.categories.slice(0, 8).map(c => {
+              const color = getCategoryColor(c.cat);
+              const pct = ((c.sum / totalVar) * 100).toFixed(0);
+              const catSvg = (typeof renderCategoryIcon === 'function') ? renderCategoryIcon(c.cat, 'w-3 h-3 text-theme-main') : '';
+              return `
+                <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl subpanel-bg border border-stone-200/80 dark:border-slate-800/80 shadow-xs text-xs">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${color}"></span>
+                  ${catSvg}
+                  <span class="font-bold text-stone-800 dark:text-slate-100">${escapeHtml(c.cat)}</span>
+                  <span class="font-mono font-extrabold text-theme-accent ml-1">${c.sum.toFixed(2)} €</span>
+                  <span class="text-[10px] text-stone-500 dark:text-slate-400">(${pct}%)</span>
+                </div>
+              `;
+            }).join('');
+          }
+        }
+
+        if (horizon === 'today') {
+          const paceTarget = summary.periodBudgetLimit || 10;
+          const todayReg = summary.totals.regular;
+          const pctPace = paceTarget > 0 ? Math.min(200, Math.round((todayReg / paceTarget) * 100)) : 0;
+          if (peakEl) {
+            const topCat = summary.totals.categories[0];
+            peakEl.textContent = topCat ? `Top: ${topCat.cat} (${topCat.sum.toFixed(2)}€)` : 'Top: 0.00€';
+          }
+          if (avgEl) avgEl.textContent = `Gasto hoy: ${summary.totals.variableTotal.toFixed(2)}€`;
+          if (budgetEl) budgetEl.textContent = `Ritmo diario: ${todayReg.toFixed(2)} / ${paceTarget.toFixed(2)}€ (${pctPace}%)`;
+
+          if (chartEl) {
+            const barW = Math.min(100, pctPace);
+            const barCol = pctPace > 100 ? 'var(--theme-accent)' : 'var(--theme-700)';
+            chartEl.innerHTML = `
+              <div class="p-3 rounded-xl subpanel-bg border space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span class="font-bold text-stone-800 dark:text-slate-200">Ritmo de gasto general hoy frente a tu objetivo diario (${paceTarget.toFixed(2)} €/día)</span>
+                  <span class="font-mono font-extrabold" style="color:${barCol}">${todayReg.toFixed(2)} € (${pctPace}%)</span>
+                </div>
+                <div class="h-3 w-full rounded-full bg-stone-200 dark:bg-slate-800 overflow-hidden border border-stone-300/60 dark:border-slate-700/60">
+                  <div style="width:${barW}%; background-color:${barCol}" class="h-full rounded-full transition-all duration-300"></div>
+                </div>
+                <div class="text-[10.5px] text-stone-500 dark:text-slate-400 flex flex-wrap justify-between gap-2">
+                  <span>Puntuales de hoy (fuera límite): <strong class="font-mono text-theme-accent">${summary.totals.punctual.toFixed(2)} €</strong></span>
+                  <button type="button" onclick="app.toggleDockExpense(true)" class="text-theme-main font-bold hover:underline cursor-pointer">+ Añadir gasto rápido</button>
+                </div>
+              </div>
+            `;
+          }
+        } else {
+          // Gráfica SVG multi-barra apilada para Mes o Año (Generales + Puntuales + Fijos)
+          const bks = summary.buckets || [];
+          const peakBk = [...bks].sort((a, b) => b.total - a.total)[0];
+          const nonZeroCount = bks.filter(b => b.total > 0).length || 1;
+          if (peakEl) peakEl.textContent = peakBk && peakBk.total > 0 ? `Pico: ${peakBk.label} (${peakBk.total.toFixed(0)}€)` : 'Pico: 0€';
+          if (avgEl) avgEl.textContent = horizon === 'year'
+            ? `Media/mes: ${(summary.totals.totalSpend / nonZeroCount).toFixed(0)}€`
+            : `Media/sem: ${(summary.totals.totalSpend / Math.max(1, bks.length)).toFixed(0)}€`;
+          if (budgetEl) budgetEl.textContent = `Total: ${summary.totals.totalSpend.toFixed(2)}€`;
+
+          if (chartEl) {
+            const svgW = 700;
+            const svgH = 220;
+            const topY = 30;
+            const baseLineY = 180;
+            const chartH = baseLineY - topY;
+            const maxVal = Math.max(...bks.map(b => b.total), 20);
+            const colStep = (svgW - 56) / Math.max(1, bks.length);
+            const barW = Math.min(46, Math.max(20, colStep * 0.56));
+
+            let svg = `<svg viewBox="0 0 ${svgW} ${svgH}" class="w-full h-auto select-none" xmlns="http://www.w3.org/2000/svg">`;
+            [0.25, 0.5, 0.75, 1].forEach(r => {
+              const y = baseLineY - r * chartH;
+              svg += `<line x1="36" y1="${y}" x2="${svgW - 14}" y2="${y}" stroke="currentColor" stroke-width="0.8" stroke-dasharray="3 3" opacity="0.14"/>`;
+              svg += `<text x="32" y="${y + 3}" text-anchor="end" font-size="9" font-family="monospace" fill="currentColor" opacity="0.5">${(maxVal * r).toFixed(0)}€</text>`;
+            });
+            svg += `<line x1="36" y1="${baseLineY}" x2="${svgW - 14}" y2="${baseLineY}" stroke="currentColor" stroke-width="1.2" opacity="0.25"/>`;
+
+            bks.forEach((bk, idx) => {
+              const cx = 42 + colStep * idx + colStep / 2;
+              const x = cx - barW / 2;
+              svg += `<rect x="${x}" y="${topY}" width="${barW}" height="${chartH}" rx="7" fill="currentColor" opacity="0.05"/>`;
+              if (bk.total > 0) {
+                const totalH = Math.max(8, (bk.total / maxVal) * chartH);
+                let curY = baseLineY;
+                const segs = [
+                  { val: bk.regular, col: 'var(--theme-700)', lbl: 'Generales' },
+                  { val: bk.punctual, col: 'var(--theme-accent)', lbl: 'Puntuales' },
+                  { val: bk.fixed, col: 'var(--theme-500)', lbl: 'Fijos' }
+                ];
+                segs.forEach(sg => {
+                  if (sg.val <= 0) return;
+                  const sh = Math.max(2, (sg.val / bk.total) * totalH);
+                  curY -= sh;
+                  svg += `<rect x="${x}" y="${curY}" width="${barW}" height="${sh}" rx="2" fill="${sg.col}"><title>${bk.label} · ${sg.lbl}: ${sg.val.toFixed(2)} €</title></rect>`;
+                });
+                svg += `<text x="${cx}" y="${Math.max(14, curY - 5)}" text-anchor="middle" font-size="9.5" font-weight="bold" font-family="monospace" fill="currentColor">${bk.total.toFixed(0)}€</text>`;
+              }
+              svg += `<text x="${cx}" y="198" text-anchor="middle" font-size="10" font-weight="bold" font-family="monospace" fill="currentColor" opacity="0.78">${escapeHtml(bk.label)}</text>`;
+            });
+            svg += `</svg>`;
+            chartEl.innerHTML = svg;
+            if (seriesLegendBox) {
+              seriesLegendBox.innerHTML = `
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-theme-main shrink-0"></span>Generales</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-theme-accent shrink-0"></span>Puntuales</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm shrink-0" style="background-color: var(--theme-500)"></span>Fijos cargados</span>
+              `;
+            }
+          }
+        }
+
+        if (detailEl) {
+          const items = [...(summary.totals.items || [])].sort((a, b) => b.dateObj - a.dateObj).slice(0, 12);
+          detailEl.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+              <span class="font-bold text-stone-800 dark:text-slate-100">Movimientos en ${escapeHtml(summary.label)} (${summary.totals.items.length})</span>
+              <span class="font-mono text-[11px] font-bold text-theme-main">Total periodo: ${summary.totals.totalSpend.toFixed(2)} €</span>
+            </div>
+            ${items.length === 0
+              ? `<div class="py-3 text-center text-stone-500 dark:text-slate-400 text-xs italic">Sin movimientos registrados en este periodo.</div>`
+              : `<div class="space-y-1 max-h-44 overflow-y-auto pr-1 pt-1">
+                  ${items.map(e => `
+                    <div class="p-2 rounded-xl panel-bg border flex items-center justify-between gap-2 text-xs">
+                      <div class="flex items-center gap-2 min-w-0 truncate">
+                        <span class="font-mono text-[10px] text-stone-500 dark:text-slate-400 shrink-0">${e.dateObj.getDate()}/${e.dateObj.getMonth() + 1}</span>
+                        <span class="font-bold text-stone-900 dark:text-white truncate">${escapeHtml(e.concept || e.category)}</span>
+                        ${e.excludeFromWeeklyLimit ? '<span class="px-1.5 py-0.2 rounded font-mono text-[8.5px] font-bold bg-theme-accent-soft text-theme-accent shrink-0">Puntual</span>' : ''}
+                      </div>
+                      <span class="font-mono font-extrabold text-theme-main shrink-0">${Number(e.amount).toFixed(2)} €</span>
+                    </div>
+                  `).join('')}
+                </div>`
+            }
+          `;
+        }
+      }
+
 
 if (typeof window !== 'undefined') {
-  window.AnalyticsCharts = { renderSvgRing, renderSvgTrack, renderTriSystemRadar, getMuscleStimulusHits, renderSvgAnatomy, renderEvolutionLineChart, getCategoryColor, renderDailyExpenseChart };
+  window.AnalyticsCharts = { renderSvgRing, renderSvgTrack, renderTriSystemRadar, getMuscleStimulusHits, renderSvgAnatomy, renderEvolutionLineChart, getCategoryColor, renderDailyExpenseChart, renderFinanceTimeExplorer };
 }

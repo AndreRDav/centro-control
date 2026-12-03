@@ -150,8 +150,8 @@ const WorkspacesManager = (function() {
   const VISTA_TEMPLATES = {
     base: {
       id: 'base',
-      name: 'Base · Día a día',
-      description: 'Ventana principal sin scroll; tareas y agenda en barra lateral o pestaña propia.',
+      name: 'Base · Esencial',
+      description: '3 ventanas equilibradas: Hoy limpio sin scroll, Agenda y Listas, y Finanzas + Metas.',
       iconSvg: ICONS.calendar,
       isBuiltIn: true,
       templateKey: 'base',
@@ -164,7 +164,7 @@ const WorkspacesManager = (function() {
           order: 1,
           grid: {
             topKpisWrapper: { col: 1, colSpan: 12, row: 1, rowSpan: 2, minRows: 2, isPinned: false, compact: false },
-            todayFocusContainer: { col: 1, colSpan: 12, row: 3, rowSpan: 11, minRows: 10, isPinned: false, compact: false }
+            todayFocusContainer: { col: 1, colSpan: 12, row: 3, rowSpan: 12, minRows: 10, isPinned: false, compact: false }
           },
           sidebarWidgets: [],
           dockWidgets: []
@@ -184,40 +184,27 @@ const WorkspacesManager = (function() {
         },
         {
           id: 'ws-base-3',
-          name: 'Finanzas',
+          name: 'Finanzas y Metas',
           iconSvg: ICONS.finance,
           order: 3,
           grid: {
-            tab3PiggyCard: { col: 1, colSpan: 12, row: 1, rowSpan: 7, isPinned: false, compact: false },
-            tab3BudgetConfigCard: { col: 1, colSpan: 6, row: 8, rowSpan: 6, isPinned: false, compact: false },
-            tab3SavingsGoalsCard: { col: 7, colSpan: 6, row: 8, rowSpan: 6, isPinned: false, compact: false },
-            tab3FixedExpensesCard: { col: 1, colSpan: 6, row: 14, rowSpan: 6, isPinned: false, compact: false },
-            tab3ExpensesTableCard: { col: 7, colSpan: 6, row: 14, rowSpan: 6, isPinned: false, compact: false }
-          },
-          sidebarWidgets: [],
-          dockWidgets: []
-        },
-        {
-          id: 'ws-base-4',
-          name: 'Metas y Progreso',
-          iconSvg: ICONS.stats,
-          order: 4,
-          grid: {
-            tab2ModularHabitsSection: { col: 1, colSpan: 12, row: 1, rowSpan: 8, isPinned: false, compact: false },
-            tab4CustomHabitsSection: { col: 1, colSpan: 12, row: 9, rowSpan: 6, isPinned: false, compact: false },
-            tab4EvolutionSection: { col: 1, colSpan: 12, row: 15, rowSpan: 10, isPinned: false, compact: false }
+            tab3BudgetConfigCard: { col: 1, colSpan: 6, row: 1, rowSpan: 6, isPinned: false, compact: false },
+            tab3SavingsGoalsCard: { col: 7, colSpan: 6, row: 1, rowSpan: 6, isPinned: false, compact: false },
+            tab3FixedExpensesCard: { col: 1, colSpan: 5, row: 7, rowSpan: 6, isPinned: false, compact: false },
+            tab3ExpensesTableCard: { col: 6, colSpan: 7, row: 7, rowSpan: 6, isPinned: false, compact: false },
+            tab2ModularHabitsSection: { col: 1, colSpan: 12, row: 13, rowSpan: 8, isPinned: false, compact: false }
           },
           sidebarWidgets: [],
           dockWidgets: []
         }
       ],
-      globalSidebar: { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: ['interactiveListsPanel', 'notesMiniCalendarPanel'] },
+      globalSidebar: { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: [] },
       globalDock: { widgets: ['dockPomoPill', 'dockExpensePill'] }
     },
     student: {
       id: 'student',
-      name: 'Estudiante',
-      description: 'Enfoque diario sin scroll, entregas fijas en panel lateral y agenda en dock.',
+      name: 'Estudiante Pro',
+      description: '3 ventanas académicas: Estudio diario, Horario/Asistencia y Auditoría con Listas en lateral.',
       iconSvg: ICONS.book,
       isBuiltIn: true,
       templateKey: 'student',
@@ -230,7 +217,7 @@ const WorkspacesManager = (function() {
           order: 1,
           grid: {
             topKpisWrapper: { col: 1, colSpan: 12, row: 1, rowSpan: 2, minRows: 2, isPinned: false, compact: false },
-            todayFocusContainer: { col: 1, colSpan: 12, row: 3, rowSpan: 14, minRows: 12, isPinned: false, compact: false }
+            todayFocusContainer: { col: 1, colSpan: 12, row: 3, rowSpan: 13, minRows: 11, isPinned: false, compact: false }
           },
           sidebarWidgets: [],
           dockWidgets: []
@@ -250,7 +237,7 @@ const WorkspacesManager = (function() {
         },
         {
           id: 'ws-stu-3',
-          name: 'Auditoría Académica',
+          name: 'Auditoría y Evolución',
           iconSvg: ICONS.stats,
           order: 3,
           grid: {
@@ -266,8 +253,8 @@ const WorkspacesManager = (function() {
     },
     athlete: {
       id: 'athlete',
-      name: 'Deportista',
-      description: 'Entreno, calorías y proteínas sin scroll; mapa muscular en barra lateral.',
+      name: 'Deportista Total',
+      description: '3 ventanas de entreno: Nutrición/Hoy, Biometría sin duplicados y Metas/Evolución.',
       iconSvg: ICONS.bolt,
       isBuiltIn: true,
       templateKey: 'athlete',
@@ -280,7 +267,7 @@ const WorkspacesManager = (function() {
           order: 1,
           grid: {
             topKpisWrapper: { col: 1, colSpan: 12, row: 1, rowSpan: 2, minRows: 2, isPinned: false, compact: false },
-            todayFocusContainer: { col: 1, colSpan: 12, row: 3, rowSpan: 14, minRows: 12, isPinned: false, compact: false }
+            todayFocusContainer: { col: 1, colSpan: 12, row: 3, rowSpan: 13, minRows: 11, isPinned: false, compact: false }
           },
           sidebarWidgets: [],
           dockWidgets: []
@@ -311,13 +298,13 @@ const WorkspacesManager = (function() {
           dockWidgets: []
         }
       ],
-      globalSidebar: { isOpen: true, position: 'left', width: 320, boxStates: {}, widgets: ['tab4AnatomyCard', 'notesMiniCalendarPanel'] },
+      globalSidebar: { isOpen: true, position: 'left', width: 320, boxStates: {}, widgets: ['interactiveListsPanel', 'notesMiniCalendarPanel'] },
       globalDock: { widgets: ['dockPomoPill', 'dockExpensePill'] }
     },
     finance: {
       id: 'finance',
-      name: 'Finanzas Focus',
-      description: 'Presupuesto, metas, tabla y movimientos recientes fijos en barra lateral.',
+      name: 'Finanzas 360',
+      description: '3 ventanas de control económico: Saldo/Hucha/Fijos, Análisis por Periodos y Día Rápido.',
       iconSvg: ICONS.finance,
       isBuiltIn: true,
       templateKey: 'finance',
@@ -325,38 +312,39 @@ const WorkspacesManager = (function() {
       workspacesDesktop: [
         {
           id: 'ws-fin-1',
-          name: 'Control Financiero',
+          name: 'Control del Mes',
           iconSvg: ICONS.finance,
           order: 1,
           grid: {
-            tab3BudgetConfigCard: { col: 1, colSpan: 6, row: 1, rowSpan: 6, isPinned: false, compact: false },
-            tab3SavingsGoalsCard: { col: 7, colSpan: 6, row: 1, rowSpan: 6, isPinned: false, compact: false },
-            tab3FixedExpensesCard: { col: 1, colSpan: 4, row: 7, rowSpan: 5, isPinned: false, compact: false },
-            tab3ExpensesTableCard: { col: 5, colSpan: 8, row: 7, rowSpan: 5, isPinned: false, compact: false }
+            tab3PiggyCard: { col: 1, colSpan: 12, row: 1, rowSpan: 6, isPinned: false, compact: false },
+            tab3BudgetConfigCard: { col: 1, colSpan: 6, row: 7, rowSpan: 6, isPinned: false, compact: false },
+            tab3SavingsGoalsCard: { col: 7, colSpan: 6, row: 7, rowSpan: 6, isPinned: false, compact: false },
+            tab3FixedExpensesCard: { col: 1, colSpan: 5, row: 13, rowSpan: 6, isPinned: false, compact: false },
+            tab3ExpensesTableCard: { col: 6, colSpan: 7, row: 13, rowSpan: 6, isPinned: false, compact: false }
           },
           sidebarWidgets: [],
           dockWidgets: []
         },
         {
           id: 'ws-fin-2',
-          name: 'Hucha y Analítica',
+          name: 'Análisis y Plazos',
           iconSvg: ICONS.stats,
           order: 2,
           grid: {
-            tab3PiggyCard: { col: 1, colSpan: 12, row: 1, rowSpan: 6, isPinned: false, compact: false },
-            tab3ExpenseChartsSection: { col: 1, colSpan: 7, row: 7, rowSpan: 9, minRows: 8, isPinned: false, compact: false },
-            tab3AntExpensesCard: { col: 8, colSpan: 5, row: 7, rowSpan: 9, minRows: 6, isPinned: false, compact: false }
+            tab3ExpenseChartsSection: { col: 1, colSpan: 7, row: 1, rowSpan: 9, minRows: 8, idealRows: 9, isPinned: false, compact: false },
+            tab3AntExpensesCard: { col: 8, colSpan: 5, row: 1, rowSpan: 9, minRows: 7, idealRows: 9, isPinned: false, compact: false }
           },
           sidebarWidgets: [],
           dockWidgets: []
         },
         {
           id: 'ws-fin-3',
-          name: 'Resumen Diario',
+          name: 'Día Rápido',
           iconSvg: ICONS.calendar,
           order: 3,
           grid: {
-            todayFocusContainer: { col: 1, colSpan: 12, row: 1, rowSpan: 14, minRows: 12, isPinned: false, compact: false }
+            topKpisWrapper: { col: 1, colSpan: 12, row: 1, rowSpan: 2, minRows: 2, isPinned: false, compact: false },
+            todayFocusContainer: { col: 1, colSpan: 12, row: 3, rowSpan: 12, minRows: 10, isPinned: false, compact: false }
           },
           sidebarWidgets: [],
           dockWidgets: []
@@ -365,53 +353,17 @@ const WorkspacesManager = (function() {
       globalSidebar: { isOpen: true, position: 'left', width: 320, boxStates: {}, widgets: ['tab1RecentExpensesBar', 'notesMiniCalendarPanel'] },
       globalDock: { widgets: ['dockPomoPill', 'dockExpensePill'] }
     },
-    minimal: {
-      id: 'minimal',
-      name: 'Minimalista',
-      description: 'Máxima ligereza: Hoy limpio sin scroll y ventana secundaria de tareas/gastos.',
-      iconSvg: ICONS.feather,
-      isBuiltIn: true,
-      templateKey: 'minimal',
-      suggestedModules: { gym: true, run: true, study: false, academic: false, nutri: false, budget: true },
-      workspacesDesktop: [
-        {
-          id: 'ws-min-1',
-          name: 'Esencial',
-          iconSvg: ICONS.feather,
-          order: 1,
-          grid: {
-            todayFocusContainer: { col: 1, colSpan: 12, row: 1, rowSpan: 14, minRows: 12, isPinned: false, compact: false }
-          },
-          sidebarWidgets: [],
-          dockWidgets: []
-        },
-        {
-          id: 'ws-min-2',
-          name: 'Tareas y Gastos',
-          iconSvg: ICONS.list,
-          order: 2,
-          grid: {
-            interactiveListsPanel: { col: 1, colSpan: 6, row: 1, rowSpan: 7, isPinned: false, compact: false },
-            tab1RecentExpensesBar: { col: 7, colSpan: 6, row: 1, rowSpan: 3, isPinned: false, compact: false }
-          },
-          sidebarWidgets: [],
-          dockWidgets: []
-        }
-      ],
-      globalSidebar: { isOpen: false, position: 'left', widgets: ['interactiveListsPanel'] },
-      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill'] }
-    },
     complete: {
       id: 'complete',
       name: 'Control Total',
-      description: 'Las 4 ventanas clásicas con Listas en barra lateral y Calendario en dock.',
+      description: 'Las 4 ventanas completas para gestionar hábitos, estudios, finanzas y rendimiento.',
       iconSvg: ICONS.layers,
       isBuiltIn: true,
       templateKey: 'complete',
       suggestedModules: { gym: true, run: true, study: true, academic: true, nutri: true, budget: true },
       workspacesDesktop: FACTORY_WORKSPACES_DESKTOP,
       workspacesMobile: FACTORY_WORKSPACES_MOBILE,
-      globalSidebar: { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: ['interactiveListsPanel', 'notesMiniCalendarPanel'] },
+      globalSidebar: { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: [] },
       globalDock: { widgets: ['dockPomoPill', 'dockExpensePill'] }
     }
   };
@@ -444,6 +396,14 @@ const WorkspacesManager = (function() {
   function buildViewObjectFromTemplate(tplKey) {
     const tpl = VISTA_TEMPLATES[tplKey] || VISTA_TEMPLATES.base;
     const workspaces = convertWorkspacesForFormFactor(tpl.workspacesDesktop, tpl.workspacesMobile);
+    const clonedSidebar = JSON.parse(JSON.stringify(tpl.globalSidebar || { isOpen: false, position: 'right', widgets: [] }));
+    if (isMobileViewport() && Array.isArray(clonedSidebar.widgets)) {
+      const mountedIds = new Set();
+      workspaces.forEach(ws => {
+        if (ws && ws.grid) Object.keys(ws.grid).forEach(k => mountedIds.add(k));
+      });
+      clonedSidebar.widgets = clonedSidebar.widgets.filter(wId => !mountedIds.has(wId));
+    }
     return {
       id: tpl.id,
       name: tpl.name,
@@ -453,7 +413,7 @@ const WorkspacesManager = (function() {
       templateKey: tpl.templateKey,
       workspaces,
       activeWorkspaceId: workspaces[0] ? workspaces[0].id : 'ws-1',
-      globalSidebar: JSON.parse(JSON.stringify(tpl.globalSidebar || { isOpen: false, position: 'right', widgets: [] })),
+      globalSidebar: clonedSidebar,
       globalDock: JSON.parse(JSON.stringify(tpl.globalDock || { widgets: ['dockPomoPill', 'dockExpensePill'] })),
       updatedAt: Date.now()
     };
@@ -483,7 +443,15 @@ const WorkspacesManager = (function() {
         state.views.items = {};
       }
 
-      const needsTemplateV2Refresh = state.views.layoutVersion !== 5;
+      const needsTemplateV2Refresh = state.views.layoutVersion !== 6;
+
+      // Retirar plantilla heredada "minimal" fusionada en "base" (sin romper vistas personalizadas)
+      if (state.views.items.minimal && state.views.items.minimal.isBuiltIn) {
+        delete state.views.items.minimal;
+      }
+      if (state.views.activeViewId === 'minimal') {
+        state.views.activeViewId = 'base';
+      }
 
       // Asegurar todas las plantillas de serie presentes en la biblioteca de Vistas
       Object.keys(VISTA_TEMPLATES).forEach(key => {
@@ -499,7 +467,7 @@ const WorkspacesManager = (function() {
       });
 
       if (needsTemplateV2Refresh) {
-        state.views.layoutVersion = 5;
+        state.views.layoutVersion = 6;
         const curView = state.views.items[state.views.activeViewId || 'base'] || state.views.items.base;
         if (curView) {
           state.workspaces = JSON.parse(JSON.stringify(curView.workspaces || []));
@@ -578,7 +546,7 @@ const WorkspacesManager = (function() {
 
     getViewsList() {
       this.ensureViews();
-      const builtInOrder = ['base', 'student', 'athlete', 'finance', 'minimal', 'complete'];
+      const builtInOrder = ['base', 'student', 'athlete', 'finance', 'complete'];
       const items = Object.values(state.views.items || {});
       return items.sort((a, b) => {
         const ia = builtInOrder.indexOf(a.id);
@@ -1041,10 +1009,22 @@ const WorkspacesManager = (function() {
       const buttonsHtml = workspaces.map(ws => {
         const isActive = ws.id === activeWsId;
         const icon = ws.iconSvg || ICONS.layers;
+        let dispName = ws.name || '';
+        if (workspaces.length >= 4 && dispName.length > 10) {
+          const shortMap = {
+            'Hoy y Enfoque': 'Hoy',
+            'Horario y Metas': 'Horario',
+            'Finanzas Pro': 'Finanzas',
+            'Rendimiento': 'Progreso',
+            'Agenda y Listas': 'Agenda',
+            'Finanzas y Metas': 'Finanzas'
+          };
+          dispName = shortMap[dispName] || dispName.split(' ')[0];
+        }
         return `
-          <button type="button" onclick="app.switchWorkspace('${ws.id}')" class="flex-1 min-w-0 min-h-[42px] flex flex-col items-center justify-center py-1 px-1 rounded-xl transition ${isActive ? 'text-theme-main bg-theme-soft/75 font-bold' : 'text-stone-500 dark:text-slate-400 font-semibold'}">
+          <button type="button" onclick="app.switchWorkspace('${ws.id}')" title="${typeof escapeHtml === 'function' ? escapeHtml(ws.name) : ws.name}" class="flex-1 min-w-0 min-h-[42px] flex flex-col items-center justify-center py-1 px-1 rounded-xl transition ${isActive ? 'text-theme-main bg-theme-soft/75 font-bold' : 'text-stone-500 dark:text-slate-400 font-semibold'}">
             <span class="w-4 h-4 mb-0.5 flex items-center justify-center shrink-0">${icon}</span>
-            <span class="text-[9.5px] tracking-tight truncate max-w-full">${typeof escapeHtml === 'function' ? escapeHtml(ws.name) : ws.name}</span>
+            <span class="text-[9.5px] tracking-tight truncate max-w-full">${typeof escapeHtml === 'function' ? escapeHtml(dispName) : dispName}</span>
           </button>
         `;
       }).join('');
