@@ -1967,6 +1967,20 @@ let lastLocalEditAt = 0;
 
       function buildCompactSyncBase(st) {
         if (!st || typeof st !== 'object') return null;
+        const compactWeeks = {};
+        if (st.weeks && typeof st.weeks === 'object') {
+          const wkArr = Array.isArray(st.weeks) ? st.weeks : Object.values(st.weeks);
+          wkArr.forEach(w => {
+            if (!w || w.weekNum === undefined) return;
+            compactWeeks[w.weekNum] = {
+              weekNum: w.weekNum,
+              days: w.days || [],
+              studyRealHours: w.studyRealHours || [],
+              customHabitsData: w.customHabitsData || {},
+              expenses: w.expenses || []
+            };
+          });
+        }
         return {
           currentWeek: Number(st.currentWeek) || 1,
           lists: JSON.parse(JSON.stringify(st.lists || {})),
@@ -1976,7 +1990,7 @@ let lastLocalEditAt = 0;
           plannedExpenses: JSON.parse(JSON.stringify(st.plannedExpenses || [])),
           fixedChargeHistory: JSON.parse(JSON.stringify(st.fixedChargeHistory || [])),
           piggyBank: JSON.parse(JSON.stringify(st.piggyBank || { balance: 0, history: [] })),
-          weeks: JSON.parse(JSON.stringify(st.weeks || {}))
+          weeks: JSON.parse(JSON.stringify(compactWeeks))
         };
       }
 
@@ -2225,7 +2239,9 @@ let lastLocalEditAt = 0;
           if (forceUpload) {
             logDriveDebug('Ejecutando forzar subida a Drive...');
             let fileId = await findGdriveFileId(token, true);
-            state.updatedAt = Date.now();
+            const uploadTs = Date.now();
+            state.updatedAt = uploadTs;
+            state.lastSyncedCloudUpdatedAt = uploadTs;
             state.deviceId = myDeviceId;
             const content = JSON.stringify(state);
 
@@ -2280,8 +2296,10 @@ let lastLocalEditAt = 0;
             }
 
             if (uploadSuccess) {
-              localStorage.setItem('gdrive_last_synced_time', String(state.updatedAt));
-              localStorage.removeItem('cc_pending_cloud_sync');
+              localStorage.setItem('gdrive_last_synced_time', String(uploadTs));
+              if (state.updatedAt <= uploadTs) {
+                localStorage.removeItem('cc_pending_cloud_sync');
+              }
               localStorage.removeItem('cc_pending_offline_sync');
               try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
               saveLastSyncSnapshot(state);
@@ -2293,7 +2311,7 @@ let lastLocalEditAt = 0;
               if (window.renderSystemToast) {
                 window.renderSystemToast('¡Copia local guardada en Google Drive con éxito!', 'success', 3500);
               }
-              return { success: true, action: 'uploaded', timestamp: state.updatedAt };
+              return { success: true, action: 'uploaded', timestamp: uploadTs };
             } else {
               updateGdriveUI('ERROR', 'bg-theme-negative-soft text-theme-negative border border-theme-negative/40');
               logDriveDebug('Fallo en la subida a Drive.', true);
@@ -2323,10 +2341,14 @@ let lastLocalEditAt = 0;
                 if (cloudJson && (cloudJson.weeks || cloudJson.history)) {
                   const cloudTimestamp = Number(cloudJson.updatedAt) || 0;
                   const localTimestamp = Number(state.updatedAt) || 0;
-                  const lastSynced = Number(localStorage.getItem('gdrive_last_synced_time') || 0);
+                  const lastSynced = Math.max(
+                    Number(localStorage.getItem('gdrive_last_synced_time') || 0),
+                    Number(state.lastSyncedCloudUpdatedAt || 0)
+                  );
                   const pendingFlag = localStorage.getItem('cc_pending_cloud_sync') === '1';
                   const hasPendingLocal = pendingFlag || (gdriveDebounceTimer !== null) || (localTimestamp > (lastSynced + 1500));
                   const cloudChangedSinceLastSync = (lastSynced === 0) ? true : (cloudTimestamp > (lastSynced + 1500));
+                  const sameDeviceNewerOrEqual = !!(cloudJson.deviceId && cloudJson.deviceId === myDeviceId && localTimestamp >= cloudTimestamp);
 
                   const cloudHasData = hasUserData(cloudJson);
                   const localHasData = hasUserData(state);
@@ -2337,18 +2359,20 @@ let lastLocalEditAt = 0;
                     return applyCloudDownload(cloudJson, cloudTimestamp, myDeviceId, isSilentBackground, false);
                   }
 
-                  // FAST-FORWARD DESDE ESTE EQUIPO: Drive NO cambió desde nuestra última sincronización.
-                  // Si hay ediciones locales nuevas, nunca abrir conflicto: subir directamente a Drive.
-                  if (lastSynced > 0 && !cloudChangedSinceLastSync) {
-                    if (hasPendingLocal) {
-                      logDriveDebug('Fast-forward local: Drive sin cambios externos; subiendo ediciones locales...');
+                  // FAST-FORWARD DESDE ESTE EQUIPO: Drive NO cambió desde nuestra última sincronización
+                  // o el archivo en Drive es una versión anterior escrita por este mismo dispositivo.
+                  if ((lastSynced > 0 && !cloudChangedSinceLastSync) || sameDeviceNewerOrEqual) {
+                    if (hasPendingLocal || localTimestamp > (cloudTimestamp + 1500)) {
+                      logDriveDebug('Fast-forward local: sin cambios externos en Drive; subiendo ediciones locales...');
                       // Continúa directo al bloque de subida PATCH
                     } else {
-                      localStorage.setItem('gdrive_last_synced_time', String(Math.max(cloudTimestamp, localTimestamp)));
+                      const syncedTs = Math.max(cloudTimestamp, localTimestamp);
+                      localStorage.setItem('gdrive_last_synced_time', String(syncedTs));
+                      state.lastSyncedCloudUpdatedAt = syncedTs;
                       saveLastSyncSnapshot(state);
                       updateGdriveUI();
                       logDriveDebug('Todo está al día (sin cambios remotos ni locales).');
-                      return { success: true, action: 'up_to_date', timestamp: Math.max(cloudTimestamp, localTimestamp) };
+                      return { success: true, action: 'up_to_date', timestamp: syncedTs };
                     }
                   } else if (cloudHasData && localHasData) {
                     const lastSnap = getLastSyncSnapshot();
@@ -2423,7 +2447,9 @@ let lastLocalEditAt = 0;
           }
 
           // Si el estado local es más reciente o combinó cambios, subimos a Drive
-          state.updatedAt = Date.now();
+          const uploadTs = Date.now();
+          state.updatedAt = uploadTs;
+          state.lastSyncedCloudUpdatedAt = uploadTs;
           state.deviceId = myDeviceId;
           const content = JSON.stringify(state);
 
@@ -2477,8 +2503,10 @@ let lastLocalEditAt = 0;
           }
 
           if (uploadSuccess) {
-            localStorage.setItem('gdrive_last_synced_time', String(state.updatedAt));
-            localStorage.removeItem('cc_pending_cloud_sync');
+            localStorage.setItem('gdrive_last_synced_time', String(uploadTs));
+            if (state.updatedAt <= uploadTs) {
+              localStorage.removeItem('cc_pending_cloud_sync');
+            }
             localStorage.removeItem('cc_pending_offline_sync');
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
             saveLastSyncSnapshot(state);
@@ -2486,7 +2514,7 @@ let lastLocalEditAt = 0;
             pendingCloudMergeResult = null;
             updateGdriveUI();
             updateHeaderPendingSyncBadge();
-            return { success: true, action: 'uploaded', timestamp: state.updatedAt };
+            return { success: true, action: 'uploaded', timestamp: uploadTs };
           } else {
             try { localStorage.setItem('cc_pending_cloud_sync', '1'); } catch (_) {}
             updateGdriveUI('ERROR', 'bg-theme-negative-soft text-theme-negative border border-theme-negative/40');

@@ -309,6 +309,8 @@
             return (w.goals && w.goals.scoreTarget) || 85;
           } else if (metric === 'study') {
             return (w.studyHoursPlan || []).reduce((a, b) => a + Number(b), 0) || (w.goals && w.goals.studyHours) || 15;
+          } else if (metric === 'gym') {
+            return (w.goals && Number(w.goals.gymSessions)) || 4;
           } else if (metric === 'km') {
             return (w.goals && w.goals.runKm) || 15;
           } else if (metric === 'spend') {
@@ -341,6 +343,7 @@
           }
           if (metric === 'score') return m.score;
           if (metric === 'study') return m.studyReal;
+          if (metric === 'gym') return Number(m.gymReal) || 0;
           if (metric === 'km') return m.runKmReal;
           if (metric === 'spend') return m.spent;
           if (metric === 'prot') {
@@ -410,9 +413,10 @@
         }
         const curTarget = weekTargets[weekTargets.length - 1];
         const lastTargetY = getTargetY(curTarget);
+        const isIntMetric = metric === 'score' || metric === 'gym' || metric === 'prot';
         const metaLabelText = allTargetsEqual
-          ? `Meta: ${curTarget.toFixed(metric === 'score' ? 0 : 1)}`
-          : `Meta act.: ${curTarget.toFixed(metric === 'score' ? 0 : 1)}`;
+          ? `Meta: ${curTarget.toFixed(isIntMetric ? 0 : 1)}`
+          : `Meta act.: ${curTarget.toFixed(isIntMetric ? 0 : 1)}`;
 
         // Trazado de segmentos coloreados: cada tramo hacia un punto refleja el estado de la semana destino
         let segmentsHtml = '';
@@ -450,7 +454,7 @@
                 <g class="transition-transform">
                   ${!p.isMet ? `<circle cx="${p.x}" cy="${p.y}" r="9" fill="${failPointColor}" opacity="0.22" class="animate-pulse" />` : ''}
                   <circle cx="${p.x}" cy="${p.y}" r="${isSingleWeek ? 6.5 : 5.5}" fill="${ptFill}" stroke="${ptStroke}" stroke-width="2" />
-                  <text x="${p.x}" y="${p.y - (isSingleWeek ? 12 : 9)}" text-anchor="middle" font-size="10.5" font-weight="800" fill="${valColor}" font-family="JetBrains Mono, monospace">${p.val.toFixed(metric === 'score' ? 0 : 1)}</text>
+                  <text x="${p.x}" y="${p.y - (isSingleWeek ? 12 : 9)}" text-anchor="middle" font-size="10.5" font-weight="800" fill="${valColor}" font-family="JetBrains Mono, monospace">${p.val.toFixed(isIntMetric ? 0 : 1)}</text>
                   <text x="${p.x}" y="${height - 8}" text-anchor="middle" font-size="10" font-weight="700" fill="${textMuted}" font-family="JetBrains Mono, monospace">${p.label}</text>
                 </g>
               `;

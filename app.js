@@ -3096,7 +3096,7 @@
 
         // Gráfico de Evolución
         const metric = state.ui.evolMetric || 'score';
-        const baseMetrics = ['score', 'study', 'km', 'spend', 'prot'];
+        const baseMetrics = ['score', 'study', 'gym', 'km', 'spend', 'prot'];
         baseMetrics.forEach(m => {
           const btn = document.getElementById(`evolMetric${m.charAt(0).toUpperCase() + m.slice(1)}`);
           if (btn) {
@@ -3938,13 +3938,15 @@
           dock.querySelectorAll('button, [data-dock-pill-id]').forEach(btn => {
             btn.classList.remove('dock-pill-active');
           });
+          const qtModal = document.getElementById('modalQuickTask');
+          if (qtModal && !qtModal.classList.contains('hidden')) {
+            document.getElementById('dockQuickTaskPill')?.classList.add('dock-pill-active');
+          }
           if (!this.activeDockTool) return;
           if (this.activeDockTool === 'pomo') {
             document.getElementById('dockPomoPill')?.classList.add('dock-pill-active');
           } else if (this.activeDockTool === 'expense') {
             document.getElementById('dockExpensePill')?.classList.add('dock-pill-active');
-          } else if (this.activeDockTool === 'task') {
-            document.getElementById('dockQuickTaskPill')?.classList.add('dock-pill-active');
           } else {
             dock.querySelector(`[data-dock-pill-id="${this.activeDockTool}"]`)?.classList.add('dock-pill-active');
           }
@@ -4556,12 +4558,16 @@
           this.ensureEditableWeek();
           pushUndo('Modificar Km de running');
           const day = getActiveWeek().days[dayIdx];
-          const kmVal = parseFloat(val) || 0;
+          const kmVal = parseFloat(String(val ?? '').replace(',', '.')) || 0;
           if (!day.run[`s${sessionNum}`]) day.run[`s${sessionNum}`] = { type: 'Rodaje', km: 0, custom: '' };
           day.run[`s${sessionNum}`].km = kmVal;
+          if (kmVal > 0 && (day.run.sessions || 0) < sessionNum) {
+            day.run.sessions = sessionNum;
+          }
 
           let totalKm = 0;
-          for (let i = 1; i <= day.run.sessions; i++) {
+          const totalSess = Math.max(day.run.sessions || 0, sessionNum);
+          for (let i = 1; i <= totalSess; i++) {
             totalKm += Number(day.run[`s${i}`]?.km) || 0;
           }
           day.run.km = parseFloat(totalKm.toFixed(2));
@@ -4570,42 +4576,17 @@
           saveState();
         },
 
-        setRunType(dayIdx, sessionNum, val) {
-          this.ensureEditableWeek();
-          pushUndo('Modificar tipo de running');
-          const day = getActiveWeek().days[dayIdx];
-          if (!day.run[`s${sessionNum}`]) day.run[`s${sessionNum}`] = { type: val, km: 0, custom: '' };
-          day.run[`s${sessionNum}`].type = val;
-          if (val === 'Personalizado...' || val === '✏️ Otro...' || val.startsWith('Personalizado')) {
-            app.openCustomRunModal(dayIdx, sessionNum);
-          } else {
-            day.run[`s${sessionNum}`].custom = '';
-            day.run[`s${sessionNum}`].customSystem = '';
-            renderDailyHabits();
-            saveState();
-          }
-        },
-
-        setRunKm(dayIdx, val) {
-          this.ensureEditableWeek();
-          pushUndo('Modificar Km de running');
-          const kmVal = parseFloat(val) || 0;
-          const day = getActiveWeek().days[dayIdx];
-          day.run.km = kmVal;
-          if (!day.run.s1) day.run.s1 = { type: 'Rodaje', km: kmVal, custom: '' };
-          else day.run.s1.km = kmVal;
-          renderDailyHabits();
-          renderHeaderAndKPIs();
-          saveState();
-        },
-
         setRunType(dayIdx, sIdx, val) {
           this.ensureEditableWeek();
           pushUndo('Cambiar tipo de running');
-          const session = getActiveWeek().days[dayIdx].run[`s${sIdx}`];
+          const day = getActiveWeek().days[dayIdx];
+          const idx = Number(sIdx) || 1;
+          if (!day.run[`s${idx}`]) day.run[`s${idx}`] = { type: val || 'Rodaje', km: 0, custom: '' };
+          const session = day.run[`s${idx}`];
           session.type = val;
-          if (val === 'Personalizado...' || val === '✏️ Otro...' || val.startsWith('Personalizado')) {
-            app.openCustomRunModal(dayIdx, sIdx);
+          if ((day.run.sessions || 0) < idx) day.run.sessions = idx;
+          if (val === 'Personalizado...' || val === '✏️ Otro...' || String(val).startsWith('Personalizado')) {
+            app.openCustomRunModal(dayIdx, idx);
           } else {
             session.custom = '';
             session.customSystem = '';
@@ -4615,9 +4596,29 @@
           }
         },
 
-        openCustomRunModal(dayIdx, sIdx) {
-          activeCustomRunContext = { dayIdx, sIdx };
-          const session = getActiveWeek().days[dayIdx].run[`s${sIdx}`] || {};
+        setRunKm(dayIdx, val) {
+          this.ensureEditableWeek();
+          pushUndo('Modificar Km de running');
+          const kmVal = parseFloat(String(val ?? '').replace(',', '.')) || 0;
+          const day = getActiveWeek().days[dayIdx];
+          day.run.km = kmVal;
+          if (kmVal > 0 && (day.run.sessions || 0) < 1) day.run.sessions = 1;
+          if (!day.run.s1) day.run.s1 = { type: 'Rodaje', km: kmVal, custom: '' };
+          else day.run.s1.km = kmVal;
+          renderDailyHabits();
+          renderHeaderAndKPIs();
+          saveState();
+        },
+
+        openCustomRunModal(dayIdx, sIdx = 1) {
+          const safeIdx = Number(sIdx) || 1;
+          activeCustomRunContext = { dayIdx, sIdx: safeIdx };
+          const w = getActiveWeek();
+          const day = w && w.days ? w.days[dayIdx] : null;
+          if (day && day.run && !day.run[`s${safeIdx}`]) {
+            day.run[`s${safeIdx}`] = { type: 'Personalizado...', km: 0, custom: '' };
+          }
+          const session = (day && day.run && day.run[`s${safeIdx}`]) ? day.run[`s${safeIdx}`] : {};
           document.getElementById('customRunName').value = session.custom || '';
           const sys = session.customSystem || 'series';
           const r = document.querySelector(`input[name="customRunSystem"][value="${sys}"]`);
@@ -4633,9 +4634,16 @@
           const sys = document.querySelector('input[name="customRunSystem"]:checked')?.value || 'series';
           if (activeCustomRunContext) {
             const { dayIdx, sIdx } = activeCustomRunContext;
-            const session = getActiveWeek().days[dayIdx].run[`s${sIdx}`];
-            session.custom = name;
-            session.customSystem = sys;
+            const safeIdx = Number(sIdx) || 1;
+            const day = getActiveWeek().days[dayIdx];
+            if (day && day.run) {
+              if (!day.run[`s${safeIdx}`]) day.run[`s${safeIdx}`] = { type: 'Personalizado...', km: 0, custom: '' };
+              const session = day.run[`s${safeIdx}`];
+              session.type = 'Personalizado...';
+              session.custom = name;
+              session.customSystem = sys;
+              if ((day.run.sessions || 0) < safeIdx) day.run.sessions = safeIdx;
+            }
           }
           app.closeModal('modalCustomRun');
           renderDailyHabits();
@@ -5321,7 +5329,6 @@
           const iconEl = document.getElementById('dockRightSidebarIcon');
           const pomoWin = document.getElementById('dockPomoWindow');
           const expWin = document.getElementById('dockExpenseWindow');
-          const taskWin = document.getElementById('dockQuickTaskWindow');
           const customBox = document.getElementById('dockRightSidebarCustomContent');
           if (!sidebar) return;
 
@@ -5335,7 +5342,6 @@
           // Ocultar todos los paneles internos por defecto y aparcar widgets de forma segura sin destruir elementos del tablero
           if (pomoWin) pomoWin.classList.add('hidden');
           if (expWin) expWin.classList.add('hidden');
-          if (taskWin) taskWin.classList.add('hidden');
           if (customBox) {
             customBox.classList.add('hidden');
             Array.from(customBox.children).forEach(child => {
@@ -5374,15 +5380,6 @@
             renderDockExpenseUI();
             setTimeout(() => {
               const inp = document.getElementById('dockExpenseAmount');
-              if (inp) inp.focus();
-            }, 60);
-          } else if (mode === 'task') {
-            if (taskWin) taskWin.classList.remove('hidden');
-            if (titleEl) titleEl.textContent = 'Nueva Tarea Rápida';
-            if (iconEl) iconEl.innerHTML = `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`;
-            this.syncDockActivePills();
-            setTimeout(() => {
-              const inp = document.getElementById('dockQuickTaskTitle');
               if (inp) inp.focus();
             }, 60);
           } else {
@@ -5436,10 +5433,8 @@
           this.syncDockActivePills();
           const pomoWin = document.getElementById('dockPomoWindow');
           const expWin = document.getElementById('dockExpenseWindow');
-          const taskWin = document.getElementById('dockQuickTaskWindow');
           if (pomoWin) pomoWin.classList.add('hidden');
           if (expWin) expWin.classList.add('hidden');
-          if (taskWin) taskWin.classList.add('hidden');
           const customBox = document.getElementById('dockRightSidebarCustomContent');
           if (customBox) {
             customBox.classList.add('hidden');
@@ -5481,46 +5476,360 @@
           }
         },
 
+        _quickTaskState: {
+          cat: 'entregas',
+          pinned: false,
+          datePreset: 'none',
+          manualDate: false,
+          manualTime: false
+        },
+
+        _formatLocalIsoDate(d) {
+          const y = d.getFullYear();
+          const m = String(d.getMonth() + 1).padStart(2, '0');
+          const day = String(d.getDate()).padStart(2, '0');
+          return `${y}-${m}-${day}`;
+        },
+
         toggleDockQuickTask(forceOpen = null) {
-          const sidebar = document.getElementById('dockRightSidebar');
-          const isVisible = sidebar && !sidebar.classList.contains('hidden');
-          if (forceOpen === false || (forceOpen === null && isVisible && this.activeDockTool === 'task')) {
-            this.closeDockSidebar();
+          const modal = document.getElementById('modalQuickTask');
+          const isVisible = modal && !modal.classList.contains('hidden');
+          if (forceOpen === false || (forceOpen === null && isVisible)) {
+            this.closeModal('modalQuickTask');
           } else {
-            this.openDockSidebar('task');
+            this.openQuickTaskModal();
           }
         },
 
-        submitDockQuickTask() {
-          const listKey = document.getElementById('dockQuickTaskList')?.value || 'entregas';
-          const titleEl = document.getElementById('dockQuickTaskTitle');
-          const dateEl = document.getElementById('dockQuickTaskDate');
-          const noteEl = document.getElementById('dockQuickTaskNote');
-          const title = (titleEl?.value || '').trim();
-          if (!title) {
+        openQuickTaskModal() {
+          this.closeAllContextMenus?.();
+          const defaultCat = (state.ui && ['entregas', 'notas', 'compras', 'objetivos'].includes(state.ui.listTab))
+            ? state.ui.listTab
+            : 'entregas';
+          this._quickTaskState = {
+            cat: defaultCat,
+            pinned: false,
+            datePreset: 'none',
+            manualDate: false,
+            manualTime: false
+          };
+          const titleEl = document.getElementById('quickTaskTitleInput');
+          const dateEl = document.getElementById('quickTaskDateInput');
+          const timeEl = document.getElementById('quickTaskTimeInput');
+          const noteEl = document.getElementById('quickTaskNoteInput');
+          const hintEl = document.getElementById('quickTaskSmartHint');
+          if (titleEl) titleEl.value = '';
+          if (dateEl) dateEl.value = '';
+          if (timeEl) {
+            timeEl.value = '';
+            if (!timeEl.dataset.qtBound) {
+              timeEl.dataset.qtBound = '1';
+              timeEl.addEventListener('input', () => {
+                if (this._quickTaskState) this._quickTaskState.manualTime = true;
+              });
+            }
+          }
+          if (noteEl) noteEl.value = '';
+          if (hintEl) {
+            hintEl.textContent = '';
+            hintEl.classList.add('hidden');
+          }
+          this.setQuickTaskCategory(defaultCat);
+          this._quickTaskState.manualDate = false;
+          this._syncQuickTaskDateChips('none');
+          this._syncQuickTaskPinUI();
+          this.openModal('modalQuickTask');
+          this.syncDockActivePills();
+          setTimeout(() => { if (titleEl) titleEl.focus(); }, 50);
+        },
+
+        setQuickTaskCategory(cat) {
+          if (!this._quickTaskState) this._quickTaskState = { cat: 'entregas', pinned: false, datePreset: 'none', manualDate: false, manualTime: false };
+          this._quickTaskState.cat = cat || 'entregas';
+          document.querySelectorAll('#quickTaskCatPills [data-qt-cat]').forEach(btn => {
+            const active = btn.getAttribute('data-qt-cat') === this._quickTaskState.cat;
+            btn.className = active
+              ? 'py-1.5 px-2 rounded-xl border font-bold text-[11px] flex items-center justify-center gap-1 transition cursor-pointer bg-theme-main text-white border-theme-main'
+              : 'py-1.5 px-2 rounded-xl border font-semibold text-[11px] flex items-center justify-center gap-1 transition cursor-pointer subpanel-bg text-stone-600 dark:text-slate-300 hover:border-theme-main';
+          });
+          this.renderQuickTaskParentOptions();
+        },
+
+        renderQuickTaskParentOptions() {
+          const sel = document.getElementById('quickTaskParentSelect');
+          if (!sel) return;
+          const cat = this._quickTaskState?.cat || 'entregas';
+          const listArr = (state.lists && Array.isArray(state.lists[cat])) ? state.lists[cat] : [];
+          let opts = '<option value="">Raíz de la lista</option>';
+          const walk = (nodes, depth) => {
+            if (!Array.isArray(nodes) || depth > 2) return;
+            nodes.forEach(n => {
+              if (!n || n.archived) return;
+              const isDone = n.done === true || n.status === 'done' || n.status === 'completed';
+              if (isDone && !n.isContainer) return;
+              const prefix = depth === 0 ? '' : '↳ ';
+              const tag = n.isContainer ? ' [Carpeta]' : '';
+              opts += `<option value="${escapeHtml(n.id)}">${prefix}${escapeHtml(n.title || 'Sin título')}${tag}</option>`;
+              if (Array.isArray(n.children) && n.children.length > 0 && depth < 1) {
+                walk(n.children, depth + 1);
+              }
+            });
+          };
+          walk(listArr, 0);
+          sel.innerHTML = opts;
+        },
+
+        parseQuickTaskNaturalText(rawText) {
+          const text = String(rawText || '');
+          let cleaned = text;
+          let detectedDate = '';
+          let detectedPreset = '';
+          let detectedLabel = '';
+          let detectedTime = '';
+
+          const now = new Date();
+          const addDaysIso = (days) => {
+            const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+            return this._formatLocalIsoDate(d);
+          };
+
+          // Detectar hora HH:MM (ej. 18:00 o 9:30)
+          const timeMatch = cleaned.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
+          if (timeMatch) {
+            detectedTime = `${String(timeMatch[1]).padStart(2, '0')}:${timeMatch[2]}`;
+            cleaned = cleaned.replace(timeMatch[0], ' ');
+          }
+
+          // Detectar fecha natural básica
+          if (/\bpasado\s+mañana\b/i.test(cleaned)) {
+            detectedDate = addDaysIso(2);
+            detectedLabel = 'Pasado mañana';
+            cleaned = cleaned.replace(/\bpasado\s+mañana\b/i, ' ');
+          } else if (/\bmañana\b/i.test(cleaned)) {
+            detectedDate = addDaysIso(1);
+            detectedPreset = 'tomorrow';
+            detectedLabel = 'Mañana';
+            cleaned = cleaned.replace(/\bmañana\b/i, ' ');
+          } else if (/\bhoy\b/i.test(cleaned)) {
+            detectedDate = addDaysIso(0);
+            detectedPreset = 'today';
+            detectedLabel = 'Hoy';
+            cleaned = cleaned.replace(/\bhoy\b/i, ' ');
+          } else {
+            const wdMap = { lunes: 1, martes: 2, miercoles: 3, miércoles: 3, jueves: 4, viernes: 5, sabado: 6, sábado: 6, domingo: 0 };
+            const wdRegex = /\b(?:el\s+|pr[oó]x(?:imo)?\s+)?(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)\b/i;
+            const wdMatch = cleaned.match(wdRegex);
+            if (wdMatch) {
+              const targetDow = wdMap[wdMatch[1].toLowerCase()];
+              const curDow = now.getDay();
+              let diff = (targetDow - curDow + 7) % 7;
+              if (diff === 0) diff = 7;
+              detectedDate = addDaysIso(diff);
+              detectedLabel = wdMatch[1].charAt(0).toUpperCase() + wdMatch[1].slice(1).toLowerCase();
+              if (targetDow === 1) detectedPreset = 'monday';
+              cleaned = cleaned.replace(wdMatch[0], ' ');
+            }
+          }
+
+          cleaned = cleaned.replace(/\s+/g, ' ').trim();
+          return { cleanTitle: cleaned, date: detectedDate, preset: detectedPreset, label: detectedLabel, time: detectedTime };
+        },
+
+        handleQuickTaskTitleInput(val) {
+          if (!this._quickTaskState) return;
+          const parsed = this.parseQuickTaskNaturalText(val);
+          const dateEl = document.getElementById('quickTaskDateInput');
+          const timeEl = document.getElementById('quickTaskTimeInput');
+          const hintEl = document.getElementById('quickTaskSmartHint');
+
+          if (!this._quickTaskState.manualDate && dateEl) {
+            dateEl.value = parsed.date || '';
+            this._syncQuickTaskDateChips(parsed.preset || (parsed.date ? 'pick' : 'none'));
+          }
+          if (!this._quickTaskState.manualTime && timeEl) {
+            timeEl.value = parsed.time || '';
+          }
+          if (hintEl) {
+            const parts = [];
+            if (!this._quickTaskState.manualDate && parsed.label) parts.push(parsed.label);
+            if (!this._quickTaskState.manualTime && parsed.time) parts.push(parsed.time);
+            if (parts.length > 0 && parsed.cleanTitle) {
+              hintEl.textContent = `Detectado: ${parts.join(' · ')}`;
+              hintEl.classList.remove('hidden');
+            } else {
+              hintEl.textContent = '';
+              hintEl.classList.add('hidden');
+            }
+          }
+        },
+
+        setQuickTaskDatePreset(preset) {
+          if (!this._quickTaskState) this._quickTaskState = { cat: 'entregas', pinned: false, datePreset: 'none', manualDate: false, manualTime: false };
+          this._quickTaskState.manualDate = (preset !== 'none');
+          const dateEl = document.getElementById('quickTaskDateInput');
+          const now = new Date();
+          let val = '';
+          if (preset === 'today') {
+            val = this._formatLocalIsoDate(now);
+          } else if (preset === 'tomorrow') {
+            val = this._formatLocalIsoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+          } else if (preset === 'monday') {
+            const cur = now.getDay();
+            const diff = cur === 1 ? 7 : ((8 - cur) % 7 || 7);
+            val = this._formatLocalIsoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + diff));
+          } else {
+            this._quickTaskState.manualDate = false;
+          }
+          if (dateEl) dateEl.value = val;
+          this._syncQuickTaskDateChips(preset);
+        },
+
+        openQuickTaskCustomDate() {
+          if (!this._quickTaskState) this._quickTaskState = { cat: 'entregas', pinned: false, datePreset: 'none', manualDate: false, manualTime: false };
+          this._quickTaskState.manualDate = true;
+          const dateEl = document.getElementById('quickTaskDateInput');
+          if (dateEl) this.openCustomDatePicker(dateEl);
+        },
+
+        syncQuickTaskDateUI() {
+          const val = (document.getElementById('quickTaskDateInput')?.value || '').trim();
+          if (this._quickTaskState) this._quickTaskState.manualDate = !!val;
+          this._syncQuickTaskDateChips(val ? 'pick' : 'none');
+        },
+
+        _syncQuickTaskDateChips(activePreset) {
+          if (this._quickTaskState) this._quickTaskState.datePreset = activePreset || 'none';
+          document.querySelectorAll('#quickTaskDateChips [data-qt-date]').forEach(btn => {
+            const p = btn.getAttribute('data-qt-date');
+            const isAct = p === activePreset;
+            btn.className = isAct
+              ? 'px-2.5 py-1 rounded-lg border text-[10.5px] font-bold cursor-pointer bg-theme-main text-white border-theme-main flex items-center gap-1'
+              : 'px-2.5 py-1 rounded-lg border text-[10.5px] font-semibold cursor-pointer panel-bg text-stone-600 dark:text-slate-300 hover:border-theme-main flex items-center gap-1';
+          });
+        },
+
+        toggleQuickTaskPin() {
+          if (!this._quickTaskState) return;
+          this._quickTaskState.pinned = !this._quickTaskState.pinned;
+          this._syncQuickTaskPinUI();
+        },
+
+        _syncQuickTaskPinUI() {
+          const btn = document.getElementById('quickTaskPinBtn');
+          if (!btn) return;
+          const pinned = Boolean(this._quickTaskState?.pinned);
+          btn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+          btn.className = pinned
+            ? 'px-2 py-0.5 rounded-lg border text-[10px] font-bold flex items-center gap-1 transition cursor-pointer bg-theme-accent-soft border-theme-accent text-theme-accent'
+            : 'px-2 py-0.5 rounded-lg border text-[10px] font-bold flex items-center gap-1 transition cursor-pointer panel-bg text-stone-600 dark:text-slate-300';
+        },
+
+        submitQuickTask() {
+          const titleEl = document.getElementById('quickTaskTitleInput');
+          const dateEl = document.getElementById('quickTaskDateInput');
+          const timeEl = document.getElementById('quickTaskTimeInput');
+          const noteEl = document.getElementById('quickTaskNoteInput');
+          const parentSel = document.getElementById('quickTaskParentSelect');
+          const keepOpen = Boolean(document.getElementById('quickTaskKeepOpen')?.checked);
+
+          const rawTitle = (titleEl?.value || '').trim();
+          if (!rawTitle) {
             this.showToast('Escribe un título para la tarea.', 'warning');
             if (titleEl) titleEl.focus();
             return;
           }
+
+          const cat = this._quickTaskState?.cat || 'entregas';
+          const parsed = this.parseQuickTaskNaturalText(rawTitle);
+          const finalTitle = (!this._quickTaskState?.manualDate || !this._quickTaskState?.manualTime) && parsed.cleanTitle
+            ? parsed.cleanTitle
+            : rawTitle;
+          const dateVal = (dateEl?.value || '').trim() || (!this._quickTaskState?.manualDate ? parsed.date : '');
+          const timeVal = (timeEl?.value || '').trim() || (!this._quickTaskState?.manualTime ? parsed.time : '');
+          const noteVal = (noteEl?.value || '').trim();
+          const pinned = Boolean(this._quickTaskState?.pinned);
+          const parentId = (parentSel?.value || '').trim();
+
           pushUndo('Añadir tarea rápida');
           if (!state.lists || typeof state.lists !== 'object') state.lists = { entregas: [], notas: [], compras: [], objetivos: [] };
-          if (!Array.isArray(state.lists[listKey])) state.lists[listKey] = [];
-          state.lists[listKey].unshift({
+          if (!Array.isArray(state.lists[cat])) state.lists[cat] = [];
+
+          const newItem = {
             id: 'li_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-            title,
-            note: (noteEl?.value || '').trim(),
-            date: (dateEl?.value || '').trim() || '',
-            pinned: false,
+            title: finalTitle,
+            note: noteVal,
+            date: dateVal || '',
+            time: timeVal || '',
+            pinned,
+            done: false,
             status: 'pending',
             children: []
-          });
-          if (titleEl) titleEl.value = '';
-          if (noteEl) noteEl.value = '';
-          if (dateEl) dateEl.value = '';
+          };
+
+          let insertedIntoParent = '';
+          if (parentId && typeof findNodeAndParentInTree === 'function') {
+            const found = findNodeAndParentInTree(state.lists[cat], parentId);
+            if (found && found.node) {
+              if (!Array.isArray(found.node.children)) found.node.children = [];
+              found.node.children.unshift(newItem);
+              insertedIntoParent = found.node.title || '';
+            }
+          }
+          if (!insertedIntoParent) {
+            state.lists[cat].unshift(newItem);
+          }
+
           renderApp();
           saveState();
-          this.showToast(`Tarea añadida: "${title}"`, 'success', 3000, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
-          if (titleEl) titleEl.focus();
+          const whereMsg = insertedIntoParent ? ` en "${insertedIntoParent}"` : '';
+          this.showToast(`Tarea añadida${whereMsg}: "${finalTitle}"`, 'success', 3000, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
+
+          if (keepOpen) {
+            if (titleEl) titleEl.value = '';
+            if (noteEl) noteEl.value = '';
+            if (dateEl) dateEl.value = '';
+            if (timeEl) timeEl.value = '';
+            const hintEl = document.getElementById('quickTaskSmartHint');
+            if (hintEl) { hintEl.textContent = ''; hintEl.classList.add('hidden'); }
+            if (this._quickTaskState) {
+              this._quickTaskState.manualDate = false;
+              this._quickTaskState.manualTime = false;
+              this._quickTaskState.pinned = false;
+            }
+            this._syncQuickTaskDateChips('none');
+            this._syncQuickTaskPinUI();
+            this.renderQuickTaskParentOptions();
+            if (titleEl) titleEl.focus();
+          } else {
+            this.closeModal('modalQuickTask');
+          }
+        },
+
+        submitDockQuickTask() {
+          return this.submitQuickTask();
+        },
+
+        goToListsFromQuickTask() {
+          const cat = this._quickTaskState?.cat || 'entregas';
+          this.closeModal('modalQuickTask');
+          if (!state.ui) state.ui = {};
+          state.ui.listTab = cat;
+          if (typeof renderListsTree === 'function') renderListsTree();
+          const panel = document.getElementById('interactiveListsPanel');
+          const inBoard = panel && panel.closest('#widgetsMainGrid, #globalSidebarBody');
+          if (inBoard) {
+            if (panel.closest('#globalSidebarBody') && state.globalSidebar && !state.globalSidebar.isOpen) {
+              this.toggleGlobalSidebar(true);
+            }
+            setTimeout(() => {
+              panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              const newInp = document.getElementById('newListItemTitle');
+              if (newInp) newInp.focus();
+            }, 80);
+          } else {
+            this.openDockSidebar('interactiveListsPanel');
+          }
+          saveState();
         },
 
         toggleDockExpense(forceOpen = null) {
@@ -11156,6 +11465,11 @@
             state.ui.selectedMuscle = null;
             const container = document.getElementById('anatomySvgContainer');
             if (container) container.innerHTML = renderSvgAnatomy();
+          } else if (id === 'modalQuickTask') {
+            this.syncDockActivePills();
+          } else if (id === 'modalCustomRun' && this._returnToDailyReviewAfterCustomRun) {
+            this._returnToDailyReviewAfterCustomRun = false;
+            setTimeout(() => this.openDailyReviewModal(), 40);
           }
         },
 
@@ -12625,12 +12939,218 @@
         },
 
         _dailyReviewBaselineScore: null,
+        _returnToDailyReviewAfterCustomRun: false,
+
+        updateDailyReviewScorePill() {
+          const pillEl = document.getElementById('dailyReviewScorePill');
+          const w = getActiveWeek();
+          if (!pillEl || !w) return;
+          const curMetrics = (typeof calculateWeekMetrics === 'function') ? calculateWeekMetrics(w) : { score: 0 };
+          const curScore = Math.round(curMetrics.score || 0);
+          const delta = curScore - (this._dailyReviewBaselineScore ?? curScore);
+          const deltaStr = delta > 0
+            ? ` <span class="text-theme-positive">(+${delta} pts)</span>`
+            : (delta < 0 ? ` <span class="text-theme-negative">(${delta} pts)</span>` : '');
+          pillEl.innerHTML = `Score Semanal: <span class="font-mono">${curScore}/100</span>${deltaStr}`;
+        },
+
+        toggleDailyReviewRun(dIdx) {
+          this.ensureEditableWeek();
+          pushUndo('Cambiar sesión de running');
+          playTickSound();
+          const day = getActiveWeek()?.days?.[dIdx];
+          if (!day) return;
+          if (!day.run) day.run = { sessions: 0, km: 0, s1: { type: 'Rodaje', km: 0, custom: '' } };
+          if ((day.run.sessions || 0) > 0 || (day.run.km || 0) > 0) {
+            day.run.sessions = 0;
+            day.run.km = 0;
+            if (day.run.s1) day.run.s1.km = 0;
+            if (day.run.s2) day.run.s2.km = 0;
+          } else {
+            day.run.sessions = 1;
+            if (!day.run.s1) day.run.s1 = { type: 'Rodaje', km: 0, custom: '' };
+          }
+          renderDailyHabits();
+          renderHeaderAndKPIs();
+          saveState();
+          this.openDailyReviewModal();
+        },
+
+        setDailyReviewRunKm(dIdx, valStr, shouldRefresh = false) {
+          this.ensureEditableWeek();
+          const w = getActiveWeek();
+          const day = w && w.days ? w.days[dIdx] : null;
+          if (!day) return;
+          if (!day.run) day.run = { sessions: 0, km: 0, s1: { type: 'Rodaje', km: 0, custom: '' } };
+          const expr = String(valStr ?? '').trim().replace(',', '.');
+          const parsed = expr === '' ? 0 : ((typeof parseNumericExpression === 'function') ? parseNumericExpression(expr) : parseFloat(expr));
+          if (isNaN(parsed) || parsed < 0) return;
+          const kmVal = parseFloat(parsed.toFixed(2));
+          if (!day.run.s1) day.run.s1 = { type: 'Rodaje', km: 0, custom: '' };
+          day.run.s1.km = kmVal;
+          if (kmVal > 0 && (day.run.sessions || 0) < 1) day.run.sessions = 1;
+          let totalKm = 0;
+          const totalSess = Math.max(day.run.sessions || 0, 1);
+          for (let i = 1; i <= totalSess; i++) totalKm += Number(day.run[`s${i}`]?.km) || 0;
+          day.run.km = parseFloat(totalKm.toFixed(2));
+          this.updateDailyReviewScorePill();
+          saveState(!shouldRefresh);
+          if (shouldRefresh) {
+            pushUndo('Modificar Km de running');
+            renderDailyHabits();
+            renderHeaderAndKPIs();
+            this.openDailyReviewModal();
+          }
+        },
+
+        setDailyReviewRunType(dIdx, val) {
+          this.ensureEditableWeek();
+          const day = getActiveWeek()?.days?.[dIdx];
+          if (!day) return;
+          if (!day.run) day.run = { sessions: 1, km: 0, s1: { type: 'Rodaje', km: 0, custom: '' } };
+          if (!day.run.s1) day.run.s1 = { type: 'Rodaje', km: 0, custom: '' };
+          if ((day.run.sessions || 0) < 1) day.run.sessions = 1;
+          if (val === 'Personalizado...' || val === '✏️ Otro...' || String(val).startsWith('Personalizado')) {
+            this._returnToDailyReviewAfterCustomRun = true;
+            this.closeModal('modalDailyReview');
+            this.openCustomRunModal(dIdx, 1);
+          } else {
+            this.setRunType(dIdx, 1, val);
+            this.openDailyReviewModal();
+          }
+        },
+
+        commitDailyReviewKcal(dIdx, valStr, shouldRefresh = false) {
+          if (shouldRefresh) {
+            this.commitDayKcal(dIdx, valStr, null);
+            this.openDailyReviewModal();
+          } else {
+            this._applyNutritionValue(dIdx, valStr, false);
+            this.syncNutritionDisplays(dIdx);
+            this.updateDailyReviewScorePill();
+            saveState(true);
+          }
+        },
+
+        commitDailyReviewProt(dIdx, valStr, shouldRefresh = false) {
+          if (shouldRefresh) {
+            this.commitDayProt(dIdx, valStr, null);
+            this.openDailyReviewModal();
+          } else {
+            this.onProtTyping(dIdx, valStr);
+            this.updateDailyReviewScorePill();
+          }
+        },
+
+        commitDailyReviewHabitNumber(habitId, dIdx, valStr, shouldRefresh = false) {
+          this.ensureEditableWeek();
+          const w = getActiveWeek();
+          if (!w) return;
+          if (!w.customHabitsData) w.customHabitsData = {};
+          if (!Array.isArray(w.customHabitsData[habitId])) w.customHabitsData[habitId] = [null, null, null, null, null, null, null];
+          const trimmed = String(valStr ?? '').trim().replace(',', '.');
+          if (trimmed === '') {
+            w.customHabitsData[habitId][dIdx] = null;
+          } else {
+            const parsed = (typeof parseNumericExpression === 'function') ? parseNumericExpression(trimmed) : parseFloat(trimmed);
+            if (isNaN(parsed) || parsed < 0) return;
+            w.customHabitsData[habitId][dIdx] = parseFloat(parsed.toFixed(2));
+          }
+          this.updateDailyReviewScorePill();
+          saveState(!shouldRefresh);
+          if (shouldRefresh) {
+            pushUndo('Actualizar hábito');
+            renderDailyHabits();
+            renderHeaderAndKPIs();
+            this.openDailyReviewModal();
+          }
+        },
+
+        stepDailyReviewHabitNumber(habitId, dIdx, delta) {
+          const w = getActiveWeek();
+          if (!w) return;
+          const raw = (w.customHabitsData && Array.isArray(w.customHabitsData[habitId])) ? w.customHabitsData[habitId][dIdx] : null;
+          const cur = (typeof raw === 'number' && !isNaN(raw)) ? raw : 0;
+          const next = Math.max(0, parseFloat((cur + delta).toFixed(2)));
+          this.commitDailyReviewHabitNumber(habitId, dIdx, String(next), true);
+        },
+
+        _renderDailyReviewHabitControl(h, w, dIdx) {
+          const raw = (w.customHabitsData && Array.isArray(w.customHabitsData[h.id])) ? w.customHabitsData[h.id][dIdx] : null;
+          const unit = h.unit ? ` ${escapeHtml(h.unit)}` : '';
+          const remTag = h.isReminderOnly ? '<span class="px-1 py-0.2 rounded subpanel-bg border text-[8.5px] font-mono text-stone-400">Rec.</span>' : '';
+          const escId = escapeHtml(h.id);
+
+          if (h.type === 'binary_check') {
+            const daySlotsCount = (h.dailySlots && Array.isArray(h.dailySlots) && h.dailySlots[dIdx] !== undefined)
+              ? Number(h.dailySlots[dIdx])
+              : (Number(h.slotsCount) > 1 ? Number(h.slotsCount) : 1);
+            const slotsCount = Math.max(0, daySlotsCount);
+
+            if (slotsCount > 1) {
+              const arr = Array.isArray(raw) ? raw : (raw === true ? Array(slotsCount).fill(true) : Array(slotsCount).fill(false));
+              const doneCount = arr.slice(0, slotsCount).filter(Boolean).length;
+              const slotBtns = Array.from({ length: slotsCount }, (_, sIdx) => {
+                const checked = Boolean(arr[sIdx]);
+                return `<button type="button" onclick="app.toggleHabitSlotCheck('${escId}', ${dIdx}, ${sIdx}); app.openDailyReviewModal();" class="px-2 py-1 rounded-lg border font-mono text-[10.5px] font-bold transition cursor-pointer ${checked ? 'bg-theme-main text-white border-theme-main' : 'panel-bg text-stone-600 dark:text-slate-300 hover:border-theme-main'}">${sIdx + 1}</button>`;
+              }).join('');
+              return `<div class="col-span-2 p-2 rounded-xl border ${doneCount === slotsCount ? 'bg-theme-soft border-theme-main/50' : 'subpanel-bg'} flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-1.5">
+                    <span class="font-semibold text-[11px] text-stone-800 dark:text-slate-100 truncate">${escapeHtml(h.name || 'Hábito')}</span>
+                    ${remTag}
+                    <span class="font-mono text-[10px] font-bold text-theme-main">${doneCount}/${slotsCount}</span>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">${slotBtns}</div>
+              </div>`;
+            }
+
+            const isScheduled = slotsCount > 0 && (!Array.isArray(h.activeDays) || h.dailySlots || h.activeDays.includes(dIdx));
+            const isDone = Array.isArray(raw) ? raw.some(Boolean) : (raw === true || raw === 1);
+            return `<button type="button" onclick="app.toggleHabitSlotCheck('${escId}', ${dIdx}, 0); app.openDailyReviewModal();" class="px-2.5 py-2 rounded-xl border text-left text-[11px] font-semibold flex items-center justify-between gap-1.5 cursor-pointer transition ${isDone ? 'bg-theme-soft border-theme-main text-theme-main' : 'subpanel-bg text-stone-700 dark:text-slate-200 hover:border-theme-main'}">
+              <span class="truncate flex items-center gap-1">${escapeHtml(h.name || 'Hábito')}${remTag}</span>
+              <span class="font-mono text-[10px] font-bold shrink-0">${isDone ? 'Hecho' : (isScheduled ? 'Pend.' : 'Libre')}</span>
+            </button>`;
+          }
+
+          // Hábitos numéricos: max_limit, min_accum, target_range
+          const hasVal = raw !== null && raw !== undefined && raw !== '' && !isNaN(Number(raw));
+          const numVal = hasVal ? Number(raw) : '';
+          let metaHint = '';
+          if (h.type === 'max_limit') metaHint = `≤ ${h.targetDaily ?? 1}${unit}`;
+          else if (h.type === 'min_accum') metaHint = `Meta ${h.targetWeekly ?? 1}${unit}/sem`;
+          else metaHint = `~ ${h.targetCenter ?? 0}±${h.targetMargin ?? 0}${unit}`;
+
+          let ratioBadge = '';
+          if (hasVal && typeof getHabitDayCompletionRatio === 'function') {
+            const pct = Math.round(getHabitDayCompletionRatio(h, Number(raw), dIdx) * 100);
+            const cls = pct >= 99 ? 'text-theme-positive' : (pct > 0 ? 'text-theme-warning' : 'text-theme-negative');
+            ratioBadge = `<span class="font-mono text-[9.5px] font-bold ${cls}">${pct}%</span>`;
+          }
+
+          return `<div class="col-span-2 p-2 rounded-xl border ${hasVal ? 'bg-theme-soft/50 border-theme-main/40' : 'subpanel-bg'} flex flex-wrap items-center justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5">
+                <span class="font-semibold text-[11px] text-stone-800 dark:text-slate-100 truncate">${escapeHtml(h.name || 'Hábito')}</span>
+                ${remTag}
+                ${ratioBadge}
+              </div>
+              <span class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400">${metaHint}</span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <input type="text" inputmode="decimal" value="${numVal}" placeholder="—" aria-label="${escapeHtml(h.name || 'Hábito')}" oninput="app.commitDailyReviewHabitNumber('${escId}', ${dIdx}, this.value, false)" onchange="app.commitDailyReviewHabitNumber('${escId}', ${dIdx}, this.value, true)" class="w-16 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-stone-900 dark:text-white outline-none focus:border-theme-main text-right" />
+              ${h.unit ? `<span class="text-[10px] font-mono text-stone-500 dark:text-slate-400">${escapeHtml(h.unit)}</span>` : ''}
+              <button type="button" onclick="app.stepDailyReviewHabitNumber('${escId}', ${dIdx}, 1)" class="px-1.5 py-1 rounded-lg panel-bg border text-[10px] font-mono font-bold text-theme-main hover:bg-theme-soft cursor-pointer">+1</button>
+              ${hasVal ? `<button type="button" onclick="app.commitDailyReviewHabitNumber('${escId}', ${dIdx}, '', true)" title="Limpiar" class="px-1.5 py-1 rounded-lg panel-bg border text-[10px] font-bold text-stone-400 hover:text-theme-negative cursor-pointer">×</button>` : ''}
+            </div>
+          </div>`;
+        },
 
         openDailyReviewModal() {
           const w = getActiveWeek();
           const bodyEl = document.getElementById('dailyReviewBody');
           const subEl = document.getElementById('dailyReviewSubtitle');
-          const pillEl = document.getElementById('dailyReviewScorePill');
           if (!w || !bodyEl) return;
 
           const curMetrics = (typeof calculateWeekMetrics === 'function') ? calculateWeekMetrics(w) : { score: 0 };
@@ -12653,24 +13173,59 @@
 
           if (enabled.gym) {
             const gymDone = (day.gym?.sessions || 0) > 0;
-            const html = `<div class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between gap-2"><div class="min-w-0"><span class="font-bold text-xs block truncate">Gimnasio</span><span class="block text-[10px] text-stone-500 dark:text-slate-400 truncate">${gymDone ? (day.gym.sessions + ' sesión') : 'Sin sesión hoy'}</span></div><button type="button" onclick="app.cycleGymSessionCount(${dIdx}); app.openDailyReviewModal();" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold shrink-0 cursor-pointer ${gymDone ? 'bg-theme-main border-theme-main text-white' : 'panel-bg text-stone-700 dark:text-slate-200 hover:border-theme-main'}">${gymDone ? 'Hecho' : '+ Marcar'}</button></div>`;
+            const html = `<div class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between gap-2"><div class="min-w-0"><span class="font-bold text-xs block truncate text-stone-800 dark:text-slate-100">Gimnasio</span><span class="block text-[10px] text-stone-500 dark:text-slate-400 truncate">${gymDone ? (day.gym.sessions + ' sesión') : 'Sin sesión hoy'}</span></div><button type="button" onclick="app.cycleGymSessionCount(${dIdx}); app.openDailyReviewModal();" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold shrink-0 cursor-pointer ${gymDone ? 'bg-theme-main border-theme-main text-white' : 'panel-bg text-stone-700 dark:text-slate-200 hover:border-theme-main'}">${gymDone ? 'Hecho' : '+ Marcar'}</button></div>`;
             (gymDone ? completedTrackers : pendingTrackers).push(html);
           }
           if (enabled.run) {
-            const runDone = (day.run?.km || 0) > 0;
-            const html = `<div class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between gap-2"><div class="min-w-0"><span class="font-bold text-xs block truncate">Running</span><span class="block text-[10px] text-stone-500 dark:text-slate-400 truncate">${runDone ? (day.run.km + ' km') : 'Sin carrera'}</span></div><button type="button" onclick="app.closeModal('modalDailyReview'); app.openCustomRunModal(${dIdx});" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold shrink-0 cursor-pointer ${runDone ? 'bg-theme-main border-theme-main text-white' : 'panel-bg text-stone-700 dark:text-slate-200 hover:border-theme-main'}">${runDone ? 'Editar' : '+ Añadir'}</button></div>`;
-            (runDone ? completedTrackers : pendingTrackers).push(html);
+            const runSessions = Number(day.run?.sessions) || 0;
+            const runKm = Number(day.run?.km) || 0;
+            const runActive = runSessions > 0 || runKm > 0;
+            const curType = day.run?.s1?.type || 'Rodaje';
+            const customLabel = (day.run?.s1?.custom && (curType === 'Personalizado...' || curType === 'Otro...')) ? ` (${escapeHtml(day.run.s1.custom)})` : '';
+            const runStatus = runActive ? `${Math.max(1, runSessions)} ses. · ${runKm} km${customLabel}` : 'Sin carrera hoy';
+            const runOpts = (typeof RUN_TYPES !== 'undefined' ? RUN_TYPES : ['Rodaje', 'Series', 'Tirada Larga', 'Personalizado...'])
+              .map(t => `<option value="${escapeHtml(t)}" ${curType === t ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('');
+            const html = `<div class="sm:col-span-2 p-2.5 rounded-xl subpanel-bg border space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <span class="font-bold text-xs block truncate text-stone-800 dark:text-slate-100">Running</span>
+                  <span class="block text-[10px] text-stone-500 dark:text-slate-400 truncate">${runStatus}</span>
+                </div>
+                <button type="button" onclick="app.toggleDailyReviewRun(${dIdx})" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold shrink-0 cursor-pointer ${runActive ? 'bg-theme-main border-theme-main text-white' : 'panel-bg text-stone-700 dark:text-slate-200 hover:border-theme-main'}">${runActive ? 'Hecho' : '+ Marcar'}</button>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <input id="dailyReviewRunKmInput" type="text" inputmode="decimal" value="${runKm > 0 ? runKm : ''}" placeholder="Km" aria-label="Kilómetros hoy" oninput="app.setDailyReviewRunKm(${dIdx}, this.value, false)" onchange="app.setDailyReviewRunKm(${dIdx}, this.value, true)" class="w-16 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-stone-900 dark:text-white outline-none focus:border-theme-main text-right" />
+                <span class="text-[10px] font-mono text-stone-500 dark:text-slate-400">km</span>
+                <select aria-label="Tipo de carrera" onchange="app.setDailyReviewRunType(${dIdx}, this.value)" class="flex-1 min-w-[115px] input-bg border rounded-lg px-2 py-1 text-xs font-semibold text-stone-800 dark:text-slate-100 outline-none focus:border-theme-main cursor-pointer">${runOpts}</select>
+                ${(curType === 'Personalizado...' || curType === 'Otro...') ? `<button type="button" onclick="app._returnToDailyReviewAfterCustomRun=true; app.closeModal('modalDailyReview'); app.openCustomRunModal(${dIdx}, 1);" class="px-2 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main text-[10px] font-bold cursor-pointer">${escapeHtml(day.run?.s1?.custom || 'Configurar')}</button>` : ''}
+              </div>
+            </div>`;
+            (runActive ? completedTrackers : pendingTrackers).push(html);
           }
           if (enabled.nutri) {
             const kcalVal = Number(day.nutritionKcal) || 0;
-            const html = `<div class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between gap-2"><div class="min-w-0"><span class="font-bold text-xs block truncate">Nutrición</span><span class="block text-[10px] text-stone-500 dark:text-slate-400 truncate">Meta: ${w.goals?.nutri?.kcal || 2800} kcal</span></div><input type="text" inputmode="decimal" value="${kcalVal > 0 ? kcalVal : ''}" placeholder="Kcal" onchange="app.commitDayKcal(${dIdx}, this.value); app.openDailyReviewModal();" class="w-20 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none focus:border-theme-main shrink-0 text-right" /></div>`;
+            const protVal = (day.nutritionProt !== null && day.nutritionProt !== undefined) ? Number(day.nutritionProt) : null;
+            const targetKcal = w.goals?.nutri?.kcal || 2800;
+            const targetProt = Number(w.goals?.nutri?.prot) || 0;
+            const html = `<div class="p-2.5 rounded-xl subpanel-bg border space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <span class="font-bold text-xs block truncate text-stone-800 dark:text-slate-100">Nutrición</span>
+                  <span class="block text-[10px] text-stone-500 dark:text-slate-400 truncate">Meta: ${targetKcal} kcal${targetProt > 0 ? ' · ' + targetProt + 'g prot' : ''}</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <input type="text" inputmode="decimal" value="${kcalVal > 0 ? kcalVal : ''}" placeholder="Kcal" aria-label="Calorías hoy" oninput="app.commitDailyReviewKcal(${dIdx}, this.value, false)" onchange="app.commitDailyReviewKcal(${dIdx}, this.value, true)" class="flex-1 min-w-0 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-stone-900 dark:text-white outline-none focus:border-theme-main text-right" />
+                <input type="text" inputmode="decimal" value="${protVal !== null && protVal > 0 ? protVal : ''}" placeholder="Prot g" aria-label="Proteína hoy" oninput="app.commitDailyReviewProt(${dIdx}, this.value, false)" onchange="app.commitDailyReviewProt(${dIdx}, this.value, true)" class="w-16 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-stone-900 dark:text-white outline-none focus:border-theme-main text-right" />
+              </div>
+            </div>`;
             (kcalVal > 0 ? completedTrackers : pendingTrackers).push(html);
           }
           if (enabled.study) {
             const sReal = Number(w.studyRealHours?.[dIdx]) || 0;
             const sPlan = Number(w.studyHoursPlan?.[dIdx]) || 0;
             const studyMet = sPlan > 0 ? (sReal >= sPlan) : (sReal > 0);
-            const html = `<div class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between gap-2"><div class="min-w-0"><span class="font-bold text-xs block truncate">Estudio</span><span class="block text-[10px] text-stone-500 dark:text-slate-400 truncate">${formatHoursToHMin(sReal)} / ${formatHoursToHMin(sPlan)}</span></div><div class="flex items-center gap-1 shrink-0"><button type="button" onclick="app.addStudyToDay(${dIdx}, 0.5, 'Estudio General'); app.openDailyReviewModal();" class="px-1.5 py-1 rounded-lg panel-bg border text-[10px] font-mono font-bold text-theme-main hover:bg-theme-soft cursor-pointer">+30m</button><button type="button" onclick="app.addStudyToDay(${dIdx}, 1, 'Estudio General'); app.openDailyReviewModal();" class="px-1.5 py-1 rounded-lg panel-bg border text-[10px] font-mono font-bold text-theme-main hover:bg-theme-soft cursor-pointer">+1h</button></div></div>`;
+            const html = `<div class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between gap-2"><div class="min-w-0"><span class="font-bold text-xs block truncate text-stone-800 dark:text-slate-100">Estudio</span><span class="block text-[10px] text-stone-500 dark:text-slate-400 truncate">${formatHoursToHMin(sReal)} / ${formatHoursToHMin(sPlan)}</span></div><div class="flex items-center gap-1 shrink-0"><button type="button" onclick="app.addStudyToDay(${dIdx}, 0.5, 'Estudio General'); app.openDailyReviewModal();" class="px-1.5 py-1 rounded-lg panel-bg border text-[10px] font-mono font-bold text-theme-main hover:bg-theme-soft cursor-pointer">+30m</button><button type="button" onclick="app.addStudyToDay(${dIdx}, 1, 'Estudio General'); app.openDailyReviewModal();" class="px-1.5 py-1 rounded-lg panel-bg border text-[10px] font-mono font-bold text-theme-main hover:bg-theme-soft cursor-pointer">+1h</button></div></div>`;
             (studyMet ? completedTrackers : pendingTrackers).push(html);
           }
 
@@ -12683,23 +13238,19 @@
 
           if (enabled.budget) {
             const daySpend = (w.expenses || []).filter(e => Number(e.dayIndex) === dIdx).reduce((a, b) => a + Number(b.amount || 0), 0);
-            pendingBlocks.push(`<div class="p-2.5 rounded-xl subpanel-bg border space-y-1.5"><div class="flex items-center justify-between gap-2"><span class="font-bold text-xs">Gastos de Hoy</span><span class="text-[10.5px] font-mono font-bold text-theme-main">${daySpend.toFixed(2)} € acumulados</span></div><div class="flex items-center gap-1.5"><input id="dailyReviewExpAmt" type="text" inputmode="decimal" placeholder="€" class="w-16 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none focus:border-theme-main" /><input id="dailyReviewExpConcept" type="text" placeholder="Concepto rápido..." onkeydown="if(event.key==='Enter'){event.preventDefault(); app.addQuickExpenseFromDailyReview(${dIdx});}" class="flex-1 min-w-0 input-bg border rounded-lg px-2 py-1 text-xs outline-none focus:border-theme-main" /><button type="button" onclick="app.addQuickExpenseFromDailyReview(${dIdx})" class="px-2.5 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main font-bold text-[11px] shrink-0 cursor-pointer">+ Añadir</button></div></div>`);
+            pendingBlocks.push(`<div class="p-2.5 rounded-xl subpanel-bg border space-y-1.5"><div class="flex items-center justify-between gap-2"><span class="font-bold text-xs text-stone-800 dark:text-slate-100">Gastos de Hoy</span><span class="text-[10.5px] font-mono font-bold text-theme-main">${daySpend.toFixed(2)} € acumulados</span></div><div class="flex items-center gap-1.5"><input id="dailyReviewExpAmt" type="text" inputmode="decimal" placeholder="€" class="w-16 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-stone-900 dark:text-white outline-none focus:border-theme-main" /><input id="dailyReviewExpConcept" type="text" placeholder="Concepto rápido..." onkeydown="if(event.key==='Enter'){event.preventDefault(); app.addQuickExpenseFromDailyReview(${dIdx});}" class="flex-1 min-w-0 input-bg border rounded-lg px-2 py-1 text-xs text-stone-900 dark:text-white outline-none focus:border-theme-main" /><button type="button" onclick="app.addQuickExpenseFromDailyReview(${dIdx})" class="px-2.5 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main font-bold text-[11px] shrink-0 cursor-pointer">+ Añadir</button></div></div>`);
           }
 
-          const customHabits = (state.customHabits || []).filter(h => !h.archived && !h.isReminderOnly);
+          const customHabits = (state.customHabits || []).filter(h => h && !h.archived);
           if (customHabits.length > 0) {
-            const habitBtns = customHabits.map(h => {
-              const raw = (w.customHabitsData && Array.isArray(w.customHabitsData[h.id])) ? w.customHabitsData[h.id][dIdx] : null;
-              const isDone = Array.isArray(raw) ? raw.some(Boolean) : (raw === true || (typeof raw === 'number' && raw > 0));
-              return `<button type="button" onclick="app.toggleHabitSlotCheck('${escapeHtml(h.id)}', ${dIdx}, 0); app.openDailyReviewModal();" class="px-2.5 py-1.5 rounded-xl border text-left text-[11px] font-semibold flex items-center justify-between gap-1.5 cursor-pointer ${isDone ? 'bg-theme-soft border-theme-main text-theme-main' : 'subpanel-bg text-stone-600 dark:text-slate-300'}"><span class="truncate">${escapeHtml(h.name || 'Hábito')}</span><span class="font-mono text-[10px]">${isDone ? 'OK' : '—'}</span></button>`;
-            }).join('');
-            pendingBlocks.push(`<div class="space-y-1.5 pt-0.5"><span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Hábitos de hoy</span><div class="grid grid-cols-2 gap-1.5">${habitBtns}</div></div>`);
+            const habitItemsHtml = customHabits.map(h => this._renderDailyReviewHabitControl(h, w, dIdx)).join('');
+            pendingBlocks.push(`<div class="space-y-1.5 pt-0.5"><span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Hábitos de hoy</span><div class="grid grid-cols-2 gap-1.5">${habitItemsHtml}</div></div>`);
           }
 
           const todayIso = new Date().toISOString().split('T')[0];
-          const dueEntregas = ((state.lists && state.lists.entregas) || []).filter(e => e && e.status !== 'completed' && !e.archived && e.date && e.date <= todayIso);
+          const dueEntregas = ((state.lists && state.lists.entregas) || []).filter(e => e && e.status !== 'completed' && !e.done && !e.archived && e.date && e.date <= todayIso);
           if (dueEntregas.length > 0) {
-            pendingBlocks.push(`<div class="space-y-1.5 pt-0.5"><span class="text-[10px] font-bold uppercase tracking-wider text-theme-accent block">Entregas hoy o vencidas</span>${dueEntregas.slice(0, 4).map(it => `<div class="p-2 rounded-xl bg-theme-accent-soft border border-theme-accent/40 flex items-center justify-between gap-2"><span class="truncate font-semibold text-[11px]">${escapeHtml(it.title)}</span><button type="button" onclick="app.completeDeliveryFromDailyReview('${escapeHtml(it.id)}')" class="px-2 py-0.5 rounded-lg bg-theme-main text-white text-[10.5px] font-bold shrink-0 cursor-pointer">✓ Hecha</button></div>`).join('')}</div>`);
+            pendingBlocks.push(`<div class="space-y-1.5 pt-0.5"><span class="text-[10px] font-bold uppercase tracking-wider text-theme-accent block">Entregas hoy o vencidas</span>${dueEntregas.slice(0, 4).map(it => `<div class="p-2 rounded-xl bg-theme-accent-soft border border-theme-accent/40 flex items-center justify-between gap-2"><span class="truncate font-semibold text-[11px] text-stone-800 dark:text-slate-100">${escapeHtml(it.title)}</span><button type="button" onclick="app.completeDeliveryFromDailyReview('${escapeHtml(it.id)}')" class="px-2 py-0.5 rounded-lg bg-theme-main text-white text-[10.5px] font-bold shrink-0 cursor-pointer">✓ Hecha</button></div>`).join('')}</div>`);
           }
 
           // Radar de Pagos próximos (fijos sin cargar hoy/<=3d o futuros <=3d)
@@ -12717,8 +13268,8 @@
           const upcomingPlanned = (state.plannedExpenses || []).filter(pl => pl && (!pl.status || pl.status === 'planned') && pl.dueDate && pl.dueDate <= in3DaysIso);
           if (upcomingFixed.length > 0 || upcomingPlanned.length > 0) {
             const payRows = [
-              ...upcomingFixed.map(fx => `<div class="p-2 rounded-xl bg-theme-warning-soft border border-theme-warning/40 flex items-center justify-between gap-2"><span class="truncate font-semibold text-[11px]">Fijo · ${escapeHtml(fx.name)} (Día ${fx.dueDay || 1}) · ${Number(fx.amount).toFixed(2)} €</span><button type="button" onclick="app.toggleFixedPaid('${escapeHtml(fx.id)}'); app.openDailyReviewModal();" class="px-2 py-0.5 rounded-lg bg-theme-main text-white text-[10.5px] font-bold shrink-0 cursor-pointer">✓ Cargar</button></div>`),
-              ...upcomingPlanned.map(pl => `<div class="p-2 rounded-xl bg-theme-warning-soft border border-theme-warning/40 flex items-center justify-between gap-2"><span class="truncate font-semibold text-[11px]">Futuro · ${escapeHtml(pl.title)} · ${Number(pl.amount).toFixed(2)} €</span><button type="button" onclick="app.executePlannedExpense('${escapeHtml(pl.id)}'); app.openDailyReviewModal();" class="px-2 py-0.5 rounded-lg bg-theme-main text-white text-[10.5px] font-bold shrink-0 cursor-pointer">✓ Pagar</button></div>`)
+              ...upcomingFixed.map(fx => `<div class="p-2 rounded-xl bg-theme-warning-soft border border-theme-warning/40 flex items-center justify-between gap-2"><span class="truncate font-semibold text-[11px] text-stone-800 dark:text-slate-100">Fijo · ${escapeHtml(fx.name)} (Día ${fx.dueDay || 1}) · ${Number(fx.amount).toFixed(2)} €</span><button type="button" onclick="app.toggleFixedPaid('${escapeHtml(fx.id)}'); app.openDailyReviewModal();" class="px-2 py-0.5 rounded-lg bg-theme-main text-white text-[10.5px] font-bold shrink-0 cursor-pointer">✓ Cargar</button></div>`),
+              ...upcomingPlanned.map(pl => `<div class="p-2 rounded-xl bg-theme-warning-soft border border-theme-warning/40 flex items-center justify-between gap-2"><span class="truncate font-semibold text-[11px] text-stone-800 dark:text-slate-100">Futuro · ${escapeHtml(pl.title)} · ${Number(pl.amount).toFixed(2)} €</span><button type="button" onclick="app.executePlannedExpense('${escapeHtml(pl.id)}'); app.openDailyReviewModal();" class="px-2 py-0.5 rounded-lg bg-theme-main text-white text-[10.5px] font-bold shrink-0 cursor-pointer">✓ Pagar</button></div>`)
             ];
             pendingBlocks.push(`<div class="space-y-1.5 pt-0.5"><span class="text-[10px] font-bold uppercase tracking-wider text-theme-warning block">Pagos próximos (≤ 3 días)</span>${payRows.slice(0, 4).join('')}</div>`);
           }
@@ -12732,11 +13283,7 @@
           }
           bodyEl.innerHTML = htmlOut || '<div class="p-4 text-center text-stone-400">No hay áreas activas hoy. Activa alguna en Áreas Activas.</div>';
 
-          if (pillEl) {
-            const delta = curScore - (this._dailyReviewBaselineScore ?? curScore);
-            const deltaStr = delta > 0 ? ` <span class="text-theme-positive">(+${delta} pts)</span>` : '';
-            pillEl.innerHTML = `Score Semanal: <span class="font-mono">${curScore}/100</span>${deltaStr}`;
-          }
+          this.updateDailyReviewScorePill();
           this.openModal('modalDailyReview');
         },
 
@@ -12744,7 +13291,7 @@
           const amtEl = document.getElementById('dailyReviewExpAmt');
           const conEl = document.getElementById('dailyReviewExpConcept');
           const expr = (amtEl?.value || '').trim().replace(',', '.');
-          const amt = (typeof safeEvalMath === 'function') ? safeEvalMath(expr) : parseFloat(expr);
+          const amt = (typeof parseNumericExpression === 'function') ? parseNumericExpression(expr) : parseFloat(expr);
           const concept = (conEl?.value || '').trim();
           if (isNaN(amt) || amt <= 0 || !concept) {
             return this.showToast('Introduce importe y concepto para el gasto.', 'warning');
@@ -13848,7 +14395,7 @@
           }
           checkWeekRollover();
           renderHeaderAndKPIs();
-          if (gdriveUserEmail) {
+          if (gdriveUserEmail && !(typeof hasLocalPendingSync === 'function' && hasLocalPendingSync())) {
             syncGdriveCloud(true, false, false, true);
           }
           // Comprobar activamente si hay una nueva versión del Service Worker en el servidor (tableta o móvil PWA)
