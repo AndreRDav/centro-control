@@ -36,7 +36,7 @@
       }
     }
   </script>
-  <link rel="stylesheet" href="styles.css?v=2.9.0-f45fd1ea" />
+  <link rel="stylesheet" href="styles.css?v=2.9.0-fdd0da2d" />
 </head>
 <body class="min-h-screen text-slate-100 antialiased selection:bg-theme-main selection:text-white transition-colors duration-200">
   <!-- BARRA INTEGRADA MODO EDICIÓN DE TABLERO 12xH (EN FLUJO NORMAL, CERO SOLAPAMIENTO) -->
@@ -2367,20 +2367,20 @@
   <!-- MODAL CENTRADO: CAPTURA ULTRARRÁPIDA DE TAREA (ATAJO Q) -->
   <div id="modalQuickTask" onclick="if(event.target===this)app.closeModal('modalQuickTask')" class="fixed inset-0 z-[10006] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 pb-24 sm:p-4">
     <div class="editorial-card panel-bg border border-theme/50 rounded-2xl max-w-lg w-full p-4 sm:p-5 space-y-3 shadow-2xl text-xs max-h-[88vh] flex flex-col">
-      <div class="flex justify-between items-center border-b pb-2.5 shrink-0">
-        <div class="flex items-center gap-2">
-          <div class="vector-seal bg-theme-accent text-white shadow-xs">
+      <div class="flex justify-between items-center gap-2 border-b pb-2.5 shrink-0 min-w-0">
+        <div class="flex items-center gap-2 min-w-0 flex-1">
+          <div class="vector-seal bg-theme-accent text-white shadow-xs shrink-0">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
           </div>
-          <div>
+          <div class="min-w-0">
             <h3 class="font-serif font-bold text-base text-stone-900 dark:text-white flex items-center gap-2">
               <span>Nueva <span class="italic font-normal">Tarea</span></span>
               <kbd class="px-1.5 py-0.5 rounded border subpanel-bg font-mono text-[9.5px] font-bold text-stone-500 dark:text-slate-400">Q</kbd>
             </h3>
-            <span class="text-[10px] text-stone-500 dark:text-slate-400">Captura veloz con atajos de fecha o carpeta sin cambiar de ventana</span>
+            <span class="text-[10px] text-stone-500 dark:text-slate-400 block truncate">Captura veloz con atajos de fecha o carpeta sin cambiar de ventana</span>
           </div>
         </div>
-        <button type="button" onclick="app.closeModal('modalQuickTask')" class="w-7 h-7 rounded-lg subpanel-bg border flex items-center justify-center text-stone-400 hover:text-stone-900 dark:hover:text-white font-bold cursor-pointer">✕</button>
+        <button type="button" onclick="app.closeModal('modalQuickTask')" class="w-7 h-7 rounded-lg subpanel-bg border flex items-center justify-center text-stone-400 hover:text-stone-900 dark:hover:text-white font-bold cursor-pointer shrink-0">✕</button>
       </div>
 
       <div class="space-y-3 overflow-y-auto pr-0.5 flex-1 min-h-0">
@@ -4976,14 +4976,14 @@
             </div>
           </div>
           <!-- Selector de métrica a graficar -->
-          <div class="flex items-center gap-1 subpanel-bg p-1 rounded-xl border text-xs flex-wrap">
+          <div class="flex items-center gap-1 subpanel-bg p-1 rounded-xl border text-xs flex-wrap max-w-full min-w-0 w-full sm:w-auto">
             <button onclick="app.setEvolMetric('score')" id="evolMetricScore" class="px-2.5 py-1 rounded-lg font-bold cursor-pointer">Score (0-100)</button>
             <button onclick="app.setEvolMetric('study')" id="evolMetricStudy" class="px-2.5 py-1 rounded-lg text-stone-500 dark:text-slate-400 font-bold cursor-pointer">Estudio (h)</button>
             <button onclick="app.setEvolMetric('gym')" id="evolMetricGym" class="px-2.5 py-1 rounded-lg text-stone-500 dark:text-slate-400 font-bold cursor-pointer">Gimnasio (ses.)</button>
             <button onclick="app.setEvolMetric('km')" id="evolMetricKm" class="px-2.5 py-1 rounded-lg text-stone-500 dark:text-slate-400 font-bold cursor-pointer">Km Running</button>
             <button onclick="app.setEvolMetric('spend')" id="evolMetricSpend" class="px-2.5 py-1 rounded-lg text-stone-500 dark:text-slate-400 font-bold cursor-pointer">Gasto (€)</button>
             <button onclick="app.setEvolMetric('prot')" id="evolMetricProt" class="px-2.5 py-1 rounded-lg text-stone-500 dark:text-slate-400 font-bold cursor-pointer">Proteína (g)</button>
-            <div id="tab4HabitsEvolButtons" class="inline-flex items-center gap-1"></div>
+            <div id="tab4HabitsEvolButtons" class="flex flex-wrap items-center gap-1 max-w-full"></div>
           </div>
         </div>
 
@@ -5291,16 +5291,16 @@
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="state-sync.js?v=2.9.0-f45fd1ea"></script>
-  <script src="widgets-registry.js?v=2.9.0-f45fd1ea"></script>
-  <script src="polymorphic-cards.js?v=2.9.0-f45fd1ea"></script>
-  <script src="workspaces.js?v=2.9.0-f45fd1ea"></script>
-  <script src="grid-engine.js?v=2.9.0-f45fd1ea"></script>
-  <script src="metrics-engine.js?v=2.9.0-f45fd1ea"></script>
-  <script src="analytics-charts.js?v=2.9.0-f45fd1ea"></script>
-  <script src="lists-calendar.js?v=2.9.0-f45fd1ea"></script>
-  <script src="finance-module.js?v=2.9.0-f45fd1ea"></script>
-  <script src="app.js?v=2.9.0-f45fd1ea"></script>
+  <script src="state-sync.js?v=2.9.0-fdd0da2d"></script>
+  <script src="widgets-registry.js?v=2.9.0-fdd0da2d"></script>
+  <script src="polymorphic-cards.js?v=2.9.0-fdd0da2d"></script>
+  <script src="workspaces.js?v=2.9.0-fdd0da2d"></script>
+  <script src="grid-engine.js?v=2.9.0-fdd0da2d"></script>
+  <script src="metrics-engine.js?v=2.9.0-fdd0da2d"></script>
+  <script src="analytics-charts.js?v=2.9.0-fdd0da2d"></script>
+  <script src="lists-calendar.js?v=2.9.0-fdd0da2d"></script>
+  <script src="finance-module.js?v=2.9.0-fdd0da2d"></script>
+  <script src="app.js?v=2.9.0-fdd0da2d"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->

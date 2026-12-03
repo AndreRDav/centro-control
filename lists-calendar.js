@@ -871,6 +871,8 @@
         const normFn = (typeof normalizeSearchText === 'function')
           ? normalizeSearchText
           : (s) => String(s || '').toLowerCase();
+        const _listPanelEl = (typeof document !== 'undefined') ? document.getElementById('interactiveListsPanel') : null;
+        const isNarrowListContainer = !!(_listPanelEl && (_listPanelEl.closest('#workspaceSidebar, #sidebarWidgetsContainer, #globalSidebarBody, #dockRightSidebarBody, #dockRightSidebar') || (_listPanelEl.clientWidth > 0 && _listPanelEl.clientWidth < 400)));
         const visibleChildren = searchQ
           ? children.filter(sub => sub && _nodeMatchesListSearch(sub, searchQ))
           : children;
@@ -923,7 +925,7 @@
                     <!-- Acciones Descongestionadas Atenuadas -->
                     <div class="flex items-center gap-0.5 sm:gap-1 shrink-0 opacity-80 hover:opacity-100 transition">
                       ${!isSubDone ? `<button type="button" onclick="event.stopPropagation(); app.openFocusForTask('${cat}', '${sub.id}')" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-500 dark:text-slate-300 hover:text-theme-main flex items-center justify-center transition shadow-xs" title="Abrir paso en Modo Enfoque"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg></button>` : ''}
-                      <button type="button" onclick="app.openAddSubtaskModal('${cat}', '${sub.id}')" class="px-1.5 sm:px-2 py-0.5 rounded-lg bg-theme-soft hover:bg-theme-main hover:text-white border border-theme text-theme-main font-semibold text-[9px] flex items-center gap-0.5 transition" title="Añadir subnota dentro de '${sub.title.replace(/'/g, "\\'")}'"><span>+</span><span class="hidden sm:inline"> Subnota</span><span class="sm:hidden"> Sub</span></button>
+                      <button type="button" onclick="app.openAddSubtaskModal('${cat}', '${sub.id}')" class="px-1.5 sm:px-2 py-0.5 rounded-lg bg-theme-soft hover:bg-theme-main hover:text-white border border-theme text-theme-main font-semibold text-[9px] flex items-center gap-0.5 transition" title="Añadir subnota dentro de '${sub.title.replace(/'/g, "\\'")}'"><span>+</span><span>${isNarrowListContainer ? 'Sub' : '<span class="hidden sm:inline">Subnota</span><span class="sm:hidden">Sub</span>'}</span></button>
                       <button type="button" onclick="app.openItemActionsMenu(event, '${cat}', '${sub.id}')" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${sub.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
                     </div>
                   </div>
@@ -949,6 +951,8 @@
         const searchQ = (typeof normalizeSearchText === 'function')
           ? normalizeSearchText(rawSearch)
           : rawSearch.trim().toLowerCase();
+        const _listPanelEl = (typeof document !== 'undefined') ? document.getElementById('interactiveListsPanel') : null;
+        const isNarrowListContainer = !!(_listPanelEl && (_listPanelEl.closest('#workspaceSidebar, #sidebarWidgetsContainer, #globalSidebarBody, #dockRightSidebarBody, #dockRightSidebar') || (_listPanelEl.clientWidth > 0 && _listPanelEl.clientWidth < 400)));
 
         const searchInp = document.getElementById('listSearchInput');
         if (searchInp && document.activeElement !== searchInp && searchInp.value !== rawSearch) {
@@ -1084,7 +1088,7 @@
                     <!-- Acciones Carpeta Descongestionadas con ••• -->
                     <div class="flex items-center gap-0.5 sm:gap-1 shrink-0 opacity-85 hover:opacity-100 transition">
                       <button type="button" onclick="event.stopPropagation(); app.openFocusForTask('${cat}', '${item.id}')" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-500 dark:text-slate-300 hover:text-theme-main flex items-center justify-center transition shadow-xs" title="Abrir paquete en Modo Enfoque"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg></button>
-                      <button type="button" onclick="app.openAddSubtaskModal('${cat}', '${item.id}')" class="px-1.5 sm:px-2 py-0.5 rounded-lg bg-theme-soft hover:bg-theme-main hover:text-white border border-theme text-theme-main font-bold text-[9.5px] sm:text-[10px] transition flex items-center gap-0.5" title="Añadir subnota o entrega a este paquete"><span>+</span><span class="hidden sm:inline"> Subnota</span><span class="sm:hidden"> Sub</span></button>
+                      <button type="button" onclick="app.openAddSubtaskModal('${cat}', '${item.id}')" class="px-1.5 sm:px-2 py-0.5 rounded-lg bg-theme-soft hover:bg-theme-main hover:text-white border border-theme text-theme-main font-bold text-[9.5px] sm:text-[10px] transition flex items-center gap-0.5" title="Añadir subnota o entrega a este paquete"><span>+</span><span>${isNarrowListContainer ? 'Sub' : '<span class="hidden sm:inline">Subnota</span><span class="sm:hidden">Sub</span>'}</span></button>
                       <button type="button" onclick="app.openItemActionsMenu(event, '${cat}', '${item.id}')" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${item.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
                     </div>
                   </div>
@@ -1154,7 +1158,7 @@
                   <!-- Acciones Tarea con ••• -->
                   <div class="flex items-center gap-0.5 sm:gap-1 shrink-0 opacity-85 hover:opacity-100 transition">
                     ${!isItemDone ? `<button type="button" onclick="event.stopPropagation(); app.openFocusForTask('${cat}', '${item.id}')" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-500 dark:text-slate-300 hover:text-theme-main flex items-center justify-center transition shadow-xs" title="Abrir en Modo Enfoque"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg></button>` : ''}
-                    <button type="button" onclick="app.openAddSubtaskModal('${cat}', '${item.id}')" class="px-1.5 py-0.5 rounded-lg bg-theme-soft hover:bg-theme-main hover:text-white border border-theme text-theme-main font-semibold text-[9.5px] sm:text-[10px] flex items-center gap-0.5 transition" title="Añadir subnota"><span>+</span><span class="hidden sm:inline"> Subnota</span><span class="sm:hidden"> Sub</span></button>
+                    <button type="button" onclick="app.openAddSubtaskModal('${cat}', '${item.id}')" class="px-1.5 py-0.5 rounded-lg bg-theme-soft hover:bg-theme-main hover:text-white border border-theme text-theme-main font-semibold text-[9.5px] sm:text-[10px] flex items-center gap-0.5 transition" title="Añadir subnota"><span>+</span><span>${isNarrowListContainer ? 'Sub' : '<span class="hidden sm:inline">Subnota</span><span class="sm:hidden">Sub</span>'}</span></button>
                     <button type="button" onclick="app.openItemActionsMenu(event, '${cat}', '${item.id}')" oncontextmenu="app.openItemActionsMenu(event, '${cat}', '${item.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
                   </div>
                 </div>

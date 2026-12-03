@@ -13657,7 +13657,7 @@
 
             const isScheduled = slotsCount > 0 && (!Array.isArray(h.activeDays) || h.dailySlots || h.activeDays.includes(dIdx));
             const isDone = Array.isArray(raw) ? raw.some(Boolean) : (raw === true || raw === 1);
-            return `<button type="button" onclick="app.toggleHabitSlotCheck('${escId}', ${dIdx}, 0); app.openDailyReviewModal();" class="px-2.5 py-2 rounded-xl border text-left text-[11px] font-semibold flex items-center justify-between gap-1.5 cursor-pointer transition ${isDone ? 'bg-theme-soft border-theme-main text-theme-main' : 'subpanel-bg text-stone-700 dark:text-slate-200 hover:border-theme-main'}">
+            return `<button type="button" onclick="app.toggleHabitSlotCheck('${escId}', ${dIdx}, 0); app.openDailyReviewModal();" class="col-span-2 px-2.5 py-2 rounded-xl border text-left text-[11px] font-semibold flex items-center justify-between gap-1.5 cursor-pointer transition ${isDone ? 'bg-theme-soft border-theme-main text-theme-main' : 'subpanel-bg text-stone-700 dark:text-slate-200 hover:border-theme-main'}">
               <span class="truncate flex items-center gap-1">${escapeHtml(h.name || 'Hábito')}${remTag}</span>
               <span class="font-mono text-[10px] font-bold shrink-0">${isDone ? 'Hecho' : (isScheduled ? 'Pend.' : 'Libre')}</span>
             </button>`;
