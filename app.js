@@ -559,6 +559,189 @@
         return streak;
       }
 
+      // CLASIFICADOR DINÁMICO DE PESO ESTRUCTURAL PARA TARJETAS DE HOY (CERO NOMBRES HARDCODEADOS)
+      function computeTodayCardWeight(cardMeta = {}) {
+        if (!cardMeta || typeof cardMeta !== 'object') return 'light';
+        const kind = String(cardMeta.kind || '').toLowerCase();
+        const controlRows = Math.max(0, Number(cardMeta.controlRows) || 0);
+        const inputCount = Math.max(0, Number(cardMeta.inputCount) || 0);
+        const actionCount = Math.max(0, Number(cardMeta.actionCount) || 0);
+        const dailySlots = Math.max(1, Number(cardMeta.dailySlots) || 1);
+        const hasSelectors = Boolean(cardMeta.hasSelectors);
+        const hasTimer = Boolean(cardMeta.hasTimer);
+        const hasBreakdown = Boolean(cardMeta.hasBreakdown);
+        const hasIncrementControls = Boolean(cardMeta.hasIncrementControls);
+
+        // 1. Módulos compuestos multi-fila con múltiples inputs y controles -> heavy
+        if (
+          kind === 'compound' ||
+          kind === 'nutrition' ||
+          kind === 'biometrics' ||
+          controlRows >= 2 ||
+          (inputCount >= 2 && actionCount >= 2)
+        ) {
+          return 'heavy';
+        }
+
+        // 2. Módulos interactivos (selectores, temporizador, desgloses) o hábitos multi-bloque / con incrementos -> medium
+        if (
+          kind === 'interactive' ||
+          kind === 'gym' ||
+          kind === 'run' ||
+          kind === 'academic' ||
+          kind === 'study' ||
+          dailySlots > 1 ||
+          hasSelectors ||
+          hasTimer ||
+          hasBreakdown ||
+          hasIncrementControls
+        ) {
+          return 'medium';
+        }
+
+        // 3. Hábitos simples (1 check o 1 input numérico) y recordatorios -> light
+        return 'light';
+      }
+
+      function getTodayPanelWidthTier(panelWidth, isCompact = false) {
+        const w = Number(panelWidth) || 0;
+        if (w > 0 && w < 460) return 'narrow';
+        if (w >= 460 && w < 740) return 'mid';
+        if (w >= 740 && w < 980) {
+          return (isCompact && w >= 800) ? 'wide_800' : 'wide';
+        }
+        return 'xlarge';
+      }
+
+      // ALGORITMO ESCALABLE DE EMPAQUETADO 12-COL Y CIERRE SIMÉTRICO DE FILAS PARA CUALQUIER N
+      function computeTodayGridSpans(weights = [], panelWidth = 800, isCompact = false) {
+        if (!Array.isArray(weights) || weights.length === 0) return [];
+        const tier = getTodayPanelWidthTier(panelWidth, isCompact);
+        if (tier === 'narrow') return weights.map(() => 12);
+
+        const lightTotal = weights.filter(w => w === 'light').length;
+        const baseSpanFor = (weight) => {
+          if (tier === 'mid') {
+            if (weight === 'heavy') return isCompact ? 6 : 12;
+            return 6;
+          }
+          if (tier === 'wide' || tier === 'wide_800') {
+            if (isCompact) {
+              if (weight === 'heavy') return 6;
+              if (weight === 'medium') return tier === 'wide_800' ? 4 : 6;
+              return 3;
+            }
+            if (weight === 'heavy') return 6;
+            if (weight === 'medium') return 4;
+            return lightTotal >= 4 ? 3 : 4;
+          }
+          // xlarge (>= 980px)
+          if (weight === 'heavy') return 6;
+          return 3;
+        };
+
+        // Empaquetado secuencial en filas de máximo 12 columnas
+        const rows = [];
+        let curRow = [];
+        let curSum = 0;
+        weights.forEach((weight, idx) => {
+          const span = baseSpanFor(weight);
+          if (curRow.length > 0 && curSum + span > 12) {
+            rows.push(curRow);
+            curRow = [];
+            curSum = 0;
+          }
+          curRow.push({ idx, weight, span });
+          curSum += span;
+        });
+        if (curRow.length > 0) rows.push(curRow);
+
+        // Rebalanceo anti-huérfanos (evita siempre filas cojas tipo 3+1 o 4+1)
+        if (rows.length >= 2) {
+          const last = rows[rows.length - 1];
+          const prev = rows[rows.length - 2];
+          if (
+            last.length === 1 &&
+            prev.length >= 3 &&
+            last[0].weight !== 'heavy' &&
+            prev[prev.length - 1].weight !== 'heavy'
+          ) {
+            last.unshift(prev.pop());
+          }
+        }
+
+        // Cierre simétrico: garantizar que TODA fila sume exactamente 12 columnas
+        const finalSpans = new Array(weights.length).fill(12);
+        rows.forEach((row) => {
+          const sum = row.reduce((acc, it) => acc + it.span, 0);
+          if (sum === 12) {
+            row.forEach(it => { finalSpans[it.idx] = it.span; });
+            return;
+          }
+          const len = row.length;
+          if (len === 1) {
+            finalSpans[row[0].idx] = 12;
+          } else if (len === 2) {
+            if (!isCompact && tier !== 'mid' && row[0].weight === 'heavy' && row[1].weight === 'light') {
+              finalSpans[row[0].idx] = 8;
+              finalSpans[row[1].idx] = 4;
+            } else {
+              finalSpans[row[0].idx] = 6;
+              finalSpans[row[1].idx] = 6;
+            }
+          } else if (len === 3) {
+            if (row[0].weight === 'heavy' && row[1].weight !== 'heavy' && row[2].weight !== 'heavy') {
+              finalSpans[row[0].idx] = 6;
+              finalSpans[row[1].idx] = 3;
+              finalSpans[row[2].idx] = 3;
+            } else {
+              row.forEach(it => { finalSpans[it.idx] = 4; });
+            }
+          } else if (len === 4) {
+            row.forEach(it => { finalSpans[it.idx] = 3; });
+          } else {
+            const each = Math.max(1, Math.floor(12 / len));
+            let rem = 12 - each * len;
+            row.forEach((it) => {
+              finalSpans[it.idx] = each + (rem > 0 ? 1 : 0);
+              if (rem > 0) rem--;
+            });
+          }
+        });
+
+        return finalSpans;
+      }
+
+      function applyTodayGridRowClosure(forceWidth = null) {
+        if (typeof document === 'undefined') return [];
+        const container = document.getElementById('todayFocusContainer');
+        const grid = document.getElementById('todayFocusGrid');
+        if (!container || !grid) return [];
+        const items = Array.from(grid.querySelectorAll(':scope > .today-grid-item'));
+        if (items.length === 0) return [];
+        const pane = container.querySelector('.habits-subpanel-today') || grid;
+        const panelWidth = (forceWidth !== null && Number(forceWidth) > 0)
+          ? Number(forceWidth)
+          : (pane.clientWidth || grid.clientWidth || container.clientWidth || 800);
+        const isCompact = container.classList.contains('card-mode-compact');
+        const weights = items.map(el => el.getAttribute('data-card-weight') || 'light');
+        const spans = computeTodayGridSpans(weights, panelWidth, isCompact);
+        items.forEach((el, idx) => {
+          const sp = spans[idx] || 12;
+          el.style.setProperty('--today-item-span', String(sp));
+          el.setAttribute('data-computed-span', String(sp));
+        });
+        grid.setAttribute('data-width-tier', getTodayPanelWidthTier(panelWidth, isCompact));
+        return spans;
+      }
+
+      if (typeof window !== 'undefined') {
+        window.computeTodayCardWeight = computeTodayCardWeight;
+        window.getTodayPanelWidthTier = getTodayPanelWidthTier;
+        window.computeTodayGridSpans = computeTodayGridSpans;
+        window.applyTodayGridRowClosure = applyTodayGridRowClosure;
+      }
+
       // CALIBRADOR DINÁMICO DE DENSIDAD DE HOY Y MATRIZ (VARIABLE SEGÚN CARGA REAL)
       function updateTodayDensityTier() {
         const container = document.getElementById('todayFocusContainer');
@@ -569,25 +752,26 @@
           container.setAttribute('data-density', 'tier-3');
           container.setAttribute('data-hoy-density', 'ultra');
           container.setAttribute('data-matrix-density', 'ultra');
+          applyTodayGridRowClosure();
           if (typeof app !== 'undefined' && typeof app.syncTodayFocusCompactButton === 'function') {
             app.syncTodayFocusCompactButton();
           }
           return;
         }
 
-        const bandGrids = content.querySelectorAll('.today-band-grid, .adaptive-internal-grid');
+        const bandGrids = content.querySelectorAll('#todayFocusGrid, .today-unified-grid, .today-band-grid, .adaptive-internal-grid');
         if (!bandGrids || bandGrids.length === 0) return;
 
-        const allCardEls = content.querySelectorAll('.today-band-grid > div, .adaptive-internal-grid > div');
+        const allCardEls = content.querySelectorAll('#todayFocusGrid > .today-grid-item, .today-unified-grid > .today-grid-item, .today-band-grid > div, .adaptive-internal-grid > div');
         const cards = allCardEls.length;
         if (cards === 0) return;
 
+        applyTodayGridRowClosure();
+
         const grid = bandGrids[0];
-        const computedStyle = window.getComputedStyle(grid);
-        const templateCols = computedStyle.gridTemplateColumns;
-        const colsCount = Math.max(1, templateCols ? templateCols.split(' ').filter(Boolean).length : 2);
-        const rowsNeeded = Math.max(1, Math.ceil(cards / colsCount));
         const availableW = grid.clientWidth || content.clientWidth || container.clientWidth || 600;
+        const colsCount = availableW < 460 ? 1 : (availableW < 740 ? 2 : (availableW < 980 ? 3 : 4));
+        const rowsNeeded = Math.max(1, Math.ceil(cards / colsCount));
         const cardW = availableW / colsCount;
         const availableH = content.clientHeight || 280;
         const rowHeight = availableH / rowsNeeded;
@@ -1461,12 +1645,30 @@
             </div>
           `;
 
+          const rawDailySlotWeight = (h.dailySlots && Array.isArray(h.dailySlots)) ? h.dailySlots[dIdx] : undefined;
+          const hasExplicitDailySlotWeight = rawDailySlotWeight !== undefined && rawDailySlotWeight !== null && rawDailySlotWeight !== '';
+          const resolvedSlotsWeight = (h.type === 'binary_check')
+            ? (hasExplicitDailySlotWeight
+                ? Number(rawDailySlotWeight)
+                : Math.max(Number(h.slotsCount) || 1, Array.isArray(h.slotLabels) ? h.slotLabels.filter(l => String(l || '').trim() !== '').length : 0, Array.isArray(dayVal) ? dayVal.length : 0, 1))
+            : 1;
+          const customCardWeight = computeTodayCardWeight({
+            kind: 'custom',
+            habitType: h.type,
+            dailySlots: resolvedSlotsWeight,
+            hasIncrementControls: h.type === 'min_accum',
+            inputCount: (h.type === 'max_limit' || h.type === 'min_accum' || h.type === 'target_range') ? 1 : 0,
+            actionCount: h.type === 'min_accum' ? 2 : resolvedSlotsWeight,
+            isReminderOnly: isReminder
+          });
+          const customCardItem = { html: cardHtml, weight: customCardWeight };
+
           if (isReminder) {
-            reminderCustomCards.push(cardHtml);
+            reminderCustomCards.push(customCardItem);
           } else if (h.type === 'max_limit' || h.type === 'min_accum' || h.type === 'target_range') {
-            numericCustomCards.push(cardHtml);
+            numericCustomCards.push(customCardItem);
           } else {
-            checkCustomCards.push(cardHtml);
+            checkCustomCards.push(customCardItem);
           }
         });
 
@@ -1548,40 +1750,38 @@
           `;
         }
 
-        // 3 BANDAS HOMOGÉNEAS ORDENADAS POR PESO VISUAL (SIMETRÍA EXACTA Y CERO HUÉRFANOS ESTIRADOS)
-        // Banda 1: Módulos Complejos (Alta Densidad) — Nutrición + Pulso Biométrico siempre 50/50
-        const complexBandCards = [];
-        if (nutriCardHtml) complexBandCards.push(nutriCardHtml);
-        if (biometricsTodayCardHtml) complexBandCards.push(biometricsTodayCardHtml);
-        const complexCols = complexBandCards.length > 1 ? 2 : 1;
+        // GRID UNIFICADO 12-COL POR PESO ESTRUCTURAL DINÁMICO (ESCALABLE A CUALQUIER N DE HÁBITOS)
+        const allTodayItems = [];
+        if (nutriCardHtml) {
+          allTodayItems.push({ html: nutriCardHtml, weight: computeTodayCardWeight({ kind: 'nutrition', controlRows: 2, inputCount: 2, actionCount: 3 }) });
+        }
+        if (biometricsTodayCardHtml) {
+          allTodayItems.push({ html: biometricsTodayCardHtml, weight: computeTodayCardWeight({ kind: 'biometrics', controlRows: 3, inputCount: 4, actionCount: 4 }) });
+        }
+        if (gymCardHtml) {
+          allTodayItems.push({ html: gymCardHtml, weight: computeTodayCardWeight({ kind: 'gym', hasSelectors: true, hasBreakdown: true }) });
+        }
+        if (runCardHtml) {
+          allTodayItems.push({ html: runCardHtml, weight: computeTodayCardWeight({ kind: 'run', hasSelectors: true, hasBreakdown: true }) });
+        }
+        if (academicCardHtml) {
+          allTodayItems.push({ html: academicCardHtml, weight: computeTodayCardWeight({ kind: 'academic', hasBreakdown: true }) });
+        }
+        if (studyCardHtml) {
+          allTodayItems.push({ html: studyCardHtml, weight: computeTodayCardWeight({ kind: 'study', hasTimer: true, hasIncrementControls: true }) });
+        }
+        const orderedCustomItems = [...numericCustomCards, ...checkCustomCards, ...reminderCustomCards];
+        orderedCustomItems.forEach(item => {
+          if (item && item.html) allTodayItems.push(item);
+        });
 
-        // Banda 2: Módulos Base Operativos — Gym, Running, Clases, Estudio (4->2x2, 3->3x1, 2->2x1, 1->1x1)
-        const baseBandCards = [];
-        if (gymCardHtml) baseBandCards.push(gymCardHtml);
-        if (runCardHtml) baseBandCards.push(runCardHtml);
-        if (academicCardHtml) baseBandCards.push(academicCardHtml);
-        if (studyCardHtml) baseBandCards.push(studyCardHtml);
-        const baseCols = baseBandCards.length === 4 ? 2 : (baseBandCards.length === 3 ? 3 : (baseBandCards.length === 2 ? 2 : 1));
+        // Ordenar por peso estructural (heavy -> medium -> light) preservando orden relativo dentro de cada nivel
+        const weightRank = { heavy: 0, medium: 1, light: 2 };
+        allTodayItems.sort((a, b) => (weightRank[a.weight] ?? 2) - (weightRank[b.weight] ?? 2));
 
-        // Banda 3: Hábitos Personalizados y Recordatorios (numéricos -> checks -> recordatorios)
-        // Anti-huérfanos: 3 cols si n>=3 y n%3!==1; 2 cols en otro caso (nunca 100% ancho > Nutrición)
-        const habitsBandCards = [...numericCustomCards, ...checkCustomCards, ...reminderCustomCards];
-        const habitsN = habitsBandCards.length;
-        const habitsCols = (habitsN >= 3 && habitsN % 3 !== 1) ? 3 : 2;
-
-        const wrapBandCards = (arr) => arr.map(cHtml => `<div class="flex flex-col min-w-0 h-full">${cHtml}</div>`).join('');
-
-        const complexBandHtml = complexBandCards.length > 0
-          ? `<div class="today-band-grid today-band-complex" data-band-cols="${complexCols}" data-card-count="${complexBandCards.length}">${wrapBandCards(complexBandCards)}</div>`
-          : '';
-        const baseBandHtml = baseBandCards.length > 0
-          ? `<div class="today-band-grid today-band-base" data-band-cols="${baseCols}" data-card-count="${baseBandCards.length}">${wrapBandCards(baseBandCards)}</div>`
-          : '';
-        const habitsBandHtml = habitsBandCards.length > 0
-          ? `<div class="today-band-grid today-band-habits" data-band-cols="${habitsCols}" data-card-count="${habitsBandCards.length}">${wrapBandCards(habitsBandCards)}</div>`
-          : '';
-
-        const hasAnyTodayCard = (complexBandCards.length + baseBandCards.length + habitsBandCards.length) > 0;
+        const unifiedGridHtml = allTodayItems.length > 0
+          ? `<div id="todayFocusGrid" class="today-unified-grid" data-card-count="${allTodayItems.length}">${allTodayItems.map(item => `<div class="today-grid-item flex flex-col min-w-0" data-card-weight="${item.weight}">${item.html}</div>`).join('')}</div>`
+          : `<div class="${emptySpanClass} p-4 rounded-xl subpanel-bg border text-center text-xs text-stone-400 italic">Sin módulos ni hábitos activos para hoy</div>`;
 
         const progressSlot = document.getElementById('todayProgressBarSlot');
         if (progressSlot) {
@@ -1592,11 +1792,11 @@
           ${urgentHtml}
           ${!progressSlot ? prominentProgressBarHtml : ''}
 
-          <!-- 3 BANDAS HOMOGÉNEAS DE HOY (COMPLEJOS · BASE OPERATIVOS · HÁBITOS Y RECORDATORIOS) -->
-          ${hasAnyTodayCard ? `<div class="today-bands-stack flex flex-col gap-2">${complexBandHtml}${baseBandHtml}${habitsBandHtml}</div>` : `<div class="${emptySpanClass} p-4 rounded-xl subpanel-bg border text-center text-xs text-stone-400 italic">Sin módulos ni hábitos activos para hoy</div>`}
+          <!-- GRID UNIFICADO 12-COL POR PESO ESTRUCTURAL (HEAVY · MEDIUM · LIGHT) -->
+          ${unifiedGridHtml}
         `;
 
-        // Calibrar densidad útil de forma síncrona inmediatamente tras renderizar
+        // Calibrar densidad útil y cierre simétrico de filas de forma síncrona tras renderizar
         updateTodayDensityTier();
       }
 
@@ -4968,6 +5168,7 @@
           if (weekWrapEl && typeof ResizeObserver !== 'undefined' && !weekWrapEl._ccMatrixRO) {
             weekWrapEl._ccLastTight = (weekWrapEl.clientWidth || 720) < 560;
             weekWrapEl._ccMatrixRO = new ResizeObserver(() => {
+              if (todayBox.classList.contains('is-resizing')) return;
               const nowTight = (weekWrapEl.clientWidth || 720) < 560;
               if (nowTight !== weekWrapEl._ccLastTight) {
                 weekWrapEl._ccLastTight = nowTight;
@@ -4976,6 +5177,20 @@
             });
             weekWrapEl._ccMatrixRO.observe(weekWrapEl);
           }
+          const todayPaneEl = todayBox.querySelector('.habits-subpanel-today');
+          if (todayPaneEl && typeof ResizeObserver !== 'undefined' && !todayPaneEl._ccHoyRO) {
+            todayPaneEl._ccLastTier = getTodayPanelWidthTier(todayPaneEl.clientWidth, todayBox.classList.contains('card-mode-compact'));
+            todayPaneEl._ccHoyRO = new ResizeObserver(() => {
+              if (todayBox.classList.contains('is-resizing')) return;
+              const nextTier = getTodayPanelWidthTier(todayPaneEl.clientWidth, todayBox.classList.contains('card-mode-compact'));
+              if (nextTier !== todayPaneEl._ccLastTier) {
+                todayPaneEl._ccLastTier = nextTier;
+                applyTodayGridRowClosure(todayPaneEl.clientWidth);
+              }
+            });
+            todayPaneEl._ccHoyRO.observe(todayPaneEl);
+          }
+          if (typeof applyTodayGridRowClosure === 'function') applyTodayGridRowClosure();
           if (typeof this.syncTodayFocusCompactButton === 'function') this.syncTodayFocusCompactButton();
           if (typeof this.syncDesktopDockClearance === 'function') this.syncDesktopDockClearance();
         },
@@ -5065,50 +5280,86 @@
           const todayBox = document.getElementById('todayFocusContainer');
           const compoundBody = document.getElementById('habitsCompoundBody');
           const splitter = document.getElementById('habitsSplitter');
+          const todayPane = todayBox ? todayBox.querySelector('.habits-subpanel-today') : null;
           if (!todayBox || !compoundBody || !splitter) return;
 
           splitter.classList.add('is-dragging');
+          todayBox.classList.add('is-resizing');
           document.body.style.cursor = 'col-resize';
           document.body.style.userSelect = 'none';
 
-          const rect = compoundBody.getBoundingClientRect();
+          const startRect = compoundBody.getBoundingClientRect();
+          const bodyWidth = startRect.width || compoundBody.offsetWidth || 1;
+          const isCompact = todayBox.classList.contains('card-mode-compact');
+          let lastTier = getTodayPanelWidthTier(todayPane ? todayPane.clientWidth : (bodyWidth * 0.42), isCompact);
+          let pendingClientX = null;
+          let rafId = null;
 
-          const onMove = (moveEvt) => {
-            if (moveEvt) {
-              moveEvt.preventDefault();
-              moveEvt.stopPropagation();
-            }
-            const currentX = moveEvt.type && moveEvt.type.startsWith('touch') ? moveEvt.touches[0].clientX : moveEvt.clientX;
-            const liveRect = compoundBody.getBoundingClientRect();
-            const bodyWidth = liveRect.width || compoundBody.offsetWidth;
-            if (bodyWidth <= 0) return;
-            if (todayBox.classList.contains('is-compound-narrow') || todayBox.offsetWidth < 900) {
-              // Menor al umbral paralelo: usar pestañas para prevenir cortes
-              app.syncHabitsCompoundLayout();
-              return;
-            }
-            const offsetX = currentX - liveRect.left;
-            let pct = Math.round((offsetX / bodyWidth) * 100);
-
-            // Rango ampliado entre 32% (mínimo para Hoy) y 62% (máximo para Hoy)
-            pct = Math.max(32, Math.min(62, pct));
-
+          const flushResizeFrame = () => {
+            rafId = null;
+            if (pendingClientX === null) return;
+            const offsetX = pendingClientX - startRect.left;
+            const pct = Math.max(32, Math.min(62, Math.round((offsetX / bodyWidth) * 100)));
             todayBox.style.setProperty('--habits-today-pct', pct + '%');
             todayBox.style.setProperty('--habits-week-pct', (100 - pct) + '%');
             if (!state.ui) state.ui = {};
             state.ui.habitsSplitPercent = pct;
             if (state.uiPreferences) state.uiPreferences.habitsSplitPercent = pct;
+
+            // Solo recalcular cierre de filas si se cruza un breakpoint real (cero re-renders DOM por píxel)
+            const approxHoyW = Math.max(0, Math.round((bodyWidth * pct) / 100) - 14);
+            const nextTier = getTodayPanelWidthTier(approxHoyW, isCompact);
+            if (nextTier !== lastTier) {
+              lastTier = nextTier;
+              applyTodayGridRowClosure(approxHoyW);
+            }
+          };
+
+          const onMove = (moveEvt) => {
+            if (moveEvt) {
+              if (moveEvt.cancelable) moveEvt.preventDefault();
+              moveEvt.stopPropagation();
+            }
+            const cx = (moveEvt && moveEvt.touches && moveEvt.touches[0])
+              ? moveEvt.touches[0].clientX
+              : (moveEvt ? moveEvt.clientX : null);
+            if (cx === null || cx === undefined) return;
+            pendingClientX = cx;
+            if (!rafId && typeof requestAnimationFrame === 'function') {
+              rafId = requestAnimationFrame(flushResizeFrame);
+            } else if (typeof requestAnimationFrame !== 'function') {
+              flushResizeFrame();
+            }
           };
 
           const onEnd = () => {
+            if (rafId && typeof cancelAnimationFrame === 'function') {
+              cancelAnimationFrame(rafId);
+              rafId = null;
+            }
+            if (pendingClientX !== null) flushResizeFrame();
             splitter.classList.remove('is-dragging');
+            todayBox.classList.remove('is-resizing');
             document.body.style.cursor = '';
             document.body.style.userSelect = '';
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onEnd);
+            window.removeEventListener('pointercancel', onEnd);
             window.removeEventListener('mousemove', onMove);
             window.removeEventListener('mouseup', onEnd);
             window.removeEventListener('touchmove', onMove);
             window.removeEventListener('touchend', onEnd);
-            if (typeof renderDailyHabits === 'function') renderDailyHabits();
+
+            // Reajuste final único tras soltar (sin tirones durante el drag)
+            applyTodayGridRowClosure();
+            const weekWrapEl = document.getElementById('weekTableContainer');
+            if (weekWrapEl) {
+              const nowTight = (weekWrapEl.clientWidth || 720) < 560;
+              if (nowTight !== weekWrapEl._ccLastTight) {
+                weekWrapEl._ccLastTight = nowTight;
+                if (typeof renderDailyHabits === 'function') renderDailyHabits();
+              }
+            }
             if (typeof app.updateTodayDensityTier === 'function') app.updateTodayDensityTier();
             if (typeof app.syncHabitsCompoundLayout === 'function') app.syncHabitsCompoundLayout();
             if (window.GridEngine && typeof window.GridEngine.applyGridLayout === 'function') window.GridEngine.applyGridLayout();
@@ -5116,6 +5367,9 @@
             else saveState();
           };
 
+          window.addEventListener('pointermove', onMove, { passive: false });
+          window.addEventListener('pointerup', onEnd, { passive: false });
+          window.addEventListener('pointercancel', onEnd, { passive: false });
           window.addEventListener('mousemove', onMove, { passive: false });
           window.addEventListener('mouseup', onEnd, { passive: false });
           window.addEventListener('touchmove', onMove, { passive: false });
@@ -5131,6 +5385,8 @@
           if (!state.ui) state.ui = {};
           state.ui.habitsSplitPercent = pct;
           if (state.uiPreferences) state.uiPreferences.habitsSplitPercent = pct;
+          applyTodayGridRowClosure();
+          if (typeof renderDailyHabits === 'function') renderDailyHabits();
           if (typeof app.saveUiOnly === 'function') app.saveUiOnly();
           else saveState();
           this.showToast('Proporción restablecida: 42% Hoy / 58% Semana', 'info', 1200);
@@ -5139,12 +5395,14 @@
         setHabitsSplitPreset(pct) {
           const todayBox = document.getElementById('todayFocusContainer');
           if (!todayBox) return;
-          pct = Math.max(38, Math.min(52, Number(pct) || 42));
+          pct = Math.max(32, Math.min(62, Number(pct) || 42));
           todayBox.style.setProperty('--habits-today-pct', pct + '%');
           todayBox.style.setProperty('--habits-week-pct', (100 - pct) + '%');
           if (!state.ui) state.ui = {};
           state.ui.habitsSplitPercent = pct;
           if (state.uiPreferences) state.uiPreferences.habitsSplitPercent = pct;
+          applyTodayGridRowClosure();
+          if (typeof renderDailyHabits === 'function') renderDailyHabits();
           if (typeof app.saveUiOnly === 'function') app.saveUiOnly();
           else saveState();
           this.showToast(`Proporción de Hábitos: ${pct}% Hoy / ${100 - pct}% Semana`, 'info', 1200);

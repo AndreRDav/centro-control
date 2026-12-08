@@ -105,8 +105,11 @@ const PolymorphicCards = (function() {
         }
       }
 
-      if (cardId === 'todayFocusContainer' && typeof app !== 'undefined' && typeof app.syncTodayFocusCompactButton === 'function') {
-        app.syncTodayFocusCompactButton();
+      if (cardId === 'todayFocusContainer') {
+        if (typeof window.applyTodayGridRowClosure === 'function') window.applyTodayGridRowClosure();
+        if (typeof app !== 'undefined' && typeof app.syncTodayFocusCompactButton === 'function') {
+          app.syncTodayFocusCompactButton();
+        }
       }
       if (typeof app !== 'undefined' && typeof app.syncDesktopDockClearance === 'function') {
         app.syncDesktopDockClearance();
