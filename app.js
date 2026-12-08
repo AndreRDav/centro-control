@@ -569,6 +569,9 @@
           container.setAttribute('data-density', 'tier-3');
           container.setAttribute('data-hoy-density', 'ultra');
           container.setAttribute('data-matrix-density', 'ultra');
+          if (typeof app !== 'undefined' && typeof app.syncTodayFocusCompactButton === 'function') {
+            app.syncTodayFocusCompactButton();
+          }
           return;
         }
 
@@ -615,16 +618,22 @@
         }
         container.setAttribute('data-hoy-density', hoyDensity);
 
-        // Densidad variable de Matriz Semanal según número real de filas y alto útil
+        // En Modo Extendido sobre escritorio (>=769px), la Matriz Semanal escala en altura/padding acorde a Hoy
+        const isDesktopW = (typeof window === 'undefined') || window.innerWidth >= 769;
         const matrixTbody = document.getElementById('dailyTableBody');
         const matrixRows = matrixTbody ? matrixTbody.querySelectorAll('tr').length : 0;
-        let matrixDensity = 'normal';
-        if (matrixRows >= 12 || (matrixRows >= 9 && usableH < 660)) {
-          matrixDensity = 'ultra';
-        } else if (matrixRows >= 7) {
-          matrixDensity = 'dense';
+        let matrixDensity = isDesktopW ? 'extended' : 'normal';
+        if (!isDesktopW) {
+          if (matrixRows >= 12 || (matrixRows >= 9 && usableH < 660)) {
+            matrixDensity = 'ultra';
+          } else if (matrixRows >= 7) {
+            matrixDensity = 'dense';
+          }
         }
         container.setAttribute('data-matrix-density', matrixDensity);
+        if (typeof app !== 'undefined' && typeof app.syncTodayFocusCompactButton === 'function') {
+          app.syncTodayFocusCompactButton();
+        }
       }
 
       function renderTodayFocusCard(dIdx) {
@@ -1340,23 +1349,59 @@
             ? '<span class="font-mono font-bold text-theme-accent">Rutina</span>'
             : `<span class="font-mono font-bold text-theme-main">${Math.round(m.customHabitsPct?.[h.id] || 0)}%</span>`;
 
-          // Tier 3: Micro-Botón (Pastilla Horizontal)
+          // Tier 3: Micro-Botón (Pastilla Horizontal con soporte completo Multi-Check)
           let tier3PillHtml = '';
           if (h.type === 'binary_check') {
-            tier3PillHtml = `
-              <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="app.toggleCustomHabitCheck('${h.id}', ${dIdx}, 0)">
-                <div class="flex items-center gap-2 min-w-0">
-                  <span class="${iconSealClass}">
-                    ${renderItemIcon(h.iconId || h.icon || h.emoji || 'star', `w-3.5 h-3.5 ${iconColor}`)}
-                  </span>
-                  <span class="font-bold text-xs truncate text-stone-900 dark:text-white">${escapeHtml(h.name)}</span>
+            const daySlotsPill = (h.dailySlots && Array.isArray(h.dailySlots) && h.dailySlots[dIdx] !== undefined)
+              ? Number(h.dailySlots[dIdx])
+              : (Number(h.slotsCount) || 1);
+            if (daySlotsPill > 1) {
+              const nowPill = new Date();
+              const curHourPill = String(nowPill.getHours()).padStart(2, '0') + ':' + String(nowPill.getMinutes()).padStart(2, '0');
+              const slotsButtonsHtml = Array.from({ length: daySlotsPill }).map((_, sIdx) => {
+                const isSlotChk = Array.isArray(dayVal) ? !!dayVal[sIdx] : (sIdx === 0 && (dayVal === true || dayVal === 1));
+                const slotHour = (h.slotLabels && h.slotLabels[sIdx]) || '';
+                const isSlotLate = (isActuallyToday && slotHour && curHourPill > slotHour && !isSlotChk);
+                const slotCls = isReminder
+                  ? (isSlotChk ? 'bg-theme-accent text-white border-theme-accent shadow-xs' : 'bg-white/90 dark:bg-slate-900 border-theme-accent/60 text-theme-accent')
+                  : (isSlotChk ? 'bg-theme-main text-white border-theme-main shadow-xs' : (isSlotLate ? 'border-theme-warning bg-theme-warning-soft text-theme-warning' : 'subpanel-bg border-stone-300 dark:border-slate-600 text-stone-700 dark:text-slate-200 hover:border-theme-main'));
+                const slotTxt = slotHour || `B${sIdx + 1}`;
+                return `
+                  <button type="button" data-compact-slot-idx="${sIdx}" onclick="event.stopPropagation(); app.toggleCustomHabitCheck('${h.id}', ${dIdx}, ${sIdx})" class="px-2 py-0.5 rounded-lg border text-[10.5px] font-mono font-bold transition inline-flex items-center gap-1 cursor-pointer ${slotCls}" title="${escapeHtml(slotTxt)}">
+                    ${isSlotChk ? '<svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>' : '<span class="w-2.5 h-2.5 rounded-xs border-2 border-stone-400 dark:border-slate-500 inline-block shrink-0"></span>'}
+                    <span class="badge-keep">${escapeHtml(slotTxt)}</span>
+                  </button>
+                `;
+              }).join('');
+              tier3PillHtml = `
+                <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-1.5" data-multi-check="1">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="${iconSealClass}">
+                      ${renderItemIcon(h.iconId || h.icon || h.emoji || 'star', `w-3.5 h-3.5 ${iconColor}`)}
+                    </span>
+                    <span class="font-bold text-xs truncate text-stone-900 dark:text-white">${escapeHtml(h.name)}</span>
+                  </div>
+                  <div class="flex flex-wrap items-center justify-end gap-1 shrink-0" onclick="event.stopPropagation()">
+                    ${slotsButtonsHtml}
+                  </div>
                 </div>
-                <button type="button" class="px-2.5 py-1 rounded-lg border-2 text-xs font-bold transition flex items-center gap-1 shrink-0 ${isChecked ? (isReminder ? 'bg-theme-accent text-white border-theme-accent' : 'bg-theme-main text-white border-theme-main') : 'subpanel-bg border-stone-300 dark:border-slate-600 text-stone-600 dark:text-slate-300'}">
-                  ${isChecked ? '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>' : '<span class="w-3 h-3 rounded-xs border-2 border-stone-400 dark:border-slate-500 inline-block"></span>'}
-                  <span>${isChecked ? 'OK' : 'Pend.'}</span>
-                </button>
-              </div>
-            `;
+              `;
+            } else {
+              tier3PillHtml = `
+                <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="app.toggleCustomHabitCheck('${h.id}', ${dIdx}, 0)">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="${iconSealClass}">
+                      ${renderItemIcon(h.iconId || h.icon || h.emoji || 'star', `w-3.5 h-3.5 ${iconColor}`)}
+                    </span>
+                    <span class="font-bold text-xs truncate text-stone-900 dark:text-white">${escapeHtml(h.name)}</span>
+                  </div>
+                  <button type="button" class="px-2.5 py-1 rounded-lg border-2 text-xs font-bold transition flex items-center gap-1 shrink-0 ${isChecked ? (isReminder ? 'bg-theme-accent text-white border-theme-accent' : 'bg-theme-main text-white border-theme-main') : 'subpanel-bg border-stone-300 dark:border-slate-600 text-stone-600 dark:text-slate-300'}">
+                    ${isChecked ? '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>' : '<span class="w-3 h-3 rounded-xs border-2 border-stone-400 dark:border-slate-500 inline-block"></span>'}
+                    <span class="badge-keep">${isChecked ? 'OK' : 'Pend.'}</span>
+                  </button>
+                </div>
+              `;
+            }
           } else {
             tier3PillHtml = `
               <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="app.openCompactQuickEditor('habit', ${dIdx}, '${h.id}', this)" title="Clic para registrar valor exacto">
@@ -3836,6 +3881,9 @@
         } catch (e) { console.warn('renderDockWidgets:', e); }
 
         executeRenderDomains(new Set(['all']), true);
+        if (typeof app !== 'undefined' && typeof app.syncDesktopDockClearance === 'function') {
+          app.syncDesktopDockClearance();
+        }
         if (typeof requestAnimationFrame === 'function') {
           requestAnimationFrame(() => {
             try {
@@ -4908,6 +4956,85 @@
                 cfg.rowSpan = cfg.minRows;
               }
             }
+          }
+          if (typeof this.syncTodayFocusCompactButton === 'function') this.syncTodayFocusCompactButton();
+          if (typeof this.syncDesktopDockClearance === 'function') this.syncDesktopDockClearance();
+        },
+
+        syncTodayFocusCompactButton() {
+          if (typeof document === 'undefined') return false;
+          const box = document.getElementById('todayFocusContainer');
+          const btn = document.getElementById('todayFocusCompactBtn');
+          if (!btn) return false;
+          const isCompact = Boolean(box && box.classList.contains('card-mode-compact'));
+          btn.setAttribute('aria-pressed', isCompact ? 'true' : 'false');
+          btn.setAttribute('data-compact-active', isCompact ? 'true' : 'false');
+          btn.className = isCompact
+            ? 'flex px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl bg-theme-accent-soft border border-theme-accent text-theme-accent ring-1 ring-theme-accent/40 font-bold text-[11px] sm:text-xs items-center gap-1.5 transition shadow-sm cursor-pointer'
+            : 'flex px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-xl subpanel-bg border hover:border-theme-main text-stone-700 dark:text-slate-300 font-bold text-[11px] sm:text-xs items-center gap-1.5 transition shadow-sm cursor-pointer';
+          btn.title = isCompact ? 'Modo Compacto activo (clic para pasar a Extendido)' : 'Modo Extendido activo (clic para pasar a Compacto)';
+          const dotEl = document.getElementById('todayFocusCompactDot');
+          if (dotEl) dotEl.classList.toggle('hidden', !isCompact);
+          const labelEl = document.getElementById('todayFocusCompactBtnLabel');
+          if (labelEl) labelEl.textContent = isCompact ? 'Compacto' : 'Extendido';
+          return isCompact;
+        },
+
+        syncDesktopDockClearance() {
+          if (typeof document === 'undefined' || typeof window === 'undefined') return;
+          const vp = document.getElementById('appMainViewport');
+          if (!vp) return;
+          if (window.innerWidth < 769) {
+            vp.style.removeProperty('--cc-desktop-bottom-pad');
+            return;
+          }
+          const dock = document.getElementById('floatingDock');
+          const dockCs = dock ? window.getComputedStyle(dock) : null;
+          const dockVisible = Boolean(
+            dock &&
+            !dock.classList.contains('hidden') &&
+            dockCs &&
+            dockCs.display !== 'none' &&
+            (dock.offsetHeight || 0) > 0 &&
+            !(state?.uiPreferences && state.uiPreferences.showDocks === false)
+          );
+          const vpRect = vp.getBoundingClientRect();
+          let contentBottom = 0;
+          let bottomCards = [];
+          Array.from(vp.children).forEach(ch => {
+            if (!ch || ch.id === 'mobilePullToRefreshIndicator' || ch.id === 'widgetsPool') return;
+            const cs = window.getComputedStyle(ch);
+            if (cs.display === 'none' || cs.position === 'fixed') return;
+            const r = ch.getBoundingClientRect();
+            if (r.height > 0) {
+              const relBottom = r.bottom - vpRect.top;
+              if (relBottom > contentBottom) contentBottom = relBottom;
+              bottomCards.push(ch);
+            }
+          });
+          const vh = window.innerHeight || 900;
+          const dockH = dockVisible ? ((dock.offsetHeight || 56) + 26) : 0;
+          const basePad = 20;
+          const genuineScrollNeeded = (contentBottom + basePad) > vh;
+          let overlapsDockZone = false;
+          if (dockVisible && !genuineScrollNeeded && (contentBottom + 8) > (vh - dockH)) {
+            const dockRect = dock.getBoundingClientRect();
+            const activeTabEl = vp.querySelector('main:not(.hidden) .dashboard-grid-12, main:not(.hidden)');
+            const cardsToCheck = activeTabEl
+              ? Array.from(activeTabEl.children).filter(el => el && !el.classList.contains('hidden'))
+              : bottomCards;
+            overlapsDockZone = cardsToCheck.some(card => {
+              const cr = card.getBoundingClientRect();
+              if (cr.height <= 0 || cr.width <= 0) return false;
+              const vOverlap = cr.bottom > (dockRect.top - 10);
+              const hOverlap = cr.left < dockRect.right && cr.right > dockRect.left;
+              return vOverlap && hOverlap;
+            });
+          }
+          if (dockVisible && (genuineScrollNeeded || overlapsDockZone)) {
+            vp.style.setProperty('--cc-desktop-bottom-pad', 'calc(5.25rem + var(--safe-bottom))');
+          } else {
+            vp.style.setProperty('--cc-desktop-bottom-pad', '1.25rem');
           }
         },
 
@@ -15252,6 +15379,8 @@
           } else if (window.GridEngine && typeof window.GridEngine.initGridAutoObservers === 'function') {
             window.GridEngine.initGridAutoObservers();
           }
+          if (typeof this.syncTodayFocusCompactButton === 'function') this.syncTodayFocusCompactButton();
+          if (typeof this.syncDesktopDockClearance === 'function') this.syncDesktopDockClearance();
         },
 
         scrollToToday() {
@@ -15745,8 +15874,17 @@
           if (window.WorkspacesManager) return window.WorkspacesManager.toggleWidgetPin(cardId);
         },
         toggleCompactMode(cardId) {
-          if (window.GridEngine && window.GridEngine.toggleCompactMode) return window.GridEngine.toggleCompactMode(cardId);
-          if (window.PolymorphicCards) return window.PolymorphicCards.toggleCompactMode(cardId);
+          let res = false;
+          if (window.GridEngine && window.GridEngine.toggleCompactMode) res = window.GridEngine.toggleCompactMode(cardId);
+          else if (window.PolymorphicCards) res = window.PolymorphicCards.toggleCompactMode(cardId);
+          if (cardId === 'todayFocusContainer' && typeof this.syncTodayFocusCompactButton === 'function') {
+            this.syncTodayFocusCompactButton();
+          }
+          if (typeof this.syncDesktopDockClearance === 'function') this.syncDesktopDockClearance();
+          return res;
+        },
+        updateTodayDensityTier() {
+          return updateTodayDensityTier();
         },
         snapCardToIdeal(cardId) {
           if (window.GridEngine && window.GridEngine.snapCardToIdeal) return window.GridEngine.snapCardToIdeal(cardId);
@@ -17390,9 +17528,16 @@
           this._deepWorkoutExpandedExIdx = null;
           const runDefaultEffort = this._mapLegacyRunTypeToEffort ? this._mapLegacyRunTypeToEffort(sess.type, 'base') : 'base';
           const runEffortKey = (sess.effortType && this._getRunEffortMeta(sess.effortType)) ? sess.effortType : runDefaultEffort;
-          const runIntervalsInit = this._normalizeRunIntervalsDraft(sess.intervals);
+          const runIntervalsInit = this._normalizeRunIntervalsDraft(sess.intervals, runEffortKey);
           const initialRunKm = Number(sess.km !== undefined ? sess.km : (sIdx === 1 ? day.run.km : 0)) || 0;
           const computedIntKm = runIntervalsInit.enabled ? this._calcRunIntervalsQuick(runIntervalsInit).totalKm : 0;
+
+          this._deepWorkoutGymExpanded = isGym
+            ? (exercises.length > 0 || Boolean(sess.notes && String(sess.notes).trim()))
+            : false;
+          this._deepWorkoutRunExpanded = !isGym
+            ? (runIntervalsInit.enabled || Boolean(sess.avgBpm) || Boolean(sess.notes && String(sess.notes).trim()))
+            : false;
 
           this._deepWorkoutRunTab = 'session';
           this._deepWorkoutDraft = {
@@ -17449,22 +17594,54 @@
           return fallbackKey;
         },
 
-        _normalizeRunIntervalsDraft(raw) {
+        _createDefaultRunBlock(effortType = 'intervals', idx = 1) {
+          if (typeof createDefaultRunBlockForEffort === 'function') {
+            return createDefaultRunBlockForEffort(effortType, idx);
+          }
+          const key = String(effortType || 'intervals').toLowerCase();
+          const id = `blk_${idx}_${Math.random().toString(36).slice(2, 5)}`;
+          if (key === 'fartlek') {
+            return { id, kind: 'fartlek', reps: 6, mode: 'time', distanceM: 400, repTimeSec: 120, targetPace: '4:05', restSec: 0, recoveryMode: 'time', recoveryTimeSec: 120, recoveryDistanceM: 300, recoveryPace: '5:30', label: '' };
+          }
+          if (key === 'tempo' || key === 'long' || key === 'base' || key === 'easy' || key === 'race' || key === 'steady') {
+            const distMap = { tempo: 5000, long: 14000, base: 8000, easy: 6000, race: 10000, steady: 5000 };
+            const paceMap = { tempo: '4:30', long: '5:05', base: '5:00', easy: '5:40', race: '4:15', steady: '4:35' };
+            return { id, kind: 'steady', reps: 1, mode: key === 'tempo' ? 'time' : 'distance', distanceM: distMap[key] || 5000, repTimeSec: key === 'tempo' ? 1200 : 1800, targetPace: paceMap[key] || '4:40', restSec: 0, recoveryMode: 'time', recoveryTimeSec: 0, recoveryDistanceM: 0, recoveryPace: '', label: '' };
+          }
+          return { id, kind: 'intervals', reps: 6, mode: 'distance', distanceM: 600, repTimeSec: 180, targetPace: '4:00', restSec: 90, recoveryMode: 'time', recoveryTimeSec: 0, recoveryDistanceM: 0, recoveryPace: '', label: '' };
+        },
+
+        _normalizeRunIntervalsDraft(raw, effortType = 'intervals') {
           if (typeof normalizeRunIntervals === 'function') {
-            return normalizeRunIntervals(raw);
+            return normalizeRunIntervals(raw, effortType);
           }
           const src = (raw && typeof raw === 'object') ? raw : {};
+          const rawBlocks = (Array.isArray(src.blocks) && src.blocks.length > 0)
+            ? src.blocks
+            : [{
+                id: 'blk_1',
+                kind: (effortType === 'tempo' || effortType === 'long') && (Number(src.reps) || 1) === 1 ? 'steady' : (effortType === 'fartlek' ? 'fartlek' : 'intervals'),
+                reps: src.reps !== undefined ? src.reps : 6,
+                mode: src.mode === 'time' ? 'time' : 'distance',
+                distanceM: src.distanceM !== undefined ? src.distanceM : 600,
+                repTimeSec: src.repTimeSec !== undefined ? src.repTimeSec : 180,
+                targetPace: src.targetPace !== undefined ? src.targetPace : '4:00',
+                restSec: src.restSec !== undefined ? src.restSec : 90
+              }];
+          const blocks = rawBlocks.map((b, idx) => Object.assign(this._createDefaultRunBlock(b?.kind || effortType, idx + 1), b || {}));
+          const b0 = blocks[0];
           return {
             enabled: Boolean(src.enabled),
-            reps: Math.max(1, Math.min(50, parseInt(src.reps, 10) || 6)),
-            mode: src.mode === 'time' ? 'time' : 'distance',
-            distanceM: src.distanceM !== undefined ? Math.max(0, Math.round(Number(src.distanceM) || 0)) : 600,
-            repTimeSec: src.repTimeSec !== undefined ? Math.max(0, Math.round(Number(src.repTimeSec) || 0)) : 180,
-            targetPace: String(src.targetPace !== undefined ? src.targetPace : '4:00').trim(),
-            restSec: src.restSec !== undefined ? Math.max(0, Math.round(Number(src.restSec) || 0)) : 90,
-            warmupKm: src.warmupKm !== undefined ? (Math.max(0, Number(src.warmupKm) || 0)) : 2,
-            cooldownKm: src.cooldownKm !== undefined ? (Math.max(0, Number(src.cooldownKm) || 0)) : 1.5,
-            manualKmOverride: Boolean(src.manualKmOverride)
+            warmupKm: (src.warmupKm !== undefined && src.warmupKm !== null) ? Math.max(0, Number(src.warmupKm) || 0) : 2,
+            cooldownKm: (src.cooldownKm !== undefined && src.cooldownKm !== null) ? Math.max(0, Number(src.cooldownKm) || 0) : 1.5,
+            manualKmOverride: Boolean(src.manualKmOverride),
+            blocks,
+            reps: b0.reps,
+            mode: b0.mode,
+            distanceM: b0.distanceM,
+            repTimeSec: b0.repTimeSec,
+            targetPace: b0.targetPace,
+            restSec: b0.restSec
           };
         },
 
@@ -17472,20 +17649,41 @@
           if (typeof calculateRunIntervalsMetrics === 'function') {
             return calculateRunIntervalsMetrics(intervals);
           }
-          if (!intervals || !intervals.enabled) return { enabled: false, totalKm: 0, estimatedDurationMin: 0, avgPaceStr: '—', workKm: 0 };
-          const reps = Math.max(1, parseInt(intervals.reps, 10) || 1);
-          const mode = intervals.mode === 'time' ? 'time' : 'distance';
-          const distM = Math.max(0, Number(intervals.distanceM) || 0);
-          const repSec = Math.max(0, Number(intervals.repTimeSec) || 0);
-          const parts = String(intervals.targetPace || '').trim().split(':');
-          const paceSec = parts.length === 2 ? ((parseInt(parts[0], 10) || 0) * 60 + (parseInt(parts[1], 10) || 0)) : 0;
-          const workKm = mode === 'time' ? (paceSec > 0 ? (reps * repSec) / paceSec : 0) : (reps * distM) / 1000;
-          const totalKm = Number(((Number(intervals.warmupKm) || 0) + workKm + (Number(intervals.cooldownKm) || 0)).toFixed(2));
-          const workMin = mode === 'time' ? (reps * repSec) / 60 : (paceSec > 0 ? (workKm * paceSec) / 60 : 0);
-          const warmCoolMin = (((Number(intervals.warmupKm) || 0) + (Number(intervals.cooldownKm) || 0)) * (paceSec > 0 ? paceSec + 60 : 345)) / 60;
-          const restMin = (Math.max(0, reps - 1) * (Number(intervals.restSec) || 0)) / 60;
-          const estimatedDurationMin = Number((workMin + warmCoolMin + restMin).toFixed(1));
-          return { enabled: true, totalKm, estimatedDurationMin, workKm: Number(workKm.toFixed(2)), avgPaceStr: '—' };
+          if (!intervals || !intervals.enabled) return { enabled: false, totalKm: 0, estimatedDurationMin: 0, avgPaceStr: '—', workKm: 0, blockCount: 0 };
+          const blocks = (Array.isArray(intervals.blocks) && intervals.blocks.length > 0) ? intervals.blocks : [intervals];
+          let sumKm = 0, sumMin = 0, sumRestMin = 0, basePace = 0;
+          blocks.forEach(b => {
+            const kind = b.kind || 'intervals';
+            const reps = Math.max(1, parseInt(b.reps, 10) || 1);
+            const mode = b.mode === 'time' ? 'time' : 'distance';
+            const distM = Math.max(0, Number(b.distanceM) || 0);
+            const repSec = Math.max(0, Number(b.repTimeSec) || 0);
+            const parts = String(b.targetPace || '').trim().split(':');
+            const paceSec = parts.length === 2 ? ((parseInt(parts[0], 10) || 0) * 60 + (parseInt(parts[1], 10) || 0)) : 0;
+            if (paceSec > 0 && !basePace) basePace = paceSec;
+            let bKm = mode === 'time' ? (paceSec > 0 ? (reps * repSec) / paceSec : 0) : (reps * distM) / 1000;
+            let bMin = mode === 'time' ? (reps * repSec) / 60 : (paceSec > 0 ? (bKm * paceSec) / 60 : 0);
+            if (kind === 'fartlek') {
+              const rSec = Math.max(0, Number(b.recoveryTimeSec) || 0);
+              const rDist = Math.max(0, Number(b.recoveryDistanceM) || 0);
+              const rPace = paceSec > 0 ? paceSec + 75 : 345;
+              if (b.recoveryMode === 'distance' && rDist > 0) {
+                const rk = (reps * rDist) / 1000;
+                bKm += rk; bMin += (rk * rPace) / 60;
+              } else if (rSec > 0) {
+                bMin += (reps * rSec) / 60;
+                bKm += rPace > 0 ? (reps * rSec) / rPace : 0;
+              }
+            } else if (reps > 1 && (Number(b.restSec) || 0) > 0) {
+              sumRestMin += ((reps - 1) * Number(b.restSec)) / 60;
+            }
+            sumKm += bKm; sumMin += bMin;
+          });
+          const wcKm = (Number(intervals.warmupKm) || 0) + (Number(intervals.cooldownKm) || 0);
+          const totalKm = Number((wcKm + sumKm).toFixed(2));
+          const warmCoolMin = (wcKm * (basePace > 0 ? basePace + 60 : 345)) / 60;
+          const estimatedDurationMin = Number((sumMin + warmCoolMin + sumRestMin).toFixed(1));
+          return { enabled: true, blockCount: blocks.length, totalKm, estimatedDurationMin, workKm: Number(sumKm.toFixed(2)), avgPaceStr: '—' };
         },
 
         _formatRunIntervalsSummaryQuick(intervals) {
@@ -17493,12 +17691,55 @@
             return formatRunIntervalsSummary(intervals);
           }
           if (!intervals || !intervals.enabled) return '';
-          const reps = Math.max(1, parseInt(intervals.reps, 10) || 1);
-          const repTxt = intervals.mode === 'time'
-            ? `${Math.round((Number(intervals.repTimeSec) || 0) / 60)}'`
-            : `${Math.round(Number(intervals.distanceM) || 0)}m`;
-          const rest = Math.round(Number(intervals.restSec) || 0);
-          return `${reps}×${repTxt}${rest > 0 ? ` · rec ${rest}"` : ''}`;
+          const blocks = (Array.isArray(intervals.blocks) && intervals.blocks.length > 0) ? intervals.blocks : [intervals];
+          return blocks.map(b => {
+            const reps = Math.max(1, parseInt(b.reps, 10) || 1);
+            const repTxt = b.mode === 'time' ? `${Math.round((Number(b.repTimeSec) || 0) / 60)}'` : `${Math.round(Number(b.distanceM) || 0)}m`;
+            if (b.kind === 'steady') return reps > 1 ? `${reps}×${repTxt}` : repTxt;
+            const rest = Math.round(Number(b.restSec) || 0);
+            return `${reps}×${repTxt}${blocks.length === 1 && rest > 0 ? ` · rec ${rest}"` : ''}`;
+          }).join(' + ');
+        },
+
+        _parseBlockTimeToSec(rawVal) {
+          const s = String(rawVal || '').trim().replace(/,/g, '.');
+          if (!s) return 0;
+          if (s.includes(':')) {
+            const p = s.split(':');
+            return Math.max(0, (parseInt(p[0], 10) || 0) * 60 + (parseInt(p[1], 10) || 0));
+          }
+          const mins = parseFloat(s) || 0;
+          return Math.max(0, Math.round(mins * 60));
+        },
+
+        _formatSecToMinSecStr(secVal) {
+          const sec = Math.max(0, Math.round(Number(secVal) || 0));
+          if (sec === 0) return '';
+          return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+        },
+
+        toggleDeepGymExpanded() {
+          this._syncDeepWorkoutDraftFromDom();
+          this._deepWorkoutGymExpanded = !this._deepWorkoutGymExpanded;
+          this._renderDeepWorkoutModalBody();
+        },
+
+        setDeepGymRpe(rpeVal) {
+          this._syncDeepWorkoutDraftFromDom();
+          if (!this._deepWorkoutDraft) return;
+          this._deepWorkoutDraft.rpe = (rpeVal === '' || rpeVal === null || rpeVal === undefined)
+            ? ''
+            : Math.max(1, Math.min(10, parseInt(rpeVal, 10) || 5));
+          this._renderDeepWorkoutModalBody();
+        },
+
+        toggleDeepRunExpanded() {
+          this._syncDeepWorkoutDraftFromDom();
+          this._deepWorkoutRunExpanded = !this._deepWorkoutRunExpanded;
+          if (this._deepWorkoutRunExpanded && this._deepWorkoutDraft && !this._deepWorkoutDraft.intervals) {
+            this._deepWorkoutDraft.intervals = this._normalizeRunIntervalsDraft(null, this._deepWorkoutDraft.effortType || 'intervals');
+          }
+          this._renderDeepWorkoutModalBody();
         },
 
         setDeepRunTab(tabKey) {
@@ -17510,11 +17751,12 @@
 
         setDeepRunEffortType(effortKey) {
           this._syncDeepWorkoutDraftFromDom();
-          if (!this._deepWorkoutDraft || this._deepWorkoutDraft.kind !== 'run') return;
+          const d = this._deepWorkoutDraft;
+          if (!d || d.kind !== 'run') return;
           const meta = this._getRunEffortMeta(effortKey);
-          this._deepWorkoutDraft.effortType = meta.key;
-          if (!this._deepWorkoutDraft.intervals) {
-            this._deepWorkoutDraft.intervals = this._normalizeRunIntervalsDraft(null);
+          d.effortType = meta.key;
+          if (!d.intervals || !d.intervals.enabled) {
+            d.intervals = this._normalizeRunIntervalsDraft(null, meta.key);
           }
           this._renderDeepWorkoutModalBody();
         },
@@ -17528,34 +17770,112 @@
           this._renderDeepWorkoutModalBody();
         },
 
+        _syncAutoKmDurationFromRunIntervals() {
+          const d = this._deepWorkoutDraft;
+          if (!d || d.kind !== 'run' || !d.intervals || !d.intervals.enabled) return;
+          const b0 = d.intervals.blocks?.[0];
+          if (b0) {
+            d.intervals.reps = b0.reps;
+            d.intervals.mode = b0.mode;
+            d.intervals.distanceM = b0.distanceM;
+            d.intervals.repTimeSec = b0.repTimeSec;
+            d.intervals.targetPace = b0.targetPace;
+            d.intervals.restSec = b0.restSec;
+          }
+          const calc = this._calcRunIntervalsQuick(d.intervals);
+          if (!d.intervals.manualKmOverride && calc.totalKm > 0) d.km = calc.totalKm;
+          if (calc.estimatedDurationMin > 0) d.durationMin = calc.estimatedDurationMin;
+        },
+
         toggleDeepRunIntervals() {
           this._syncDeepWorkoutDraftFromDom();
           const d = this._deepWorkoutDraft;
           if (!d || d.kind !== 'run') return;
-          if (!d.intervals) d.intervals = this._normalizeRunIntervalsDraft(null);
+          if (!d.intervals) d.intervals = this._normalizeRunIntervalsDraft(null, d.effortType || 'intervals');
           d.intervals.enabled = !d.intervals.enabled;
           if (d.intervals.enabled) {
-            const calc = this._calcRunIntervalsQuick(d.intervals);
+            if (!Array.isArray(d.intervals.blocks) || d.intervals.blocks.length === 0) {
+              d.intervals.blocks = [this._createDefaultRunBlock(d.effortType || 'intervals', 1)];
+            }
             if (!d.intervals.manualKmOverride || Number(d.km) <= 0) {
-              if (calc.totalKm > 0) d.km = calc.totalKm;
-              if (calc.estimatedDurationMin > 0 && Number(d.durationMin) <= 0) d.durationMin = calc.estimatedDurationMin;
+              this._syncAutoKmDurationFromRunIntervals();
             }
           }
           this._renderDeepWorkoutModalBody();
         },
 
-        setDeepRunIntervalsMode(mode) {
+        addDeepRunBlock(kindOverride = null) {
           this._syncDeepWorkoutDraftFromDom();
           const d = this._deepWorkoutDraft;
-          if (!d || d.kind !== 'run' || !d.intervals) return;
-          d.intervals.mode = mode === 'time' ? 'time' : 'distance';
+          if (!d || d.kind !== 'run') return;
+          if (!d.intervals) d.intervals = this._normalizeRunIntervalsDraft(null, d.effortType || 'intervals');
+          if (!Array.isArray(d.intervals.blocks)) d.intervals.blocks = [];
+          d.intervals.enabled = true;
           d.intervals.manualKmOverride = false;
-          if (d.intervals.enabled) {
-            const calc = this._calcRunIntervalsQuick(d.intervals);
-            if (calc.totalKm > 0) d.km = calc.totalKm;
-            if (calc.estimatedDurationMin > 0) d.durationMin = calc.estimatedDurationMin;
-          }
+          const nextIdx = d.intervals.blocks.length + 1;
+          const blkKind = kindOverride || d.effortType || 'intervals';
+          d.intervals.blocks.push(this._createDefaultRunBlock(blkKind, nextIdx));
+          this._syncAutoKmDurationFromRunIntervals();
           this._renderDeepWorkoutModalBody();
+        },
+
+        removeDeepRunBlock(blkIdx) {
+          this._syncDeepWorkoutDraftFromDom();
+          const d = this._deepWorkoutDraft;
+          if (!d || d.kind !== 'run' || !d.intervals || !Array.isArray(d.intervals.blocks)) return;
+          if (d.intervals.blocks.length <= 1) return;
+          d.intervals.blocks.splice(blkIdx, 1);
+          d.intervals.manualKmOverride = false;
+          this._syncAutoKmDurationFromRunIntervals();
+          this._renderDeepWorkoutModalBody();
+        },
+
+        setDeepRunBlockKind(blkIdx, newKind) {
+          this._syncDeepWorkoutDraftFromDom();
+          const blk = this._deepWorkoutDraft?.intervals?.blocks?.[blkIdx];
+          if (!blk) return;
+          const valid = (newKind === 'steady' || newKind === 'fartlek' || newKind === 'intervals') ? newKind : 'intervals';
+          blk.kind = valid;
+          if (valid === 'steady') {
+            blk.reps = 1;
+            blk.restSec = 0;
+            if (!blk.distanceM || blk.distanceM < 1000) blk.distanceM = 5000;
+          } else if (valid === 'fartlek') {
+            if (!blk.reps || blk.reps === 1) blk.reps = 6;
+            if (!blk.recoveryTimeSec && !blk.recoveryDistanceM) blk.recoveryTimeSec = 120;
+            if (!blk.recoveryPace) blk.recoveryPace = '5:30';
+          } else {
+            if (!blk.reps || blk.reps === 1) blk.reps = 6;
+            if (!blk.distanceM || blk.distanceM >= 5000) blk.distanceM = 400;
+            if (!blk.restSec) blk.restSec = 90;
+          }
+          this._deepWorkoutDraft.intervals.manualKmOverride = false;
+          this._syncAutoKmDurationFromRunIntervals();
+          this._renderDeepWorkoutModalBody();
+        },
+
+        setDeepRunBlockMode(blkIdx, mode) {
+          this._syncDeepWorkoutDraftFromDom();
+          const blk = this._deepWorkoutDraft?.intervals?.blocks?.[blkIdx];
+          if (!blk) return;
+          blk.mode = mode === 'time' ? 'time' : 'distance';
+          this._deepWorkoutDraft.intervals.manualKmOverride = false;
+          this._syncAutoKmDurationFromRunIntervals();
+          this._renderDeepWorkoutModalBody();
+        },
+
+        setDeepRunBlockRecoveryMode(blkIdx, recMode) {
+          this._syncDeepWorkoutDraftFromDom();
+          const blk = this._deepWorkoutDraft?.intervals?.blocks?.[blkIdx];
+          if (!blk) return;
+          blk.recoveryMode = recMode === 'distance' ? 'distance' : 'time';
+          this._deepWorkoutDraft.intervals.manualKmOverride = false;
+          this._syncAutoKmDurationFromRunIntervals();
+          this._renderDeepWorkoutModalBody();
+        },
+
+        setDeepRunIntervalsMode(mode, blkIdx = 0) {
+          return this.setDeepRunBlockMode(blkIdx, mode);
         },
 
         onDeepRunIntervalsInput() {
@@ -17564,17 +17884,12 @@
           if (!d || d.kind !== 'run' || !d.intervals) return;
           d.intervals.manualKmOverride = false;
           if (d.intervals.enabled) {
+            this._syncAutoKmDurationFromRunIntervals();
             const calc = this._calcRunIntervalsQuick(d.intervals);
-            if (calc.totalKm > 0) {
-              d.km = calc.totalKm;
-              const kmEl = typeof document !== 'undefined' ? document.getElementById('deepWorkoutRunKm') : null;
-              if (kmEl) kmEl.value = calc.totalKm;
-            }
-            if (calc.estimatedDurationMin > 0) {
-              d.durationMin = calc.estimatedDurationMin;
-              const durEl = typeof document !== 'undefined' ? document.getElementById('deepWorkoutRunDur') : null;
-              if (durEl) durEl.value = calc.estimatedDurationMin;
-            }
+            const kmEl = typeof document !== 'undefined' ? document.getElementById('deepWorkoutRunKm') : null;
+            const durEl = typeof document !== 'undefined' ? document.getElementById('deepWorkoutRunDur') : null;
+            if (kmEl && calc.totalKm > 0) kmEl.value = calc.totalKm;
+            if (durEl && calc.estimatedDurationMin > 0) durEl.value = calc.estimatedDurationMin;
             const sumEl = typeof document !== 'undefined' ? document.getElementById('dwRunIntervalsPreview') : null;
             if (sumEl) {
               const summaryTxt = this._formatRunIntervalsSummaryQuick(d.intervals);
@@ -17600,23 +17915,23 @@
           const presets = (typeof RUNNING_PRESETS !== 'undefined' && Array.isArray(RUNNING_PRESETS))
             ? RUNNING_PRESETS
             : [
-                { id: 'run_preset_6x600', label: 'Series pista 6×600m', effortType: 'intervals', rpe: 8, intervals: { enabled: true, reps: 6, mode: 'distance', distanceM: 600, repTimeSec: 180, targetPace: '3:55', restSec: 90, warmupKm: 2, cooldownKm: 1.5, manualKmOverride: false } },
-                { id: 'run_preset_5x1k', label: 'Series 5×1km', effortType: 'intervals', rpe: 8, intervals: { enabled: true, reps: 5, mode: 'distance', distanceM: 1000, repTimeSec: 250, targetPace: '4:10', restSec: 120, warmupKm: 2, cooldownKm: 1.5, manualKmOverride: false } },
-                { id: 'run_preset_tempo25', label: "Tempo 25'", effortType: 'tempo', rpe: 7, intervals: { enabled: true, reps: 1, mode: 'time', distanceM: 0, repTimeSec: 1500, targetPace: '4:30', restSec: 0, warmupKm: 1.5, cooldownKm: 1, manualKmOverride: false } },
-                { id: 'run_preset_easy6', label: 'Rodaje suave 6 km', effortType: 'easy', rpe: 4, km: 6, durationMin: 34, intervals: { enabled: false } }
+                { id: 'run_preset_6x600', label: 'Series pista 6×600m', effortType: 'intervals', rpe: 8, structured: true, intervals: { enabled: true, warmupKm: 2, cooldownKm: 1.5, manualKmOverride: false, blocks: [{ id: 'blk_1', kind: 'intervals', reps: 6, mode: 'distance', distanceM: 600, repTimeSec: 180, targetPace: '3:55', restSec: 90 }] } },
+                { id: 'run_preset_5x1k', label: 'Series 5×1km', effortType: 'intervals', rpe: 8, structured: true, intervals: { enabled: true, warmupKm: 2, cooldownKm: 1.5, manualKmOverride: false, blocks: [{ id: 'blk_1', kind: 'intervals', reps: 5, mode: 'distance', distanceM: 1000, repTimeSec: 250, targetPace: '4:10', restSec: 120 }] } },
+                { id: 'run_preset_tempo25', label: "Tempo 25'", effortType: 'tempo', rpe: 7, structured: true, intervals: { enabled: true, warmupKm: 1.5, cooldownKm: 1, manualKmOverride: false, blocks: [{ id: 'blk_1', kind: 'steady', reps: 1, mode: 'time', distanceM: 5000, repTimeSec: 1500, targetPace: '4:30', restSec: 0 }] } },
+                { id: 'run_preset_easy6', label: 'Rodaje suave 6 km', effortType: 'easy', rpe: 4, structured: false, km: 6, durationMin: 34, intervals: { enabled: false } }
               ];
           const p = presets.find(item => item.id === presetId);
           if (!p) return;
           d.effortType = p.effortType || 'base';
           if (p.rpe !== undefined) d.rpe = p.rpe;
-          d.intervals = this._normalizeRunIntervalsDraft(p.intervals || { enabled: false });
+          d.intervals = this._normalizeRunIntervalsDraft(p.intervals || { enabled: false }, d.effortType);
           if (d.intervals.enabled) {
-            const calc = this._calcRunIntervalsQuick(d.intervals);
-            d.km = calc.totalKm;
-            d.durationMin = calc.estimatedDurationMin;
+            this._syncAutoKmDurationFromRunIntervals();
+            this._deepWorkoutRunExpanded = true;
           } else {
             d.km = Number(p.km) || 0;
             d.durationMin = Number(p.durationMin) || 0;
+            this._deepWorkoutRunExpanded = Boolean(p.structured);
           }
           if (typeof triggerHaptic === 'function') triggerHaptic('light');
           this._renderDeepWorkoutModalBody();
@@ -18074,30 +18389,58 @@
             if (durEl) d.durationMin = Math.max(0, parseFloat(String(durEl.value || '0').replace(',', '.')) || 0);
             if (bpmEl) d.avgBpm = Math.max(0, parseInt(String(bpmEl.value || '0'), 10) || 0);
 
-            if (!d.intervals) d.intervals = this._normalizeRunIntervalsDraft(null);
-            const intRepsEl = document.getElementById('dwRunIntReps');
-            const intDistEl = document.getElementById('dwRunIntDistM');
-            const intTimeEl = document.getElementById('dwRunIntTimeSec');
-            const intPaceEl = document.getElementById('dwRunIntPace');
-            const intRestEl = document.getElementById('dwRunIntRestSec');
+            if (!d.intervals) d.intervals = this._normalizeRunIntervalsDraft(null, d.effortType || 'intervals');
             const intWarmEl = document.getElementById('dwRunIntWarmKm');
             const intCoolEl = document.getElementById('dwRunIntCoolKm');
-            if (intRepsEl) d.intervals.reps = Math.max(1, Math.min(50, parseInt(intRepsEl.value || '1', 10) || 1));
-            if (intDistEl) d.intervals.distanceM = Math.max(0, Math.round(parseFloat(String(intDistEl.value || '0').replace(',', '.')) || 0));
-            if (intTimeEl) {
-              const rawTimeStr = String(intTimeEl.value || '').trim();
-              if (rawTimeStr.includes(':')) {
-                const tp = rawTimeStr.split(':');
-                d.intervals.repTimeSec = Math.max(0, (parseInt(tp[0], 10) || 0) * 60 + (parseInt(tp[1], 10) || 0));
-              } else {
-                const minsFloat = parseFloat(rawTimeStr.replace(',', '.')) || 0;
-                d.intervals.repTimeSec = Math.max(0, Math.round(minsFloat * 60));
-              }
-            }
-            if (intPaceEl) d.intervals.targetPace = String(intPaceEl.value || '').trim();
-            if (intRestEl) d.intervals.restSec = Math.max(0, Math.round(parseFloat(String(intRestEl.value || '0').replace(',', '.')) || 0));
             if (intWarmEl) d.intervals.warmupKm = Math.max(0, parseFloat(String(intWarmEl.value || '0').replace(',', '.')) || 0);
             if (intCoolEl) d.intervals.cooldownKm = Math.max(0, parseFloat(String(intCoolEl.value || '0').replace(',', '.')) || 0);
+
+            const blkRows = document.querySelectorAll('#dwRunBlocksList [data-run-blk-idx]');
+            if (blkRows.length > 0 && Array.isArray(d.intervals.blocks)) {
+              blkRows.forEach((row) => {
+                const bIdx = parseInt(row.getAttribute('data-run-blk-idx') || '-1', 10);
+                const blk = d.intervals.blocks[bIdx];
+                if (!blk) return;
+                const repsEl = row.querySelector('.dw-blk-reps');
+                const distMEl = row.querySelector('.dw-blk-dist-m');
+                const distKmEl = row.querySelector('.dw-blk-dist-km');
+                const timeEl = row.querySelector('.dw-blk-time');
+                const paceEl = row.querySelector('.dw-blk-pace');
+                const restEl = row.querySelector('.dw-blk-rest');
+                const recDistEl = row.querySelector('.dw-blk-rec-dist');
+                const recTimeEl = row.querySelector('.dw-blk-rec-time');
+                const recPaceEl = row.querySelector('.dw-blk-rec-pace');
+                if (repsEl) blk.reps = Math.max(1, Math.min(50, parseInt(repsEl.value || '1', 10) || 1));
+                if (distMEl) blk.distanceM = Math.max(0, Math.round(parseFloat(String(distMEl.value || '0').replace(',', '.')) || 0));
+                if (distKmEl) blk.distanceM = Math.max(0, Math.round((parseFloat(String(distKmEl.value || '0').replace(',', '.')) || 0) * 1000));
+                if (timeEl) blk.repTimeSec = this._parseBlockTimeToSec(timeEl.value);
+                if (paceEl) blk.targetPace = String(paceEl.value || '').trim();
+                if (restEl) blk.restSec = Math.max(0, Math.round(parseFloat(String(restEl.value || '0').replace(',', '.')) || 0));
+                if (recDistEl) blk.recoveryDistanceM = Math.max(0, Math.round(parseFloat(String(recDistEl.value || '0').replace(',', '.')) || 0));
+                if (recTimeEl) blk.recoveryTimeSec = this._parseBlockTimeToSec(recTimeEl.value);
+                if (recPaceEl) blk.recoveryPace = String(recPaceEl.value || '').trim();
+              });
+              const b0 = d.intervals.blocks[0];
+              if (b0) {
+                d.intervals.reps = b0.reps;
+                d.intervals.mode = b0.mode;
+                d.intervals.distanceM = b0.distanceM;
+                d.intervals.repTimeSec = b0.repTimeSec;
+                d.intervals.targetPace = b0.targetPace;
+                d.intervals.restSec = b0.restSec;
+              }
+            } else {
+              const intRepsEl = document.getElementById('dwRunIntReps');
+              const intDistEl = document.getElementById('dwRunIntDistM');
+              const intTimeEl = document.getElementById('dwRunIntTimeSec');
+              const intPaceEl = document.getElementById('dwRunIntPace');
+              const intRestEl = document.getElementById('dwRunIntRestSec');
+              if (intRepsEl) d.intervals.reps = Math.max(1, Math.min(50, parseInt(intRepsEl.value || '1', 10) || 1));
+              if (intDistEl) d.intervals.distanceM = Math.max(0, Math.round(parseFloat(String(intDistEl.value || '0').replace(',', '.')) || 0));
+              if (intTimeEl) d.intervals.repTimeSec = this._parseBlockTimeToSec(intTimeEl.value);
+              if (intPaceEl) d.intervals.targetPace = String(intPaceEl.value || '').trim();
+              if (intRestEl) d.intervals.restSec = Math.max(0, Math.round(parseFloat(String(intRestEl.value || '0').replace(',', '.')) || 0));
+            }
           }
         },
 
@@ -18130,6 +18473,7 @@
             setLogs
           });
           this._deepWorkoutTab = 'session';
+          this._deepWorkoutGymExpanded = true;
           this._deepWorkoutExpandedExIdx = null;
           this._renderDeepWorkoutModalBody();
         },
@@ -18601,6 +18945,7 @@
 
           this._deepWorkoutCreatedSessions = [];
           this._deepWorkoutTab = 'session';
+          this._deepWorkoutGymExpanded = true;
           this._deepWorkoutShowCatalog = false;
           this._deepWorkoutEditCatId = null;
           this._deepWorkoutTplEditId = null;
@@ -18689,7 +19034,7 @@
             saveFooterBtn.classList.toggle('hidden', hideSave);
           }
 
-          const rpeNums = d.kind === 'run' ? ['', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : ['', 5, 6, 7, 8, 9, 10];
+          const rpeNums = ['', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
           const rpeOptions = rpeNums.map(v => {
             const label = v === '' ? 'Sin RPE (1.0×)' : `RPE ${v} (${(typeof getRpeLoadFactor === 'function' ? getRpeLoadFactor(v) : 1.0)}×)`;
             return `<option value="${v}" ${String(d.rpe) === String(v) ? 'selected' : ''}>${label}</option>`;
@@ -18907,18 +19252,40 @@
                 </div>
               `;
             } else {
-              const templatesBannerHtml = (d.exercises.length === 0 && templates.length > 0)
+              const gymExpanded = Boolean(this._deepWorkoutGymExpanded);
+              const templatesQuickHtml = templates.length > 0
                 ? `<div class="p-2.5 rounded-xl bg-theme-soft border border-theme/40 space-y-1.5">
-                    <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-theme-main block">Cargar sesión guardada en 1 toque</span>
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-theme-main">Sesiones guardadas en 1 toque</span>
+                      <button type="button" onclick="app.setDeepWorkoutTab('templates')" class="text-[10px] font-mono font-bold text-theme-main hover:underline cursor-pointer">Gestionar</button>
+                    </div>
                     <div class="flex flex-wrap gap-1.5">
-                      ${templates.map(tpl => `<button type="button" onclick="app.launchWorkoutTemplate('${escapeHtml(tpl.id)}', ${d.dIdx})" class="px-2.5 py-1 rounded-lg panel-bg border border-theme text-theme-main text-[11px] font-bold cursor-pointer hover:opacity-90">${escapeHtml(tpl.name)}</button>`).join('')}
+                      ${templates.map(tpl => `<button type="button" onclick="app.launchWorkoutTemplate('${escapeHtml(tpl.id)}', ${d.dIdx})" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition ${d.templateId === tpl.id ? 'bg-theme-main text-white border-theme' : 'panel-bg border-theme/50 text-theme-main hover:border-theme'}">${escapeHtml(tpl.name)} <span class="font-mono text-[9.5px] opacity-80">(${(tpl.exercises || []).length})</span></button>`).join('')}
                     </div>
                   </div>`
-                : '';
+                : `<div class="p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+                    <span class="text-[11px] text-stone-500 dark:text-slate-400">Sin sesiones guardadas todavía.</span>
+                    <button type="button" onclick="app.setDeepWorkoutTab('templates')" class="px-2.5 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main text-[10.5px] font-bold cursor-pointer">+ Crear sesión</button>
+                  </div>`;
+
+              const gymQuickRpeHtml = `
+                <div class="p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 space-y-1.5">
+                  <div class="flex items-center justify-between text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400">
+                    <span>Esfuerzo Percibido (RPE 1–10)</span>
+                    <span class="text-theme-main">${d.rpe ? `RPE ${d.rpe}` : 'Sin RPE'}</span>
+                  </div>
+                  <div class="grid grid-cols-11 gap-1">
+                    ${['', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(val => {
+                      const active = String(d.rpe) === String(val);
+                      return `<button type="button" onclick="app.setDeepGymRpe('${val}')" class="py-1 rounded-md border text-[10.5px] font-mono font-bold transition cursor-pointer ${active ? 'bg-theme-main text-white border-theme' : 'panel-bg border-stone-300/60 dark:border-slate-700 text-stone-600 dark:text-slate-300 hover:border-theme'}">${val === '' ? '—' : val}</button>`;
+                    }).join('')}
+                  </div>
+                </div>
+              `;
 
               const exRowsHtml = d.exercises.length === 0
                 ? `<div class="p-4 rounded-xl subpanel-bg border border-dashed border-theme/40 text-center space-y-2">
-                    <p class="text-xs text-stone-500 dark:text-slate-400">Sin ejercicios todavía. Elige una sesión guardada, añade desde el repositorio o crea uno libre.</p>
+                    <p class="text-xs text-stone-500 dark:text-slate-400">Sin ejercicios sueltos añadidos todavía.</p>
                     <div class="flex flex-wrap items-center justify-center gap-2">
                       <button type="button" onclick="app.addDeepWorkoutExerciseRow('')" class="px-3 py-1.5 rounded-lg bg-theme-main text-white text-xs font-bold cursor-pointer">+ Añadir ejercicio</button>
                       <button type="button" onclick="app.setDeepWorkoutTab('catalog')" class="px-3 py-1.5 rounded-lg subpanel-bg border border-theme text-theme-main text-xs font-bold cursor-pointer">Repositorio (${catalog.length})</button>
@@ -18998,22 +19365,31 @@
                 ${datalistHtml}
                 ${tabsBarHtml}
                 ${sessionSwitcher}
-                ${templatesBannerHtml}
-                <div class="space-y-2">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 font-mono">Ejercicios, Series y Músculos</span>
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      ${d.exercises.length > 0 ? `<button type="button" onclick="app.saveCurrentWorkoutAsTemplate()" class="px-2.5 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-theme-main text-[11px] font-bold cursor-pointer">Guardar como sesión</button>` : ''}
-                      <button type="button" onclick="app.setDeepWorkoutTab('catalog')" class="px-2.5 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-theme-main text-[11px] font-mono font-bold cursor-pointer">+ Desde Repo</button>
-                      <button type="button" onclick="app.addDeepWorkoutExerciseRow('')" class="px-2.5 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main text-[11px] font-bold cursor-pointer hover:opacity-90">+ Libre</button>
+                ${templatesQuickHtml}
+                ${gymQuickRpeHtml}
+                <div class="flex items-center justify-between gap-2">
+                  <button type="button" id="dwGymToggleDetailBtn" aria-expanded="${gymExpanded ? 'true' : 'false'}" onclick="app.toggleDeepGymExpanded()" class="w-full py-2 px-3 rounded-xl subpanel-bg border border-theme/40 hover:border-theme text-theme-main text-xs font-bold flex items-center justify-between gap-2 transition cursor-pointer">
+                    <span>${gymExpanded ? `− Ocultar detalle (${d.exercises.length} ej.)` : `+ Personalizar / Detalle${d.exercises.length > 0 ? ` (${d.exercises.length} ej.)` : ''}`}</span>
+                    <span class="font-mono text-[10px] opacity-75">${gymExpanded ? 'Ejercicios y notas' : 'Ejercicios sueltos y notas'}</span>
+                  </button>
+                </div>
+                ${gymExpanded ? `
+                  <div id="dwGymDetailSection" class="space-y-2.5 pt-1 border-t border-stone-200/70 dark:border-slate-800">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 font-mono">Ejercicios, Series y Músculos</span>
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        ${d.exercises.length > 0 ? `<button type="button" onclick="app.saveCurrentWorkoutAsTemplate()" class="px-2.5 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-theme-main text-[11px] font-bold cursor-pointer">Guardar como sesión</button>` : ''}
+                        <button type="button" onclick="app.setDeepWorkoutTab('catalog')" class="px-2.5 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-theme-main text-[11px] font-mono font-bold cursor-pointer">+ Desde Repo</button>
+                        <button type="button" onclick="app.addDeepWorkoutExerciseRow('')" class="px-2.5 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main text-[11px] font-bold cursor-pointer hover:opacity-90">+ Libre</button>
+                      </div>
+                    </div>
+                    ${exRowsHtml}
+                    <div class="space-y-1">
+                      <label for="deepWorkoutNotesInput" class="text-[11px] font-mono font-bold text-stone-500 dark:text-slate-400">Notas técnicas (opcional)</label>
+                      <input id="deepWorkoutNotesInput" type="text" value="${escapeHtml(d.notes)}" placeholder="Sensaciones, técnica, fatiga..." class="w-full input-bg border rounded-xl px-3 py-1.5 text-xs outline-none" />
                     </div>
                   </div>
-                  ${exRowsHtml}
-                </div>
-                <div class="space-y-1">
-                  <label for="deepWorkoutNotesInput" class="text-[11px] font-mono font-bold text-stone-500 dark:text-slate-400">Notas técnicas (opcional)</label>
-                  <input id="deepWorkoutNotesInput" type="text" value="${escapeHtml(d.notes)}" placeholder="Sensaciones, técnica, fatiga..." class="w-full input-bg border rounded-xl px-3 py-1.5 text-xs outline-none" />
-                </div>
+                ` : ''}
               `;
             }
           } else {
@@ -19067,6 +19443,7 @@
               const paceStr = (typeof formatRunningPace === 'function') ? formatRunningPace(d.km, d.durationMin) : '—';
               const effCatalog = this._getRunEffortCatalog();
               const curEffort = d.effortType || 'base';
+              const runExpanded = Boolean(this._deepWorkoutRunExpanded);
               const presets = (typeof RUNNING_PRESETS !== 'undefined' && Array.isArray(RUNNING_PRESETS))
                 ? RUNNING_PRESETS
                 : [
@@ -19075,22 +19452,128 @@
                     { id: 'run_preset_tempo25', label: "Tempo 25'" },
                     { id: 'run_preset_easy6', label: 'Rodaje suave 6 km' }
                   ];
-              const iv = this._normalizeRunIntervalsDraft(d.intervals);
+              const iv = this._normalizeRunIntervalsDraft(d.intervals, curEffort);
               const ivCalc = iv.enabled ? this._calcRunIntervalsQuick(iv) : { totalKm: 0, estimatedDurationMin: 0 };
               const ivSummary = iv.enabled ? this._formatRunIntervalsSummaryQuick(iv) : '';
-              const repTimeDisplay = (() => {
-                const sec = Math.max(0, Math.round(Number(iv.repTimeSec) || 0));
-                if (sec === 0) return '';
-                const m = Math.floor(sec / 60);
-                const s = sec % 60;
-                return `${m}:${String(s).padStart(2, '0')}`;
-              })();
+
+              const blocksHtml = (iv.blocks || []).map((blk, blkIdx) => {
+                const isSteady = blk.kind === 'steady';
+                const isFartlek = blk.kind === 'fartlek';
+                const repTimeDisp = this._formatSecToMinSecStr(blk.repTimeSec);
+                const recTimeDisp = this._formatSecToMinSecStr(blk.recoveryTimeSec);
+                const distKmDisp = Number(((Number(blk.distanceM) || 0) / 1000).toFixed(2)) || '';
+
+                return `
+                  <div data-run-blk-idx="${blkIdx}" class="p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-1.5">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="px-1.5 py-0.5 rounded bg-theme-soft text-theme-main font-mono text-[10px] font-bold">Bloque ${blkIdx + 1}</span>
+                        <select onchange="app.setDeepRunBlockKind(${blkIdx}, this.value)" class="input-bg border rounded-lg px-2 py-0.5 text-[10.5px] font-bold outline-none cursor-pointer">
+                          <option value="intervals" ${blk.kind === 'intervals' ? 'selected' : ''}>Series / Intervalos</option>
+                          <option value="steady" ${blk.kind === 'steady' ? 'selected' : ''}>Continuo / Tempo / Fondo</option>
+                          <option value="fartlek" ${blk.kind === 'fartlek' ? 'selected' : ''}>Fartlek / Cambios</option>
+                        </select>
+                      </div>
+                      <div class="flex items-center gap-1">
+                        <button type="button" onclick="app.setDeepRunBlockMode(${blkIdx}, 'distance')" class="px-1.5 py-0.5 rounded border text-[9.5px] font-mono font-bold cursor-pointer ${blk.mode === 'distance' ? 'bg-theme-main text-white border-theme' : 'panel-bg text-stone-500 dark:text-slate-400'}">${isSteady ? 'Km' : 'Dist. (m)'}</button>
+                        <button type="button" onclick="app.setDeepRunBlockMode(${blkIdx}, 'time')" class="px-1.5 py-0.5 rounded border text-[9.5px] font-mono font-bold cursor-pointer ${blk.mode === 'time' ? 'bg-theme-main text-white border-theme' : 'panel-bg text-stone-500 dark:text-slate-400'}">Tiempo</button>
+                        ${(iv.blocks.length > 1) ? `<button type="button" onclick="app.removeDeepRunBlock(${blkIdx})" class="w-5 h-5 rounded text-stone-400 hover:text-theme-negative text-xs font-bold cursor-pointer" title="Eliminar bloque">✕</button>` : ''}
+                      </div>
+                    </div>
+
+                    ${isSteady ? `
+                      <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                        ${blk.mode === 'distance' ? `
+                          <div class="space-y-0.5">
+                            <label class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Dist. bloque (km)</label>
+                            <input type="number" step="0.25" min="0.25" value="${distKmDisp}" oninput="app.onDeepRunIntervalsInput()" class="dw-blk-dist-km w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                          </div>
+                        ` : `
+                          <div class="space-y-0.5">
+                            <label class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Duración (m:ss)</label>
+                            <input type="text" value="${escapeHtml(repTimeDisp)}" placeholder="20:00" oninput="app.onDeepRunIntervalsInput()" class="dw-blk-time w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                          </div>
+                        `}
+                        <div class="space-y-0.5">
+                          <label class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Ritmo obj. (/km)</label>
+                          <input type="text" value="${escapeHtml(blk.targetPace || '')}" placeholder="4:30" oninput="app.onDeepRunIntervalsInput()" class="dw-blk-pace w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                        </div>
+                        <div class="space-y-0.5">
+                          <label class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Repeticiones</label>
+                          <input type="number" min="1" max="10" value="${blk.reps}" oninput="app.onDeepRunIntervalsInput()" class="dw-blk-reps w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                        </div>
+                      </div>
+                    ` : (isFartlek ? `
+                      <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                        <div class="space-y-0.5">
+                          <label class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Cambios (nº)</label>
+                          <input type="number" min="1" max="50" value="${blk.reps}" oninput="app.onDeepRunIntervalsInput()" class="dw-blk-reps w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                        </div>
+                        ${blk.mode === 'distance' ? `
+                          <div class="space-y-0.5">
+                            <label class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Tramo rápido (m)</label>
+                            <input type="number" step="50" min="50" value="${blk.distanceM}" oninput="app.onDeepRunIntervalsInput()" class="dw-blk-dist-m w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                          </div>
+                        ` : `
+                          <div class="space-y-0.5">
+                            <label class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Tramo rápido (m:ss)</label>
+                            <input type="text" value="${escapeHtml(repTimeDisp)}" placeholder="2:00" oninput="app.onDeepRunIntervalsInput()" class="dw-blk-time w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                          </div>
+                        `}
+                        <div class="space-y-0.5">
+                          <label class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Ritmo rápido</label>
+                          <input type="text" value="${escapeHtml(blk.targetPace || '')}" placeholder="4:05" oninput="app.onDeepRunIntervalsInput()" class="dw-blk-pace w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                        </div>
+                        <div class="space-y-0.5">
+                          <div class="flex items-center justify-between text-[9px] font-mono text-stone-500 dark:text-slate-400">
+                            <span>Tramo suave</span>
+                            <button type="button" onclick="app.setDeepRunBlockRecoveryMode(${blkIdx}, '${blk.recoveryMode === 'distance' ? 'time' : 'distance'}')" class="text-theme-main font-bold hover:underline cursor-pointer">${blk.recoveryMode === 'distance' ? 'en m' : 'm:ss'}</button>
+                          </div>
+                          ${blk.recoveryMode === 'distance'
+                            ? `<input type="number" step="50" min="0" value="${blk.recoveryDistanceM || 0}" oninput="app.onDeepRunIntervalsInput()" class="dw-blk-rec-dist w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />`
+                            : `<input type="text" value="${escapeHtml(recTimeDisp)}" placeholder="2:00" oninput="app.onDeepRunIntervalsInput()" class="dw-blk-rec-time w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />`}
+                        </div>
+                        <div class="space-y-0.5">
+                          <label class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Ritmo suave</label>
+                          <input type="text" value="${escapeHtml(blk.recoveryPace || '')}" placeholder="5:30" oninput="app.onDeepRunIntervalsInput()" class="dw-blk-rec-pace w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                        </div>
+                      </div>
+                    ` : `
+                      <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                        <div class="space-y-0.5">
+                          <label class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Series (nº)</label>
+                          <input type="number" min="1" max="50" value="${blk.reps}" oninput="app.onDeepRunIntervalsInput()" class="dw-blk-reps w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                        </div>
+                        ${blk.mode === 'distance' ? `
+                          <div class="space-y-0.5">
+                            <label class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Dist. (m)</label>
+                            <input type="number" step="50" min="50" value="${blk.distanceM}" oninput="app.onDeepRunIntervalsInput()" class="dw-blk-dist-m w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                          </div>
+                        ` : `
+                          <div class="space-y-0.5">
+                            <label class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Tiempo (m:ss)</label>
+                            <input type="text" value="${escapeHtml(repTimeDisp)}" placeholder="3:00" oninput="app.onDeepRunIntervalsInput()" class="dw-blk-time w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                          </div>
+                        `}
+                        <div class="space-y-0.5">
+                          <label class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Ritmo obj.</label>
+                          <input type="text" value="${escapeHtml(blk.targetPace || '')}" placeholder="4:00" oninput="app.onDeepRunIntervalsInput()" class="dw-blk-pace w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                        </div>
+                        <div class="space-y-0.5">
+                          <label class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Desc. (seg)</label>
+                          <input type="number" step="15" min="0" value="${blk.restSec}" oninput="app.onDeepRunIntervalsInput()" class="dw-blk-rest w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                        </div>
+                      </div>
+                    `)}
+                  </div>
+                `;
+              }).join('');
 
               bodyEl.innerHTML = `
                 ${runTabsHtml}
                 ${sessionSwitcher}
 
-                <!-- Presets rápidos 1 toque -->
+                <!-- Vista Rápida Running: Presets + Tipo de Esfuerzo + Esenciales + RPE -->
                 <div class="p-2.5 rounded-xl subpanel-bg border border-theme/30 space-y-1.5">
                   <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Presets rápidos</span>
                   <div class="flex flex-wrap gap-1.5">
@@ -19100,7 +19583,6 @@
                   </div>
                 </div>
 
-                <!-- Tipo de esfuerzo -->
                 <div class="p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 space-y-1.5">
                   <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Tipo de esfuerzo</span>
                   <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
@@ -19116,62 +19598,21 @@
                   </div>
                 </div>
 
-                <!-- Constructor de Series / Intervalos -->
-                <div class="p-2.5 rounded-xl panel-bg border border-theme/40 space-y-2">
-                  <div class="flex items-center justify-between gap-2">
-                    <div class="min-w-0">
-                      <span class="text-[10.5px] font-mono font-bold uppercase tracking-wider text-theme-main block">Bloque de Series / Intervalos</span>
-                      <span id="dwRunIntervalsPreview" class="text-[10px] font-mono text-stone-500 dark:text-slate-400 block truncate">
-                        ${iv.enabled ? `${escapeHtml(ivSummary)} · Total auto: ${ivCalc.totalKm} km · Est: ${ivCalc.estimatedDurationMin} min` : 'Opcional: estructura repeticiones, descanso y cal/enf'}
-                      </span>
-                    </div>
-                    <button type="button" onclick="app.toggleDeepRunIntervals()" class="px-2.5 py-1 rounded-lg text-[10.5px] font-mono font-bold transition cursor-pointer shrink-0 ${iv.enabled ? 'bg-theme-main text-white' : 'subpanel-bg border border-theme/40 text-theme-main'}">${iv.enabled ? 'Activo ✓' : '+ Activar series'}</button>
+                <div class="grid grid-cols-3 gap-2">
+                  <div class="p-2.5 rounded-xl subpanel-bg border space-y-1">
+                    <label for="deepWorkoutRunKm" class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Distancia (km)</label>
+                    <input id="deepWorkoutRunKm" type="number" step="0.1" min="0" value="${d.km || ''}" placeholder="ej. 10.0" oninput="app.onDeepRunManualKmInput()" class="w-full input-bg border rounded-lg px-2 py-1.5 text-sm font-mono font-bold text-theme-main" />
                   </div>
-                  ${iv.enabled ? `
-                    <div class="space-y-2 pt-2 border-t border-stone-200/60 dark:border-slate-800">
-                      <div class="flex items-center gap-1.5 text-[10.5px] font-mono font-bold">
-                        <span class="text-stone-500 dark:text-slate-400">Medida por serie:</span>
-                        <button type="button" onclick="app.setDeepRunIntervalsMode('distance')" class="px-2 py-0.5 rounded-md border transition cursor-pointer ${iv.mode === 'distance' ? 'bg-theme-main text-white border-theme' : 'subpanel-bg text-stone-500 dark:text-slate-400'}">Distancia (m)</button>
-                        <button type="button" onclick="app.setDeepRunIntervalsMode('time')" class="px-2 py-0.5 rounded-md border transition cursor-pointer ${iv.mode === 'time' ? 'bg-theme-main text-white border-theme' : 'subpanel-bg text-stone-500 dark:text-slate-400'}">Tiempo (min:seg)</button>
-                      </div>
-                      <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-                        <div class="space-y-0.5">
-                          <label for="dwRunIntReps" class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Series (nº)</label>
-                          <input id="dwRunIntReps" type="number" min="1" max="50" value="${iv.reps}" oninput="app.onDeepRunIntervalsInput()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
-                        </div>
-                        ${iv.mode === 'distance' ? `
-                          <div class="space-y-0.5">
-                            <label for="dwRunIntDistM" class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Dist. (m)</label>
-                            <input id="dwRunIntDistM" type="number" step="50" min="50" value="${iv.distanceM}" oninput="app.onDeepRunIntervalsInput()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
-                          </div>
-                        ` : `
-                          <div class="space-y-0.5">
-                            <label for="dwRunIntTimeSec" class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Tiempo (m:ss)</label>
-                            <input id="dwRunIntTimeSec" type="text" value="${escapeHtml(repTimeDisplay)}" placeholder="3:00" oninput="app.onDeepRunIntervalsInput()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
-                          </div>
-                        `}
-                        <div class="space-y-0.5">
-                          <label for="dwRunIntPace" class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Ritmo obj.</label>
-                          <input id="dwRunIntPace" type="text" value="${escapeHtml(iv.targetPace || '')}" placeholder="4:00" oninput="app.onDeepRunIntervalsInput()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
-                        </div>
-                        <div class="space-y-0.5">
-                          <label for="dwRunIntRestSec" class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Desc. (seg)</label>
-                          <input id="dwRunIntRestSec" type="number" step="15" min="0" value="${iv.restSec}" oninput="app.onDeepRunIntervalsInput()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
-                        </div>
-                        <div class="space-y-0.5">
-                          <label for="dwRunIntWarmKm" class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Calent. (km)</label>
-                          <input id="dwRunIntWarmKm" type="number" step="0.5" min="0" value="${iv.warmupKm}" oninput="app.onDeepRunIntervalsInput()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
-                        </div>
-                        <div class="space-y-0.5">
-                          <label for="dwRunIntCoolKm" class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Enfriam. (km)</label>
-                          <input id="dwRunIntCoolKm" type="number" step="0.5" min="0" value="${iv.cooldownKm}" oninput="app.onDeepRunIntervalsInput()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
-                        </div>
-                      </div>
-                    </div>
-                  ` : ''}
+                  <div class="p-2.5 rounded-xl subpanel-bg border space-y-1">
+                    <label for="deepWorkoutRunDur" class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Duración (min)</label>
+                    <input id="deepWorkoutRunDur" type="number" step="0.5" min="0" value="${d.durationMin || ''}" placeholder="ej. 48" oninput="app.updateDeepWorkoutLivePreview()" class="w-full input-bg border rounded-lg px-2 py-1.5 text-sm font-mono font-bold" />
+                  </div>
+                  <div class="p-2.5 rounded-xl bg-theme-soft border border-theme flex flex-col justify-center items-center text-center">
+                    <span class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400">Ritmo Medio</span>
+                    <span id="deepWorkoutPaceVal" class="font-mono font-black text-sm text-theme-main">${paceStr}</span>
+                  </div>
                 </div>
 
-                <!-- Selector rápido RPE 1-10 -->
                 <div class="p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 space-y-1.5">
                   <div class="flex items-center justify-between text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400">
                     <span>Esfuerzo Percibido (RPE 1–10)</span>
@@ -19185,29 +19626,63 @@
                   </div>
                 </div>
 
-                <!-- Totales editables y ritmo -->
-                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  <div class="p-2.5 rounded-xl subpanel-bg border space-y-1">
-                    <label for="deepWorkoutRunKm" class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Distancia (km)</label>
-                    <input id="deepWorkoutRunKm" type="number" step="0.1" min="0" value="${d.km || ''}" placeholder="ej. 10.0" oninput="app.onDeepRunManualKmInput()" class="w-full input-bg border rounded-lg px-2 py-1.5 text-sm font-mono font-bold text-theme-main" />
+                <!-- Botón plegable hacia detalle y constructor multibloque -->
+                <button type="button" id="dwRunToggleDetailBtn" aria-expanded="${runExpanded ? 'true' : 'false'}" onclick="app.toggleDeepRunExpanded()" class="w-full py-2 px-3 rounded-xl subpanel-bg border border-theme/40 hover:border-theme text-theme-main text-xs font-bold flex items-center justify-between gap-2 transition cursor-pointer">
+                  <span>${runExpanded ? '− Ocultar bloques y detalles' : `+ Personalizar / Bloques${iv.enabled ? ` (${iv.blocks.length})` : ''}`}</span>
+                  <span class="font-mono text-[10px] opacity-75">${iv.enabled && ivSummary ? escapeHtml(ivSummary) : 'Series mixtas, BPM y notas'}</span>
+                </button>
+
+                ${runExpanded ? `
+                  <div id="dwRunDetailSection" class="space-y-2.5 pt-1 border-t border-stone-200/70 dark:border-slate-800">
+                    <!-- Constructor Multibloque Adaptativo -->
+                    <div class="p-2.5 rounded-xl panel-bg border border-theme/40 space-y-2.5">
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                          <span class="text-[10.5px] font-mono font-bold uppercase tracking-wider text-theme-main block">Constructor Multibloque</span>
+                          <span id="dwRunIntervalsPreview" class="text-[10px] font-mono text-stone-500 dark:text-slate-400 block truncate">
+                            ${iv.enabled ? `${escapeHtml(ivSummary)} · Total auto: ${ivCalc.totalKm} km · Est: ${ivCalc.estimatedDurationMin} min` : 'Combina calentamiento, bloques mixtos (series/tempo/fartlek) y enfriamiento'}
+                          </span>
+                        </div>
+                        <button type="button" onclick="app.toggleDeepRunIntervals()" class="px-2.5 py-1 rounded-lg text-[10.5px] font-mono font-bold transition cursor-pointer shrink-0 ${iv.enabled ? 'bg-theme-main text-white' : 'subpanel-bg border border-theme/40 text-theme-main'}">${iv.enabled ? 'Activo ✓' : '+ Activar bloques'}</button>
+                      </div>
+
+                      ${iv.enabled ? `
+                        <div class="space-y-2 pt-2 border-t border-stone-200/60 dark:border-slate-800">
+                          <div class="grid grid-cols-2 gap-2">
+                            <div class="space-y-0.5">
+                              <label for="dwRunIntWarmKm" class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Calentamiento (km)</label>
+                              <input id="dwRunIntWarmKm" type="number" step="0.5" min="0" value="${iv.warmupKm}" oninput="app.onDeepRunIntervalsInput()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                            </div>
+                            <div class="space-y-0.5">
+                              <label for="dwRunIntCoolKm" class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Enfriamiento (km)</label>
+                              <input id="dwRunIntCoolKm" type="number" step="0.5" min="0" value="${iv.cooldownKm}" oninput="app.onDeepRunIntervalsInput()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                            </div>
+                          </div>
+
+                          <div id="dwRunBlocksList" class="space-y-2">
+                            ${blocksHtml}
+                          </div>
+
+                          <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1">
+                            <span class="text-[9.5px] font-mono text-stone-400">Puedes mezclar bloques de series, tempo o fartlek</span>
+                            <button type="button" onclick="app.addDeepRunBlock()" class="px-2.5 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main text-[11px] font-bold cursor-pointer">+ Añadir bloque</button>
+                          </div>
+                        </div>
+                      ` : ''}
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <div class="p-2.5 rounded-xl subpanel-bg border space-y-1">
+                        <label for="deepWorkoutRunBpm" class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Pulso Medio (BPM)</label>
+                        <input id="deepWorkoutRunBpm" type="number" step="1" min="40" max="230" value="${d.avgBpm || ''}" placeholder="ej. 152" oninput="app.updateDeepWorkoutLivePreview()" class="w-full input-bg border rounded-lg px-2 py-1.5 text-xs font-mono font-bold text-theme-accent" />
+                      </div>
+                      <div class="sm:col-span-2 p-2.5 rounded-xl subpanel-bg border space-y-1">
+                        <label for="deepWorkoutNotesInput" class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Notas de carrera (opcional)</label>
+                        <input id="deepWorkoutNotesInput" type="text" value="${escapeHtml(d.notes)}" placeholder="Terreno, parciales, sensaciones..." class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs outline-none" />
+                      </div>
+                    </div>
                   </div>
-                  <div class="p-2.5 rounded-xl subpanel-bg border space-y-1">
-                    <label for="deepWorkoutRunDur" class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Duración (min)</label>
-                    <input id="deepWorkoutRunDur" type="number" step="0.5" min="0" value="${d.durationMin || ''}" placeholder="ej. 48" oninput="app.updateDeepWorkoutLivePreview()" class="w-full input-bg border rounded-lg px-2 py-1.5 text-sm font-mono font-bold" />
-                  </div>
-                  <div class="p-2.5 rounded-xl subpanel-bg border space-y-1">
-                    <label for="deepWorkoutRunBpm" class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Pulso Medio (BPM)</label>
-                    <input id="deepWorkoutRunBpm" type="number" step="1" min="40" max="230" value="${d.avgBpm || ''}" placeholder="ej. 152" oninput="app.updateDeepWorkoutLivePreview()" class="w-full input-bg border rounded-lg px-2 py-1.5 text-sm font-mono font-bold text-theme-accent" />
-                  </div>
-                  <div class="p-2.5 rounded-xl bg-theme-soft border border-theme flex flex-col justify-center items-center text-center">
-                    <span class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400">Ritmo Medio</span>
-                    <span id="deepWorkoutPaceVal" class="font-mono font-black text-sm text-theme-main">${paceStr}</span>
-                  </div>
-                </div>
-                <div class="space-y-1">
-                  <label for="deepWorkoutNotesInput" class="text-[11px] font-mono font-bold text-stone-500 dark:text-slate-400">Notas de carrera (opcional)</label>
-                  <input id="deepWorkoutNotesInput" type="text" value="${escapeHtml(d.notes)}" placeholder="Terreno, parciales, sensaciones..." class="w-full input-bg border rounded-xl px-3 py-1.5 text-xs outline-none" />
-                </div>
+                ` : ''}
               `;
             }
           }
@@ -19747,6 +20222,9 @@
               _lastDesktopViewport = isNowDesktop;
               try { window.GridEngine.applyGridLayout(); } catch (_) {}
             }
+          }
+          if (typeof app !== 'undefined' && typeof app.syncDesktopDockClearance === 'function') {
+            app.syncDesktopDockClearance();
           }
         }, 100);
       });

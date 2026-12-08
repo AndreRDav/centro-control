@@ -147,27 +147,43 @@
           label: 'Series pista 6×600m',
           effortType: 'intervals',
           rpe: 8,
-          intervals: { enabled: true, reps: 6, mode: 'distance', distanceM: 600, repTimeSec: 180, targetPace: '3:55', restSec: 90, warmupKm: 2, cooldownKm: 1.5, manualKmOverride: false }
+          structured: true,
+          intervals: {
+            enabled: true, warmupKm: 2, cooldownKm: 1.5, manualKmOverride: false,
+            reps: 6, mode: 'distance', distanceM: 600, repTimeSec: 180, targetPace: '3:55', restSec: 90,
+            blocks: [{ id: 'blk_1', kind: 'intervals', reps: 6, mode: 'distance', distanceM: 600, repTimeSec: 180, targetPace: '3:55', restSec: 90 }]
+          }
         },
         {
           id: 'run_preset_5x1k',
           label: 'Series 5×1km',
           effortType: 'intervals',
           rpe: 8,
-          intervals: { enabled: true, reps: 5, mode: 'distance', distanceM: 1000, repTimeSec: 250, targetPace: '4:10', restSec: 120, warmupKm: 2, cooldownKm: 1.5, manualKmOverride: false }
+          structured: true,
+          intervals: {
+            enabled: true, warmupKm: 2, cooldownKm: 1.5, manualKmOverride: false,
+            reps: 5, mode: 'distance', distanceM: 1000, repTimeSec: 250, targetPace: '4:10', restSec: 120,
+            blocks: [{ id: 'blk_1', kind: 'intervals', reps: 5, mode: 'distance', distanceM: 1000, repTimeSec: 250, targetPace: '4:10', restSec: 120 }]
+          }
         },
         {
           id: 'run_preset_tempo25',
           label: "Tempo 25'",
           effortType: 'tempo',
           rpe: 7,
-          intervals: { enabled: true, reps: 1, mode: 'time', distanceM: 0, repTimeSec: 1500, targetPace: '4:30', restSec: 0, warmupKm: 1.5, cooldownKm: 1, manualKmOverride: false }
+          structured: true,
+          intervals: {
+            enabled: true, warmupKm: 1.5, cooldownKm: 1, manualKmOverride: false,
+            reps: 1, mode: 'time', distanceM: 5000, repTimeSec: 1500, targetPace: '4:30', restSec: 0,
+            blocks: [{ id: 'blk_1', kind: 'steady', reps: 1, mode: 'time', distanceM: 5000, repTimeSec: 1500, targetPace: '4:30', restSec: 0 }]
+          }
         },
         {
           id: 'run_preset_easy6',
           label: 'Rodaje suave 6 km',
           effortType: 'easy',
           rpe: 4,
+          structured: false,
           km: 6,
           durationMin: 34,
           intervals: { enabled: false }
@@ -1326,32 +1342,102 @@
         return result;
       }
 
-      function normalizeRunIntervals(raw) {
-        if (!raw || typeof raw !== 'object') {
+      function createDefaultRunBlockForEffort(effortType = 'intervals', idx = 1) {
+        const key = String(effortType || 'intervals').toLowerCase();
+        const id = `blk_${idx}_${Math.random().toString(36).slice(2, 5)}`;
+        if (key === 'fartlek') {
           return {
-            enabled: false,
-            reps: 6,
-            mode: 'distance',
-            distanceM: 600,
-            repTimeSec: 180,
-            targetPace: '4:00',
-            restSec: 90,
-            warmupKm: 2,
-            cooldownKm: 1.5,
-            manualKmOverride: false
+            id, kind: 'fartlek', reps: 6, mode: 'time', distanceM: 400, repTimeSec: 120, targetPace: '4:05',
+            restSec: 0, recoveryMode: 'time', recoveryTimeSec: 120, recoveryDistanceM: 300, recoveryPace: '5:30', label: ''
+          };
+        }
+        if (key === 'tempo' || key === 'long' || key === 'base' || key === 'easy' || key === 'race') {
+          const distMap = { tempo: 5000, long: 14000, base: 8000, easy: 6000, race: 10000 };
+          const paceMap = { tempo: '4:30', long: '5:05', base: '5:00', easy: '5:40', race: '4:15' };
+          return {
+            id, kind: 'steady', reps: 1, mode: key === 'tempo' ? 'time' : 'distance',
+            distanceM: distMap[key] || 6000, repTimeSec: key === 'tempo' ? 1200 : 1800,
+            targetPace: paceMap[key] || '4:45', restSec: 0,
+            recoveryMode: 'time', recoveryTimeSec: 0, recoveryDistanceM: 0, recoveryPace: '', label: ''
           };
         }
         return {
+          id, kind: 'intervals', reps: 6, mode: 'distance', distanceM: 600, repTimeSec: 180,
+          targetPace: '4:00', restSec: 90,
+          recoveryMode: 'time', recoveryTimeSec: 0, recoveryDistanceM: 0, recoveryPace: '', label: ''
+        };
+      }
+
+      function normalizeRunBlock(rawBlk, fallbackEffort = 'intervals', idx = 1) {
+        const def = createDefaultRunBlockForEffort(fallbackEffort, idx);
+        if (!rawBlk || typeof rawBlk !== 'object') return def;
+        const kind = (rawBlk.kind === 'steady' || rawBlk.kind === 'fartlek' || rawBlk.kind === 'intervals')
+          ? rawBlk.kind
+          : def.kind;
+        const reps = kind === 'steady'
+          ? Math.max(1, Math.min(20, parseInt(rawBlk.reps, 10) || 1))
+          : Math.max(1, Math.min(50, parseInt(rawBlk.reps, 10) || def.reps));
+        return {
+          id: String(rawBlk.id || def.id),
+          kind,
+          reps,
+          mode: rawBlk.mode === 'time' ? 'time' : 'distance',
+          distanceM: rawBlk.distanceM !== undefined ? Math.max(0, Math.round(Number(rawBlk.distanceM) || 0)) : def.distanceM,
+          repTimeSec: rawBlk.repTimeSec !== undefined ? Math.max(0, Math.round(Number(rawBlk.repTimeSec) || 0)) : def.repTimeSec,
+          targetPace: String(rawBlk.targetPace !== undefined ? rawBlk.targetPace : def.targetPace).trim(),
+          restSec: rawBlk.restSec !== undefined ? Math.max(0, Math.round(Number(rawBlk.restSec) || 0)) : (kind === 'steady' ? 0 : def.restSec),
+          recoveryMode: rawBlk.recoveryMode === 'distance' ? 'distance' : 'time',
+          recoveryTimeSec: rawBlk.recoveryTimeSec !== undefined ? Math.max(0, Math.round(Number(rawBlk.recoveryTimeSec) || 0)) : def.recoveryTimeSec,
+          recoveryDistanceM: rawBlk.recoveryDistanceM !== undefined ? Math.max(0, Math.round(Number(rawBlk.recoveryDistanceM) || 0)) : def.recoveryDistanceM,
+          recoveryPace: String(rawBlk.recoveryPace !== undefined ? rawBlk.recoveryPace : def.recoveryPace).trim(),
+          label: String(rawBlk.label || '').trim()
+        };
+      }
+
+      function normalizeRunIntervals(raw, effortType = 'intervals') {
+        const fallbackEff = effortType || 'intervals';
+        if (!raw || typeof raw !== 'object') {
+          const b0 = createDefaultRunBlockForEffort(fallbackEff, 1);
+          return {
+            enabled: false,
+            warmupKm: fallbackEff === 'easy' || fallbackEff === 'base' ? 0 : 2,
+            cooldownKm: fallbackEff === 'easy' || fallbackEff === 'base' ? 0 : 1.5,
+            manualKmOverride: false,
+            blocks: [b0],
+            reps: b0.reps,
+            mode: b0.mode,
+            distanceM: b0.distanceM,
+            repTimeSec: b0.repTimeSec,
+            targetPace: b0.targetPace,
+            restSec: b0.restSec
+          };
+        }
+        const rawBlocks = (Array.isArray(raw.blocks) && raw.blocks.length > 0)
+          ? raw.blocks
+          : [{
+              id: 'blk_1',
+              kind: (fallbackEff === 'tempo' || fallbackEff === 'long') && (Number(raw.reps) || 1) === 1 ? 'steady' : (fallbackEff === 'fartlek' ? 'fartlek' : 'intervals'),
+              reps: raw.reps !== undefined ? raw.reps : 6,
+              mode: raw.mode === 'time' ? 'time' : 'distance',
+              distanceM: raw.distanceM !== undefined ? raw.distanceM : 600,
+              repTimeSec: raw.repTimeSec !== undefined ? raw.repTimeSec : 180,
+              targetPace: raw.targetPace !== undefined ? raw.targetPace : '4:00',
+              restSec: raw.restSec !== undefined ? raw.restSec : 90
+            }];
+        const blocks = rawBlocks.map((b, i) => normalizeRunBlock(b, fallbackEff, i + 1));
+        const first = blocks[0];
+        return {
           enabled: Boolean(raw.enabled),
-          reps: Math.max(1, Math.min(50, parseInt(raw.reps, 10) || 6)),
-          mode: raw.mode === 'time' ? 'time' : 'distance',
-          distanceM: Math.max(0, Math.round(Number(raw.distanceM) || 0)),
-          repTimeSec: Math.max(0, Math.round(Number(raw.repTimeSec) || 0)),
-          targetPace: String(raw.targetPace || '').trim(),
-          restSec: Math.max(0, Math.round(Number(raw.restSec) || 0)),
-          warmupKm: Math.max(0, Number(raw.warmupKm) || 0),
-          cooldownKm: Math.max(0, Number(raw.cooldownKm) || 0),
-          manualKmOverride: Boolean(raw.manualKmOverride)
+          warmupKm: (raw.warmupKm !== undefined && raw.warmupKm !== null) ? Math.max(0, Number(raw.warmupKm) || 0) : 2,
+          cooldownKm: (raw.cooldownKm !== undefined && raw.cooldownKm !== null) ? Math.max(0, Number(raw.cooldownKm) || 0) : 1.5,
+          manualKmOverride: Boolean(raw.manualKmOverride),
+          blocks,
+          reps: first.reps,
+          mode: first.mode,
+          distanceM: first.distanceM,
+          repTimeSec: first.repTimeSec,
+          targetPace: first.targetPace,
+          restSec: first.restSec
         };
       }
 
@@ -1381,7 +1467,7 @@
           base.rpe = null;
         }
         if (base.intervals && typeof base.intervals === 'object') {
-          base.intervals = normalizeRunIntervals(base.intervals);
+          base.intervals = normalizeRunIntervals(base.intervals, base.effortType || 'intervals');
         }
         return base;
       }
@@ -5058,6 +5144,8 @@ let lastLocalEditAt = 0;
       window.RUNNING_EFFORT_TYPES = RUNNING_EFFORT_TYPES;
       window.RUNNING_EFFORT_MAP = RUNNING_EFFORT_MAP;
       window.RUNNING_PRESETS = RUNNING_PRESETS;
+      window.createDefaultRunBlockForEffort = createDefaultRunBlockForEffort;
+      window.normalizeRunBlock = normalizeRunBlock;
       window.normalizeRunIntervals = normalizeRunIntervals;
       window.normalizeRunSession = normalizeRunSession;
       window.stripCategoryEmoji = stripCategoryEmoji;

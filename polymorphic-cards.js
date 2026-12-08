@@ -103,6 +103,13 @@ const PolymorphicCards = (function() {
         }
       }
 
+      if (cardId === 'todayFocusContainer' && typeof app !== 'undefined' && typeof app.syncTodayFocusCompactButton === 'function') {
+        app.syncTodayFocusCompactButton();
+      }
+      if (typeof app !== 'undefined' && typeof app.syncDesktopDockClearance === 'function') {
+        app.syncDesktopDockClearance();
+      }
+
       return isCompact;
     },
 

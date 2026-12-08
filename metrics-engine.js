@@ -1283,70 +1283,148 @@
 
       function calculateRunIntervalsMetrics(intervals) {
         if (!intervals || typeof intervals !== 'object' || !intervals.enabled) {
-          return { enabled: false, workKm: 0, totalKm: 0, estimatedDurationMin: 0, avgPaceStr: '—', workDurationMin: 0 };
+          return { enabled: false, workKm: 0, totalKm: 0, estimatedDurationMin: 0, avgPaceStr: '—', workDurationMin: 0, blockCount: 0 };
         }
-        const reps = Math.max(1, Math.min(50, parseInt(intervals.reps, 10) || 1));
-        const mode = intervals.mode === 'time' ? 'time' : 'distance';
-        const distanceM = Math.max(0, Number(intervals.distanceM) || 0);
-        const repTimeSec = Math.max(0, Number(intervals.repTimeSec) || 0);
-        const paceSec = parsePaceToSecPerKm(intervals.targetPace);
-        const restSec = Math.max(0, Number(intervals.restSec) || 0);
         const warmupKm = Math.max(0, Number(intervals.warmupKm) || 0);
         const cooldownKm = Math.max(0, Number(intervals.cooldownKm) || 0);
+        const blocks = (Array.isArray(intervals.blocks) && intervals.blocks.length > 0)
+          ? intervals.blocks
+          : [{
+              kind: 'intervals',
+              reps: intervals.reps,
+              mode: intervals.mode,
+              distanceM: intervals.distanceM,
+              repTimeSec: intervals.repTimeSec,
+              targetPace: intervals.targetPace,
+              restSec: intervals.restSec
+            }];
 
-        let workKm = 0;
-        let workMin = 0;
-        if (mode === 'time') {
-          workMin = (reps * repTimeSec) / 60;
-          workKm = paceSec > 0 ? (reps * repTimeSec) / paceSec : 0;
-        } else {
-          workKm = (reps * distanceM) / 1000;
-          if (paceSec > 0) {
-            workMin = (workKm * paceSec) / 60;
-          } else if (repTimeSec > 0) {
-            workMin = (reps * repTimeSec) / 60;
+        let sumWorkKm = 0;
+        let sumWorkMin = 0;
+        let sumRestMin = 0;
+        let weightedPaceAcc = 0;
+        let weightedPaceDiv = 0;
+
+        blocks.forEach((b) => {
+          if (!b || typeof b !== 'object') return;
+          const kind = (b.kind === 'steady' || b.kind === 'fartlek' || b.kind === 'intervals') ? b.kind : 'intervals';
+          const reps = kind === 'steady'
+            ? Math.max(1, Math.min(20, parseInt(b.reps, 10) || 1))
+            : Math.max(1, Math.min(50, parseInt(b.reps, 10) || 1));
+          const mode = b.mode === 'time' ? 'time' : 'distance';
+          const distanceM = Math.max(0, Number(b.distanceM) || 0);
+          const repTimeSec = Math.max(0, Number(b.repTimeSec) || 0);
+          const paceSec = parsePaceToSecPerKm(b.targetPace);
+          const restSec = Math.max(0, Number(b.restSec) || 0);
+
+          let bKm = 0;
+          let bMin = 0;
+          if (mode === 'time') {
+            bMin = (reps * repTimeSec) / 60;
+            bKm = paceSec > 0 ? (reps * repTimeSec) / paceSec : 0;
+          } else {
+            bKm = (reps * distanceM) / 1000;
+            if (paceSec > 0) bMin = (bKm * paceSec) / 60;
+            else if (repTimeSec > 0) bMin = (reps * repTimeSec) / 60;
           }
-        }
 
-        const totalKm = Number((warmupKm + workKm + cooldownKm).toFixed(2));
-        const easyPaceSec = paceSec > 0 ? (paceSec + 60) : 345;
+          if (kind === 'fartlek') {
+            const recMode = b.recoveryMode === 'distance' ? 'distance' : 'time';
+            const recDistM = Math.max(0, Number(b.recoveryDistanceM) || 0);
+            const recTimeSec = Math.max(0, Number(b.recoveryTimeSec) || 0);
+            const recPaceSec = parsePaceToSecPerKm(b.recoveryPace) || (paceSec > 0 ? paceSec + 75 : 345);
+            let recKm = 0;
+            let recMin = 0;
+            if (recMode === 'distance' && recDistM > 0) {
+              recKm = (reps * recDistM) / 1000;
+              recMin = (recKm * recPaceSec) / 60;
+            } else if (recTimeSec > 0) {
+              recMin = (reps * recTimeSec) / 60;
+              recKm = recPaceSec > 0 ? (reps * recTimeSec) / recPaceSec : 0;
+            }
+            bKm += recKm;
+            bMin += recMin;
+          } else if (kind === 'intervals' && reps > 1 && restSec > 0) {
+            sumRestMin += ((reps - 1) * restSec) / 60;
+          } else if (kind === 'steady' && reps > 1 && restSec > 0) {
+            sumRestMin += ((reps - 1) * restSec) / 60;
+          }
+
+          sumWorkKm += bKm;
+          sumWorkMin += bMin;
+          if (paceSec > 0 && (bKm > 0 || bMin > 0)) {
+            const wFactor = Math.max(0.1, bMin || bKm);
+            weightedPaceAcc += paceSec * wFactor;
+            weightedPaceDiv += wFactor;
+          }
+        });
+
+        const baseFastPace = weightedPaceDiv > 0 ? Math.round(weightedPaceAcc / weightedPaceDiv) : 0;
+        const totalKm = Number((warmupKm + sumWorkKm + cooldownKm).toFixed(2));
+        const easyPaceSec = baseFastPace > 0 ? (baseFastPace + 60) : 345;
         const warmCoolMin = ((warmupKm + cooldownKm) * easyPaceSec) / 60;
-        const restMin = (Math.max(0, reps - 1) * restSec) / 60;
-        const estimatedDurationMin = Number((workMin + warmCoolMin + restMin).toFixed(1));
+        const estimatedDurationMin = Number((sumWorkMin + warmCoolMin + sumRestMin).toFixed(1));
         const avgPaceSec = (totalKm > 0 && estimatedDurationMin > 0) ? Math.round((estimatedDurationMin * 60) / totalKm) : 0;
 
         return {
           enabled: true,
-          reps,
-          mode,
-          workKm: Number(workKm.toFixed(2)),
-          workDurationMin: Number(workMin.toFixed(1)),
+          blockCount: blocks.length,
+          reps: blocks[0] ? (parseInt(blocks[0].reps, 10) || 1) : 1,
+          mode: blocks[0] && blocks[0].mode === 'time' ? 'time' : 'distance',
+          workKm: Number(sumWorkKm.toFixed(2)),
+          workDurationMin: Number(sumWorkMin.toFixed(1)),
           totalKm,
           estimatedDurationMin,
           avgPaceStr: formatSecPerKmPace(avgPaceSec)
         };
       }
 
+      function formatRunBlockPart(mode, distanceM, repTimeSec) {
+        if (mode === 'time') {
+          const sec = Math.max(0, Math.round(Number(repTimeSec) || 0));
+          if (sec >= 60 && sec % 60 === 0) return `${sec / 60}'`;
+          if (sec >= 60) return `${Math.floor(sec / 60)}'${String(sec % 60).padStart(2, '0')}"`;
+          return `${sec}"`;
+        }
+        const dist = Math.max(0, Math.round(Number(distanceM) || 0));
+        return (dist >= 1000 && dist % 100 === 0)
+          ? `${dist % 1000 === 0 ? dist / 1000 : (dist / 1000).toFixed(1)}km`
+          : `${dist}m`;
+      }
+
       function formatRunIntervalsSummary(intervals) {
         if (!intervals || typeof intervals !== 'object' || !intervals.enabled) return '';
-        const reps = Math.max(1, parseInt(intervals.reps, 10) || 1);
-        let repPart = '';
-        if (intervals.mode === 'time') {
-          const sec = Math.max(0, Math.round(Number(intervals.repTimeSec) || 0));
-          if (sec >= 60 && sec % 60 === 0) repPart = `${sec / 60}'`;
-          else if (sec >= 60) repPart = `${Math.floor(sec / 60)}'${String(sec % 60).padStart(2, '0')}"`;
-          else repPart = `${sec}"`;
-        } else {
-          const dist = Math.max(0, Math.round(Number(intervals.distanceM) || 0));
-          repPart = (dist >= 1000 && dist % 100 === 0)
-            ? `${dist % 1000 === 0 ? dist / 1000 : (dist / 1000).toFixed(1)}km`
-            : `${dist}m`;
-        }
-        const rest = Math.max(0, Math.round(Number(intervals.restSec) || 0));
-        const restPart = rest > 0
-          ? (rest >= 60 && rest % 60 === 0 ? ` · rec ${rest / 60}'` : ` · rec ${rest}"`)
-          : '';
-        return `${reps}×${repPart}${restPart}`;
+        const blocks = (Array.isArray(intervals.blocks) && intervals.blocks.length > 0)
+          ? intervals.blocks
+          : [{
+              kind: 'intervals',
+              reps: intervals.reps,
+              mode: intervals.mode,
+              distanceM: intervals.distanceM,
+              repTimeSec: intervals.repTimeSec,
+              restSec: intervals.restSec
+            }];
+
+        const parts = blocks.map((b) => {
+          if (!b || typeof b !== 'object') return '';
+          const kind = (b.kind === 'steady' || b.kind === 'fartlek' || b.kind === 'intervals') ? b.kind : 'intervals';
+          const reps = Math.max(1, parseInt(b.reps, 10) || 1);
+          const repPart = formatRunBlockPart(b.mode === 'time' ? 'time' : 'distance', b.distanceM, b.repTimeSec);
+          if (kind === 'steady') {
+            return reps > 1 ? `${reps}×${repPart}` : `${repPart}`;
+          }
+          if (kind === 'fartlek') {
+            const recPart = formatRunBlockPart(b.recoveryMode === 'distance' ? 'distance' : 'time', b.recoveryDistanceM, b.recoveryTimeSec);
+            return `${reps}×(${repPart}+${recPart})`;
+          }
+          const rest = Math.max(0, Math.round(Number(b.restSec) || 0));
+          const restPart = (blocks.length === 1 && rest > 0)
+            ? (rest >= 60 && rest % 60 === 0 ? ` · rec ${rest / 60}'` : ` · rec ${rest}"`)
+            : '';
+          return `${reps}×${repPart}${restPart}`;
+        }).filter(Boolean);
+
+        return parts.join(' + ');
       }
 
       function resolveRunEffortType(sess) {

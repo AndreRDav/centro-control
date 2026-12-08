@@ -872,8 +872,10 @@ var GridEngine = {
               }
             });
           }
-          if (window.app && typeof window.app.syncHabitsCompoundLayout === 'function') {
-            window.app.syncHabitsCompoundLayout();
+          if (window.app) {
+            if (typeof window.app.syncHabitsCompoundLayout === 'function') window.app.syncHabitsCompoundLayout();
+            if (typeof window.app.syncTodayFocusCompactButton === 'function') window.app.syncTodayFocusCompactButton();
+            if (typeof window.app.syncDesktopDockClearance === 'function') window.app.syncDesktopDockClearance();
           }
           } finally {
             setTimeout(() => { this._isApplyingGridLayout = false; }, 0);
@@ -2554,6 +2556,7 @@ var GridEngine = {
               if (typeof window.renderDailyHabits === 'function') window.renderDailyHabits();
               else if (typeof app !== 'undefined' && typeof app.renderDailyHabits === 'function') app.renderDailyHabits();
               if (typeof app !== 'undefined' && typeof app.updateTodayDensityTier === 'function') app.updateTodayDensityTier();
+              if (typeof app !== 'undefined' && typeof app.syncTodayFocusCompactButton === 'function') app.syncTodayFocusCompactButton();
             }
             const isEdit = (typeof this.isBoardEditMode === 'function') ? this.isBoardEditMode() : false;
             const ws = window.WorkspacesManager ? window.WorkspacesManager.getActiveWorkspace() : null;
