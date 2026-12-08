@@ -1,6 +1,6 @@
 // Service Worker para Centro de Control PWA
 // Gestiona el ciclo de vida, caché offline y notificación de actualizaciones instantáneas
-const CACHE_NAME = 'centro-control-v3.0.0-rc.1-6fb7e746';
+const CACHE_NAME = 'centro-control-v3.0.0-rc.1-9b108ee6';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -22,8 +22,8 @@ const ASSETS_TO_CACHE = [
   // __VITE_COMPILED_ASSETS__
   './assets/apple-touch-icon-b25xu-DT.png',
   './assets/icon-192-Bovvj0sF.png',
-  './assets/index-Bog6oRI1.css',
-  './assets/index-DsU_LV9D.js',
+  './assets/index-BEU7bCvb.js',
+  './assets/index-DDuyzsqL.css',
   './assets/jetbrains-mono-cyrillic-400-normal-BEIGL1Tu.woff2',
   './assets/jetbrains-mono-cyrillic-400-normal-ugxPyKxw.woff',
   './assets/jetbrains-mono-cyrillic-500-normal-DJqRU3vO.woff',
@@ -173,13 +173,13 @@ const ASSETS_TO_CACHE = [
   './assets/plus-jakarta-sans-vietnamese-700-normal-CV6qDkkj.woff2',
   './assets/plus-jakarta-sans-vietnamese-800-normal-BkoGl_sr.woff',
   './assets/plus-jakarta-sans-vietnamese-800-normal-CxbopLd3.woff2',
-  './assets/web-cPDguzGr.js',
-  './assets/web-Cr0nPXUn.js',
-  './assets/web-D0CAsz4S.js',
-  './assets/web-DgQnNWNx.js',
-  './assets/web-DUdE7zep.js',
-  './assets/web-DXaIJ-r5.js',
-  './assets/web-mahkemku.js',
+  './assets/web-BBxiOs0x.js',
+  './assets/web-BzrGRDVH.js',
+  './assets/web-C2nIo0N4.js',
+  './assets/web-CFtCI4Hs.js',
+  './assets/web-CrodzGuS.js',
+  './assets/web-DTw638Wx.js',
+  './assets/web-QsO6R-Lh.js',
   // __END_VITE_COMPILED_ASSETS__
 ];
 
@@ -189,7 +189,7 @@ self.addEventListener('install', (event) => {
       return cache.addAll(ASSETS_TO_CACHE).catch((err) => {
         console.warn('Algunos recursos externos no pudieron ser pre-cacheados:', err);
       });
-    })
+    }).then(() => self.skipWaiting())
   );
   self.skipWaiting();
 });
@@ -205,7 +205,15 @@ self.addEventListener('activate', (event) => {
           }
         })
       );
-    }).then(() => self.clients.claim())
+    }).then(() => self.clients.claim()).then(() => {
+      return self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientsList) => {
+        clientsList.forEach((client) => {
+          try {
+            client.postMessage({ type: 'SW_ACTIVATED', cacheName: CACHE_NAME });
+          } catch (_) {}
+        });
+      });
+    })
   );
 });
 
@@ -213,6 +221,12 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
+  // Nunca servir sw.js desde caché para garantizar detección instantánea de actualizaciones
+  if (url.origin === location.origin && url.pathname.endsWith('/sw.js')) {
+    return;
+  }
 
   // Si es la página principal HTML o navegación
   if (req.mode === 'navigate' || req.headers.get('accept')?.includes('text/html')) {
@@ -231,7 +245,6 @@ self.addEventListener('fetch', (event) => {
   }
 
   // Activos compilados por Vite con hash inmutable (CSS, fuentes locales .woff2, entry JS): Cache First
-  const url = new URL(req.url);
   if (url.origin === location.origin && url.pathname.includes('/assets/')) {
     event.respondWith(
       caches.match(req).then((cachedRes) => {
@@ -279,7 +292,7 @@ self.addEventListener('fetch', (event) => {
 
 // Escuchar mensaje para forzar recarga si la pestaña lo solicita
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.action === 'skipWaiting') {
+  if (event.data && (event.data.action === 'skipWaiting' || event.data.type === 'SKIP_WAITING')) {
     self.skipWaiting();
   }
 });

@@ -196,16 +196,16 @@
         const gymGoal = Math.max(1, g.gymSessions || 4);
         const gymPct = (gymReal / gymGoal) * 100;
 
-        // 2. Running (Suma de s1, s2, s3... km)
+        // 2. Running (Suma de s1, s2, s3... km, soportando series calculadas)
         const runKmReal = w.days.reduce((acc, d) => {
-          if (d.run.sessions <= 0) return acc;
+          if (!d.run || d.run.sessions <= 0) return acc;
           let dayKm = 0;
           if (d.run.sessions === 1) {
-            dayKm = Number(d.run.s1?.km) || Number(d.run.km) || 0;
+            dayKm = getRunSessionEffectiveKm(d.run.s1) || Number(d.run.km) || 0;
           } else {
             for (let sIdx = 1; sIdx <= d.run.sessions; sIdx++) {
               const sess = d.run[`s${sIdx}`];
-              dayKm += Number(sess?.km) || 0;
+              dayKm += getRunSessionEffectiveKm(sess);
             }
           }
           return acc + dayKm;
@@ -523,10 +523,10 @@
           return `
             <div class="matrix-progress-cell text-center px-1 py-0.5 rounded-lg bg-theme-accent-soft border border-theme-accent/60 max-w-full" title="Récord (${Math.round(pct)}%)">
               <div class="font-black font-mono text-[10.5px] text-theme-accent leading-tight truncate flex items-center justify-center gap-0.5">
-                <svg class="w-2.5 h-2.5 fill-current shrink-0" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-                <span class="truncate">${realStr}</span>
+                <svg class="matrix-progress-icon w-2.5 h-2.5 fill-current shrink-0" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                <span class="matrix-progress-val truncate">${realStr}</span>
               </div>
-              <div class="text-[8px] text-theme-accent font-mono font-bold leading-tight truncate">${Math.round(pct)}%${streakPart}</div>
+              <div class="matrix-progress-sub text-[8px] text-theme-accent font-mono font-bold leading-tight truncate">${Math.round(pct)}%${streakPart}</div>
             </div>
           `;
         }
@@ -534,17 +534,17 @@
           return `
             <div class="matrix-progress-cell text-center px-1 py-0.5 rounded-lg bg-theme-soft border border-theme max-w-full" title="Meta alcanzada (${Math.round(pct)}%)">
               <div class="font-black font-mono text-[10.5px] text-theme-main leading-tight truncate flex items-center justify-center gap-0.5">
-                <svg class="w-2.5 h-2.5 fill-none stroke-current stroke-3 shrink-0" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
-                <span class="truncate">${realStr}</span>
+                <svg class="matrix-progress-icon w-2.5 h-2.5 fill-none stroke-current stroke-3 shrink-0" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                <span class="matrix-progress-val truncate">${realStr}</span>
               </div>
-              <div class="text-[8px] text-theme-main font-mono font-bold leading-tight truncate">${Math.round(pct)}%${streakPart}</div>
+              <div class="matrix-progress-sub text-[8px] text-theme-main font-mono font-bold leading-tight truncate">${Math.round(pct)}%${streakPart}</div>
             </div>
           `;
         }
         return `
           <div class="matrix-progress-cell text-center px-1 py-0.5 max-w-full">
-            <div class="font-extrabold font-mono text-[10.5px] text-theme-main leading-tight truncate">${realStr}</div>
-            <div class="text-[8px] text-stone-500 dark:text-slate-400 font-mono font-medium leading-tight truncate">${Math.round(pct)}%${streakPart}</div>
+            <div class="matrix-progress-val font-extrabold font-mono text-[10.5px] text-theme-main leading-tight truncate">${realStr}</div>
+            <div class="matrix-progress-sub text-[8px] text-stone-500 dark:text-slate-400 font-mono font-medium leading-tight truncate">${Math.round(pct)}%${streakPart}</div>
           </div>
         `;
       }
@@ -1244,9 +1244,300 @@
         };
       }
 
+      // =========================================================================
+      // MOTOR DE RUNNING: INTERVALOS/SERIES, ESFUERZOS Y PERFIL FISIOLÓGICO
+      // =========================================================================
+      const _FALLBACK_RUNNING_EFFORT_TYPES = [
+        { key: 'easy', label: 'Suave / Regenerativo', shortLabel: 'Suave', zone: 'aerobic', legacyType: 'Recuperación' },
+        { key: 'base', label: 'Aeróbico / Base', shortLabel: 'Base', zone: 'aerobic', legacyType: 'Rodaje' },
+        { key: 'long', label: 'Tirada larga', shortLabel: 'Tirada', zone: 'aerobic', legacyType: 'Tirada Larga' },
+        { key: 'tempo', label: 'Tempo / Umbral', shortLabel: 'Tempo', zone: 'quality', legacyType: 'Tempo' },
+        { key: 'fartlek', label: 'Fartlek / Cambios', shortLabel: 'Fartlek', zone: 'quality', legacyType: 'Fartlek' },
+        { key: 'intervals', label: 'Series / Intervalos', shortLabel: 'Series', zone: 'quality', legacyType: 'Series' },
+        { key: 'race', label: 'Competición / Cross', shortLabel: 'Competición', zone: 'quality', legacyType: 'Cross' }
+      ];
+
+      function parsePaceToSecPerKm(rawPace) {
+        if (rawPace === null || rawPace === undefined) return 0;
+        const clean = String(rawPace).trim().replace(/,/g, '.').replace(/\s*(min\/km|\/km)$/i, '');
+        if (!clean) return 0;
+        if (clean.includes(':')) {
+          const parts = clean.split(':');
+          const mins = parseInt(parts[0], 10);
+          const secs = parseInt(parts[1], 10);
+          if (!Number.isFinite(mins) || mins < 0 || !Number.isFinite(secs) || secs < 0 || secs >= 60) return 0;
+          return mins * 60 + secs;
+        }
+        const dec = parseFloat(clean);
+        if (!Number.isFinite(dec) || dec <= 0) return 0;
+        return Math.round(dec * 60);
+      }
+
+      function formatSecPerKmPace(totalSec) {
+        const s = Math.round(Number(totalSec) || 0);
+        if (s <= 0 || !Number.isFinite(s)) return '—';
+        const mins = Math.floor(s / 60);
+        const secs = s % 60;
+        return `${mins}:${String(secs).padStart(2, '0')} min/km`;
+      }
+
+      function calculateRunIntervalsMetrics(intervals) {
+        if (!intervals || typeof intervals !== 'object' || !intervals.enabled) {
+          return { enabled: false, workKm: 0, totalKm: 0, estimatedDurationMin: 0, avgPaceStr: '—', workDurationMin: 0 };
+        }
+        const reps = Math.max(1, Math.min(50, parseInt(intervals.reps, 10) || 1));
+        const mode = intervals.mode === 'time' ? 'time' : 'distance';
+        const distanceM = Math.max(0, Number(intervals.distanceM) || 0);
+        const repTimeSec = Math.max(0, Number(intervals.repTimeSec) || 0);
+        const paceSec = parsePaceToSecPerKm(intervals.targetPace);
+        const restSec = Math.max(0, Number(intervals.restSec) || 0);
+        const warmupKm = Math.max(0, Number(intervals.warmupKm) || 0);
+        const cooldownKm = Math.max(0, Number(intervals.cooldownKm) || 0);
+
+        let workKm = 0;
+        let workMin = 0;
+        if (mode === 'time') {
+          workMin = (reps * repTimeSec) / 60;
+          workKm = paceSec > 0 ? (reps * repTimeSec) / paceSec : 0;
+        } else {
+          workKm = (reps * distanceM) / 1000;
+          if (paceSec > 0) {
+            workMin = (workKm * paceSec) / 60;
+          } else if (repTimeSec > 0) {
+            workMin = (reps * repTimeSec) / 60;
+          }
+        }
+
+        const totalKm = Number((warmupKm + workKm + cooldownKm).toFixed(2));
+        const easyPaceSec = paceSec > 0 ? (paceSec + 60) : 345;
+        const warmCoolMin = ((warmupKm + cooldownKm) * easyPaceSec) / 60;
+        const restMin = (Math.max(0, reps - 1) * restSec) / 60;
+        const estimatedDurationMin = Number((workMin + warmCoolMin + restMin).toFixed(1));
+        const avgPaceSec = (totalKm > 0 && estimatedDurationMin > 0) ? Math.round((estimatedDurationMin * 60) / totalKm) : 0;
+
+        return {
+          enabled: true,
+          reps,
+          mode,
+          workKm: Number(workKm.toFixed(2)),
+          workDurationMin: Number(workMin.toFixed(1)),
+          totalKm,
+          estimatedDurationMin,
+          avgPaceStr: formatSecPerKmPace(avgPaceSec)
+        };
+      }
+
+      function formatRunIntervalsSummary(intervals) {
+        if (!intervals || typeof intervals !== 'object' || !intervals.enabled) return '';
+        const reps = Math.max(1, parseInt(intervals.reps, 10) || 1);
+        let repPart = '';
+        if (intervals.mode === 'time') {
+          const sec = Math.max(0, Math.round(Number(intervals.repTimeSec) || 0));
+          if (sec >= 60 && sec % 60 === 0) repPart = `${sec / 60}'`;
+          else if (sec >= 60) repPart = `${Math.floor(sec / 60)}'${String(sec % 60).padStart(2, '0')}"`;
+          else repPart = `${sec}"`;
+        } else {
+          const dist = Math.max(0, Math.round(Number(intervals.distanceM) || 0));
+          repPart = (dist >= 1000 && dist % 100 === 0)
+            ? `${dist % 1000 === 0 ? dist / 1000 : (dist / 1000).toFixed(1)}km`
+            : `${dist}m`;
+        }
+        const rest = Math.max(0, Math.round(Number(intervals.restSec) || 0));
+        const restPart = rest > 0
+          ? (rest >= 60 && rest % 60 === 0 ? ` · rec ${rest / 60}'` : ` · rec ${rest}"`)
+          : '';
+        return `${reps}×${repPart}${restPart}`;
+      }
+
+      function resolveRunEffortType(sess) {
+        const defs = (typeof RUNNING_EFFORT_TYPES !== 'undefined' && Array.isArray(RUNNING_EFFORT_TYPES))
+          ? RUNNING_EFFORT_TYPES
+          : _FALLBACK_RUNNING_EFFORT_TYPES;
+        const validKeys = new Set(defs.map(d => d.key));
+        if (sess && typeof sess === 'object' && sess.effortType) {
+          const clean = String(sess.effortType).trim().toLowerCase();
+          if (validKeys.has(clean)) return clean;
+        }
+        // Regla explícita de retrocompatibilidad: carreras antiguas sin effortType cuentan como 'base'
+        return 'base';
+      }
+
+      function getRunSessionEffectiveKm(sess) {
+        if (!sess || typeof sess !== 'object') return 0;
+        const directKm = Number(sess.km) || 0;
+        if (directKm > 0) return directKm;
+        if (sess.intervals && sess.intervals.enabled) {
+          return calculateRunIntervalsMetrics(sess.intervals).totalKm || 0;
+        }
+        return 0;
+      }
+
+      function computeRunningPhysiologyProfile(weeksToScan = [], opts = {}) {
+        const defs = (typeof RUNNING_EFFORT_TYPES !== 'undefined' && Array.isArray(RUNNING_EFFORT_TYPES))
+          ? RUNNING_EFFORT_TYPES
+          : _FALLBACK_RUNNING_EFFORT_TYPES;
+        const mapByKey = {};
+        const byEffort = defs.map(d => {
+          const entry = {
+            key: d.key,
+            label: d.label,
+            shortLabel: d.shortLabel,
+            zone: d.zone,
+            km: 0,
+            sessions: 0,
+            pct: 0
+          };
+          mapByKey[d.key] = entry;
+          return entry;
+        });
+
+        const weeksArr = (Array.isArray(weeksToScan) ? weeksToScan : [weeksToScan]).filter(Boolean);
+        const weeksCount = Math.max(1, weeksArr.length);
+        let totalKmRaw = 0;
+        let totalSessions = 0;
+        let rpeSum = 0;
+        let rpeSessionsCount = 0;
+        let trainingLoadRaw = 0;
+
+        const addRunEntry = (effortKey, kmVal, rpeVal) => {
+          const bucket = mapByKey[effortKey] || mapByKey.base;
+          const km = Math.max(0, Number(kmVal) || 0);
+          bucket.km = Number((bucket.km + km).toFixed(2));
+          bucket.sessions += 1;
+          totalKmRaw += km;
+          totalSessions += 1;
+          const rNum = Number(rpeVal);
+          if (rpeVal !== null && rpeVal !== undefined && rpeVal !== '' && Number.isFinite(rNum) && rNum >= 1 && rNum <= 10) {
+            rpeSum += rNum;
+            rpeSessionsCount += 1;
+            trainingLoadRaw += km * rNum;
+          }
+        };
+
+        weeksArr.forEach(w => {
+          if (!w || !Array.isArray(w.days)) return;
+          w.days.forEach(d => {
+            if (!d) return;
+            if (d.run && (Number(d.run.sessions) > 0 || Number(d.run.km) > 0)) {
+              const sessCount = Math.max(1, Number(d.run.sessions) || 0);
+              let recordedDayKm = 0;
+              for (let sIdx = 1; sIdx <= sessCount; sIdx++) {
+                const sess = d.run[`s${sIdx}`];
+                if (!sess) continue;
+                let sKm = getRunSessionEffectiveKm(sess);
+                if (sIdx === 1 && sessCount === 1 && sKm <= 0 && (Number(d.run.km) || 0) > 0) {
+                  sKm = Number(d.run.km) || 0;
+                }
+                if (sKm <= 0 && Number(d.run.sessions) <= 0) continue;
+                recordedDayKm += sKm;
+                addRunEntry(resolveRunEffortType(sess), sKm, sess.rpe);
+              }
+              if (recordedDayKm <= 0 && (Number(d.run.km) || 0) > 0 && sessCount === 1 && !d.run.s1) {
+                addRunEntry('base', Number(d.run.km) || 0, null);
+              }
+            }
+
+            if (d.gym && Number(d.gym.sessions) > 0) {
+              for (let sIdx = 1; sIdx <= d.gym.sessions; sIdx++) {
+                const gSess = d.gym[`s${sIdx}`];
+                if (!gSess || !gSess.cardio || !gSess.cardio.enabled) continue;
+                const cKm = Number(gSess.cardio.km) || 0;
+                if (cKm <= 0) continue;
+                const cType = gSess.cardio.type === 'series' ? 'intervals' : (gSess.cardio.type === 'tirada' ? 'long' : 'base');
+                addRunEntry(cType, cKm, gSess.rpe);
+              }
+            }
+          });
+        });
+
+        const totalKm = Number(totalKmRaw.toFixed(1));
+        const pctDenominator = totalKmRaw > 0 ? totalKmRaw : totalSessions;
+
+        let aerobicKmRaw = 0;
+        let aerobicSessions = 0;
+        let qualityKmRaw = 0;
+        let qualitySessions = 0;
+
+        byEffort.forEach(item => {
+          const itemWeight = totalKmRaw > 0 ? item.km : item.sessions;
+          item.pct = pctDenominator > 0 ? Math.round((itemWeight / pctDenominator) * 100) : 0;
+          item.km = Number(item.km.toFixed(1));
+          if (item.zone === 'aerobic') {
+            aerobicKmRaw += item.km;
+            aerobicSessions += item.sessions;
+          } else {
+            qualityKmRaw += item.km;
+            qualitySessions += item.sessions;
+          }
+        });
+
+        const aerobicKm = Number(aerobicKmRaw.toFixed(1));
+        const qualityKm = Number(qualityKmRaw.toFixed(1));
+        const aerobicWeight = totalKmRaw > 0 ? aerobicKmRaw : aerobicSessions;
+        const qualityWeight = totalKmRaw > 0 ? qualityKmRaw : qualitySessions;
+        const aerobicPct = pctDenominator > 0 ? Math.round((aerobicWeight / pctDenominator) * 100) : 0;
+        const qualityPct = pctDenominator > 0 ? Math.max(0, 100 - aerobicPct) : 0;
+
+        const avgRpe = rpeSessionsCount > 0 ? Number((rpeSum / rpeSessionsCount).toFixed(1)) : null;
+        const trainingLoad = Math.round(trainingLoadRaw);
+
+        let balanceLabel = 'Sin sesiones registradas';
+        let balanceText = 'Registra carreras con tipo de esfuerzo y RPE para medir tu reparto aeróbico / calidad.';
+        let balanceTone = 'muted';
+
+        if (totalSessions > 0) {
+          if (aerobicPct >= 70 && qualityPct >= 10 && qualityPct <= 30) {
+            balanceLabel = `Distribución polarizada óptima (${aerobicPct}/${qualityPct})`;
+            balanceText = 'Modelo 80/20 equilibrado: buena base aeróbica sosteniendo los estímulos de umbral y VO2.';
+            balanceTone = 'positive';
+          } else if (qualityPct > 35) {
+            balanceLabel = `Alta densidad de calidad (${qualityPct}%)`;
+            balanceText = 'Gran carga anaeróbica y de umbral. Añade rodajes suaves (easy) para asimilar mejor.';
+            balanceTone = 'accent';
+          } else if (qualityPct === 0) {
+            balanceLabel = '100% construcción aeróbica';
+            balanceText = 'Base continua sin sesiones de calidad en este tramo. Ideal en fase de volumen o recuperación.';
+            balanceTone = 'main';
+          } else {
+            balanceLabel = `Reparto equilibrado (${aerobicPct}/${qualityPct})`;
+            balanceText = `${aerobicKm} km aeróbicos y ${qualityKm} km de calidad en ${totalSessions} ${totalSessions === 1 ? 'sesión' : 'sesiones'}.`;
+            balanceTone = 'main';
+          }
+        }
+
+        return {
+          scope: opts.scope === 'historic' ? 'historic' : 'week',
+          weeksCount,
+          totalKm,
+          weeklyAvgKm: Number((totalKmRaw / weeksCount).toFixed(1)),
+          totalSessions,
+          byEffort,
+          activeEfforts: byEffort.filter(e => e.km > 0 || e.sessions > 0),
+          aerobicKm,
+          aerobicSessions,
+          aerobicPct,
+          qualityKm,
+          qualitySessions,
+          qualityPct,
+          avgRpe,
+          rpeSessionsCount,
+          trainingLoad,
+          balanceLabel,
+          balanceText,
+          balanceTone
+        };
+      }
+
 if (typeof window !== 'undefined') {
   window.getAutoWeeklyBudgetBreakdown = getAutoWeeklyBudgetBreakdown;
   window.recalculateCascadeFromWeek = recalculateCascadeFromWeek;
   window.computeExecutiveSummary = computeExecutiveSummary;
-  window.MetricsEngine = { getActiveWeek, getWeekEnabledModules, getAutoWeeklyBudgetBreakdown, calculateAutoWeeklyBudget, parseNumericExpression, getWeekDateRange, isWeekOverdue, getHabitDayCompletionRatio, isCustomHabitDoneOnDay, calculateWeekMetrics, calculateStreaks, evalNutritionStatus, evalSleepRangeStatus, getWeekDayIsoDate, getScoreColor, renderProgressCell, formatHoursToHMin, computeBiometricsSummary, buildTodayTimeline, computeFocusStats, recalculateCascadeFromWeek, computeExecutiveSummary };
+  window.parsePaceToSecPerKm = parsePaceToSecPerKm;
+  window.formatSecPerKmPace = formatSecPerKmPace;
+  window.calculateRunIntervalsMetrics = calculateRunIntervalsMetrics;
+  window.formatRunIntervalsSummary = formatRunIntervalsSummary;
+  window.resolveRunEffortType = resolveRunEffortType;
+  window.getRunSessionEffectiveKm = getRunSessionEffectiveKm;
+  window.computeRunningPhysiologyProfile = computeRunningPhysiologyProfile;
+  window.MetricsEngine = { getActiveWeek, getWeekEnabledModules, getAutoWeeklyBudgetBreakdown, calculateAutoWeeklyBudget, parseNumericExpression, getWeekDateRange, isWeekOverdue, getHabitDayCompletionRatio, isCustomHabitDoneOnDay, calculateWeekMetrics, calculateStreaks, evalNutritionStatus, evalSleepRangeStatus, getWeekDayIsoDate, getScoreColor, renderProgressCell, formatHoursToHMin, computeBiometricsSummary, buildTodayTimeline, computeFocusStats, recalculateCascadeFromWeek, computeExecutiveSummary, parsePaceToSecPerKm, formatSecPerKmPace, calculateRunIntervalsMetrics, formatRunIntervalsSummary, resolveRunEffortType, getRunSessionEffectiveKm, computeRunningPhysiologyProfile };
 }

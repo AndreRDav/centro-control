@@ -126,7 +126,53 @@
       const DAYS = ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'];
       const DAY_FULL = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
       const GYM_TYPES = ['Pierna', 'Torso', 'Empuje', 'Tirón', 'Fullbody', 'Core/Movilidad', 'Personalizado...'];
-      const RUN_TYPES = ['Rodaje', 'Series', 'Tirada Larga', 'Cross', 'Recuperación', 'Personalizado...'];
+      const RUN_TYPES = ['Rodaje', 'Series', 'Tirada Larga', 'Tempo', 'Fartlek', 'Cross', 'Recuperación', 'Personalizado...'];
+
+      const RUNNING_EFFORT_TYPES = [
+        { key: 'easy', label: 'Suave / Regenerativo', shortLabel: 'Suave', zone: 'aerobic', legacyType: 'Recuperación' },
+        { key: 'base', label: 'Aeróbico / Base', shortLabel: 'Base', zone: 'aerobic', legacyType: 'Rodaje' },
+        { key: 'long', label: 'Tirada larga', shortLabel: 'Tirada', zone: 'aerobic', legacyType: 'Tirada Larga' },
+        { key: 'tempo', label: 'Tempo / Umbral', shortLabel: 'Tempo', zone: 'quality', legacyType: 'Tempo' },
+        { key: 'fartlek', label: 'Fartlek / Cambios', shortLabel: 'Fartlek', zone: 'quality', legacyType: 'Fartlek' },
+        { key: 'intervals', label: 'Series / Intervalos', shortLabel: 'Series', zone: 'quality', legacyType: 'Series' },
+        { key: 'race', label: 'Competición / Cross', shortLabel: 'Competición', zone: 'quality', legacyType: 'Cross' }
+      ];
+      const RUNNING_EFFORT_MAP = RUNNING_EFFORT_TYPES.reduce((acc, item) => {
+        acc[item.key] = item;
+        return acc;
+      }, {});
+      const RUNNING_PRESETS = [
+        {
+          id: 'run_preset_6x600',
+          label: 'Series pista 6×600m',
+          effortType: 'intervals',
+          rpe: 8,
+          intervals: { enabled: true, reps: 6, mode: 'distance', distanceM: 600, repTimeSec: 180, targetPace: '3:55', restSec: 90, warmupKm: 2, cooldownKm: 1.5, manualKmOverride: false }
+        },
+        {
+          id: 'run_preset_5x1k',
+          label: 'Series 5×1km',
+          effortType: 'intervals',
+          rpe: 8,
+          intervals: { enabled: true, reps: 5, mode: 'distance', distanceM: 1000, repTimeSec: 250, targetPace: '4:10', restSec: 120, warmupKm: 2, cooldownKm: 1.5, manualKmOverride: false }
+        },
+        {
+          id: 'run_preset_tempo25',
+          label: "Tempo 25'",
+          effortType: 'tempo',
+          rpe: 7,
+          intervals: { enabled: true, reps: 1, mode: 'time', distanceM: 0, repTimeSec: 1500, targetPace: '4:30', restSec: 0, warmupKm: 1.5, cooldownKm: 1, manualKmOverride: false }
+        },
+        {
+          id: 'run_preset_easy6',
+          label: 'Rodaje suave 6 km',
+          effortType: 'easy',
+          rpe: 4,
+          km: 6,
+          durationMin: 34,
+          intervals: { enabled: false }
+        }
+      ];
 
       const ALL_MUSCLE_GROUPS = [
         { id: 'chest', label: 'Pectoral / Pecho', iconId: 'shield', desc: 'Presión pectoral, flexiones, press con mancuerna o barra.' },
@@ -1040,6 +1086,10 @@
         monthlyIncomes: {},
         categoryBudgets: {},
         workoutCatalog: [],
+        workoutCatalogSeeded: false,
+        workoutTemplates: [],
+        deletedWorkoutCatalogIds: [],
+        deletedWorkoutTemplateIds: [],
         theme: 'dark',
         themePalette: 'blue_red',
         currentWeek: 1,
@@ -1173,6 +1223,227 @@
           focusHistoryRange: 'today'
         }
       };
+
+      const DEFAULT_WORKOUT_CATEGORIES = ['Pecho', 'Espalda', 'Pierna', 'Hombro', 'Brazo', 'Core', 'Fullbody'];
+
+      const DEFAULT_WORKOUT_CATALOG = [
+        // PECHO (9)
+        { id: 'ex_seed_bench', name: 'Press banca barra', category: 'Pecho', primaryMuscles: ['chest'], secondaryMuscles: ['triceps', 'delts'], muscles: ['chest'], defaultSets: 4, targetReps: '6-10', notes: 'Retracción escapular y bajada controlada', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_db_bench', name: 'Press banca mancuernas', category: 'Pecho', primaryMuscles: ['chest'], secondaryMuscles: ['triceps', 'delts'], muscles: ['chest'], defaultSets: 3, targetReps: '8-12', notes: 'Rango amplio con control escapular', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_incline_bar', name: 'Press inclinado barra', category: 'Pecho', primaryMuscles: ['chest', 'delts'], secondaryMuscles: ['triceps'], muscles: ['chest', 'delts'], defaultSets: 4, targetReps: '6-10', notes: 'Banco a 30°, foco clavicular', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_incline', name: 'Press inclinado mancuernas', category: 'Pecho', primaryMuscles: ['chest', 'delts'], secondaryMuscles: ['triceps'], muscles: ['chest', 'delts'], defaultSets: 3, targetReps: '8-12', notes: 'Banco a 30°', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_decline_press', name: 'Press declinado', category: 'Pecho', primaryMuscles: ['chest'], secondaryMuscles: ['triceps', 'delts'], muscles: ['chest'], defaultSets: 3, targetReps: '8-12', notes: 'Codos ligeramente cerrados', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_dips', name: 'Fondos en paralelas', category: 'Pecho', primaryMuscles: ['chest', 'triceps'], secondaryMuscles: ['delts'], muscles: ['chest', 'triceps'], defaultSets: 3, targetReps: '8-12', notes: 'Ligera inclinación hacia delante', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_db_fly', name: 'Aperturas con mancuernas', category: 'Pecho', primaryMuscles: ['chest'], secondaryMuscles: ['delts'], muscles: ['chest'], defaultSets: 3, targetReps: '12-15', notes: 'Tensión constante sin bloquear codos', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_cable_fly', name: 'Cruces en polea', category: 'Pecho', primaryMuscles: ['chest'], secondaryMuscles: ['delts'], muscles: ['chest'], defaultSets: 3, targetReps: '12-15', notes: 'Pausa de 1s al cerrar delante', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_chest_machine', name: 'Press en máquina / Peck Deck', category: 'Pecho', primaryMuscles: ['chest'], secondaryMuscles: ['triceps', 'delts'], muscles: ['chest'], defaultSets: 3, targetReps: '10-12', notes: 'Empuje estable hasta fallo técnico', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+
+        // ESPALDA (10)
+        { id: 'ex_seed_pullup', name: 'Dominadas pronas', category: 'Espalda', primaryMuscles: ['lats'], secondaryMuscles: ['biceps', 'traps'], muscles: ['lats'], defaultSets: 4, targetReps: '6-10', notes: 'Pecho arriba, codos hacia cadera', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_chinup', name: 'Dominadas neutras/supinas', category: 'Espalda', primaryMuscles: ['lats', 'biceps'], secondaryMuscles: ['forearms', 'traps'], muscles: ['lats', 'biceps'], defaultSets: 3, targetReps: '6-10', notes: 'Recorrido completo sin balanceo', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_lat_pulldown_wide', name: 'Jalón al pecho ancho', category: 'Espalda', primaryMuscles: ['lats'], secondaryMuscles: ['biceps', 'traps'], muscles: ['lats'], defaultSets: 3, targetReps: '8-12', notes: 'Depresión escapular antes de traccionar', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_lat_pulldown_close', name: 'Jalón agarre estrecho', category: 'Espalda', primaryMuscles: ['lats'], secondaryMuscles: ['biceps', 'forearms'], muscles: ['lats'], defaultSets: 3, targetReps: '10-12', notes: 'Codos pegados al costado', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_row', name: 'Remo con barra', category: 'Espalda', primaryMuscles: ['lats', 'traps'], secondaryMuscles: ['lower_back', 'biceps'], muscles: ['lats', 'traps'], defaultSets: 4, targetReps: '8-10', notes: 'Espalda neutra y pausa arriba', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_db_row', name: 'Remo con mancuerna a una mano', category: 'Espalda', primaryMuscles: ['lats'], secondaryMuscles: ['traps', 'biceps', 'forearms'], muscles: ['lats'], defaultSets: 3, targetReps: '8-12', notes: 'Tracción hacia la cadera sin rotar torso', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_cable_row', name: 'Remo en polea baja', category: 'Espalda', primaryMuscles: ['lats', 'traps'], secondaryMuscles: ['biceps'], muscles: ['lats', 'traps'], defaultSets: 3, targetReps: '10-12', notes: 'Aprieta escápulas al final del recorrido', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_tbar_row', name: 'Remo en máquina / T-Bar', category: 'Espalda', primaryMuscles: ['lats', 'traps'], secondaryMuscles: ['lower_back', 'biceps'], muscles: ['lats', 'traps'], defaultSets: 3, targetReps: '8-12', notes: 'Pecho apoyado o torso fijo', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_pullover_cable', name: 'Pull-over en polea alta', category: 'Espalda', primaryMuscles: ['lats'], secondaryMuscles: ['triceps', 'abs'], muscles: ['lats'], defaultSets: 3, targetReps: '12-15', notes: 'Brazos semirrígidos bajando hacia muslos', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_face_pull', name: 'Face pull', category: 'Espalda', primaryMuscles: ['traps', 'delts'], secondaryMuscles: ['biceps'], muscles: ['traps', 'delts'], defaultSets: 3, targetReps: '12-15', notes: 'Rotación externa hacia la frente', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+
+        // HOMBRO (6)
+        { id: 'ex_seed_ohp', name: 'Press militar barra', category: 'Hombro', primaryMuscles: ['delts'], secondaryMuscles: ['triceps', 'traps', 'abs'], muscles: ['delts'], defaultSets: 4, targetReps: '6-10', notes: 'Core firme, trayectoria vertical', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_db_ohp', name: 'Press hombro mancuernas sentado', category: 'Hombro', primaryMuscles: ['delts'], secondaryMuscles: ['triceps', 'traps'], muscles: ['delts'], defaultSets: 3, targetReps: '8-12', notes: 'Plano escapular, sin hiperextender lumbar', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_latraise', name: 'Elevaciones laterales mancuernas', category: 'Hombro', primaryMuscles: ['delts'], secondaryMuscles: ['traps'], muscles: ['delts'], defaultSets: 3, targetReps: '12-15', notes: 'Control excéntrico sin balanceo', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_cable_latraise', name: 'Elevaciones laterales en polea', category: 'Hombro', primaryMuscles: ['delts'], secondaryMuscles: ['traps'], muscles: ['delts'], defaultSets: 3, targetReps: '12-15', notes: 'Polea a altura de muñeca para tensión continua', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_rear_delt_fly', name: 'Pájaros / Elevaciones posteriores', category: 'Hombro', primaryMuscles: ['delts', 'traps'], secondaryMuscles: ['lats'], muscles: ['delts', 'traps'], defaultSets: 3, targetReps: '12-15', notes: 'Deltoides posterior sin encoger cuello', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_shrugs', name: 'Encogimientos de trapecio', category: 'Hombro', primaryMuscles: ['traps'], secondaryMuscles: ['forearms'], muscles: ['traps'], defaultSets: 3, targetReps: '10-15', notes: 'Pausa de 1s arriba', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+
+        // PIERNA Y GLÚTEO (15)
+        { id: 'ex_seed_legpress', name: 'Prensa de piernas', category: 'Pierna', primaryMuscles: ['quads'], secondaryMuscles: ['glutes', 'hams'], muscles: ['quads'], defaultSets: 3, targetReps: '10-12', notes: 'Rango completo sin despegar lumbar', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_lunges', name: 'Zancadas (lunges)', category: 'Pierna', primaryMuscles: ['quads', 'glutes'], secondaryMuscles: ['hams', 'calves'], muscles: ['quads', 'glutes'], defaultSets: 3, targetReps: '10-12', notes: 'Paso estable con rodilla alineada', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_bulgarian', name: 'Sentadilla búlgara', category: 'Pierna', primaryMuscles: ['quads', 'glutes'], secondaryMuscles: ['hams', 'abs'], muscles: ['quads', 'glutes'], defaultSets: 3, targetReps: '8-12', notes: 'Unilateral, descenso vertical profundo', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_leg_ext', name: 'Extensión de cuádriceps', category: 'Pierna', primaryMuscles: ['quads'], secondaryMuscles: [], muscles: ['quads'], defaultSets: 3, targetReps: '12-15', notes: 'Contracción máxima arriba 1s', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_squat', name: 'Sentadilla trasera', category: 'Pierna', primaryMuscles: ['quads', 'glutes'], secondaryMuscles: ['lower_back', 'abs'], muscles: ['quads', 'glutes'], defaultSets: 4, targetReps: '6-8', notes: 'Romper paralelo con rodillas estables', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_front_hack_squat', name: 'Sentadilla frontal / Hack', category: 'Pierna', primaryMuscles: ['quads'], secondaryMuscles: ['glutes', 'abs'], muscles: ['quads'], defaultSets: 3, targetReps: '8-10', notes: 'Torso erguido y máxima flexión de rodilla', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_deadlift', name: 'Peso muerto convencional', category: 'Pierna', primaryMuscles: ['hams', 'glutes', 'lower_back'], secondaryMuscles: ['traps', 'forearms', 'quads'], muscles: ['hams', 'glutes', 'lower_back'], defaultSets: 3, targetReps: '3-6', notes: 'Barra pegada a tibias y tensión dorsal', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_rdl', name: 'Peso muerto rumano (RDL)', category: 'Pierna', primaryMuscles: ['hams', 'glutes'], secondaryMuscles: ['lower_back', 'forearms'], muscles: ['hams', 'glutes'], defaultSets: 3, targetReps: '8-10', notes: 'Bisagra de cadera controlada', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_lying_leg_curl', name: 'Curl femoral tumbado', category: 'Pierna', primaryMuscles: ['hams'], secondaryMuscles: ['calves'], muscles: ['hams'], defaultSets: 3, targetReps: '10-12', notes: 'Cadera pegada al banco sin levantar pelvis', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_seated_leg_curl', name: 'Curl femoral sentado / unilateral', category: 'Pierna', primaryMuscles: ['hams'], secondaryMuscles: ['calves'], muscles: ['hams'], defaultSets: 3, targetReps: '10-15', notes: 'Estiramiento completo en isquios', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_hip_thrust', name: 'Hip thrust', category: 'Pierna', primaryMuscles: ['glutes'], secondaryMuscles: ['hams', 'abs'], muscles: ['glutes'], defaultSets: 4, targetReps: '8-12', notes: 'Retroversión pélvica y pausa arriba', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_hip_abduction', name: 'Abducción de cadera en máquina', category: 'Pierna', primaryMuscles: ['glutes'], secondaryMuscles: [], muscles: ['glutes'], defaultSets: 3, targetReps: '12-15', notes: 'Control excéntrico evitando rebote', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_standing_calf', name: 'Elevación de gemelos de pie', category: 'Pierna', primaryMuscles: ['calves'], secondaryMuscles: [], muscles: ['calves'], defaultSets: 4, targetReps: '12-15', notes: 'Pausa 2s abajo en máximo estiramiento', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_seated_calf', name: 'Elevación de gemelos sentado / unilateral', category: 'Pierna', primaryMuscles: ['calves'], secondaryMuscles: [], muscles: ['calves'], defaultSets: 3, targetReps: '12-20', notes: 'Foco en sóleo con recorrido lento', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_box_jumps', name: 'Saltos al cajón (box jumps)', category: 'Pierna', primaryMuscles: ['quads', 'glutes', 'calves'], secondaryMuscles: ['abs'], muscles: ['quads', 'glutes', 'calves'], defaultSets: 3, targetReps: '6-8', notes: 'Potencia explosiva y recepción suave', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+
+        // BRAZOS (9)
+        { id: 'ex_seed_curl', name: 'Curl bíceps barra Z', category: 'Brazo', primaryMuscles: ['biceps'], secondaryMuscles: ['forearms'], muscles: ['biceps'], defaultSets: 3, targetReps: '8-12', notes: 'Codos pegados al torso sin impulso', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_db_curl', name: 'Curl alterno mancuernas', category: 'Brazo', primaryMuscles: ['biceps'], secondaryMuscles: ['forearms'], muscles: ['biceps'], defaultSets: 3, targetReps: '10-12', notes: 'Supinación progresiva al subir', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_hammer_curl', name: 'Curl martillo', category: 'Brazo', primaryMuscles: ['biceps', 'forearms'], secondaryMuscles: [], muscles: ['biceps', 'forearms'], defaultSets: 3, targetReps: '10-12', notes: 'Agarre neutro enfocando braquiorradial', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_preacher_curl', name: 'Curl predicador (preacher)', category: 'Brazo', primaryMuscles: ['biceps'], secondaryMuscles: ['forearms'], muscles: ['biceps'], defaultSets: 3, targetReps: '10-12', notes: 'Bajada controlada sin hiperextender codo', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_conc_curl', name: 'Curl concentrado', category: 'Brazo', primaryMuscles: ['biceps'], secondaryMuscles: ['forearms'], muscles: ['biceps'], defaultSets: 3, targetReps: '10-15', notes: 'Aislamiento estricto apoyado en muslo', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_cable_curl', name: 'Curl en polea baja', category: 'Brazo', primaryMuscles: ['biceps'], secondaryMuscles: ['forearms'], muscles: ['biceps'], defaultSets: 3, targetReps: '12-15', notes: 'Tensión continua en todo el rango', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_triceps', name: 'Extensión tríceps polea (cuerda/barra)', category: 'Brazo', primaryMuscles: ['triceps'], secondaryMuscles: [], muscles: ['triceps'], defaultSets: 3, targetReps: '10-15', notes: 'Bloqueo completo abajo con hombros fijos', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_skullcrusher', name: 'Press francés', category: 'Brazo', primaryMuscles: ['triceps'], secondaryMuscles: ['forearms'], muscles: ['triceps'], defaultSets: 3, targetReps: '8-12', notes: 'Barra Z hacia la frente o detrás de cabeza', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_oh_triceps', name: 'Extensión tríceps sobre cabeza', category: 'Brazo', primaryMuscles: ['triceps'], secondaryMuscles: ['abs'], muscles: ['triceps'], defaultSets: 3, targetReps: '10-15', notes: 'Máximo estiramiento de la cabeza larga', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+
+        // CORE (6)
+        { id: 'ex_seed_plank', name: 'Plancha abdominal', category: 'Core', primaryMuscles: ['abs'], secondaryMuscles: ['obliques', 'lower_back'], muscles: ['abs'], defaultSets: 3, targetReps: '45-60s', notes: 'Respiración controlada y retroversión pélvica', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_side_plank', name: 'Plancha lateral', category: 'Core', primaryMuscles: ['obliques'], secondaryMuscles: ['abs', 'glutes'], muscles: ['obliques'], defaultSets: 3, targetReps: '30-45s', notes: 'Cuerpo alineado sin hundir la cadera', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_cable_crunch', name: 'Crunch en polea alta', category: 'Core', primaryMuscles: ['abs'], secondaryMuscles: ['obliques'], muscles: ['abs'], defaultSets: 3, targetReps: '12-15', notes: 'Flexionar columna torácica, cadera fija', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_hanging_leg_raise', name: 'Elevaciones de piernas colgado', category: 'Core', primaryMuscles: ['abs'], secondaryMuscles: ['obliques', 'forearms'], muscles: ['abs'], defaultSets: 3, targetReps: '10-15', notes: 'Bascular pelvis hacia arriba sin columpiarse', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_ab_wheel', name: 'Rueda abdominal', category: 'Core', primaryMuscles: ['abs', 'lower_back'], secondaryMuscles: ['obliques', 'lats'], muscles: ['abs', 'lower_back'], defaultSets: 3, targetReps: '8-12', notes: 'Extensión progresiva bloqueando glúteo y abdomen', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 },
+        { id: 'ex_seed_pallof_press', name: 'Press Pallof', category: 'Core', primaryMuscles: ['obliques', 'abs'], secondaryMuscles: ['delts'], muscles: ['obliques', 'abs'], defaultSets: 3, targetReps: '10-12', notes: 'Antirrotación con pausa 2s extendido', lastWeightKg: 0, lastReps: 0, lastSets: 0, lastRpe: null, lastPerformedAt: null, prWeightKg: 0, pr1RM: 0 }
+      ];
+
+      function normalizeWorkoutNameKey(name) {
+        return String(name || '')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .replace(/\s+/g, ' ')
+          .trim();
+      }
+
+      function mergeDefaultWorkoutCatalog(existingCatalog, deletedIds = []) {
+        const delSet = new Set(Array.isArray(deletedIds) ? deletedIds.map(String) : []);
+        const normalizedExisting = (Array.isArray(existingCatalog) ? existingCatalog : [])
+          .map(normalizeWorkoutCatalogItem)
+          .filter(c => c && !delSet.has(c.id));
+        const seenIds = new Set(normalizedExisting.map(c => c.id));
+        const seenNames = new Set(normalizedExisting.map(c => normalizeWorkoutNameKey(c.name)).filter(Boolean));
+        const result = [...normalizedExisting];
+        DEFAULT_WORKOUT_CATALOG.forEach(seed => {
+          if (!seed || delSet.has(seed.id)) return;
+          const seedNameKey = normalizeWorkoutNameKey(seed.name);
+          if (seenIds.has(seed.id) || (seedNameKey && seenNames.has(seedNameKey))) return;
+          const item = normalizeWorkoutCatalogItem(seed);
+          if (item) {
+            result.push(item);
+            seenIds.add(item.id);
+            if (seedNameKey) seenNames.add(seedNameKey);
+          }
+        });
+        return result;
+      }
+
+      function normalizeRunIntervals(raw) {
+        if (!raw || typeof raw !== 'object') {
+          return {
+            enabled: false,
+            reps: 6,
+            mode: 'distance',
+            distanceM: 600,
+            repTimeSec: 180,
+            targetPace: '4:00',
+            restSec: 90,
+            warmupKm: 2,
+            cooldownKm: 1.5,
+            manualKmOverride: false
+          };
+        }
+        return {
+          enabled: Boolean(raw.enabled),
+          reps: Math.max(1, Math.min(50, parseInt(raw.reps, 10) || 6)),
+          mode: raw.mode === 'time' ? 'time' : 'distance',
+          distanceM: Math.max(0, Math.round(Number(raw.distanceM) || 0)),
+          repTimeSec: Math.max(0, Math.round(Number(raw.repTimeSec) || 0)),
+          targetPace: String(raw.targetPace || '').trim(),
+          restSec: Math.max(0, Math.round(Number(raw.restSec) || 0)),
+          warmupKm: Math.max(0, Number(raw.warmupKm) || 0),
+          cooldownKm: Math.max(0, Number(raw.cooldownKm) || 0),
+          manualKmOverride: Boolean(raw.manualKmOverride)
+        };
+      }
+
+      function normalizeRunSession(rawSess, fallbackType = 'Rodaje') {
+        const base = (rawSess && typeof rawSess === 'object')
+          ? Object.assign({}, rawSess)
+          : { type: (typeof rawSess === 'string' && rawSess) ? rawSess : fallbackType, km: 0.0, custom: '' };
+        base.type = String(base.type || fallbackType || 'Rodaje');
+        base.km = Math.max(0, Number(base.km) || 0);
+        base.custom = String(base.custom || '');
+        if (base.effortType !== undefined && base.effortType !== null && base.effortType !== '') {
+          const cleanEffort = String(base.effortType).trim().toLowerCase();
+          base.effortType = RUNNING_EFFORT_MAP[cleanEffort] ? cleanEffort : null;
+        }
+        if (base.durationMin !== undefined && base.durationMin !== null && base.durationMin !== '') {
+          const dVal = Number(base.durationMin);
+          base.durationMin = Number.isFinite(dVal) && dVal >= 0 ? dVal : 0;
+        }
+        if (base.avgBpm !== undefined && base.avgBpm !== null && base.avgBpm !== '') {
+          const bVal = Number(base.avgBpm);
+          base.avgBpm = Number.isFinite(bVal) && bVal > 0 ? Math.round(bVal) : null;
+        }
+        if (base.rpe !== undefined && base.rpe !== null && base.rpe !== '') {
+          const rVal = Number(base.rpe);
+          base.rpe = Number.isFinite(rVal) ? Math.max(1, Math.min(10, Math.round(rVal))) : null;
+        } else {
+          base.rpe = null;
+        }
+        if (base.intervals && typeof base.intervals === 'object') {
+          base.intervals = normalizeRunIntervals(base.intervals);
+        }
+        return base;
+      }
+
+      function normalizeWorkoutCatalogItem(item) {
+        if (!item || typeof item !== 'object') return null;
+        const name = String(item.name || '').trim();
+        if (!name) return null;
+        const prim = Array.isArray(item.primaryMuscles) && item.primaryMuscles.length > 0
+          ? item.primaryMuscles.map(String)
+          : (Array.isArray(item.muscles) ? item.muscles.map(String) : []);
+        const sec = Array.isArray(item.secondaryMuscles) ? item.secondaryMuscles.map(String) : [];
+        const catRaw = String(item.category || '').trim();
+        return {
+          id: String(item.id || `ex_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`),
+          name,
+          category: DEFAULT_WORKOUT_CATEGORIES.includes(catRaw) ? catRaw : (catRaw || 'Fullbody'),
+          primaryMuscles: prim,
+          secondaryMuscles: sec,
+          muscles: [...prim],
+          defaultSets: Math.max(1, Math.min(20, parseInt(item.defaultSets, 10) || 3)),
+          targetReps: String(item.targetReps || '8-12').trim() || '8-12',
+          notes: String(item.notes || '').trim(),
+          lastWeightKg: Math.max(0, Number(item.lastWeightKg) || 0),
+          lastReps: Math.max(0, parseInt(item.lastReps, 10) || 0),
+          lastSets: Math.max(0, parseInt(item.lastSets, 10) || 0),
+          lastRpe: (item.lastRpe !== undefined && item.lastRpe !== null && item.lastRpe !== '') ? Number(item.lastRpe) : null,
+          lastPerformedAt: item.lastPerformedAt ? String(item.lastPerformedAt) : null,
+          prWeightKg: Math.max(0, Number(item.prWeightKg) || 0),
+          pr1RM: Math.max(0, Number(item.pr1RM) || 0),
+          updatedAt: item.updatedAt ? String(item.updatedAt) : null
+        };
+      }
+
+      function normalizeWorkoutTemplateItem(tpl) {
+        if (!tpl || typeof tpl !== 'object') return null;
+        const name = String(tpl.name || '').trim();
+        if (!name) return null;
+        const exList = Array.isArray(tpl.exercises)
+          ? tpl.exercises.map(ex => {
+              if (!ex || typeof ex !== 'object') return null;
+              const exName = String(ex.name || '').trim();
+              if (!exName) return null;
+              return {
+                exerciseId: ex.exerciseId ? String(ex.exerciseId) : null,
+                name: exName,
+                sets: Math.max(1, Math.min(20, parseInt(ex.sets, 10) || 3)),
+                targetReps: String(ex.targetReps || ex.reps || '8-12').trim() || '8-12',
+                notes: String(ex.notes || '').trim()
+              };
+            }).filter(Boolean)
+          : [];
+        return {
+          id: String(tpl.id || `tpl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`),
+          name,
+          gymType: String(tpl.gymType || 'Torso').trim() || 'Torso',
+          notes: String(tpl.notes || '').trim(),
+          exercises: exList,
+          createdAt: Number(tpl.createdAt) || Date.now(),
+          updatedAt: Number(tpl.updatedAt) || Date.now()
+        };
+      }
 
       const DEFAULT_FINANCE_CATEGORIES = [
         { id: 'cat_super', name: 'Súper', iconId: 'cart', excludeFromWeeklyByDefault: false },
@@ -3075,6 +3346,9 @@ let lastLocalEditAt = 0;
           if (!draft.monthlyIncomes || typeof draft.monthlyIncomes !== 'object') draft.monthlyIncomes = {};
           if (!draft.categoryBudgets || typeof draft.categoryBudgets !== 'object') draft.categoryBudgets = {};
           if (!Array.isArray(draft.workoutCatalog)) draft.workoutCatalog = [];
+          if (!Array.isArray(draft.workoutTemplates)) draft.workoutTemplates = [];
+          if (!Array.isArray(draft.deletedWorkoutCatalogIds)) draft.deletedWorkoutCatalogIds = [];
+          if (!Array.isArray(draft.deletedWorkoutTemplateIds)) draft.deletedWorkoutTemplateIds = [];
 
           // Extensiones opcionales retrocompatibles en sesiones de gimnasio/carrera
           if (draft.weeks && typeof draft.weeks === 'object') {
@@ -3308,7 +3582,13 @@ let lastLocalEditAt = 0;
 
         if (!s.monthlyIncomes || typeof s.monthlyIncomes !== 'object') s.monthlyIncomes = {};
         if (!s.categoryBudgets || typeof s.categoryBudgets !== 'object') s.categoryBudgets = {};
+        s.deletedWorkoutCatalogIds = Array.isArray(s.deletedWorkoutCatalogIds) ? Array.from(new Set(s.deletedWorkoutCatalogIds.map(String))) : [];
+        s.deletedWorkoutTemplateIds = Array.isArray(s.deletedWorkoutTemplateIds) ? Array.from(new Set(s.deletedWorkoutTemplateIds.map(String))) : [];
         if (!Array.isArray(s.workoutCatalog)) s.workoutCatalog = [];
+        s.workoutCatalog = mergeDefaultWorkoutCatalog(s.workoutCatalog, s.deletedWorkoutCatalogIds);
+        s.workoutCatalogSeeded = true;
+        if (!Array.isArray(s.workoutTemplates)) s.workoutTemplates = [];
+        s.workoutTemplates = s.workoutTemplates.map(normalizeWorkoutTemplateItem).filter(Boolean);
         s.ui = Object.assign({}, DEFAULT_STATE.ui, s.ui);
         if (!s.ui.dailyViewMode) s.ui.dailyViewMode = 'today';
         if (!s.ui.habitsSubView) s.ui.habitsSubView = 'today';
@@ -3543,15 +3823,23 @@ let lastLocalEditAt = 0;
             day.run = day.run || { sessions: 0, km: 0.0 };
             day.run.sessions = Number(day.run.sessions) || 0;
             day.run.km = Number(day.run.km) || 0.0;
-            day.run.s1 = (typeof day.run.s1 === 'object' && day.run.s1) ? day.run.s1 : { type: (typeof day.run.s1 === 'string' ? day.run.s1 : 'Rodaje'), km: 0.0, custom: '' };
-            day.run.s2 = (typeof day.run.s2 === 'object' && day.run.s2) ? day.run.s2 : { type: (typeof day.run.s2 === 'string' ? day.run.s2 : 'Series'), km: 0.0, custom: '' };
+            day.run.s1 = normalizeRunSession(day.run.s1, 'Rodaje');
+            day.run.s2 = normalizeRunSession(day.run.s2, 'Series');
+            const totalRunSlots = Math.max(2, day.run.sessions);
+            for (let sIdx = 3; sIdx <= totalRunSlots; sIdx++) {
+              if (day.run[`s${sIdx}`]) {
+                day.run[`s${sIdx}`] = normalizeRunSession(day.run[`s${sIdx}`], 'Rodaje');
+              }
+            }
             if ((Number(day.run.s1.km) || 0) === 0 && day.run.km > 0 && day.run.sessions === 1) {
               day.run.s1.km = day.run.km;
             }
-            day.run.s1.km = Number(day.run.s1.km) || 0.0;
-            day.run.s2.km = Number(day.run.s2.km) || 0.0;
             if (day.run.sessions >= 2) {
-              day.run.km = parseFloat(((day.run.s1.km || 0) + (day.run.s2.km || 0)).toFixed(2));
+              let sumRunKm = 0;
+              for (let sIdx = 1; sIdx <= day.run.sessions; sIdx++) {
+                sumRunKm += Number(day.run[`s${sIdx}`]?.km) || 0;
+              }
+              day.run.km = parseFloat(sumRunKm.toFixed(2));
             } else if (day.run.sessions === 1) {
               day.run.km = day.run.s1.km;
             } else {
@@ -4198,8 +4486,10 @@ let lastLocalEditAt = 0;
               } else if (lRunActive && !cRunActive) {
                 localContributedCount++;
               } else if (!syncDeepEqual(ld.run, cd.run) && (runTw.status === 'conflict' || (lRunActive && cRunActive))) {
-                const lRType = ld.run?.s1?.type ? ` (${ld.run.s1.type})` : '';
-                const cRType = cd.run?.s1?.type ? ` (${cd.run.s1.type})` : '';
+                const lEff = ld.run?.s1?.effortType && RUNNING_EFFORT_MAP[ld.run.s1.effortType] ? RUNNING_EFFORT_MAP[ld.run.s1.effortType].shortLabel : (ld.run?.s1?.type || '');
+                const cEff = cd.run?.s1?.effortType && RUNNING_EFFORT_MAP[cd.run.s1.effortType] ? RUNNING_EFFORT_MAP[cd.run.s1.effortType].shortLabel : (cd.run?.s1?.type || '');
+                const lRType = lEff ? ` (${lEff})` : '';
+                const cRType = cEff ? ` (${cEff})` : '';
                 collisions.push({
                   id: `w${wNum}_d${dIdx}_run`,
                   weekNum: wNum,
@@ -4522,10 +4812,56 @@ let lastLocalEditAt = 0;
             }
           });
         }
+        const delCatSet = new Set([
+          ...(Array.isArray(merged.deletedWorkoutCatalogIds) ? merged.deletedWorkoutCatalogIds : []),
+          ...(Array.isArray(cloudSt.deletedWorkoutCatalogIds) ? cloudSt.deletedWorkoutCatalogIds : [])
+        ]);
+        merged.deletedWorkoutCatalogIds = Array.from(delCatSet);
         if (Array.isArray(cloudSt.workoutCatalog) && cloudSt.workoutCatalog.length > 0) {
           const wCatMerge = mergeByIdCollection(merged.workoutCatalog, cloudSt.workoutCatalog, null);
-          merged.workoutCatalog = wCatMerge.items;
+          const localCatById = new Map((merged.workoutCatalog || []).map(c => [c.id, c]));
+          const cloudCatById = new Map((cloudSt.workoutCatalog || []).map(c => [c.id, c]));
+          merged.workoutCatalog = wCatMerge.items
+            .filter(item => item && !delCatSet.has(item.id))
+            .map(item => {
+              const loc = localCatById.get(item.id);
+              const cld = cloudCatById.get(item.id);
+              const mergedItem = Object.assign({}, item);
+              if (loc && cld) {
+                mergedItem.prWeightKg = Math.max(Number(loc.prWeightKg) || 0, Number(cld.prWeightKg) || 0);
+                mergedItem.pr1RM = Math.max(Number(loc.pr1RM) || 0, Number(cld.pr1RM) || 0);
+                if ((cld.lastPerformedAt || '') > (loc.lastPerformedAt || '')) {
+                  mergedItem.lastWeightKg = Number(cld.lastWeightKg) || 0;
+                  mergedItem.lastReps = Number(cld.lastReps) || 0;
+                  mergedItem.lastSets = Number(cld.lastSets) || 0;
+                  mergedItem.lastRpe = cld.lastRpe ?? null;
+                  mergedItem.lastPerformedAt = cld.lastPerformedAt;
+                }
+              }
+              return normalizeWorkoutCatalogItem(mergedItem);
+            }).filter(Boolean);
           autoFilledCount += wCatMerge.autoAddedFromCloud;
+        } else {
+          merged.workoutCatalog = (merged.workoutCatalog || []).filter(item => item && !delCatSet.has(item.id));
+        }
+        merged.workoutCatalog = mergeDefaultWorkoutCatalog(merged.workoutCatalog, merged.deletedWorkoutCatalogIds);
+        const delTplSet = new Set([
+          ...(Array.isArray(merged.deletedWorkoutTemplateIds) ? merged.deletedWorkoutTemplateIds : []),
+          ...(Array.isArray(cloudSt.deletedWorkoutTemplateIds) ? cloudSt.deletedWorkoutTemplateIds : [])
+        ]);
+        merged.deletedWorkoutTemplateIds = Array.from(delTplSet);
+        if (Array.isArray(cloudSt.workoutTemplates) && cloudSt.workoutTemplates.length > 0) {
+          const wTplMerge = mergeByIdCollection(merged.workoutTemplates, cloudSt.workoutTemplates, null);
+          merged.workoutTemplates = wTplMerge.items
+            .filter(item => item && !delTplSet.has(item.id))
+            .map(normalizeWorkoutTemplateItem)
+            .filter(Boolean);
+          autoFilledCount += wTplMerge.autoAddedFromCloud;
+        } else {
+          merged.workoutTemplates = (merged.workoutTemplates || []).filter(item => item && !delTplSet.has(item.id));
+        }
+        if (merged.workoutCatalog.length > 0 || cloudSt.workoutCatalogSeeded) {
+          merged.workoutCatalogSeeded = true;
         }
 
         return {
@@ -4715,6 +5051,15 @@ let lastLocalEditAt = 0;
       window.applyMergeDecisions = applyMergeDecisions;
       window.saveLastSyncSnapshot = saveLastSyncSnapshot;
       window.DEFAULT_FINANCE_CATEGORIES = DEFAULT_FINANCE_CATEGORIES;
+      window.DEFAULT_WORKOUT_CATEGORIES = DEFAULT_WORKOUT_CATEGORIES;
+      window.DEFAULT_WORKOUT_CATALOG = DEFAULT_WORKOUT_CATALOG;
+      window.mergeDefaultWorkoutCatalog = mergeDefaultWorkoutCatalog;
+      window.normalizeWorkoutNameKey = normalizeWorkoutNameKey;
+      window.RUNNING_EFFORT_TYPES = RUNNING_EFFORT_TYPES;
+      window.RUNNING_EFFORT_MAP = RUNNING_EFFORT_MAP;
+      window.RUNNING_PRESETS = RUNNING_PRESETS;
+      window.normalizeRunIntervals = normalizeRunIntervals;
+      window.normalizeRunSession = normalizeRunSession;
       window.stripCategoryEmoji = stripCategoryEmoji;
       window.inferIconIdForCategory = inferIconIdForCategory;
       window.resolveCategoryMeta = resolveCategoryMeta;

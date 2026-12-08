@@ -32,8 +32,8 @@
     })();
   </script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script type="module" crossorigin src="./assets/index-DsU_LV9D.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-Bog6oRI1.css">
+  <script type="module" crossorigin src="./assets/index-BEU7bCvb.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DDuyzsqL.css">
 </head>
 <body class="min-h-screen text-slate-100 antialiased selection:bg-theme-main selection:text-white transition-colors duration-200">
   <!-- BARRA FIJA STICKY MODO EDICIÓN DE TABLERO 12xH (SIEMPRE VISIBLE AL HACER SCROLL) -->
@@ -303,7 +303,7 @@
         <span id="deepWorkoutLiveBadge" class="text-[11px] font-mono text-stone-500 dark:text-slate-400 truncate"></span>
         <div class="flex items-center gap-2 shrink-0">
           <button type="button" onclick="app.closeDeepWorkoutModal()" class="px-3.5 py-1.5 rounded-xl subpanel-bg border text-xs font-semibold hover:border-theme transition cursor-pointer">Cerrar</button>
-          <button type="button" onclick="app.saveDeepWorkoutSession()" class="px-4 py-1.5 rounded-xl bg-theme-accent text-white text-xs font-bold shadow-sm hover:opacity-95 transition cursor-pointer">Guardar sesión</button>
+          <button id="deepWorkoutSaveBtn" type="button" onclick="app.saveDeepWorkoutSession()" class="px-4 py-1.5 rounded-xl bg-theme-accent text-white text-xs font-bold shadow-sm hover:opacity-95 transition cursor-pointer">Guardar sesión</button>
         </div>
       </div>
     </div>
@@ -3481,6 +3481,8 @@
       <svg class="w-3.5 h-3.5 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
     </button>
 
+    <div id="mobileQuickWorkoutTemplatesBox" class="pt-1 border-t border-theme/20 space-y-1.5"></div>
+
     <div id="mobileQuickDockWidgetsList" class="hidden pt-1 border-t border-theme/20 flex flex-wrap gap-1.5"></div>
   </div>
 
@@ -3967,7 +3969,7 @@
       <div id="tab1MainGrid" class="dashboard-grid-12">
         <div id="todayFocusContainer" class="editorial-card panel-bg border border-theme rounded-2xl p-3 sm:p-3.5 shadow-xl space-y-2.5 relative" data-cols="12">
           <div class="pointer-events-none select-none blueprint-dots absolute top-0 right-0 w-36 h-28 opacity-70"></div>
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2 relative z-10">
+          <div id="habitsScoreHeaderBar" class="flex flex-wrap items-center justify-between gap-2 border-b pb-2 relative z-10">
             <div class="flex items-center gap-2">
               <span class="px-2.5 py-1 rounded-lg bg-theme-accent text-white font-extrabold text-xs tracking-wider">HÁBITOS</span>
               <h2 id="todayFocusTitle" class="font-serif font-bold text-base sm:text-lg tracking-tight">Enfoque y <span class="italic font-normal text-theme-accent">Hábitos</span></h2>
@@ -4933,7 +4935,7 @@
         </div>
       </div>
 
-      <!-- RADAR TRI-SISTEMA RUNNING + PISTA DE ATLETISMO SVG -->
+      <!-- PANEL FISIOLÓGICO RUNNING (INTENSIDAD + CARGA) + PISTA DE ATLETISMO SVG -->
       <div id="tab4RunningRadarCard" class="editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-3 flex flex-col justify-between">
         <div>
           <div class="flex justify-between items-center border-b pb-2">
@@ -4943,7 +4945,7 @@
               </div>
               <div>
                 <h3 class="font-serif font-bold text-sm sm:text-base tracking-tight">Tri-Sistema Fisiológico <span class="italic font-normal">Running</span></h3>
-                <span class="text-[10px] text-theme-main font-mono font-bold">Radar 3 Ejes</span>
+                <span class="text-[10px] text-theme-main font-mono font-bold">Intensidad y Carga</span>
               </div>
             </div>
             <div class="inline-flex items-center rounded-lg p-0.5 border border-theme subpanel-bg text-[10px] font-mono font-bold shrink-0">
@@ -4952,13 +4954,9 @@
             </div>
           </div>
 
-          <!-- Gráfico Radar Triangular SVG con Blueprint Grid -->
-          <div class="blueprint-grid rounded-xl border border-stone-300/40 dark:border-slate-800/80 p-2 my-2 relative overflow-hidden">
-            <span class="absolute top-1 left-2 font-mono text-[10px] text-stone-400 dark:text-theme-main select-none font-bold">+</span>
-            <span class="absolute top-1 right-2 font-mono text-[10px] text-stone-400 dark:text-theme-main select-none font-bold">+</span>
-            <span class="absolute bottom-1 left-2 font-mono text-[10px] text-stone-400 dark:text-theme-main select-none font-bold">+</span>
-            <span class="absolute bottom-1 right-2 font-mono text-[10px] text-stone-400 dark:text-theme-main select-none font-bold">+</span>
-            <div id="runningRadarSvgContainer" class="flex justify-center"></div>
+          <!-- Barra apilada por intensidad + 3 KPIs de carga fisiológica -->
+          <div class="subpanel-bg rounded-xl border border-stone-300/40 dark:border-slate-800/80 p-2.5 my-2">
+            <div id="runningRadarSvgContainer" class="w-full"></div>
           </div>
 
           <!-- Diagnóstico Fisiológico en Vivo -->
@@ -5476,17 +5474,17 @@
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="platform-bridge.js?v=3.0.0-rc.1-6fb7e746"></script>
-  <script src="state-sync.js?v=3.0.0-rc.1-6fb7e746"></script>
-  <script src="widgets-registry.js?v=3.0.0-rc.1-6fb7e746"></script>
-  <script src="polymorphic-cards.js?v=3.0.0-rc.1-6fb7e746"></script>
-  <script src="workspaces.js?v=3.0.0-rc.1-6fb7e746"></script>
-  <script src="grid-engine.js?v=3.0.0-rc.1-6fb7e746"></script>
-  <script src="metrics-engine.js?v=3.0.0-rc.1-6fb7e746"></script>
-  <script src="analytics-charts.js?v=3.0.0-rc.1-6fb7e746"></script>
-  <script src="lists-calendar.js?v=3.0.0-rc.1-6fb7e746"></script>
-  <script src="finance-module.js?v=3.0.0-rc.1-6fb7e746"></script>
-  <script src="app.js?v=3.0.0-rc.1-6fb7e746"></script>
+  <script src="platform-bridge.js?v=3.0.0-rc.1-9b108ee6"></script>
+  <script src="state-sync.js?v=3.0.0-rc.1-9b108ee6"></script>
+  <script src="widgets-registry.js?v=3.0.0-rc.1-9b108ee6"></script>
+  <script src="polymorphic-cards.js?v=3.0.0-rc.1-9b108ee6"></script>
+  <script src="workspaces.js?v=3.0.0-rc.1-9b108ee6"></script>
+  <script src="grid-engine.js?v=3.0.0-rc.1-9b108ee6"></script>
+  <script src="metrics-engine.js?v=3.0.0-rc.1-9b108ee6"></script>
+  <script src="analytics-charts.js?v=3.0.0-rc.1-9b108ee6"></script>
+  <script src="lists-calendar.js?v=3.0.0-rc.1-9b108ee6"></script>
+  <script src="finance-module.js?v=3.0.0-rc.1-9b108ee6"></script>
+  <script src="app.js?v=3.0.0-rc.1-9b108ee6"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->

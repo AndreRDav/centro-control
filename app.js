@@ -741,6 +741,27 @@
           else if (gymTypeStr.includes('core')) gymMusclesStr = 'Abdomen • Oblicuos • Lumbar';
           else if (day.gym.s1?.custom) gymMusclesStr = day.gym.s1.custom;
 
+          const gymTemplates = Array.isArray(state.workoutTemplates) ? state.workoutTemplates : [];
+          const quickTemplatesHtml = gymTemplates.length > 0
+            ? `<div class="pt-1.5 mt-1 border-t border-stone-200/60 dark:border-slate-800/70 space-y-1 compact-hide">
+                <div class="flex items-center justify-between text-[9.5px] font-mono uppercase tracking-wider text-stone-400 dark:text-slate-500">
+                  <span>Sesiones rápidas</span>
+                  <button type="button" onclick="app.openDeepWorkoutModal('gym', ${dIdx}, 1, false, 'catalog')" class="text-theme-main font-bold hover:underline cursor-pointer">Repositorio (${(state.workoutCatalog || []).length})</button>
+                </div>
+                <div class="flex flex-wrap gap-1">
+                  ${gymTemplates.map(tpl => `
+                    <button type="button" onclick="app.launchWorkoutTemplate('${escapeHtml(tpl.id)}', ${dIdx})" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-theme-soft border border-theme/50 hover:border-theme-main text-[10.5px] font-bold text-theme-main transition active:scale-95 cursor-pointer" title="Iniciar sesión ${escapeHtml(tpl.name)} con últimos pesos">
+                      <svg class="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                      <span class="truncate max-w-[130px]">${escapeHtml(tpl.name)}</span>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>`
+            : `<div class="pt-1 border-t border-stone-200/50 dark:border-slate-800/60 flex items-center justify-between gap-2 compact-hide">
+                <span class="text-[10px] text-stone-400 dark:text-slate-500">Sin sesiones guardadas</span>
+                <button type="button" onclick="app.openDeepWorkoutModal('gym', ${dIdx}, 1, false, 'templates')" class="text-[10px] font-mono font-bold text-theme-main hover:underline cursor-pointer">+ Crear sesión / Repo</button>
+              </div>`;
+
           gymCardHtml = `
             <!-- Gimnasio -->
             <div class="today-habit-card p-3 rounded-xl subpanel-bg border space-y-2 flex flex-col justify-start h-full shadow-2xs">
@@ -762,16 +783,17 @@
               </div>
 
               <!-- Header Estándar / Rico -->
-              <div class="today-card-header flex items-center justify-between">
-                <div class="flex items-center gap-2">
-                  <div class="vector-seal bg-theme-main text-white w-6 h-6 shadow-xs">
+              <div class="today-card-header flex items-center justify-between gap-1.5">
+                <div class="flex items-center gap-2 min-w-0">
+                  <div class="vector-seal bg-theme-main text-white w-6 h-6 shadow-xs shrink-0">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5v14M18 5v14M2 9v6M22 9v6M6 12h12"/></svg>
                   </div>
-                  <div>
-                    <span class="font-bold block text-xs">Sesión de Gimnasio</span>
+                  <div class="min-w-0">
+                    <span class="font-bold block text-xs truncate">Sesión de Gimnasio</span>
                     <span class="text-[10px] text-stone-500 dark:text-slate-400">Meta: ${w.goals.gymSessions} ses/sem</span>
                   </div>
                 </div>
+                <button type="button" onclick="app.openDeepWorkoutModal('gym', ${dIdx}, 1, false, 'templates')" class="px-2 py-1 rounded-lg panel-bg border border-theme/40 hover:border-theme-main text-[10px] font-mono font-bold text-theme-main shrink-0 cursor-pointer transition" title="Sesiones guardadas y repositorio de ejercicios">Sesiones</button>
               </div>
 
               <!-- Tier 1: Micro-detalles musculares del día -->
@@ -810,6 +832,7 @@
                   }
                   return day.gym.sessions >= 3 ? `<div class="today-sessions-scroll max-h-[118px] overflow-y-auto pr-0.5 space-y-1">${rowsHtml}</div>` : rowsHtml;
                 })() : '<div class="text-[10.5px] text-stone-400 italic py-0.5 compact-hide">Sin entrenamiento registrado hoy</div>'}
+                ${quickTemplatesHtml}
               </div>
 
               <!-- Footer Estándar / Rico -->
@@ -827,9 +850,12 @@
 
         let runCardHtml = '';
         if (enabled.run) {
+          const s1Effort = (typeof resolveRunEffortType === 'function') ? resolveRunEffortType(day.run.s1) : (day.run.s1?.effortType || 'base');
+          const effMetaS1 = (typeof RUNNING_EFFORT_MAP !== 'undefined' && RUNNING_EFFORT_MAP[s1Effort]) ? RUNNING_EFFORT_MAP[s1Effort] : { shortLabel: 'Base', label: 'Aeróbico / Base' };
           const runTypeStr = (day.run.s1?.type || '').toLowerCase();
-          let runFocusLabel = 'Base Aeróbica';
-          if (runTypeStr.includes('series') || runTypeStr.includes('cross')) runFocusLabel = 'VO2 Max / Series';
+          let runFocusLabel = effMetaS1.label || 'Base Aeróbica';
+          if (day.run.s1?.effortType && effMetaS1.label) runFocusLabel = effMetaS1.label;
+          else if (runTypeStr.includes('series') || runTypeStr.includes('cross')) runFocusLabel = 'VO2 Max / Series';
           else if (runTypeStr.includes('tirada')) runFocusLabel = 'Fondo / Tirada';
           else if (runTypeStr.includes('recuperación')) runFocusLabel = 'Recup. Activa';
           else if (day.run.s1?.custom) runFocusLabel = day.run.s1.custom;
@@ -838,7 +864,7 @@
             <!-- Running -->
             <div class="today-habit-card p-3 rounded-xl subpanel-bg border space-y-2 flex flex-col justify-start h-full shadow-2xs">
               <!-- Tier 3: Micro-Botón (Pastilla Horizontal) -->
-              <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="app.openDeepWorkoutModal('run', ${dIdx}, 1)" title="Clic para editar km, duración, ritmo, BPM y RPE">
+              <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="app.openDeepWorkoutModal('run', ${dIdx}, 1)" title="Clic para editar esfuerzo, series, km, duración, ritmo, BPM y RPE">
                 <div class="flex items-center gap-2 min-w-0">
                   <div class="vector-seal bg-theme-main text-white w-6 h-6 shadow-xs shrink-0 flex items-center justify-center">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path></svg>
@@ -869,11 +895,11 @@
 
               <!-- Tier 1: Micro-detalles de sesión y acumulado semanal -->
               <div class="today-tier-1-details hidden flex-wrap items-center justify-between gap-1 py-1 border-t border-theme/20 text-[9.5px]">
-                <span class="px-1.5 py-0.5 rounded-md bg-theme-soft border border-theme text-theme-main font-semibold truncate max-w-[150px]" title="${runFocusLabel}">
-                  ${runFocusLabel}
+                <span class="run-effort-badge px-1.5 py-0.5 rounded-md border font-semibold truncate max-w-[150px]" data-effort="${escapeHtml(s1Effort)}" title="${escapeHtml(runFocusLabel)}">
+                  ${escapeHtml(runFocusLabel)}
                 </span>
                 <span class="font-mono text-stone-500 dark:text-slate-400 font-bold">
-                  Sem: ${m.runKmReal} / ${w.goals.runKm} km
+                  Sem: ${m.runKmReal.toFixed(1)} / ${w.goals.runKm} km
                 </span>
               </div>
 
@@ -884,28 +910,47 @@
                   let totalDayKm = 0;
                   for (let sIdx = 1; sIdx <= day.run.sessions; sIdx++) {
                     const sObj = day.run[`s${sIdx}`] || {};
-                    const kmVal = sObj.km !== undefined ? sObj.km : (sIdx === 1 ? (day.run.km || '') : '');
+                    const effKey = (typeof resolveRunEffortType === 'function') ? resolveRunEffortType(sObj) : (sObj.effortType || 'base');
+                    const effDef = (typeof RUNNING_EFFORT_MAP !== 'undefined' && RUNNING_EFFORT_MAP[effKey]) ? RUNNING_EFFORT_MAP[effKey] : { shortLabel: 'Base', label: 'Aeróbico / Base' };
+                    const kmVal = (typeof getRunSessionEffectiveKm === 'function')
+                      ? (getRunSessionEffectiveKm(sObj) || (sIdx === 1 ? (day.run.km || '') : ''))
+                      : (sObj.km !== undefined ? sObj.km : (sIdx === 1 ? (day.run.km || '') : ''));
                     totalDayKm += Number(kmVal) || 0;
                     const dur = Number(sObj.durationMin) || 0;
                     const kmNum = Number(kmVal) || 0;
                     const bpm = Number(sObj.avgBpm) || 0;
-                    const tipParts = [`Editar ${sIdx}ª sesión`];
+                    const intSum = (sObj.intervals && sObj.intervals.enabled && typeof formatRunIntervalsSummary === 'function') ? formatRunIntervalsSummary(sObj.intervals) : '';
+                    const tipParts = [`Editar ${sIdx}ª sesión (${effDef.label})`];
+                    if (intSum) tipParts.push(intSum);
                     if (kmNum > 0 && dur > 0 && typeof formatRunningPace === 'function') tipParts.push(formatRunningPace(kmNum, dur));
                     if (bpm > 0) tipParts.push(`${bpm} bpm`);
+                    const hasStructuredMeta = Boolean(sObj.effortType || intSum || (sObj.rpe !== null && sObj.rpe !== undefined));
                     rowsHtml += `
-                      <div class="grid grid-cols-[20px_42px_minmax(0,1fr)_38px_auto] items-center gap-1 min-w-0 ${sIdx === 1 ? 'pt-1 border-t border-stone-200 dark:border-slate-700/40' : ''}">
-                        <span class="text-[10px] font-mono font-bold text-stone-500 dark:text-slate-400 text-center">${sIdx}ª</span>
-                        <input type="number" step="0.5" placeholder="Km" value="${kmVal}" oninput="app.setRunSessionKm(${dIdx}, ${sIdx}, this.value, false)" onchange="app.setRunSessionKm(${dIdx}, ${sIdx}, this.value, true)" class="w-full min-w-0 input-bg border rounded-lg px-1 py-1 text-center font-mono font-bold text-theme-main text-[11px] outline-none" title="Km ${sIdx}ª sesión" autocomplete="off" />
-                        <select onchange="app.setRunType(${dIdx}, ${sIdx}, this.value)" class="w-full min-w-0 input-bg border rounded-lg px-1 py-1 text-[11px] outline-none truncate">
-                          ${RUN_TYPES.map(t => `<option value="${t}" ${(sObj.type || '') === t ? 'selected' : ''}>${t}</option>`).join('')}
-                        </select>
-                        <input type="number" min="1" max="10" step="1" placeholder="RPE" value="${sObj.rpe ?? ''}" oninput="app.setWorkoutInlineRpe('run', ${dIdx}, ${sIdx}, this.value, false)" onchange="app.setWorkoutInlineRpe('run', ${dIdx}, ${sIdx}, this.value, true)" class="w-full min-w-0 input-bg border rounded-lg px-1 py-1 text-center font-mono font-bold text-[11px] outline-none" title="RPE ${sIdx}ª sesión (1–10)" autocomplete="off" />
-                        <div class="flex items-center gap-0.5 shrink-0">
-                          <button type="button" onclick="app.openDeepWorkoutModal('run', ${dIdx}, ${sIdx})" class="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-[10px] font-mono font-bold text-theme-main transition cursor-pointer" title="${tipParts.join(' · ')}">
-                            <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-                          </button>
-                          <button type="button" onclick="app.deleteWorkoutSession(${dIdx}, 'run', ${sIdx})" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-200 dark:border-slate-700 hover:border-theme-negative hover:text-theme-negative text-stone-400 text-[11px] font-bold flex items-center justify-center transition cursor-pointer" title="Eliminar ${sIdx}ª sesión">×</button>
+                      <div class="space-y-0.5 ${sIdx === 1 ? 'pt-1 border-t border-stone-200 dark:border-slate-700/40' : ''}">
+                        <div class="grid grid-cols-[20px_42px_minmax(0,1fr)_38px_auto] items-center gap-1 min-w-0">
+                          <span class="text-[10px] font-mono font-bold text-stone-500 dark:text-slate-400 text-center">${sIdx}ª</span>
+                          <input type="number" step="0.5" placeholder="Km" value="${kmVal}" oninput="app.setRunSessionKm(${dIdx}, ${sIdx}, this.value, false)" onchange="app.setRunSessionKm(${dIdx}, ${sIdx}, this.value, true)" class="w-full min-w-0 input-bg border rounded-lg px-1 py-1 text-center font-mono font-bold text-theme-main text-[11px] outline-none" title="Km ${sIdx}ª sesión" autocomplete="off" />
+                          <select onchange="app.setRunType(${dIdx}, ${sIdx}, this.value)" class="w-full min-w-0 input-bg border rounded-lg px-1 py-1 text-[11px] outline-none truncate">
+                            ${RUN_TYPES.map(t => `<option value="${t}" ${(sObj.type || '') === t ? 'selected' : ''}>${t}</option>`).join('')}
+                          </select>
+                          <input type="number" min="1" max="10" step="1" placeholder="RPE" value="${sObj.rpe ?? ''}" oninput="app.setWorkoutInlineRpe('run', ${dIdx}, ${sIdx}, this.value, false)" onchange="app.setWorkoutInlineRpe('run', ${dIdx}, ${sIdx}, this.value, true)" class="w-full min-w-0 input-bg border rounded-lg px-1 py-1 text-center font-mono font-bold text-[11px] outline-none" title="RPE ${sIdx}ª sesión (1–10)" autocomplete="off" />
+                          <div class="flex items-center gap-0.5 shrink-0">
+                            <button type="button" onclick="app.openDeepWorkoutModal('run', ${dIdx}, ${sIdx})" class="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-[10px] font-mono font-bold text-theme-main transition cursor-pointer" title="${escapeHtml(tipParts.join(' · '))}">
+                              <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                            </button>
+                            <button type="button" onclick="app.deleteWorkoutSession(${dIdx}, 'run', ${sIdx})" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-200 dark:border-slate-700 hover:border-theme-negative hover:text-theme-negative text-stone-400 text-[11px] font-bold flex items-center justify-center transition cursor-pointer" title="Eliminar ${sIdx}ª sesión">×</button>
+                          </div>
                         </div>
+                        ${hasStructuredMeta ? `
+                          <div class="flex flex-wrap items-center gap-1 pl-6 text-[9.5px] font-mono">
+                            <button type="button" onclick="app.openDeepWorkoutModal('run', ${dIdx}, ${sIdx})" class="run-effort-badge inline-flex items-center gap-1 px-1.5 py-0.2 rounded border font-bold cursor-pointer" data-effort="${escapeHtml(effKey)}">
+                              <span class="run-effort-dot w-1.5 h-1.5 rounded-full" data-effort="${escapeHtml(effKey)}"></span>
+                              <span>${escapeHtml(effDef.shortLabel)}</span>
+                            </button>
+                            ${intSum ? `<span class="px-1.5 py-0.2 rounded subpanel-bg border border-theme/30 text-theme-main font-bold truncate max-w-[140px]">${escapeHtml(intSum)}</span>` : ''}
+                            ${sObj.rpe ? `<span class="text-stone-500 dark:text-slate-400 font-bold">RPE ${sObj.rpe}</span>` : ''}
+                          </div>
+                        ` : ''}
                       </div>
                     `;
                   }
@@ -1528,23 +1573,24 @@
           return t;
         };
 
+        const DAYS_SHORT_1 = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
         const theHeader = document.getElementById(headerId);
         if (theHeader) {
           theHeader.innerHTML = `
-            <th class="py-1 px-1 text-left w-[17%] min-w-[88px] text-stone-500 dark:text-slate-400 text-[9px] uppercase font-bold tracking-wider sticky left-0 top-0 z-30 panel-bg">Hábito</th>
+            <th class="matrix-habit-th py-1 px-1 text-left w-[17%] min-w-[88px] text-stone-500 dark:text-slate-400 text-[9px] uppercase font-bold tracking-wider sticky left-0 top-0 z-30 panel-bg">Hábito</th>
             ${DAYS.map((d, i) => {
               const isToday = i === todayDayIndex;
               const isPast = i < todayDayIndex;
               const thClass = isToday ? 'today-header font-bold w-[10%] min-w-[34px]' : (isPast ? 'past-col w-[10%] min-w-[34px]' : 'w-[10%] min-w-[34px]');
               return `
-                <th class="py-1 px-0.5 text-center sticky top-0 z-20 panel-bg ${thClass}">
-                  <div class="text-[9.5px] font-bold leading-tight">${d}</div>
+                <th class="matrix-day-th py-1 px-0.5 text-center sticky top-0 z-20 panel-bg ${thClass}">
+                  <div class="text-[9.5px] font-bold leading-tight"><span class="hidden md:inline">${d}</span><span class="md:hidden">${DAYS_SHORT_1[i]}</span></div>
                   <div class="text-[8px] text-stone-400 dark:text-slate-400 font-mono">${dateRange.daysDates[i]}</div>
-                  ${isToday ? `<span class="inline-block text-[7px] bg-theme-accent text-white font-black px-1 rounded-full tracking-wider mt-0.5 shadow-2xs">HOY</span>` : ''}
+                  ${isToday ? `<span class="matrix-today-badge inline-block text-[7px] bg-theme-accent text-white font-black px-1 rounded-full tracking-wider mt-0.5 shadow-2xs">HOY</span>` : ''}
                 </th>
               `;
             }).join('')}
-            <th class="py-1 px-0.5 text-center w-[13%] min-w-[58px] text-stone-500 dark:text-slate-400 text-[8.5px] uppercase font-bold tracking-normal sticky top-0 z-20 panel-bg">Progreso</th>
+            <th class="matrix-progress-th py-1 px-0.5 text-center w-[13%] min-w-[58px] text-stone-500 dark:text-slate-400 text-[8.5px] uppercase font-bold tracking-normal sticky top-0 z-20 panel-bg">Progreso</th>
           `;
         }
 
@@ -1559,11 +1605,11 @@
         const _isTightMatrix = (_matrixDensity === 'dense' || _matrixDensity === 'ultra' || _matrixWrapW < 640);
 
         // 1. Gym
-        let gymHtml = `<td class="py-1 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px]"><div class="flex items-center gap-1.5"><div class="vector-seal bg-theme-main text-white w-4 h-4 shadow-xs shrink-0"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5v14M18 5v14M2 9v6M22 9v6M6 12h12"/></svg></div><span class="text-[11px] truncate">Gym</span></div><div class="text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate">${w.goals.gymSessions}s</div></td>`;
+        let gymHtml = `<td class="matrix-habit-cell py-1 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px]"><div class="flex items-center gap-1.5"><div class="matrix-habit-icon vector-seal bg-theme-main text-white w-4 h-4 shadow-xs shrink-0"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5v14M18 5v14M2 9v6M22 9v6M6 12h12"/></svg></div><span class="matrix-habit-name text-[11px] truncate">Gym</span></div><div class="matrix-habit-sub text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate">${w.goals.gymSessions}s</div></td>`;
         w.days.forEach((day, dIdx) => {
           const isToday = dIdx === todayDayIndex;
           const isPast = dIdx < todayDayIndex;
-          const colClass = isToday ? 'today-col w-[10%] min-w-[34px]' : (isPast ? 'past-col w-[10%] min-w-[34px]' : 'w-[10%] min-w-[34px]');
+          const colClass = isToday ? 'matrix-day-cell today-col w-[10%] min-w-[34px]' : (isPast ? 'matrix-day-cell past-col w-[10%] min-w-[34px]' : 'matrix-day-cell w-[10%] min-w-[34px]');
           const s = day.gym.sessions;
           const collapseGymCell = s >= 2 || (s >= 1 && _isTightMatrix);
           const showMultiGymPills = s >= 2 && s <= 4 && _matrixWrapW >= 460;
@@ -1614,21 +1660,27 @@
           }
         });
         gymHtml += `
-          <td class="py-1 px-1 text-center align-middle w-[11%] min-w-[48px]">
+          <td class="matrix-progress-td py-1 px-1 text-center align-middle w-[11%] min-w-[48px]">
             ${renderProgressCell(m.gymPct, `${m.gymReal}/${w.goals.gymSessions}s`, streaks.gym)}
           </td>
         `;
 
         // 2. Running
-        let runHtml = `<td class="py-1 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px]"><div class="flex items-center gap-1.5"><div class="vector-seal bg-theme-main text-white w-4 h-4 shadow-xs shrink-0"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path></svg></div><span class="text-[11px] truncate">Run</span></div><div class="text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate">${w.goals.runKm}k</div></td>`;
+        let runHtml = `<td class="matrix-habit-cell py-1 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px]"><div class="flex items-center gap-1.5"><div class="matrix-habit-icon vector-seal bg-theme-main text-white w-4 h-4 shadow-xs shrink-0"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path></svg></div><span class="matrix-habit-name text-[11px] truncate">Run</span></div><div class="matrix-habit-sub text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate">${w.goals.runKm}k</div></td>`;
         w.days.forEach((day, dIdx) => {
           const isToday = dIdx === todayDayIndex;
           const isPast = dIdx < todayDayIndex;
-          const colClass = isToday ? 'today-col w-[10%] min-w-[34px]' : (isPast ? 'past-col w-[10%] min-w-[34px]' : 'w-[10%] min-w-[34px]');
+          const colClass = isToday ? 'matrix-day-cell today-col w-[10%] min-w-[34px]' : (isPast ? 'matrix-day-cell past-col w-[10%] min-w-[34px]' : 'matrix-day-cell w-[10%] min-w-[34px]');
           const s = day.run.sessions;
-          const km1 = Number(day.run.s1?.km) || 0;
-          const km2 = Number(day.run.s2?.km) || 0;
-          const dayKmTotal = s >= 2 ? (km1 + km2) : (km1 || Number(day.run.km) || 0);
+          let dayKmTotal = 0;
+          if (s >= 2) {
+            for (let kIdx = 1; kIdx <= s; kIdx++) {
+              const sItem = day.run[`s${kIdx}`];
+              dayKmTotal += (typeof getRunSessionEffectiveKm === 'function') ? getRunSessionEffectiveKm(sItem) : (Number(sItem?.km) || 0);
+            }
+          } else if (s === 1) {
+            dayKmTotal = (typeof getRunSessionEffectiveKm === 'function' ? getRunSessionEffectiveKm(day.run.s1) : Number(day.run.s1?.km)) || Number(day.run.km) || 0;
+          }
           const collapseRunCell = s >= 2 || (s >= 1 && _isTightMatrix);
           const showMultiRunPills = s >= 2 && s <= 4 && _matrixWrapW >= 460;
 
@@ -1636,10 +1688,13 @@
             const pillsHtml = Array.from({ length: s }, (_, idx) => {
               const sNum = idx + 1;
               const sObj = day.run[`s${sNum}`] || {};
-              const kVal = Number(sObj.km) || 0;
-              const kTxt = kVal > 0 ? `${Number.isInteger(kVal) ? kVal : kVal.toFixed(1)}k` : getShortTypeName(sObj.type || 'Run');
+              const kVal = (typeof getRunSessionEffectiveKm === 'function') ? getRunSessionEffectiveKm(sObj) : (Number(sObj.km) || 0);
+              const effKey = (typeof resolveRunEffortType === 'function') ? resolveRunEffortType(sObj) : 'base';
+              const effDef = (typeof RUNNING_EFFORT_MAP !== 'undefined' && RUNNING_EFFORT_MAP[effKey]) ? RUNNING_EFFORT_MAP[effKey] : { shortLabel: 'Base' };
+              const kTxt = kVal > 0 ? `${Number.isInteger(kVal) ? kVal : kVal.toFixed(1)}k` : (effDef.shortLabel || getShortTypeName(sObj.type || 'Run'));
               const cls = sNum === 1 ? 'bg-theme-main text-white' : 'bg-theme-soft border border-theme text-theme-main';
-              return `<button type="button" onclick="app.openDeepWorkoutModal('run', ${dIdx}, ${sNum})" class="w-full py-[2px] px-1 rounded ${cls} font-mono text-[8px] font-bold truncate leading-none hover:opacity-95 transition cursor-pointer" title="${sNum}ª Sesión: ${kVal} km">${sNum}ª · ${kTxt}</button>`;
+              const intTip = (sObj.intervals && sObj.intervals.enabled && typeof formatRunIntervalsSummary === 'function') ? ` · ${formatRunIntervalsSummary(sObj.intervals)}` : '';
+              return `<button type="button" onclick="app.openDeepWorkoutModal('run', ${dIdx}, ${sNum})" class="w-full py-[2px] px-1 rounded ${cls} font-mono text-[8px] font-bold truncate leading-none hover:opacity-95 transition cursor-pointer" title="${sNum}ª Sesión (${effDef.shortLabel}): ${kVal} km${escapeHtml(intTip)}">${sNum}ª · ${kTxt}</button>`;
             }).join('');
             runHtml += `
               <td class="py-0.5 px-0.5 ${colClass} align-middle">
@@ -1682,17 +1737,17 @@
           }
         });
         runHtml += `
-          <td class="py-1 px-1 text-center align-middle w-[11%] min-w-[48px]">
+          <td class="matrix-progress-td py-1 px-1 text-center align-middle w-[11%] min-w-[48px]">
             ${renderProgressCell(m.runPct, `${m.runKmReal.toFixed(1)}k`, streaks.run)}
           </td>
         `;
 
         // 3. Estudio
-        let studyHtml = `<td class="py-2 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px]"><div class="flex items-center gap-1.5"><div class="vector-seal bg-theme-main text-white w-4 h-4 shadow-xs shrink-0"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg></div><span class="text-[11px] truncate">Estudio</span></div><div class="text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate">Plan/Real</div></td>`;
+        let studyHtml = `<td class="matrix-habit-cell py-2 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px]"><div class="flex items-center gap-1.5"><div class="matrix-habit-icon vector-seal bg-theme-main text-white w-4 h-4 shadow-xs shrink-0"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg></div><span class="matrix-habit-name text-[11px] truncate">Estudio</span></div><div class="matrix-habit-sub text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate">Plan/Real</div></td>`;
         w.days.forEach((day, dIdx) => {
           const isToday = dIdx === todayDayIndex;
           const isPast = dIdx < todayDayIndex;
-          const colClass = isToday ? 'today-col w-[10%] min-w-[34px]' : (isPast ? 'past-col w-[10%] min-w-[34px]' : 'w-[10%] min-w-[34px]');
+          const colClass = isToday ? 'matrix-day-cell today-col w-[10%] min-w-[34px]' : (isPast ? 'matrix-day-cell past-col w-[10%] min-w-[34px]' : 'matrix-day-cell w-[10%] min-w-[34px]');
           studyHtml += `
             <td class="py-1.5 px-0.5 ${colClass} align-middle">
               <div class="space-y-0.5">
@@ -1709,17 +1764,17 @@
           `;
         });
         studyHtml += `
-          <td class="py-2 px-1 text-center align-middle w-[11%] min-w-[48px]">
+          <td class="matrix-progress-td py-2 px-1 text-center align-middle w-[11%] min-w-[48px]">
             ${renderProgressCell(m.studyPct, `${formatHoursToHMin(m.studyReal)}`, streaks.study)}
           </td>
         `;
 
         // 4. Asistencia
-        let attHtml = `<td class="py-2 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px]"><div class="flex items-center gap-1.5"><div class="vector-seal bg-theme-main text-white w-4 h-4 shadow-xs shrink-0"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11"></path></svg></div><span class="text-[11px] truncate">Clases</span></div><div class="text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate">${w.goals.academic?.attMinPercent || 85}%</div></td>`;
+        let attHtml = `<td class="matrix-habit-cell py-2 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px]"><div class="flex items-center gap-1.5"><div class="matrix-habit-icon vector-seal bg-theme-main text-white w-4 h-4 shadow-xs shrink-0"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11"></path></svg></div><span class="matrix-habit-name text-[11px] truncate">Clases</span></div><div class="matrix-habit-sub text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate">${w.goals.academic?.attMinPercent || 85}%</div></td>`;
         w.days.forEach((day, dIdx) => {
           const isToday = dIdx === todayDayIndex;
           const isPast = dIdx < todayDayIndex;
-          const colClass = isToday ? 'today-col w-[10%] min-w-[34px]' : (isPast ? 'past-col w-[10%] min-w-[34px]' : 'w-[10%] min-w-[34px]');
+          const colClass = isToday ? 'matrix-day-cell today-col w-[10%] min-w-[34px]' : (isPast ? 'matrix-day-cell past-col w-[10%] min-w-[34px]' : 'matrix-day-cell w-[10%] min-w-[34px]');
           const classes = day.attendance || [];
           const collapseAttCell = classes.length >= 2 && _isTightMatrix;
           if (collapseAttCell) {
@@ -1766,18 +1821,18 @@
           }
         });
         attHtml += `
-          <td class="py-2 px-1 text-center align-middle w-[11%] min-w-[48px]">
+          <td class="matrix-progress-td py-2 px-1 text-center align-middle w-[11%] min-w-[48px]">
             ${renderProgressCell(m.attPct, `${Math.round(m.attPct)}%`, streaks.att)}
           </td>
         `;
 
         // 5. Nutrición
         const curNutriMargin = w.goals.nutri?.margin || 150;
-        let nutriHtml = `<td class="py-2 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px]"><div class="flex items-center gap-1.5"><div class="vector-seal bg-theme-main text-white w-4 h-4 shadow-xs shrink-0"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 17 4.5s-.5 1.5-1.6 7.2A7 7 0 0 1 11 20z"></path></svg></div><span class="text-[11px] truncate">Nutri</span></div><div class="text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate">${w.goals.nutri?.minDays || 6}d</div></td>`;
+        let nutriHtml = `<td class="matrix-habit-cell py-2 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px]"><div class="flex items-center gap-1.5"><div class="matrix-habit-icon vector-seal bg-theme-main text-white w-4 h-4 shadow-xs shrink-0"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 17 4.5s-.5 1.5-1.6 7.2A7 7 0 0 1 11 20z"></path></svg></div><span class="matrix-habit-name text-[11px] truncate">Nutri</span></div><div class="matrix-habit-sub text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate">${w.goals.nutri?.minDays || 6}d</div></td>`;
         w.days.forEach((day, dIdx) => {
           const isToday = dIdx === todayDayIndex;
           const isPast = dIdx < todayDayIndex;
-          const colClass = isToday ? 'today-col w-[10%] min-w-[34px]' : (isPast ? 'past-col w-[10%] min-w-[34px]' : 'w-[10%] min-w-[34px]');
+          const colClass = isToday ? 'matrix-day-cell today-col w-[10%] min-w-[34px]' : (isPast ? 'matrix-day-cell past-col w-[10%] min-w-[34px]' : 'matrix-day-cell w-[10%] min-w-[34px]');
           const ev = evalNutritionStatus(day.nutritionKcal, w.goals.nutri?.kcal, w.goals.nutri?.phase, curNutriMargin);
           let btnClass = ev.badgeClass;
           let badgeIcon = '<span class="w-2 h-2 rounded-xs border border-stone-400 dark:border-slate-500 inline-block"></span>';
@@ -1811,22 +1866,22 @@
         });
         const validNutriDays = w.days.filter(d => (d.nutritionScore !== undefined ? d.nutritionScore >= 0.8 : d.nutrition === 'success')).length;
         nutriHtml += `
-          <td id="weekNutriSummaryCell" class="py-2 px-1 text-center align-middle w-[11%] min-w-[48px]">
+          <td id="weekNutriSummaryCell" class="matrix-progress-td py-2 px-1 text-center align-middle w-[11%] min-w-[48px]">
             ${renderProgressCell(m.nutriPct, `${validNutriDays}/${w.goals.nutri?.minDays || 6}d`, streaks.nutri)}
           </td>
         `;
 
         // 6. Gasto Día
-        let spendHtml = `<td class="py-2 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px]"><div class="flex items-center gap-1.5"><div class="vector-seal bg-theme-main text-white w-4 h-4 shadow-xs shrink-0"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg></div><span class="text-[11px] truncate">Gasto</span></div><div class="text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate">Suma €</div></td>`;
+        let spendHtml = `<td class="matrix-habit-cell py-2 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px]"><div class="flex items-center gap-1.5"><div class="matrix-habit-icon vector-seal bg-theme-main text-white w-4 h-4 shadow-xs shrink-0"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg></div><span class="matrix-habit-name text-[11px] truncate">Gasto</span></div><div class="matrix-habit-sub text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate">Suma €</div></td>`;
         w.days.forEach((_, dIdx) => {
           const isToday = dIdx === todayDayIndex;
           const isPast = dIdx < todayDayIndex;
-          const colClass = isToday ? 'today-col w-[10%] min-w-[34px]' : (isPast ? 'past-col w-[10%] min-w-[34px]' : 'w-[10%] min-w-[34px]');
+          const colClass = isToday ? 'matrix-day-cell today-col w-[10%] min-w-[34px]' : (isPast ? 'matrix-day-cell past-col w-[10%] min-w-[34px]' : 'matrix-day-cell w-[10%] min-w-[34px]');
           const daySpend = w.expenses.filter(e => Number(e.dayIndex) === dIdx).reduce((a, b) => a + Number(b.amount), 0);
           spendHtml += `<td class="py-1.5 px-0.5 ${colClass} align-middle font-mono font-bold text-[10px]">${daySpend > 0 ? `${daySpend.toFixed(1)}€` : '—'}</td>`;
         });
         spendHtml += `
-          <td class="py-2 px-1 text-center align-middle w-[11%] min-w-[48px]">
+          <td class="matrix-progress-td py-2 px-1 text-center align-middle w-[11%] min-w-[48px]">
             ${renderProgressCell(m.finPct, `${m.spent.toFixed(1)}€`, streaks.fin)}
           </td>
         `;
@@ -1834,12 +1889,12 @@
         let biometricsRowHtml = '';
         if (enabled.biometrics !== false && typeof MetricsEngine !== 'undefined' && MetricsEngine.evalSleepRangeStatus && MetricsEngine.getWeekDayIsoDate) {
           const bLogs = (state.biometrics && state.biometrics.logs) || {};
-          let bCells = `<td class="py-1.5 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px]"><div class="flex items-center gap-1.5"><div class="vector-seal bg-theme-main text-white w-4 h-4 shadow-xs shrink-0"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div><span class="text-[11px] truncate">Biometría</span></div><div class="text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate">Sueño 7–9h · Kg</div></td>`;
+          let bCells = `<td class="matrix-habit-cell py-1.5 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px]"><div class="flex items-center gap-1.5"><div class="matrix-habit-icon vector-seal bg-theme-main text-white w-4 h-4 shadow-xs shrink-0"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div><span class="matrix-habit-name text-[11px] truncate">Biometría</span></div><div class="matrix-habit-sub text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate">Sueño 7–9h · Kg</div></td>`;
           let sleepSum = 0, sleepCnt = 0, weekWeights = [];
           w.days.forEach((_, dIdx) => {
             const isToday = dIdx === todayDayIndex;
             const isPast = dIdx < todayDayIndex;
-            const colClass = isToday ? 'today-col w-[10%] min-w-[34px]' : (isPast ? 'past-col w-[10%] min-w-[34px]' : 'w-[10%] min-w-[34px]');
+            const colClass = isToday ? 'matrix-day-cell today-col w-[10%] min-w-[34px]' : (isPast ? 'matrix-day-cell past-col w-[10%] min-w-[34px]' : 'matrix-day-cell w-[10%] min-w-[34px]');
             const dIso = MetricsEngine.getWeekDayIsoDate(w.weekNum, dIdx, state);
             const l = bLogs[dIso];
             const sH = (l && l.sleepHours !== null && l.sleepHours !== undefined) ? Number(l.sleepHours) : null;
@@ -1885,7 +1940,7 @@
           const avgSleepStr = sleepCnt > 0 ? formatHoursToHMin(sleepSum / sleepCnt) : '—';
           const wDelta = weekWeights.length >= 2 ? Number((weekWeights[weekWeights.length - 1] - weekWeights[0]).toFixed(1)) : null;
           const wDeltaStr = wDelta !== null ? `${wDelta > 0 ? '+' : ''}${wDelta}kg` : 'Control';
-          bCells += `<td class="py-1.5 px-1 text-center align-middle w-[11%] min-w-[48px]"><div class="font-mono font-bold text-[10px] text-theme-main leading-tight">${avgSleepStr}</div><div class="text-[8px] font-mono text-stone-400 leading-tight">${wDeltaStr}</div></td>`;
+          bCells += `<td class="matrix-progress-td py-1.5 px-1 text-center align-middle w-[11%] min-w-[48px]"><div class="matrix-progress-cell"><div class="matrix-progress-val font-mono font-bold text-[10px] text-theme-main leading-tight">${avgSleepStr}</div><div class="matrix-progress-sub text-[8px] font-mono text-stone-400 leading-tight">${wDeltaStr}</div></div></td>`;
           biometricsRowHtml = `<tr>${bCells}</tr>`;
         }
 
@@ -1906,14 +1961,14 @@
           const borderLClass = isReminder ? 'border-l-3 border-l-theme-warning pl-1.5' : 'border-l-3 border-l-theme-main pl-1.5';
           const iconColorClass = isReminder ? 'text-theme-warning' : 'text-theme-main';
 
-          let hRow = `<td class="py-2 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px] ${borderLClass}">
+          let hRow = `<td class="matrix-habit-cell py-2 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px] ${borderLClass}">
             <div class="flex items-center gap-1.5">
-              <span class="w-4 h-4 rounded subpanel-bg flex items-center justify-center ${iconColorClass} shrink-0">
+              <span class="matrix-habit-icon w-4 h-4 rounded subpanel-bg flex items-center justify-center ${iconColorClass} shrink-0">
                 ${renderItemIcon(h.iconId || h.icon || h.emoji || 'star', `w-3 h-3 ${iconColorClass}`)}
               </span>
-              <span class="text-[11px] truncate">${escapeHtml(h.name)}</span>
+              <span class="matrix-habit-name text-[11px] truncate">${escapeHtml(h.name)}</span>
             </div>
-            <div class="text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate flex items-center gap-1">
+            <div class="matrix-habit-sub text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate flex items-center gap-1">
               <span>${h.type === 'max_limit' ? `≤${h.targetDaily}${h.unit || 'h'}` : (h.type === 'min_accum' ? `≥${h.targetWeekly}${h.unit || ''}` : (h.type === 'binary_check' ? `${h.targetWeeklyDays}d` : `~${h.targetCenter}`))}</span>
               ${isReminder ? '<span class="text-[7.5px] text-theme-warning font-mono font-bold">(rec)</span>' : ''}
             </div>
@@ -1923,7 +1978,7 @@
           w.days.forEach((_, dIdx) => {
             const isToday = dIdx === todayDayIndex;
             const isPast = dIdx < todayDayIndex;
-            const colClass = isToday ? 'today-col w-[10%] min-w-[34px]' : (isPast ? 'past-col w-[10%] min-w-[34px]' : 'w-[10%] min-w-[34px]');
+            const colClass = isToday ? 'matrix-day-cell today-col w-[10%] min-w-[34px]' : (isPast ? 'matrix-day-cell past-col w-[10%] min-w-[34px]' : 'matrix-day-cell w-[10%] min-w-[34px]');
             const val = rawDays[dIdx];
 
             if (h.type === 'max_limit') {
@@ -2039,16 +2094,16 @@
 
           if (isReminder) {
             hRow += `
-              <td class="py-1.5 px-0.5 text-center align-middle w-[13%] min-w-[58px]">
-                <div class="inline-flex items-center gap-1 px-1 py-0.5 rounded text-[9px] font-mono font-bold bg-stone-200/60 dark:bg-slate-800/80 text-stone-600 dark:text-stone-300 border border-stone-300/80 dark:border-slate-700">
-                  <span>${summaryLabel}</span>
+              <td class="matrix-progress-td py-1.5 px-0.5 text-center align-middle w-[13%] min-w-[58px]">
+                <div class="matrix-progress-cell inline-flex items-center gap-1 px-1 py-0.5 rounded text-[9px] font-mono font-bold bg-stone-200/60 dark:bg-slate-800/80 text-stone-600 dark:text-stone-300 border border-stone-300/80 dark:border-slate-700">
+                  <span class="matrix-progress-val">${summaryLabel}</span>
                 </div>
-                <div class="text-[7px] text-theme-warning font-bold uppercase tracking-wider mt-0.5">Rec.</div>
+                <div class="matrix-progress-sub text-[7px] text-theme-warning font-bold uppercase tracking-wider mt-0.5">Rec.</div>
               </td>
             `;
           } else {
             hRow += `
-              <td class="py-1.5 px-0.5 text-center align-middle w-[13%] min-w-[58px]">
+              <td class="matrix-progress-td py-1.5 px-0.5 text-center align-middle w-[13%] min-w-[58px]">
                 ${renderProgressCell(hPct, summaryLabel, null)}
               </td>
             `;
@@ -3434,106 +3489,50 @@
         // Conteo Sistemas Running (En histórico: ventana rodante de 4 semanas con promedio semanal)
         const allSortedWeeks = Object.values(state.weeks || {}).filter(Boolean).sort((a, b) => a.weekNum - b.weekNum);
         const weeksToScan = isWeek ? [getActiveWeek()] : (allSortedWeeks.length > 0 ? allSortedWeeks.slice(-4) : [getActiveWeek()]);
-        const weeksCount = Math.max(1, weeksToScan.length);
-        let seriesCount = 0, rodajeCount = 0, tiradaCount = 0, totalKm = 0;
-        weeksToScan.forEach(w => {
-          if (!w) return;
-          w.days.forEach((d, dIdx) => {
-            if (d.run && d.run.sessions > 0) {
-              const checkRun = (sess) => {
-                if (!sess) return;
-                const type = (sess.type || '').toLowerCase();
-                const weight = (typeof getRpeLoadFactor === 'function') ? getRpeLoadFactor(sess.rpe) : 1.0;
-                if (type.includes('series') || type.includes('cross')) seriesCount += weight;
-                else if (type.includes('rodaje') || type.includes('recuperación')) rodajeCount += weight;
-                else if (type.includes('tirada')) tiradaCount += weight;
-                else if (type.includes('otro')) {
-                  const sys = sess.customSystem || 'series';
-                  if (sys === 'series') seriesCount += weight;
-                  else if (sys === 'rodaje') rodajeCount += weight;
-                  else if (sys === 'tirada') tiradaCount += weight;
-                }
-              };
-              checkRun(d.run.s1);
-              if (d.run.sessions >= 2) checkRun(d.run.s2);
-              totalKm += Number(d.run.km) || 0;
-            }
+        const runningProfile = (typeof computeRunningPhysiologyProfile === 'function')
+          ? computeRunningPhysiologyProfile(weeksToScan, { scope: isWeek ? 'week' : 'historic' })
+          : { totalKm: 0, weeklyAvgKm: 0, totalSessions: 0, activeEfforts: [], aerobicKm: 0, aerobicPct: 0, qualityKm: 0, qualityPct: 0, avgRpe: null, trainingLoad: 0, balanceLabel: 'Sin sesiones', balanceText: 'Sin sesiones de carrera en este periodo.', balanceTone: 'muted' };
 
-            // Cardio dentro de sesión de gimnasio
-            if (d.gym && d.gym.sessions > 0) {
-              const checkGymCardio = (sess) => {
-                if (!sess || !sess.cardio || !sess.cardio.enabled) return;
-                const sys = sess.cardio.type || 'rodaje';
-                if (sys === 'series') seriesCount++;
-                else if (sys === 'rodaje') rodajeCount++;
-                else if (sys === 'tirada') tiradaCount++;
-                if (sess.cardio.km) {
-                  totalKm += Number(sess.cardio.km) || 0;
-                }
-              };
-              checkGymCardio(d.gym.s1);
-              if (d.gym.sessions >= 2) checkGymCardio(d.gym.s2);
-            }
-
-            // Hábitos personalizados vinculados a sistemas fisiológicos de running
-            (state.customHabits || []).forEach(h => {
-              if (!h || !h.linkedRunSystem || h.linkedRunSystem === 'none') return;
-              const dayVals = w.customHabitsData?.[h.id] || [];
-              if (isCustomHabitDoneOnDay(h, dayVals[dIdx], dIdx)) {
-                if (h.linkedRunSystem === 'series') seriesCount++;
-                else if (h.linkedRunSystem === 'rodaje') rodajeCount++;
-                else if (h.linkedRunSystem === 'tirada') tiradaCount++;
-              }
-            });
-          });
-        });
-
-        // En histórico, promediar semanalmente para reflejar el perfil fisiológico real del mesociclo
-        if (!isWeek) {
-          seriesCount = Number((seriesCount / weeksCount).toFixed(1));
-          rodajeCount = Number((rodajeCount / weeksCount).toFixed(1));
-          tiradaCount = Number((tiradaCount / weeksCount).toFixed(1));
-          totalKm = Number((totalKm / weeksCount).toFixed(1));
-        }
-
-        // Radar Chart Tri-Sistema
+        // Panel Fisiológico Running sincronizado (Barra por intensidad + 3 KPIs)
         const radarBox = document.getElementById('runningRadarSvgContainer');
         if (radarBox) {
-          radarBox.innerHTML = renderTriSystemRadar(seriesCount, rodajeCount, tiradaCount, totalKm);
+          if (typeof renderRunningPhysiologyPanel === 'function') {
+            radarBox.innerHTML = renderRunningPhysiologyPanel(runningProfile);
+          } else if (typeof renderTriSystemRadar === 'function') {
+            radarBox.innerHTML = renderTriSystemRadar(runningProfile.qualitySessions || 0, runningProfile.aerobicSessions || 0, 0, runningProfile.totalKm || 0);
+          }
         }
 
-        // Diagnóstico Fisiológico en vivo
+        // Diagnóstico Fisiológico en vivo sincronizado
         const diagBox = document.getElementById('runningDiagnosisBox');
         if (diagBox) {
-          if (totalKm === 0) {
-            diagBox.innerHTML = `<span class="text-slate-400">Sin sesiones de carrera en este periodo.</span>`;
+          if (runningProfile.totalSessions === 0 && runningProfile.totalKm === 0) {
+            diagBox.innerHTML = `<span class="text-stone-500 dark:text-slate-400">Sin sesiones de carrera registradas en este periodo.</span>`;
           } else {
-            let diagText = 'Balance aeróbico óptimo con base sólida.';
-            let diagColor = 'text-theme-main';
-            if (seriesCount > rodajeCount && seriesCount > 0) {
-              diagText = 'Alta carga anaeróbica (VO2 Max). Se aconseja meter más rodaje suave para regenerar.';
-              diagColor = 'text-theme-accent';
-            } else if (tiradaCount > 0 && totalKm >= 20) {
-              diagText = 'Excelente fondo muscular. Gran adaptación a esfuerzos prolongados.';
-              diagColor = 'text-theme-main';
-            }
+            const toneClass = runningProfile.balanceTone === 'positive'
+              ? 'text-theme-positive'
+              : (runningProfile.balanceTone === 'accent' ? 'text-theme-accent' : 'text-theme-main');
+            const summaryMeta = isWeek
+              ? `${runningProfile.totalKm} km totales · ${runningProfile.totalSessions} ${runningProfile.totalSessions === 1 ? 'sesión' : 'sesiones'}${runningProfile.avgRpe !== null ? ` · RPE medio ${runningProfile.avgRpe}` : ''}`
+              : `${runningProfile.totalKm} km (${runningProfile.weeklyAvgKm} km/sem) · ${runningProfile.totalSessions} sesiones${runningProfile.avgRpe !== null ? ` · RPE medio ${runningProfile.avgRpe}` : ''}`;
             diagBox.innerHTML = `
-              <div class="font-bold ${diagColor} flex items-center gap-1.5">
-                <svg class="w-3.5 h-3.5 ${diagColor} shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  ${seriesCount > rodajeCount && seriesCount > 0 ? '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>' : '<polyline points="20 6 9 17 4 12"/>'}
+              <div class="font-bold ${toneClass} flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5 ${toneClass} shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  ${runningProfile.balanceTone === 'accent' ? '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>' : '<polyline points="20 6 9 17 4 12"/>'}
                 </svg>
-                <span>${diagText}</span>
+                <span>${escapeHtml(runningProfile.balanceLabel)}</span>
               </div>
-              <div class="text-[10px] text-stone-500 dark:text-slate-400 font-mono">${seriesCount} ses. series • ${rodajeCount} rodajes • ${tiradaCount} tiradas largas</div>
+              <p class="text-[11px] text-stone-600 dark:text-slate-300 leading-snug">${escapeHtml(runningProfile.balanceText)}</p>
+              <div class="text-[10px] text-stone-500 dark:text-slate-400 font-mono">${escapeHtml(summaryMeta)}</div>
             `;
           }
         }
 
-        // Pista de atletismo
+        // Pista de atletismo sincronizada con meta semanal del hábito Running y km totales
         const curWk = getActiveWeek();
         const curMetrics = calculateWeekMetrics(curWk);
         const curKm = curMetrics.runKmReal;
-        const goalKm = curWk.goals.runKm || 15;
+        const goalKm = Number(curWk?.goals?.runKm) || Number(state.goalsTemplate?.runKm) || 15;
         const trackBadge = document.getElementById('trackDistanceBadge');
         if (trackBadge) {
           trackBadge.textContent = `${curKm.toFixed(1)} / ${goalKm.toFixed(1)} km`;
@@ -3776,29 +3775,13 @@
         const radarContainer = document.getElementById('runningRadarSvgContainer');
         if (radarContainer && isWidgetMountedInUI('tab4RunningRadarCard') && (!radarContainer.innerHTML || radarContainer.children.length === 0)) {
           try {
-            const isWk = state.ui?.labScope === 'week';
+            const isWk = (state.labScope || state.ui?.labScope || 'week') === 'week';
             const allSorted = Object.values(state.weeks || {}).filter(Boolean).sort((a, b) => a.weekNum - b.weekNum);
             const weeksScan = isWk ? [getActiveWeek()] : (allSorted.length > 0 ? allSorted.slice(-4) : [getActiveWeek()]);
-            const weeksCount = Math.max(1, weeksScan.length);
-            let sCount = 0, rCount = 0, tCount = 0, kmTotal = 0;
-            weeksScan.forEach(wk => {
-              if (!wk) return;
-              wk.days.forEach(d => {
-                if (d.run && d.run.km > 0) {
-                  kmTotal += d.run.km;
-                  if (d.run.type === 'series') sCount++;
-                  else if (d.run.type === 'rodaje') rCount++;
-                  else if (d.run.type === 'tirada') tCount++;
-                }
-              });
-            });
-            if (!isWk) {
-              sCount = Number((sCount / weeksCount).toFixed(1));
-              rCount = Number((rCount / weeksCount).toFixed(1));
-              tCount = Number((tCount / weeksCount).toFixed(1));
-              kmTotal = Number((kmTotal / weeksCount).toFixed(1));
+            if (typeof computeRunningPhysiologyProfile === 'function' && typeof renderRunningPhysiologyPanel === 'function') {
+              const prof = computeRunningPhysiologyProfile(weeksScan, { scope: isWk ? 'week' : 'historic' });
+              radarContainer.innerHTML = renderRunningPhysiologyPanel(prof);
             }
-            radarContainer.innerHTML = renderTriSystemRadar(sCount, rCount, tCount, kmTotal);
           } catch (e) {}
         }
 
@@ -4283,6 +4266,26 @@
                 customBox.classList.add('hidden');
                 customBox.innerHTML = '';
               }
+            }
+            const tplBox = document.getElementById('mobileQuickWorkoutTemplatesBox');
+            if (tplBox) {
+              const tpls = Array.isArray(state?.workoutTemplates) ? state.workoutTemplates : [];
+              tplBox.innerHTML = `
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Sesiones de Gym</span>
+                  <button type="button" onclick="app.toggleMobileQuickActions(false); app.openDeepWorkoutModal('gym', null, 1, false, 'templates');" class="text-[10.5px] font-bold text-theme-main hover:underline cursor-pointer">Gestionar / Repo</button>
+                </div>
+                ${tpls.length > 0
+                  ? `<div class="flex flex-wrap gap-1.5">
+                      ${tpls.map(tpl => `
+                        <button type="button" onclick="app.toggleMobileQuickActions(false); app.launchWorkoutTemplate('${escapeHtml(tpl.id)}');" class="px-2.5 py-2 rounded-xl bg-theme-soft border border-theme/50 text-[11px] font-bold text-theme-main flex items-center gap-1.5 active:scale-95 transition cursor-pointer">
+                          <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                          <span class="truncate max-w-[150px]">${escapeHtml(tpl.name)}</span>
+                        </button>
+                      `).join('')}
+                    </div>`
+                  : `<button type="button" onclick="app.toggleMobileQuickActions(false); app.openDeepWorkoutModal('gym', null, 1, false, 'templates');" class="w-full px-2.5 py-2 rounded-xl subpanel-bg border border-dashed border-theme/40 text-[11px] font-bold text-stone-600 dark:text-slate-300 text-center cursor-pointer">+ Crear primera sesión guardada</button>`}
+              `;
             }
             if (typeof renderPomodoroUI === 'function') renderPomodoroUI();
             SheetHost.open('mobileQuickActionsSheet');
@@ -5186,17 +5189,19 @@
           pushUndo('Cambiar tipo de running');
           const day = getActiveWeek().days[dayIdx];
           const idx = Number(sIdx) || 1;
-          if (!day.run[`s${idx}`]) day.run[`s${idx}`] = { type: val || 'Rodaje', km: 0, custom: '' };
+          if (!day.run[`s${idx}`]) day.run[`s${idx}`] = { type: val || 'Rodaje', effortType: 'base', km: 0, custom: '' };
           const session = day.run[`s${idx}`];
           session.type = val;
           if ((day.run.sessions || 0) < idx) day.run.sessions = idx;
           if (val === 'Personalizado...' || val === '✏️ Otro...' || String(val).startsWith('Personalizado')) {
             app.openCustomRunModal(dayIdx, idx);
           } else {
+            session.effortType = this._mapLegacyRunTypeToEffort ? this._mapLegacyRunTypeToEffort(val, 'base') : (session.effortType || 'base');
             session.custom = '';
             session.customSystem = '';
             renderDailyHabits();
             renderHeaderAndKPIs();
+            renderDomains(['analytics'], { immediate: false });
             saveState();
           }
         },
@@ -12798,27 +12803,25 @@
             if (icon) icon.classList.remove('rotate-180');
           }, 600);
         },
-                applyPwaUpdate() {
-          if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.getRegistrations().then(registrations => {
-              for (let reg of registrations) {
+        async applyPwaUpdate() {
+          try {
+            if ('serviceWorker' in navigator) {
+              const registrations = await navigator.serviceWorker.getRegistrations();
+              for (const reg of registrations) {
                 if (reg.waiting) {
-                  reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+                  reg.waiting.postMessage({ type: 'SKIP_WAITING', action: 'skipWaiting' });
                 }
               }
-            });
-          }
-          // Limpiar caché de navegador y recargar
-          if ('caches' in window) {
-            caches.keys().then(keys => {
-              keys.forEach(k => caches.delete(k));
-              window.location.reload(true);
-            }).catch(() => {
-              window.location.reload(true);
-            });
-          } else {
-            window.location.reload(true);
-          }
+            }
+          } catch (_) {}
+          // Limpiar caché de navegador antes de recargar
+          try {
+            if ('caches' in window) {
+              const keys = await caches.keys();
+              await Promise.all(keys.map(k => caches.delete(k)));
+            }
+          } catch (_) {}
+          window.location.reload();
         },
         openModal(id, opts) {
           return ModalHost.open(id, opts);
@@ -14098,6 +14101,7 @@
             { id: 'act_review', title: 'Cierre del Día Pro', meta: 'Atajo D · Score en vivo', action: () => this.openDailyReviewModal() },
             { id: 'act_exec_monthly', title: 'Cierre Ejecutivo Mensual', meta: 'Estudio × Sueño × Flujo', action: () => this.openExecutiveCloseModal('monthly') },
             { id: 'act_deep_gym', title: 'Entrenamiento Profundo: Gimnasio Hoy', meta: 'Series, cargas, RPE y PRs', action: () => this.openDeepWorkoutModal('gym') },
+            { id: 'act_gym_templates', title: 'Sesiones de Gym y Repositorio de Ejercicios', meta: 'Plantillas y marcas', action: () => this.openDeepWorkoutModal('gym', null, 1, false, 'templates') },
             { id: 'act_deep_run', title: 'Entrenamiento Profundo: Running Hoy', meta: 'Ritmo min/km y RPE', action: () => this.openDeepWorkoutModal('run') },
             { id: 'act_view_gallery', title: 'Galería Visual de Vistas', meta: 'Atajo V', action: () => this.openViewGalleryModal() },
             { id: 'act_design', title: 'Activar / Salir de Modo Diseño', meta: 'Atajo E', action: () => this.toggleBoardEdit() },
@@ -14135,6 +14139,17 @@
                 });
               });
             }
+          }
+          if (Array.isArray(state.workoutTemplates)) {
+            state.workoutTemplates.forEach(tpl => {
+              if (!tpl || !tpl.id) return;
+              items.push({
+                id: 'wtpl_' + tpl.id,
+                title: 'Iniciar sesión: ' + tpl.name,
+                meta: `Gym · ${(tpl.exercises || []).length} ej.`,
+                action: () => this.launchWorkoutTemplate(tpl.id)
+              });
+            });
           }
 
           // OLA 2B: Búsqueda Universal en Listas/Notas, Hábitos Personalizados y Movimientos Financieros
@@ -17258,7 +17273,56 @@
           return found ? found.label.split('/')[0].trim() : mId;
         },
 
-        openDeepWorkoutModal(kind = 'gym', dIdx = null, sessionIdx = 1, _isInternalSwitch = false) {
+        _defaultMusclesForWorkoutCategory(catName) {
+          const map = {
+            Pecho: { primary: ['chest'], secondary: ['triceps', 'delts'] },
+            Espalda: { primary: ['lats', 'traps'], secondary: ['biceps', 'lower_back'] },
+            Pierna: { primary: ['quads', 'glutes', 'hams'], secondary: ['calves'] },
+            Hombro: { primary: ['delts'], secondary: ['traps', 'triceps'] },
+            Brazo: { primary: ['biceps', 'triceps'], secondary: ['forearms'] },
+            Core: { primary: ['abs'], secondary: ['obliques', 'lower_back'] },
+            Fullbody: { primary: ['chest', 'lats', 'quads'], secondary: ['delts', 'abs'] }
+          };
+          return map[catName] || { primary: [], secondary: [] };
+        },
+
+        _findCatalogExerciseMatch(exerciseId, name) {
+          const catalog = Array.isArray(state?.workoutCatalog) ? state.workoutCatalog : [];
+          if (exerciseId) {
+            const byId = catalog.find(c => c && c.id === exerciseId);
+            if (byId) return byId;
+          }
+          const cleanName = String(name || '').trim().toLowerCase();
+          if (!cleanName) return null;
+          return catalog.find(c => c && c.name && c.name.trim().toLowerCase() === cleanName) || null;
+        },
+
+        _buildExerciseSetLogs(setsCount, defaultReps, defaultWeightKg, existingLogs = null, defaultDone = false) {
+          const count = Math.max(1, Math.min(20, parseInt(setsCount, 10) || 3));
+          const repsVal = Math.max(1, parseInt(defaultReps, 10) || 8);
+          const kgVal = Math.max(0, Number(defaultWeightKg) || 0);
+          if (Array.isArray(existingLogs) && existingLogs.length > 0) {
+            return existingLogs.map(s => ({
+              reps: Math.max(1, parseInt(s?.reps, 10) || repsVal),
+              weightKg: Math.max(0, Number(s?.weightKg !== undefined ? s.weightKg : kgVal) || 0),
+              done: Boolean(s?.done)
+            }));
+          }
+          return Array.from({ length: count }, () => ({ reps: repsVal, weightKg: kgVal, done: Boolean(defaultDone) }));
+        },
+
+        _resolveCategoryFromMuscles(primaryMuscles = []) {
+          const p = Array.isArray(primaryMuscles) ? primaryMuscles : [];
+          if (p.includes('chest')) return 'Pecho';
+          if (p.includes('lats') || p.includes('traps') || p.includes('lower_back')) return 'Espalda';
+          if (p.includes('quads') || p.includes('glutes') || p.includes('hams') || p.includes('calves')) return 'Pierna';
+          if (p.includes('delts')) return 'Hombro';
+          if (p.includes('biceps') || p.includes('triceps') || p.includes('forearms')) return 'Brazo';
+          if (p.includes('abs') || p.includes('obliques')) return 'Core';
+          return 'Fullbody';
+        },
+
+        openDeepWorkoutModal(kind = 'gym', dIdx = null, sessionIdx = 1, _isInternalSwitch = false, initialTab = 'session') {
           if (typeof checkReadOnly === 'function' && !checkReadOnly()) return;
           const w = getActiveWeek();
           if (!w || !Array.isArray(w.days)) return;
@@ -17269,15 +17333,13 @@
 
           const isGym = kind === 'gym';
           const bucket = isGym ? day.gym : day.run;
-          const totalSessions = Math.max(1, Number(bucket?.sessions) || 0, Number(sessionIdx) || 1);
           const sIdx = Math.max(1, Number(sessionIdx) || 1);
           const sKey = `s${sIdx}`;
           const sess = (bucket && bucket[sKey]) ? bucket[sKey] : {};
-          const catalog = Array.isArray(state.workoutCatalog) ? state.workoutCatalog : [];
 
           const exercises = isGym
             ? (Array.isArray(sess.exercises) ? sess.exercises.map(ex => {
-                const catMatch = catalog.find(c => c && c.name && c.name.toLowerCase() === String(ex.name || '').toLowerCase());
+                const catMatch = this._findCatalogExerciseMatch(ex.exerciseId, ex.name);
                 const primArr = Array.isArray(ex.primaryMuscles) && ex.primaryMuscles.length > 0
                   ? [...ex.primaryMuscles]
                   : (Array.isArray(ex.muscles) && ex.muscles.length > 0
@@ -17286,40 +17348,356 @@
                 const secArr = Array.isArray(ex.secondaryMuscles) && ex.secondaryMuscles.length > 0
                   ? [...ex.secondaryMuscles]
                   : (catMatch && Array.isArray(catMatch.secondaryMuscles) ? [...catMatch.secondaryMuscles] : []);
+                const setsCount = Math.max(1, Number(ex.sets) || (Array.isArray(ex.setLogs) ? ex.setLogs.length : 0) || Number(catMatch?.defaultSets) || 3);
+                const repsNum = Math.max(1, Number(ex.reps) || Number(catMatch?.lastReps) || parseInt(catMatch?.targetReps, 10) || 8);
+                const kgNum = Number(ex.weightKg !== undefined ? ex.weightKg : (catMatch?.lastWeightKg || 0)) || 0;
+                const setLogs = this._buildExerciseSetLogs(setsCount, repsNum, kgNum, ex.setLogs, true);
                 return {
+                  exerciseId: ex.exerciseId || (catMatch ? catMatch.id : null),
                   name: String(ex.name || ''),
-                  sets: Number(ex.sets) || 3,
-                  reps: Number(ex.reps) || 8,
-                  weightKg: Number(ex.weightKg) || 0,
+                  sets: setLogs.length,
+                  reps: repsNum,
+                  weightKg: kgNum,
+                  targetReps: String(ex.targetReps || catMatch?.targetReps || '8-12'),
+                  notes: String(ex.notes || catMatch?.notes || ''),
                   rpe: ex.rpe !== undefined && ex.rpe !== null && ex.rpe !== '' ? Number(ex.rpe) : '',
                   primaryMuscles: primArr,
                   secondaryMuscles: secArr,
-                  muscles: [...primArr]
+                  muscles: [...primArr],
+                  setLogs
                 };
               }) : [])
             : [];
 
-          this._deepWorkoutShowCatalog = false;
+          const allowedTabs = ['session', 'templates', 'catalog'];
+          this._deepWorkoutTab = isGym && allowedTabs.includes(initialTab) ? initialTab : 'session';
+          this._deepWorkoutShowCatalog = this._deepWorkoutTab === 'catalog';
+          this._deepWorkoutCatSearch = '';
+          this._deepWorkoutCatFilter = 'Todos';
           this._deepWorkoutEditCatId = null;
           this._deepWorkoutCatDraftName = '';
+          this._deepWorkoutCatDraftCategory = 'Pecho';
+          this._deepWorkoutCatDraftSets = '3';
+          this._deepWorkoutCatDraftTargetReps = '8-12';
+          this._deepWorkoutCatDraftNotes = '';
           this._deepWorkoutCatDraftPr = '';
           this._deepWorkoutCatDraftPrimary = [];
           this._deepWorkoutCatDraftSecondary = [];
+
+          this._deepWorkoutTplEditId = null;
+          this._deepWorkoutTplDraft = { name: '', gymType: 'Torso', notes: '', exercises: [] };
+          this._deepWorkoutTplPickSearch = '';
           this._deepWorkoutExpandedExIdx = null;
+          const runDefaultEffort = this._mapLegacyRunTypeToEffort ? this._mapLegacyRunTypeToEffort(sess.type, 'base') : 'base';
+          const runEffortKey = (sess.effortType && this._getRunEffortMeta(sess.effortType)) ? sess.effortType : runDefaultEffort;
+          const runIntervalsInit = this._normalizeRunIntervalsDraft(sess.intervals);
+          const initialRunKm = Number(sess.km !== undefined ? sess.km : (sIdx === 1 ? day.run.km : 0)) || 0;
+          const computedIntKm = runIntervalsInit.enabled ? this._calcRunIntervalsQuick(runIntervalsInit).totalKm : 0;
+
+          this._deepWorkoutRunTab = 'session';
           this._deepWorkoutDraft = {
             kind: isGym ? 'gym' : 'run',
             dIdx: targetDay,
             sessionIdx: sIdx,
+            gymType: isGym ? (sess.type || 'Torso') : '',
+            templateId: sess.templateId || null,
+            templateName: sess.templateName || null,
+            effortType: !isGym ? runEffortKey : 'base',
+            intervals: !isGym ? runIntervalsInit : null,
             rpe: (sess.rpe !== undefined && sess.rpe !== null && sess.rpe !== '') ? Number(sess.rpe) : '',
             notes: String(sess.notes || ''),
             exercises,
-            km: !isGym ? (Number(sess.km !== undefined ? sess.km : (sIdx === 1 ? day.run.km : 0)) || 0) : 0,
+            km: !isGym ? (initialRunKm > 0 ? initialRunKm : computedIntKm) : 0,
             durationMin: !isGym ? (Number(sess.durationMin) || 0) : 0,
             avgBpm: !isGym ? (Number(sess.avgBpm) || 0) : 0
           };
 
           this._renderDeepWorkoutModalBody();
           this.openModal('modalDeepWorkout');
+        },
+
+        _getRunEffortCatalog() {
+          if (typeof RUNNING_EFFORT_TYPES !== 'undefined' && Array.isArray(RUNNING_EFFORT_TYPES)) {
+            return RUNNING_EFFORT_TYPES;
+          }
+          return [
+            { key: 'easy', label: 'Suave / Regenerativo', shortLabel: 'Suave', zone: 'aerobic', legacyType: 'Recuperación' },
+            { key: 'base', label: 'Aeróbico / Base', shortLabel: 'Base', zone: 'aerobic', legacyType: 'Rodaje' },
+            { key: 'long', label: 'Tirada larga', shortLabel: 'Tirada', zone: 'aerobic', legacyType: 'Tirada Larga' },
+            { key: 'tempo', label: 'Tempo / Umbral', shortLabel: 'Tempo', zone: 'quality', legacyType: 'Tempo' },
+            { key: 'fartlek', label: 'Fartlek / Cambios', shortLabel: 'Fartlek', zone: 'quality', legacyType: 'Fartlek' },
+            { key: 'intervals', label: 'Series / Intervalos', shortLabel: 'Series', zone: 'quality', legacyType: 'Series' },
+            { key: 'race', label: 'Competición / Cross', shortLabel: 'Competición', zone: 'quality', legacyType: 'Cross' }
+          ];
+        },
+
+        _getRunEffortMeta(effortKey) {
+          const list = this._getRunEffortCatalog();
+          return list.find(e => e.key === effortKey) || list.find(e => e.key === 'base') || list[0];
+        },
+
+        _mapLegacyRunTypeToEffort(typeStr, fallbackKey = 'base') {
+          const t = String(typeStr || '').trim().toLowerCase();
+          if (!t) return fallbackKey;
+          if (t.includes('recup') || t.includes('suave') || t.includes('regener')) return 'easy';
+          if (t.includes('tirada') || t.includes('larga') || t.includes('fondo')) return 'long';
+          if (t.includes('tempo') || t.includes('umbral')) return 'tempo';
+          if (t.includes('fartlek') || t.includes('cambio')) return 'fartlek';
+          if (t.includes('series') || t.includes('interval') || t.includes('pista')) return 'intervals';
+          if (t.includes('cross') || t.includes('compet') || t.includes('carrera')) return 'race';
+          if (t.includes('rodaje') || t.includes('base') || t.includes('aerob')) return 'base';
+          return fallbackKey;
+        },
+
+        _normalizeRunIntervalsDraft(raw) {
+          if (typeof normalizeRunIntervals === 'function') {
+            return normalizeRunIntervals(raw);
+          }
+          const src = (raw && typeof raw === 'object') ? raw : {};
+          return {
+            enabled: Boolean(src.enabled),
+            reps: Math.max(1, Math.min(50, parseInt(src.reps, 10) || 6)),
+            mode: src.mode === 'time' ? 'time' : 'distance',
+            distanceM: src.distanceM !== undefined ? Math.max(0, Math.round(Number(src.distanceM) || 0)) : 600,
+            repTimeSec: src.repTimeSec !== undefined ? Math.max(0, Math.round(Number(src.repTimeSec) || 0)) : 180,
+            targetPace: String(src.targetPace !== undefined ? src.targetPace : '4:00').trim(),
+            restSec: src.restSec !== undefined ? Math.max(0, Math.round(Number(src.restSec) || 0)) : 90,
+            warmupKm: src.warmupKm !== undefined ? (Math.max(0, Number(src.warmupKm) || 0)) : 2,
+            cooldownKm: src.cooldownKm !== undefined ? (Math.max(0, Number(src.cooldownKm) || 0)) : 1.5,
+            manualKmOverride: Boolean(src.manualKmOverride)
+          };
+        },
+
+        _calcRunIntervalsQuick(intervals) {
+          if (typeof calculateRunIntervalsMetrics === 'function') {
+            return calculateRunIntervalsMetrics(intervals);
+          }
+          if (!intervals || !intervals.enabled) return { enabled: false, totalKm: 0, estimatedDurationMin: 0, avgPaceStr: '—', workKm: 0 };
+          const reps = Math.max(1, parseInt(intervals.reps, 10) || 1);
+          const mode = intervals.mode === 'time' ? 'time' : 'distance';
+          const distM = Math.max(0, Number(intervals.distanceM) || 0);
+          const repSec = Math.max(0, Number(intervals.repTimeSec) || 0);
+          const parts = String(intervals.targetPace || '').trim().split(':');
+          const paceSec = parts.length === 2 ? ((parseInt(parts[0], 10) || 0) * 60 + (parseInt(parts[1], 10) || 0)) : 0;
+          const workKm = mode === 'time' ? (paceSec > 0 ? (reps * repSec) / paceSec : 0) : (reps * distM) / 1000;
+          const totalKm = Number(((Number(intervals.warmupKm) || 0) + workKm + (Number(intervals.cooldownKm) || 0)).toFixed(2));
+          const workMin = mode === 'time' ? (reps * repSec) / 60 : (paceSec > 0 ? (workKm * paceSec) / 60 : 0);
+          const warmCoolMin = (((Number(intervals.warmupKm) || 0) + (Number(intervals.cooldownKm) || 0)) * (paceSec > 0 ? paceSec + 60 : 345)) / 60;
+          const restMin = (Math.max(0, reps - 1) * (Number(intervals.restSec) || 0)) / 60;
+          const estimatedDurationMin = Number((workMin + warmCoolMin + restMin).toFixed(1));
+          return { enabled: true, totalKm, estimatedDurationMin, workKm: Number(workKm.toFixed(2)), avgPaceStr: '—' };
+        },
+
+        _formatRunIntervalsSummaryQuick(intervals) {
+          if (typeof formatRunIntervalsSummary === 'function') {
+            return formatRunIntervalsSummary(intervals);
+          }
+          if (!intervals || !intervals.enabled) return '';
+          const reps = Math.max(1, parseInt(intervals.reps, 10) || 1);
+          const repTxt = intervals.mode === 'time'
+            ? `${Math.round((Number(intervals.repTimeSec) || 0) / 60)}'`
+            : `${Math.round(Number(intervals.distanceM) || 0)}m`;
+          const rest = Math.round(Number(intervals.restSec) || 0);
+          return `${reps}×${repTxt}${rest > 0 ? ` · rec ${rest}"` : ''}`;
+        },
+
+        setDeepRunTab(tabKey) {
+          this._syncDeepWorkoutDraftFromDom();
+          if (!this._deepWorkoutDraft || this._deepWorkoutDraft.kind !== 'run') return;
+          this._deepWorkoutRunTab = tabKey === 'history' ? 'history' : 'session';
+          this._renderDeepWorkoutModalBody();
+        },
+
+        setDeepRunEffortType(effortKey) {
+          this._syncDeepWorkoutDraftFromDom();
+          if (!this._deepWorkoutDraft || this._deepWorkoutDraft.kind !== 'run') return;
+          const meta = this._getRunEffortMeta(effortKey);
+          this._deepWorkoutDraft.effortType = meta.key;
+          if (!this._deepWorkoutDraft.intervals) {
+            this._deepWorkoutDraft.intervals = this._normalizeRunIntervalsDraft(null);
+          }
+          this._renderDeepWorkoutModalBody();
+        },
+
+        setDeepRunRpe(rpeVal) {
+          this._syncDeepWorkoutDraftFromDom();
+          if (!this._deepWorkoutDraft) return;
+          this._deepWorkoutDraft.rpe = (rpeVal === '' || rpeVal === null || rpeVal === undefined)
+            ? ''
+            : Math.max(1, Math.min(10, parseInt(rpeVal, 10) || 5));
+          this._renderDeepWorkoutModalBody();
+        },
+
+        toggleDeepRunIntervals() {
+          this._syncDeepWorkoutDraftFromDom();
+          const d = this._deepWorkoutDraft;
+          if (!d || d.kind !== 'run') return;
+          if (!d.intervals) d.intervals = this._normalizeRunIntervalsDraft(null);
+          d.intervals.enabled = !d.intervals.enabled;
+          if (d.intervals.enabled) {
+            const calc = this._calcRunIntervalsQuick(d.intervals);
+            if (!d.intervals.manualKmOverride || Number(d.km) <= 0) {
+              if (calc.totalKm > 0) d.km = calc.totalKm;
+              if (calc.estimatedDurationMin > 0 && Number(d.durationMin) <= 0) d.durationMin = calc.estimatedDurationMin;
+            }
+          }
+          this._renderDeepWorkoutModalBody();
+        },
+
+        setDeepRunIntervalsMode(mode) {
+          this._syncDeepWorkoutDraftFromDom();
+          const d = this._deepWorkoutDraft;
+          if (!d || d.kind !== 'run' || !d.intervals) return;
+          d.intervals.mode = mode === 'time' ? 'time' : 'distance';
+          d.intervals.manualKmOverride = false;
+          if (d.intervals.enabled) {
+            const calc = this._calcRunIntervalsQuick(d.intervals);
+            if (calc.totalKm > 0) d.km = calc.totalKm;
+            if (calc.estimatedDurationMin > 0) d.durationMin = calc.estimatedDurationMin;
+          }
+          this._renderDeepWorkoutModalBody();
+        },
+
+        onDeepRunIntervalsInput() {
+          this._syncDeepWorkoutDraftFromDom();
+          const d = this._deepWorkoutDraft;
+          if (!d || d.kind !== 'run' || !d.intervals) return;
+          d.intervals.manualKmOverride = false;
+          if (d.intervals.enabled) {
+            const calc = this._calcRunIntervalsQuick(d.intervals);
+            if (calc.totalKm > 0) {
+              d.km = calc.totalKm;
+              const kmEl = typeof document !== 'undefined' ? document.getElementById('deepWorkoutRunKm') : null;
+              if (kmEl) kmEl.value = calc.totalKm;
+            }
+            if (calc.estimatedDurationMin > 0) {
+              d.durationMin = calc.estimatedDurationMin;
+              const durEl = typeof document !== 'undefined' ? document.getElementById('deepWorkoutRunDur') : null;
+              if (durEl) durEl.value = calc.estimatedDurationMin;
+            }
+            const sumEl = typeof document !== 'undefined' ? document.getElementById('dwRunIntervalsPreview') : null;
+            if (sumEl) {
+              const summaryTxt = this._formatRunIntervalsSummaryQuick(d.intervals);
+              sumEl.textContent = `${summaryTxt} · Total auto: ${calc.totalKm} km · Est: ${calc.estimatedDurationMin} min`;
+            }
+          }
+          this.updateDeepWorkoutLivePreview();
+        },
+
+        onDeepRunManualKmInput() {
+          const d = this._deepWorkoutDraft;
+          if (!d || d.kind !== 'run') return;
+          if (d.intervals && d.intervals.enabled) {
+            d.intervals.manualKmOverride = true;
+          }
+          this.updateDeepWorkoutLivePreview();
+        },
+
+        applyRunPreset(presetId) {
+          this._syncDeepWorkoutDraftFromDom();
+          const d = this._deepWorkoutDraft;
+          if (!d || d.kind !== 'run') return;
+          const presets = (typeof RUNNING_PRESETS !== 'undefined' && Array.isArray(RUNNING_PRESETS))
+            ? RUNNING_PRESETS
+            : [
+                { id: 'run_preset_6x600', label: 'Series pista 6×600m', effortType: 'intervals', rpe: 8, intervals: { enabled: true, reps: 6, mode: 'distance', distanceM: 600, repTimeSec: 180, targetPace: '3:55', restSec: 90, warmupKm: 2, cooldownKm: 1.5, manualKmOverride: false } },
+                { id: 'run_preset_5x1k', label: 'Series 5×1km', effortType: 'intervals', rpe: 8, intervals: { enabled: true, reps: 5, mode: 'distance', distanceM: 1000, repTimeSec: 250, targetPace: '4:10', restSec: 120, warmupKm: 2, cooldownKm: 1.5, manualKmOverride: false } },
+                { id: 'run_preset_tempo25', label: "Tempo 25'", effortType: 'tempo', rpe: 7, intervals: { enabled: true, reps: 1, mode: 'time', distanceM: 0, repTimeSec: 1500, targetPace: '4:30', restSec: 0, warmupKm: 1.5, cooldownKm: 1, manualKmOverride: false } },
+                { id: 'run_preset_easy6', label: 'Rodaje suave 6 km', effortType: 'easy', rpe: 4, km: 6, durationMin: 34, intervals: { enabled: false } }
+              ];
+          const p = presets.find(item => item.id === presetId);
+          if (!p) return;
+          d.effortType = p.effortType || 'base';
+          if (p.rpe !== undefined) d.rpe = p.rpe;
+          d.intervals = this._normalizeRunIntervalsDraft(p.intervals || { enabled: false });
+          if (d.intervals.enabled) {
+            const calc = this._calcRunIntervalsQuick(d.intervals);
+            d.km = calc.totalKm;
+            d.durationMin = calc.estimatedDurationMin;
+          } else {
+            d.km = Number(p.km) || 0;
+            d.durationMin = Number(p.durationMin) || 0;
+          }
+          if (typeof triggerHaptic === 'function') triggerHaptic('light');
+          this._renderDeepWorkoutModalBody();
+          this.showToast(`Preset "${p.label}" aplicado.`, 'info', 1800);
+        },
+
+        _collectRecentRunningHistory(limit = 30) {
+          const weeksArr = Object.values(state.weeks || {}).filter(Boolean).sort((a, b) => (b.weekNum || 0) - (a.weekNum || 0));
+          const list = [];
+          const dayNames = (typeof DAY_FULL !== 'undefined' && Array.isArray(DAY_FULL)) ? DAY_FULL : ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+          weeksArr.forEach(w => {
+            if (!Array.isArray(w.days)) return;
+            for (let dIdx = w.days.length - 1; dIdx >= 0; dIdx--) {
+              const d = w.days[dIdx];
+              if (!d || !d.run) continue;
+              const sTotal = Math.max(1, Number(d.run.sessions) || 0);
+              for (let sIdx = sTotal; sIdx >= 1; sIdx--) {
+                const sObj = d.run[`s${sIdx}`];
+                if (!sObj) continue;
+                const km = Number(sObj.km) || (sIdx === 1 && sTotal === 1 ? Number(d.run.km) || 0 : 0);
+                const dur = Number(sObj.durationMin) || 0;
+                const hasInt = Boolean(sObj.intervals && sObj.intervals.enabled);
+                if (km <= 0 && dur <= 0 && !hasInt) continue;
+                const effKey = sObj.effortType || this._mapLegacyRunTypeToEffort(sObj.type, 'base');
+                const effMeta = this._getRunEffortMeta(effKey);
+                const intSum = hasInt ? this._formatRunIntervalsSummaryQuick(sObj.intervals) : '';
+                const paceStr = (typeof formatRunningPace === 'function') ? formatRunningPace(km, dur) : '—';
+                list.push({
+                  weekNum: w.weekNum,
+                  locked: Boolean(w.locked),
+                  dIdx,
+                  sIdx,
+                  dayLabel: `${dayNames[dIdx] || `Día ${dIdx + 1}`} · S${w.weekNum}`,
+                  effortKey: effMeta.key,
+                  effortMeta: effMeta,
+                  km: Number(km.toFixed(2)),
+                  durationMin: dur,
+                  paceStr,
+                  intervalsSummary: intSum,
+                  rpe: sObj.rpe || null,
+                  avgBpm: sObj.avgBpm || null,
+                  notes: sObj.notes || ''
+                });
+                if (list.length >= limit) return;
+              }
+              if (list.length >= limit) return;
+            }
+          });
+          return list;
+        },
+
+        openRunHistorySession(weekNum, dIdx, sIdx) {
+          const targetW = state.weeks && state.weeks[weekNum];
+          if (!targetW) return;
+          if (targetW.locked) {
+            this.showToast(`La Semana #${weekNum} está cerrada (solo lectura).`, 'info', 2500);
+            return;
+          }
+          state.viewingWeek = weekNum;
+          this.openDeepWorkoutModal('run', dIdx, sIdx, true, 'session');
+        },
+
+        setDeepWorkoutTab(tabKey) {
+          this._syncDeepWorkoutDraftFromDom();
+          if (!this._deepWorkoutDraft || this._deepWorkoutDraft.kind !== 'gym') return;
+          const allowed = ['session', 'templates', 'catalog'];
+          this._deepWorkoutTab = allowed.includes(tabKey) ? tabKey : 'session';
+          this._deepWorkoutShowCatalog = this._deepWorkoutTab === 'catalog';
+          this._renderDeepWorkoutModalBody();
+        },
+
+        setCatalogSearch(q) {
+          this._syncDeepWorkoutDraftFromDom();
+          this._deepWorkoutCatSearch = String(q || '');
+          this._renderDeepWorkoutModalBody();
+        },
+
+        setCatalogCategoryFilter(cat) {
+          this._syncDeepWorkoutDraftFromDom();
+          this._deepWorkoutCatFilter = String(cat || 'Todos');
+          this._renderDeepWorkoutModalBody();
         },
 
         deleteWorkoutSession(dIdx, kind, sIdx) {
@@ -17352,14 +17730,17 @@
             const hasEx = Array.isArray(sObj.exercises) && sObj.exercises.some(e => e && e.name);
             const hasRpe = sObj.rpe !== undefined && sObj.rpe !== null && sObj.rpe !== '';
             const hasNotes = Boolean(sObj.notes && String(sObj.notes).trim());
-            return !hasEx && !hasRpe && !hasNotes;
+            const hasTpl = Boolean(sObj.templateId);
+            return !hasEx && !hasRpe && !hasNotes && !hasTpl;
           }
           const km = Number(sObj.km) || 0;
           const dur = Number(sObj.durationMin) || 0;
           const bpm = Number(sObj.avgBpm) || 0;
+          const hasInt = Boolean(sObj.intervals && sObj.intervals.enabled);
+          const hasEffort = Boolean(sObj.effortType && sObj.effortType !== 'base');
           const hasRpe = sObj.rpe !== undefined && sObj.rpe !== null && sObj.rpe !== '';
           const hasNotes = Boolean(sObj.notes && String(sObj.notes).trim());
-          return km <= 0 && dur <= 0 && bpm <= 0 && !hasRpe && !hasNotes;
+          return km <= 0 && dur <= 0 && bpm <= 0 && !hasInt && !hasEffort && !hasRpe && !hasNotes;
         },
 
         _commitDeepWorkoutDraftToState(silent = true) {
@@ -17373,43 +17754,115 @@
           const newPrs = [];
 
           if (d.kind === 'gym') {
-            const validEx = d.exercises.filter(ex => ex.name);
+            const validEx = d.exercises.filter(ex => ex && ex.name).map(ex => {
+              const logs = Array.isArray(ex.setLogs) && ex.setLogs.length > 0
+                ? ex.setLogs
+                : this._buildExerciseSetLogs(ex.sets, ex.reps, ex.weightKg, null, true);
+              const doneLogs = logs.filter(s => s && s.done);
+              const activeLogs = doneLogs.length > 0 ? doneLogs : logs;
+              const bestSet = activeLogs.reduce((best, cur) => {
+                const curScore = (Number(cur.weightKg) || 0) * 1000 + (Number(cur.reps) || 0);
+                const bestScore = (Number(best.weightKg) || 0) * 1000 + (Number(best.reps) || 0);
+                return curScore >= bestScore ? cur : best;
+              }, activeLogs[0] || { weightKg: ex.weightKg || 0, reps: ex.reps || 8 });
+              const consolidatedKg = Number(bestSet?.weightKg !== undefined ? bestSet.weightKg : ex.weightKg) || 0;
+              const consolidatedReps = Math.max(1, parseInt(bestSet?.reps || ex.reps || '8', 10) || 8);
+              const consolidatedSets = Math.max(1, activeLogs.length);
+              return {
+                exerciseId: ex.exerciseId || null,
+                name: ex.name,
+                sets: consolidatedSets,
+                reps: consolidatedReps,
+                weightKg: consolidatedKg,
+                targetReps: ex.targetReps || '8-12',
+                notes: ex.notes || '',
+                rpe: ex.rpe === '' ? null : ex.rpe,
+                primaryMuscles: Array.isArray(ex.primaryMuscles) ? [...ex.primaryMuscles] : [],
+                secondaryMuscles: Array.isArray(ex.secondaryMuscles) ? [...ex.secondaryMuscles] : [],
+                muscles: Array.isArray(ex.primaryMuscles) ? [...ex.primaryMuscles] : (Array.isArray(ex.muscles) ? [...ex.muscles] : []),
+                setLogs: logs.map(s => ({
+                  reps: Math.max(1, parseInt(s.reps, 10) || consolidatedReps),
+                  weightKg: Math.max(0, Number(s.weightKg) || 0),
+                  done: Boolean(s.done)
+                }))
+              };
+            });
+
             const hasData = validEx.length > 0 || d.rpe !== '' || Boolean(d.notes);
             if (!hasData && day.gym.sessions < d.sessionIdx) return [];
-            if (!day.gym[sKey]) day.gym[sKey] = { type: 'Torso', custom: '' };
+            if (!day.gym[sKey]) day.gym[sKey] = { type: d.gymType || 'Torso', custom: '' };
+            if (d.gymType) day.gym[sKey].type = d.gymType;
+            if (d.templateId) day.gym[sKey].templateId = d.templateId;
+            if (d.templateName) day.gym[sKey].templateName = d.templateName;
             day.gym[sKey].exercises = validEx;
             day.gym[sKey].rpe = d.rpe === '' ? null : Number(d.rpe);
             day.gym[sKey].notes = d.notes || '';
             if (hasData && day.gym.sessions < d.sessionIdx) day.gym.sessions = d.sessionIdx;
 
             if (!Array.isArray(state.workoutCatalog)) state.workoutCatalog = [];
+            const todayIso = (typeof toLocalYMD === 'function') ? toLocalYMD(new Date()) : new Date().toISOString().split('T')[0];
             validEx.forEach(ex => {
               const est1RM = (typeof computeExerciseEpley1RM === 'function') ? computeExerciseEpley1RM(ex.weightKg, ex.reps) : ex.weightKg;
-              let cat = state.workoutCatalog.find(c => c && c.name && c.name.toLowerCase() === ex.name.toLowerCase());
+              let cat = this._findCatalogExerciseMatch(ex.exerciseId, ex.name);
               const exPrim = Array.isArray(ex.primaryMuscles) && ex.primaryMuscles.length > 0 ? [...ex.primaryMuscles] : (Array.isArray(ex.muscles) ? [...ex.muscles] : []);
               const exSec = Array.isArray(ex.secondaryMuscles) ? [...ex.secondaryMuscles] : [];
               if (!cat) {
-                cat = { id: `ex_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: ex.name, primaryMuscles: exPrim, secondaryMuscles: exSec, muscles: exPrim, prWeightKg: ex.weightKg, pr1RM: est1RM, updatedAt: toLocalYMD(new Date()) };
+                cat = {
+                  id: ex.exerciseId || `ex_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                  name: ex.name,
+                  category: this._resolveCategoryFromMuscles(exPrim),
+                  primaryMuscles: exPrim,
+                  secondaryMuscles: exSec,
+                  muscles: exPrim,
+                  defaultSets: ex.sets || 3,
+                  targetReps: ex.targetReps || '8-12',
+                  notes: ex.notes || '',
+                  lastWeightKg: ex.weightKg || 0,
+                  lastReps: ex.reps || 0,
+                  lastSets: ex.sets || 0,
+                  lastRpe: d.rpe !== '' ? Number(d.rpe) : null,
+                  lastPerformedAt: todayIso,
+                  prWeightKg: ex.weightKg || 0,
+                  pr1RM: est1RM || 0,
+                  updatedAt: todayIso
+                };
                 state.workoutCatalog.push(cat);
+                ex.exerciseId = cat.id;
                 if (ex.weightKg > 0) newPrs.push(`${ex.name} (${ex.weightKg}kg)`);
               } else {
+                ex.exerciseId = cat.id;
                 if (exPrim.length > 0 || exSec.length > 0) {
                   cat.primaryMuscles = exPrim; cat.secondaryMuscles = exSec; cat.muscles = exPrim;
                 }
+                cat.lastWeightKg = ex.weightKg;
+                cat.lastReps = ex.reps;
+                cat.lastSets = ex.sets;
+                cat.lastRpe = d.rpe !== '' ? Number(d.rpe) : cat.lastRpe;
+                cat.lastPerformedAt = todayIso;
+                cat.updatedAt = todayIso;
                 const prevKg = Number(cat.prWeightKg) || 0;
                 const prev1RM = Number(cat.pr1RM) || 0;
                 if (ex.weightKg > prevKg || est1RM > prev1RM) {
                   cat.prWeightKg = Math.max(prevKg, ex.weightKg);
                   cat.pr1RM = Math.max(prev1RM, est1RM);
-                  cat.updatedAt = toLocalYMD(new Date());
                   newPrs.push(`${ex.name} (${ex.weightKg}kg · 1RM ${est1RM}kg)`);
                 }
               }
             });
           } else {
-            const hasData = d.km > 0 || d.durationMin > 0 || d.avgBpm > 0 || d.rpe !== '' || Boolean(d.notes);
+            const effMeta = this._getRunEffortMeta(d.effortType || 'base');
+            const normInt = this._normalizeRunIntervalsDraft(d.intervals);
+            if (normInt.enabled && !normInt.manualKmOverride && Number(d.km) <= 0) {
+              const calc = this._calcRunIntervalsQuick(normInt);
+              if (calc.totalKm > 0) d.km = calc.totalKm;
+              if (calc.estimatedDurationMin > 0 && Number(d.durationMin) <= 0) d.durationMin = calc.estimatedDurationMin;
+            }
+            const hasData = d.km > 0 || d.durationMin > 0 || d.avgBpm > 0 || normInt.enabled || (d.effortType && d.effortType !== 'base') || d.rpe !== '' || Boolean(d.notes);
             if (!hasData && day.run.sessions < d.sessionIdx) return [];
-            if (!day.run[sKey]) day.run[sKey] = { type: 'Rodaje', km: 0, custom: '' };
+            if (!day.run[sKey]) day.run[sKey] = { type: effMeta.legacyType || 'Rodaje', effortType: effMeta.key, km: 0, custom: '' };
+            day.run[sKey].effortType = effMeta.key;
+            day.run[sKey].type = effMeta.legacyType || day.run[sKey].type || 'Rodaje';
+            day.run[sKey].intervals = normInt;
             day.run[sKey].km = Number(d.km) || 0;
             day.run[sKey].durationMin = Number(d.durationMin) || 0;
             day.run[sKey].avgBpm = d.avgBpm > 0 ? Math.round(d.avgBpm) : null;
@@ -17417,7 +17870,12 @@
             day.run[sKey].notes = d.notes || '';
             if (hasData && day.run.sessions < d.sessionIdx) day.run.sessions = d.sessionIdx;
             let sumKm = 0;
-            for (let i = 1; i <= day.run.sessions; i++) sumKm += Number(day.run[`s${i}`]?.km) || 0;
+            for (let i = 1; i <= day.run.sessions; i++) {
+              const sItem = day.run[`s${i}`];
+              sumKm += (Number(sItem?.km) || 0) > 0
+                ? Number(sItem.km)
+                : ((sItem?.intervals && sItem.intervals.enabled) ? this._calcRunIntervalsQuick(sItem.intervals).totalKm : 0);
+            }
             day.run.km = Number(sumKm.toFixed(2));
           }
           saveState(silent);
@@ -17450,7 +17908,9 @@
         },
 
         closeDeepWorkoutModal() {
-          this._commitDeepWorkoutDraftToState(true);
+          if (this._deepWorkoutDraft && (this._deepWorkoutDraft.kind === 'run' || this._deepWorkoutTab === 'session')) {
+            this._commitDeepWorkoutDraftToState(true);
+          }
           this._pruneEmptyCreatedSessions();
           saveState();
           this.closeModal('modalDeepWorkout');
@@ -17460,7 +17920,7 @@
         switchDeepWorkoutSession(newSessionIdx) {
           if (!this._deepWorkoutDraft) return;
           this._commitDeepWorkoutDraftToState(true);
-          this.openDeepWorkoutModal(this._deepWorkoutDraft.kind, this._deepWorkoutDraft.dIdx, newSessionIdx, true);
+          this.openDeepWorkoutModal(this._deepWorkoutDraft.kind, this._deepWorkoutDraft.dIdx, newSessionIdx, true, 'session');
         },
 
         addDeepWorkoutSession() {
@@ -17484,7 +17944,7 @@
           this._deepWorkoutCreatedSessions.push(nextIdx);
           saveState(true);
           renderDomains(['habits', 'analytics', 'kpis'], { immediate: true });
-          this.openDeepWorkoutModal(d.kind, d.dIdx, nextIdx, true);
+          this.openDeepWorkoutModal(d.kind, d.dIdx, nextIdx, true, 'session');
         },
 
         deleteDeepWorkoutSession() {
@@ -17501,7 +17961,6 @@
             return;
           }
           pushUndo(`Eliminar ${d.sessionIdx}ª sesión (${d.kind})`);
-          // Compactar s1..sN eliminando d.sessionIdx
           for (let i = d.sessionIdx; i < curTotal; i++) {
             bucket[`s${i}`] = bucket[`s${i + 1}`];
           }
@@ -17528,31 +17987,82 @@
 
         _syncDeepWorkoutDraftFromDom() {
           const d = this._deepWorkoutDraft;
-          if (!d) return;
+          if (!d || typeof document === 'undefined') return;
           const rpeEl = document.getElementById('deepWorkoutRpeInput');
           const notesEl = document.getElementById('deepWorkoutNotesInput');
+          const gymTypeEl = document.getElementById('deepWorkoutGymTypeInput');
           if (rpeEl) d.rpe = rpeEl.value === '' ? '' : Number(rpeEl.value);
           if (notesEl) d.notes = notesEl.value.trim();
+          if (gymTypeEl) d.gymType = gymTypeEl.value;
+
           if (d.kind === 'gym') {
             const catNameEl = document.getElementById('dwCatalogNameInput');
+            const catCatEl = document.getElementById('dwCatalogCategoryInput');
+            const catSetsEl = document.getElementById('dwCatalogSetsInput');
+            const catRepsEl = document.getElementById('dwCatalogRepsInput');
+            const catNotesEl = document.getElementById('dwCatalogNotesInput');
             const catPrEl = document.getElementById('dwCatalogPrInput');
             if (catNameEl) this._deepWorkoutCatDraftName = catNameEl.value;
+            if (catCatEl) this._deepWorkoutCatDraftCategory = catCatEl.value;
+            if (catSetsEl) this._deepWorkoutCatDraftSets = catSetsEl.value;
+            if (catRepsEl) this._deepWorkoutCatDraftTargetReps = catRepsEl.value;
+            if (catNotesEl) this._deepWorkoutCatDraftNotes = catNotesEl.value;
             if (catPrEl) this._deepWorkoutCatDraftPr = catPrEl.value;
+
+            const tplNameEl = document.getElementById('dwTplNameInput');
+            const tplTypeEl = document.getElementById('dwTplGymTypeInput');
+            const tplNotesEl = document.getElementById('dwTplNotesInput');
+            if (this._deepWorkoutTplDraft) {
+              if (tplNameEl) this._deepWorkoutTplDraft.name = tplNameEl.value;
+              if (tplTypeEl) this._deepWorkoutTplDraft.gymType = tplTypeEl.value;
+              if (tplNotesEl) this._deepWorkoutTplDraft.notes = tplNotesEl.value;
+              const tplRows = document.querySelectorAll('#dwTplExercisesList [data-tpl-ex-idx]');
+              if (tplRows.length > 0 && Array.isArray(this._deepWorkoutTplDraft.exercises)) {
+                tplRows.forEach((row, idx) => {
+                  const item = this._deepWorkoutTplDraft.exercises[idx];
+                  if (!item) return;
+                  item.sets = Math.max(1, Math.min(20, parseInt(row.querySelector('.dw-tpl-sets')?.value || '3', 10) || 3));
+                  item.targetReps = String(row.querySelector('.dw-tpl-reps')?.value || '8-12').trim() || '8-12';
+                });
+              }
+            }
+
             const rows = document.querySelectorAll('#deepWorkoutExercisesList [data-ex-idx]');
             if (rows.length > 0) {
               d.exercises = Array.from(rows).map((row, idx) => {
                 const prev = d.exercises[idx] || {};
                 const pArr = Array.isArray(prev.primaryMuscles) ? [...prev.primaryMuscles] : (Array.isArray(prev.muscles) ? [...prev.muscles] : []);
                 const sArr = Array.isArray(prev.secondaryMuscles) ? [...prev.secondaryMuscles] : [];
+                const exName = (row.querySelector('.dw-ex-name')?.value || '').trim();
+                const setRows = row.querySelectorAll('[data-set-idx]');
+                let setLogs = Array.isArray(prev.setLogs) ? [...prev.setLogs] : [];
+                if (setRows.length > 0) {
+                  setLogs = Array.from(setRows).map((sr, sIdx) => {
+                    const prevSet = setLogs[sIdx] || {};
+                    return {
+                      weightKg: Math.max(0, parseFloat(String(sr.querySelector('.dw-set-kg')?.value || '0').replace(',', '.')) || 0),
+                      reps: Math.max(1, parseInt(sr.querySelector('.dw-set-reps')?.value || '8', 10) || 8),
+                      done: Boolean(prevSet.done)
+                    };
+                  });
+                }
+                const firstSet = setLogs[0] || {};
+                const setsCount = setLogs.length > 0 ? setLogs.length : Math.max(1, parseInt(row.querySelector('.dw-ex-sets')?.value || prev.sets || '3', 10) || 3);
+                const repsNum = setLogs.length > 0 ? (Number(firstSet.reps) || 8) : Math.max(1, parseInt(row.querySelector('.dw-ex-reps')?.value || prev.reps || '8', 10) || 8);
+                const kgNum = setLogs.length > 0 ? (Number(firstSet.weightKg) || 0) : Math.max(0, parseFloat(String(row.querySelector('.dw-ex-kg')?.value || prev.weightKg || '0').replace(',', '.')) || 0);
                 return {
-                  name: (row.querySelector('.dw-ex-name')?.value || '').trim(),
-                  sets: Math.max(1, parseInt(row.querySelector('.dw-ex-sets')?.value || '3', 10) || 3),
-                  reps: Math.max(1, parseInt(row.querySelector('.dw-ex-reps')?.value || '8', 10) || 8),
-                  weightKg: Math.max(0, parseFloat(String(row.querySelector('.dw-ex-kg')?.value || '0').replace(',', '.')) || 0),
-                  rpe: row.querySelector('.dw-ex-rpe')?.value ? Number(row.querySelector('.dw-ex-rpe').value) : '',
+                  exerciseId: prev.exerciseId || null,
+                  name: exName,
+                  sets: setsCount,
+                  reps: repsNum,
+                  weightKg: kgNum,
+                  targetReps: prev.targetReps || '8-12',
+                  notes: prev.notes || '',
+                  rpe: row.querySelector('.dw-ex-rpe')?.value ? Number(row.querySelector('.dw-ex-rpe').value) : (prev.rpe ?? ''),
                   primaryMuscles: pArr,
                   secondaryMuscles: sArr,
-                  muscles: [...pArr]
+                  muscles: [...pArr],
+                  setLogs
                 };
               });
             }
@@ -17563,23 +18073,95 @@
             if (kmEl) d.km = Math.max(0, parseFloat(String(kmEl.value || '0').replace(',', '.')) || 0);
             if (durEl) d.durationMin = Math.max(0, parseFloat(String(durEl.value || '0').replace(',', '.')) || 0);
             if (bpmEl) d.avgBpm = Math.max(0, parseInt(String(bpmEl.value || '0'), 10) || 0);
+
+            if (!d.intervals) d.intervals = this._normalizeRunIntervalsDraft(null);
+            const intRepsEl = document.getElementById('dwRunIntReps');
+            const intDistEl = document.getElementById('dwRunIntDistM');
+            const intTimeEl = document.getElementById('dwRunIntTimeSec');
+            const intPaceEl = document.getElementById('dwRunIntPace');
+            const intRestEl = document.getElementById('dwRunIntRestSec');
+            const intWarmEl = document.getElementById('dwRunIntWarmKm');
+            const intCoolEl = document.getElementById('dwRunIntCoolKm');
+            if (intRepsEl) d.intervals.reps = Math.max(1, Math.min(50, parseInt(intRepsEl.value || '1', 10) || 1));
+            if (intDistEl) d.intervals.distanceM = Math.max(0, Math.round(parseFloat(String(intDistEl.value || '0').replace(',', '.')) || 0));
+            if (intTimeEl) {
+              const rawTimeStr = String(intTimeEl.value || '').trim();
+              if (rawTimeStr.includes(':')) {
+                const tp = rawTimeStr.split(':');
+                d.intervals.repTimeSec = Math.max(0, (parseInt(tp[0], 10) || 0) * 60 + (parseInt(tp[1], 10) || 0));
+              } else {
+                const minsFloat = parseFloat(rawTimeStr.replace(',', '.')) || 0;
+                d.intervals.repTimeSec = Math.max(0, Math.round(minsFloat * 60));
+              }
+            }
+            if (intPaceEl) d.intervals.targetPace = String(intPaceEl.value || '').trim();
+            if (intRestEl) d.intervals.restSec = Math.max(0, Math.round(parseFloat(String(intRestEl.value || '0').replace(',', '.')) || 0));
+            if (intWarmEl) d.intervals.warmupKm = Math.max(0, parseFloat(String(intWarmEl.value || '0').replace(',', '.')) || 0);
+            if (intCoolEl) d.intervals.cooldownKm = Math.max(0, parseFloat(String(intCoolEl.value || '0').replace(',', '.')) || 0);
           }
         },
 
-        addDeepWorkoutExerciseRow(presetName = '', presetPrimary = null, presetSecondary = null) {
+        addDeepWorkoutExerciseRow(presetName = '', presetPrimary = null, presetSecondary = null, catOverride = null) {
           this._syncDeepWorkoutDraftFromDom();
           if (!this._deepWorkoutDraft || this._deepWorkoutDraft.kind !== 'gym') return;
+          const cat = catOverride || this._findCatalogExerciseMatch(null, presetName);
           let primaryMuscles = Array.isArray(presetPrimary) ? [...presetPrimary] : [];
           let secondaryMuscles = Array.isArray(presetSecondary) ? [...presetSecondary] : [];
-          if (primaryMuscles.length === 0 && secondaryMuscles.length === 0 && presetName && Array.isArray(state.workoutCatalog)) {
-            const cat = state.workoutCatalog.find(c => c && c.name && c.name.toLowerCase() === String(presetName).toLowerCase());
-            if (cat) {
-              primaryMuscles = Array.isArray(cat.primaryMuscles) && cat.primaryMuscles.length > 0 ? [...cat.primaryMuscles] : (Array.isArray(cat.muscles) ? [...cat.muscles] : []);
-              secondaryMuscles = Array.isArray(cat.secondaryMuscles) ? [...cat.secondaryMuscles] : [];
-            }
+          if (primaryMuscles.length === 0 && secondaryMuscles.length === 0 && cat) {
+            primaryMuscles = Array.isArray(cat.primaryMuscles) && cat.primaryMuscles.length > 0 ? [...cat.primaryMuscles] : (Array.isArray(cat.muscles) ? [...cat.muscles] : []);
+            secondaryMuscles = Array.isArray(cat.secondaryMuscles) ? [...cat.secondaryMuscles] : [];
           }
-          this._deepWorkoutDraft.exercises.push({ name: presetName, sets: 3, reps: 8, weightKg: 0, rpe: '', primaryMuscles, secondaryMuscles, muscles: [...primaryMuscles] });
-          this._deepWorkoutExpandedExIdx = this._deepWorkoutDraft.exercises.length - 1;
+          const setsCount = Math.max(1, Number(cat?.defaultSets) || 3);
+          const repsNum = Math.max(1, Number(cat?.lastReps) || parseInt(cat?.targetReps, 10) || 8);
+          const kgNum = Number(cat?.lastWeightKg) || 0;
+          const setLogs = this._buildExerciseSetLogs(setsCount, repsNum, kgNum, null, false);
+          this._deepWorkoutDraft.exercises.push({
+            exerciseId: cat ? cat.id : null,
+            name: presetName || (cat ? cat.name : ''),
+            sets: setLogs.length,
+            reps: repsNum,
+            weightKg: kgNum,
+            targetReps: String(cat?.targetReps || '8-12'),
+            notes: String(cat?.notes || ''),
+            rpe: '',
+            primaryMuscles,
+            secondaryMuscles,
+            muscles: [...primaryMuscles],
+            setLogs
+          });
+          this._deepWorkoutTab = 'session';
+          this._deepWorkoutExpandedExIdx = null;
+          this._renderDeepWorkoutModalBody();
+        },
+
+        toggleDeepWorkoutSetDone(exIdx, setIdx) {
+          this._syncDeepWorkoutDraftFromDom();
+          const ex = this._deepWorkoutDraft?.exercises?.[exIdx];
+          if (!ex || !Array.isArray(ex.setLogs) || !ex.setLogs[setIdx]) return;
+          ex.setLogs[setIdx].done = !ex.setLogs[setIdx].done;
+          if (typeof triggerHaptic === 'function') triggerHaptic('light');
+          this._renderDeepWorkoutModalBody();
+        },
+
+        addDeepWorkoutExerciseSet(exIdx) {
+          this._syncDeepWorkoutDraftFromDom();
+          const ex = this._deepWorkoutDraft?.exercises?.[exIdx];
+          if (!ex) return;
+          if (!Array.isArray(ex.setLogs)) ex.setLogs = this._buildExerciseSetLogs(ex.sets, ex.reps, ex.weightKg, null, false);
+          if (ex.setLogs.length >= 20) return;
+          const last = ex.setLogs[ex.setLogs.length - 1] || { reps: ex.reps || 8, weightKg: ex.weightKg || 0 };
+          ex.setLogs.push({ weightKg: Number(last.weightKg) || 0, reps: Math.max(1, parseInt(last.reps, 10) || 8), done: false });
+          ex.sets = ex.setLogs.length;
+          this._renderDeepWorkoutModalBody();
+        },
+
+        removeDeepWorkoutExerciseSet(exIdx, setIdx = null) {
+          this._syncDeepWorkoutDraftFromDom();
+          const ex = this._deepWorkoutDraft?.exercises?.[exIdx];
+          if (!ex || !Array.isArray(ex.setLogs) || ex.setLogs.length <= 1) return;
+          const rmIdx = setIdx !== null ? setIdx : (ex.setLogs.length - 1);
+          ex.setLogs.splice(rmIdx, 1);
+          ex.sets = ex.setLogs.length;
           this._renderDeepWorkoutModalBody();
         },
 
@@ -17602,9 +18184,15 @@
 
         toggleDeepWorkoutCatalogPanel() {
           this._syncDeepWorkoutDraftFromDom();
-          this._deepWorkoutShowCatalog = !this._deepWorkoutShowCatalog;
+          const nextTab = (this._deepWorkoutTab === 'catalog') ? 'session' : 'catalog';
+          this._deepWorkoutTab = nextTab;
+          this._deepWorkoutShowCatalog = nextTab === 'catalog';
           this._deepWorkoutEditCatId = null;
           this._deepWorkoutCatDraftName = '';
+          this._deepWorkoutCatDraftCategory = 'Pecho';
+          this._deepWorkoutCatDraftSets = '3';
+          this._deepWorkoutCatDraftTargetReps = '8-12';
+          this._deepWorkoutCatDraftNotes = '';
           this._deepWorkoutCatDraftPr = '';
           this._deepWorkoutCatDraftPrimary = [];
           this._deepWorkoutCatDraftSecondary = [];
@@ -17621,69 +18209,116 @@
           this._syncDeepWorkoutDraftFromDom();
           const cat = (state.workoutCatalog || []).find(c => c && c.id === catId);
           if (!cat) return;
+          this._deepWorkoutTab = 'catalog';
           this._deepWorkoutShowCatalog = true;
           this._deepWorkoutEditCatId = cat.id;
           this._deepWorkoutCatDraftName = cat.name || '';
+          this._deepWorkoutCatDraftCategory = cat.category || 'Fullbody';
+          this._deepWorkoutCatDraftSets = String(cat.defaultSets || 3);
+          this._deepWorkoutCatDraftTargetReps = String(cat.targetReps || '8-12');
+          this._deepWorkoutCatDraftNotes = String(cat.notes || '');
           this._deepWorkoutCatDraftPr = cat.prWeightKg ? String(cat.prWeightKg) : '';
           this._deepWorkoutCatDraftPrimary = Array.isArray(cat.primaryMuscles) && cat.primaryMuscles.length > 0 ? [...cat.primaryMuscles] : (Array.isArray(cat.muscles) ? [...cat.muscles] : []);
           this._deepWorkoutCatDraftSecondary = Array.isArray(cat.secondaryMuscles) ? [...cat.secondaryMuscles] : [];
           this._renderDeepWorkoutModalBody();
           setTimeout(() => {
-            const nameEl = document.getElementById('dwCatalogNameInput');
+            const nameEl = typeof document !== 'undefined' ? document.getElementById('dwCatalogNameInput') : null;
             if (nameEl) nameEl.focus();
           }, 20);
         },
 
-        saveCatalogExercise() {
-          this._syncDeepWorkoutDraftFromDom();
-          const name = String(this._deepWorkoutCatDraftName || '').trim();
+        saveCatalogExercise(payload = null) {
+          if (!payload) this._syncDeepWorkoutDraftFromDom();
+          const name = String(payload?.name !== undefined ? payload.name : (this._deepWorkoutCatDraftName || '')).trim();
           if (!name) {
             this.showToast('Escribe un nombre para el ejercicio del catálogo.', 'error');
-            return;
+            return null;
           }
-          const prKg = Math.max(0, parseFloat(String(this._deepWorkoutCatDraftPr || '0').replace(',', '.')) || 0);
+          const category = String(payload?.category || this._deepWorkoutCatDraftCategory || 'Fullbody').trim() || 'Fullbody';
+          const defaultSets = Math.max(1, Math.min(20, parseInt(payload?.defaultSets ?? this._deepWorkoutCatDraftSets ?? '3', 10) || 3));
+          const targetReps = String(payload?.targetReps || this._deepWorkoutCatDraftTargetReps || '8-12').trim() || '8-12';
+          const notes = String(payload?.notes !== undefined ? payload.notes : (this._deepWorkoutCatDraftNotes || '')).trim();
+          const prKg = Math.max(0, parseFloat(String(payload?.prWeightKg ?? this._deepWorkoutCatDraftPr ?? '0').replace(',', '.')) || 0);
+          let prim = Array.isArray(payload?.primaryMuscles) ? [...payload.primaryMuscles] : [...(this._deepWorkoutCatDraftPrimary || [])];
+          let sec = Array.isArray(payload?.secondaryMuscles) ? [...payload.secondaryMuscles] : [...(this._deepWorkoutCatDraftSecondary || [])];
+          if (prim.length === 0 && sec.length === 0) {
+            const defM = this._defaultMusclesForWorkoutCategory(category);
+            prim = [...defM.primary];
+            sec = [...defM.secondary];
+          }
+          const editId = payload?.id || this._deepWorkoutEditCatId;
+          const todayIso = (typeof toLocalYMD === 'function') ? toLocalYMD(new Date()) : new Date().toISOString().split('T')[0];
+
           if (!Array.isArray(state.workoutCatalog)) state.workoutCatalog = [];
+          state.workoutCatalogSeeded = true;
           pushUndo('Guardar ejercicio en catálogo');
 
-          if (this._deepWorkoutEditCatId) {
-            const target = state.workoutCatalog.find(c => c && c.id === this._deepWorkoutEditCatId);
+          let savedItem = null;
+          if (editId) {
+            const target = state.workoutCatalog.find(c => c && c.id === editId);
             if (target) {
               target.name = name;
-              target.primaryMuscles = [...this._deepWorkoutCatDraftPrimary];
-              target.secondaryMuscles = [...this._deepWorkoutCatDraftSecondary];
-              target.muscles = [...this._deepWorkoutCatDraftPrimary];
+              target.category = category;
+              target.defaultSets = defaultSets;
+              target.targetReps = targetReps;
+              target.notes = notes;
+              target.primaryMuscles = prim;
+              target.secondaryMuscles = sec;
+              target.muscles = [...prim];
               if (prKg > 0) target.prWeightKg = prKg;
-              target.updatedAt = toLocalYMD(new Date());
+              target.updatedAt = todayIso;
+              savedItem = target;
             }
-          } else {
+          }
+          if (!savedItem) {
             const existing = state.workoutCatalog.find(c => c && c.name && c.name.toLowerCase() === name.toLowerCase());
             if (existing) {
-              existing.primaryMuscles = [...this._deepWorkoutCatDraftPrimary];
-              existing.secondaryMuscles = [...this._deepWorkoutCatDraftSecondary];
-              existing.muscles = [...this._deepWorkoutCatDraftPrimary];
+              existing.category = category;
+              existing.defaultSets = defaultSets;
+              existing.targetReps = targetReps;
+              existing.notes = notes;
+              existing.primaryMuscles = prim;
+              existing.secondaryMuscles = sec;
+              existing.muscles = [...prim];
               if (prKg > 0) existing.prWeightKg = Math.max(Number(existing.prWeightKg) || 0, prKg);
-              existing.updatedAt = toLocalYMD(new Date());
+              existing.updatedAt = todayIso;
+              savedItem = existing;
             } else {
-              state.workoutCatalog.push({
+              savedItem = {
                 id: `ex_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
                 name,
-                primaryMuscles: [...this._deepWorkoutCatDraftPrimary],
-                secondaryMuscles: [...this._deepWorkoutCatDraftSecondary],
-                muscles: [...this._deepWorkoutCatDraftPrimary],
+                category,
+                primaryMuscles: prim,
+                secondaryMuscles: sec,
+                muscles: [...prim],
+                defaultSets,
+                targetReps,
+                notes,
+                lastWeightKg: 0,
+                lastReps: 0,
+                lastSets: 0,
+                lastRpe: null,
+                lastPerformedAt: null,
                 prWeightKg: prKg,
                 pr1RM: prKg,
-                updatedAt: toLocalYMD(new Date())
-              });
+                updatedAt: todayIso
+              };
+              state.workoutCatalog.push(savedItem);
             }
           }
           this._deepWorkoutEditCatId = null;
           this._deepWorkoutCatDraftName = '';
+          this._deepWorkoutCatDraftCategory = category;
+          this._deepWorkoutCatDraftSets = '3';
+          this._deepWorkoutCatDraftTargetReps = '8-12';
+          this._deepWorkoutCatDraftNotes = '';
           this._deepWorkoutCatDraftPr = '';
           this._deepWorkoutCatDraftPrimary = [];
           this._deepWorkoutCatDraftSecondary = [];
           saveState();
           this._renderDeepWorkoutModalBody();
           this.showToast(`Ejercicio "${name}" guardado en el repositorio.`, 'success', 2200);
+          return savedItem;
         },
 
         deleteCatalogExercise(catId) {
@@ -17691,6 +18326,9 @@
           if (!Array.isArray(state.workoutCatalog)) return;
           pushUndo('Eliminar ejercicio del catálogo');
           state.workoutCatalog = state.workoutCatalog.filter(c => c && c.id !== catId);
+          if (!Array.isArray(state.deletedWorkoutCatalogIds)) state.deletedWorkoutCatalogIds = [];
+          if (!state.deletedWorkoutCatalogIds.includes(catId)) state.deletedWorkoutCatalogIds.push(catId);
+          state.workoutCatalogSeeded = true;
           if (this._deepWorkoutEditCatId === catId) {
             this._deepWorkoutEditCatId = null;
             this._deepWorkoutCatDraftName = '';
@@ -17707,7 +18345,7 @@
           if (!cat) return;
           const prim = Array.isArray(cat.primaryMuscles) && cat.primaryMuscles.length > 0 ? cat.primaryMuscles : (Array.isArray(cat.muscles) ? cat.muscles : []);
           const sec = Array.isArray(cat.secondaryMuscles) ? cat.secondaryMuscles : [];
-          this.addDeepWorkoutExerciseRow(cat.name, prim, sec);
+          this.addDeepWorkoutExerciseRow(cat.name, prim, sec, cat);
         },
 
         removeDeepWorkoutExerciseRow(idx) {
@@ -17718,25 +18356,316 @@
           this._renderDeepWorkoutModalBody();
         },
 
+        setTplPickerSearch(q) {
+          this._syncDeepWorkoutDraftFromDom();
+          this._deepWorkoutTplPickSearch = String(q || '');
+          this._renderDeepWorkoutModalBody();
+        },
+
+        startNewWorkoutTemplate() {
+          this._syncDeepWorkoutDraftFromDom();
+          this._deepWorkoutTab = 'templates';
+          this._deepWorkoutTplEditId = null;
+          this._deepWorkoutTplDraft = { name: '', gymType: 'Torso', notes: '', exercises: [] };
+          this._renderDeepWorkoutModalBody();
+        },
+
+        startEditWorkoutTemplate(tplId) {
+          this._syncDeepWorkoutDraftFromDom();
+          const tpl = (state.workoutTemplates || []).find(t => t && t.id === tplId);
+          if (!tpl) return;
+          this._deepWorkoutTab = 'templates';
+          this._deepWorkoutTplEditId = tpl.id;
+          this._deepWorkoutTplDraft = {
+            name: tpl.name || '',
+            gymType: tpl.gymType || 'Torso',
+            notes: tpl.notes || '',
+            exercises: (Array.isArray(tpl.exercises) ? tpl.exercises : []).map(ex => ({
+              exerciseId: ex.exerciseId || null,
+              name: ex.name || '',
+              sets: Math.max(1, parseInt(ex.sets, 10) || 3),
+              targetReps: String(ex.targetReps || '8-12'),
+              notes: String(ex.notes || '')
+            }))
+          };
+          this._renderDeepWorkoutModalBody();
+        },
+
+        addExerciseToTemplateDraft(catId) {
+          this._syncDeepWorkoutDraftFromDom();
+          if (!this._deepWorkoutTplDraft) {
+            this._deepWorkoutTplDraft = { name: '', gymType: 'Torso', notes: '', exercises: [] };
+          }
+          const cat = (state.workoutCatalog || []).find(c => c && c.id === catId);
+          if (!cat) return;
+          this._deepWorkoutTplDraft.exercises.push({
+            exerciseId: cat.id,
+            name: cat.name,
+            sets: Math.max(1, Number(cat.defaultSets) || 3),
+            targetReps: String(cat.targetReps || '8-12'),
+            notes: String(cat.notes || '')
+          });
+          this._renderDeepWorkoutModalBody();
+        },
+
+        moveTemplateDraftExercise(idx, delta) {
+          this._syncDeepWorkoutDraftFromDom();
+          const list = this._deepWorkoutTplDraft?.exercises;
+          if (!Array.isArray(list)) return;
+          const targetIdx = idx + delta;
+          if (targetIdx < 0 || targetIdx >= list.length) return;
+          const [moved] = list.splice(idx, 1);
+          list.splice(targetIdx, 0, moved);
+          this._renderDeepWorkoutModalBody();
+        },
+
+        removeTemplateDraftExercise(idx) {
+          this._syncDeepWorkoutDraftFromDom();
+          if (!this._deepWorkoutTplDraft || !Array.isArray(this._deepWorkoutTplDraft.exercises)) return;
+          this._deepWorkoutTplDraft.exercises.splice(idx, 1);
+          this._renderDeepWorkoutModalBody();
+        },
+
+        saveWorkoutTemplate(payload = null) {
+          if (!payload) this._syncDeepWorkoutDraftFromDom();
+          const draft = payload || this._deepWorkoutTplDraft || {};
+          const name = String(draft.name || '').trim();
+          if (!name) {
+            this.showToast('Escribe un nombre para la sesión guardada.', 'error');
+            return null;
+          }
+          const rawExercises = Array.isArray(draft.exercises) ? draft.exercises : [];
+          if (rawExercises.length === 0) {
+            this.showToast('Añade al menos un ejercicio desde el repositorio a la sesión.', 'warning');
+            return null;
+          }
+          const normalizedExercises = rawExercises.map(ex => {
+            const cat = this._findCatalogExerciseMatch(ex.exerciseId, ex.name);
+            return {
+              exerciseId: ex.exerciseId || (cat ? cat.id : null),
+              name: String(ex.name || (cat ? cat.name : '')).trim(),
+              sets: Math.max(1, Math.min(20, parseInt(ex.sets, 10) || 3)),
+              targetReps: String(ex.targetReps || (cat ? cat.targetReps : '8-12')).trim() || '8-12',
+              notes: String(ex.notes || '').trim()
+            };
+          }).filter(e => e.name);
+
+          if (!Array.isArray(state.workoutTemplates)) state.workoutTemplates = [];
+          pushUndo('Guardar sesión de entrenamiento');
+          const editId = payload?.id || this._deepWorkoutTplEditId;
+          const nowTs = Date.now();
+          let savedTpl = null;
+
+          if (editId) {
+            const existing = state.workoutTemplates.find(t => t && t.id === editId);
+            if (existing) {
+              existing.name = name;
+              existing.gymType = String(draft.gymType || 'Torso').trim() || 'Torso';
+              existing.notes = String(draft.notes || '').trim();
+              existing.exercises = normalizedExercises;
+              existing.updatedAt = nowTs;
+              savedTpl = existing;
+            }
+          }
+          if (!savedTpl) {
+            savedTpl = {
+              id: `tpl_${nowTs}_${Math.random().toString(36).slice(2, 6)}`,
+              name,
+              gymType: String(draft.gymType || 'Torso').trim() || 'Torso',
+              notes: String(draft.notes || '').trim(),
+              exercises: normalizedExercises,
+              createdAt: nowTs,
+              updatedAt: nowTs
+            };
+            state.workoutTemplates.push(savedTpl);
+          }
+
+          this._deepWorkoutTplEditId = null;
+          this._deepWorkoutTplDraft = { name: '', gymType: 'Torso', notes: '', exercises: [] };
+          saveState();
+          renderDomains(['habits'], { immediate: true });
+          this._renderDeepWorkoutModalBody();
+          this.showToast(`Sesión "${savedTpl.name}" guardada.`, 'success', 2200);
+          return savedTpl;
+        },
+
+        duplicateWorkoutTemplate(tplId) {
+          const orig = (state.workoutTemplates || []).find(t => t && t.id === tplId);
+          if (!orig) return null;
+          if (!Array.isArray(state.workoutTemplates)) state.workoutTemplates = [];
+          pushUndo('Duplicar sesión de entrenamiento');
+          const nowTs = Date.now();
+          const copy = {
+            id: `tpl_${nowTs}_${Math.random().toString(36).slice(2, 6)}`,
+            name: `${orig.name} (Copia)`,
+            gymType: orig.gymType || 'Torso',
+            notes: orig.notes || '',
+            exercises: (orig.exercises || []).map(ex => Object.assign({}, ex)),
+            createdAt: nowTs,
+            updatedAt: nowTs
+          };
+          state.workoutTemplates.push(copy);
+          saveState();
+          renderDomains(['habits'], { immediate: true });
+          this._renderDeepWorkoutModalBody();
+          this.showToast(`Sesión duplicada: "${copy.name}".`, 'success', 2000);
+          return copy;
+        },
+
+        deleteWorkoutTemplate(tplId) {
+          const tpl = (state.workoutTemplates || []).find(t => t && t.id === tplId);
+          if (!tpl) return;
+          pushUndo('Eliminar sesión guardada');
+          state.workoutTemplates = (state.workoutTemplates || []).filter(t => t && t.id !== tplId);
+          if (!Array.isArray(state.deletedWorkoutTemplateIds)) state.deletedWorkoutTemplateIds = [];
+          if (!state.deletedWorkoutTemplateIds.includes(tplId)) state.deletedWorkoutTemplateIds.push(tplId);
+          if (this._deepWorkoutTplEditId === tplId) {
+            this._deepWorkoutTplEditId = null;
+            this._deepWorkoutTplDraft = { name: '', gymType: 'Torso', notes: '', exercises: [] };
+          }
+          saveState();
+          renderDomains(['habits'], { immediate: true });
+          this._renderDeepWorkoutModalBody();
+          this.showToast(`Sesión "${tpl.name}" eliminada.`, 'info', 2000);
+        },
+
+        saveCurrentWorkoutAsTemplate() {
+          this._syncDeepWorkoutDraftFromDom();
+          const d = this._deepWorkoutDraft;
+          if (!d || d.kind !== 'gym' || !Array.isArray(d.exercises) || d.exercises.length === 0) {
+            this.showToast('Añade al menos un ejercicio a la sesión activa para guardarla como plantilla.', 'warning');
+            return null;
+          }
+          const validEx = d.exercises.filter(e => e && e.name);
+          if (validEx.length === 0) return null;
+          const tplName = (d.templateName && d.templateName.trim()) || `${d.gymType || 'Sesión'} (${validEx.length} ej.)`;
+          return this.saveWorkoutTemplate({
+            name: tplName,
+            gymType: d.gymType || 'Torso',
+            notes: d.notes || '',
+            exercises: validEx.map(ex => ({
+              exerciseId: ex.exerciseId || null,
+              name: ex.name,
+              sets: Math.max(1, (ex.setLogs && ex.setLogs.length) || Number(ex.sets) || 3),
+              targetReps: String(ex.targetReps || `${ex.reps || 8}-${(ex.reps || 8) + 2}`),
+              notes: String(ex.notes || '')
+            }))
+          });
+        },
+
+        launchWorkoutTemplate(tplId, dIdx = null) {
+          if (typeof checkReadOnly === 'function' && !checkReadOnly()) return false;
+          const tpl = (state.workoutTemplates || []).find(t => t && t.id === tplId);
+          if (!tpl) {
+            this.showToast('Sesión guardada no encontrada.', 'error');
+            return false;
+          }
+          const w = getActiveWeek();
+          if (!w || !Array.isArray(w.days)) return false;
+          const targetDay = (dIdx !== null && dIdx !== undefined) ? Number(dIdx) : (state.ui?.selectedFocusDay ?? ((new Date().getDay() + 6) % 7));
+          const day = w.days[targetDay];
+          if (!day) return false;
+          if (!day.gym) day.gym = { sessions: 0, s1: { type: 'Torso', custom: '' }, s2: { type: 'Core/Movilidad', custom: '' } };
+
+          const curSess = Number(day.gym.sessions) || 0;
+          const useS1 = curSess === 0 || this._isDeepSessionEmpty('gym', day.gym.s1);
+          const targetSessionIdx = useS1 ? 1 : (curSess + 1);
+
+          const preloadedExercises = (Array.isArray(tpl.exercises) ? tpl.exercises : []).map(tplEx => {
+            const cat = this._findCatalogExerciseMatch(tplEx.exerciseId, tplEx.name);
+            const prim = (cat && Array.isArray(cat.primaryMuscles) && cat.primaryMuscles.length > 0)
+              ? [...cat.primaryMuscles]
+              : ((cat && Array.isArray(cat.muscles)) ? [...cat.muscles] : []);
+            const sec = (cat && Array.isArray(cat.secondaryMuscles)) ? [...cat.secondaryMuscles] : [];
+            const setsCount = Math.max(1, parseInt(tplEx.sets, 10) || Number(cat?.defaultSets) || 3);
+            const lastReps = Number(cat?.lastReps) || 0;
+            const parsedTargetReps = parseInt(tplEx.targetReps || cat?.targetReps || '8', 10) || 8;
+            const repsNum = lastReps > 0 ? lastReps : parsedTargetReps;
+            const lastKg = Number(cat?.lastWeightKg) || 0;
+            const setLogs = this._buildExerciseSetLogs(setsCount, repsNum, lastKg, null, false);
+            return {
+              exerciseId: cat ? cat.id : (tplEx.exerciseId || null),
+              name: cat ? cat.name : tplEx.name,
+              sets: setLogs.length,
+              reps: repsNum,
+              weightKg: lastKg,
+              targetReps: String(tplEx.targetReps || cat?.targetReps || '8-12'),
+              notes: String(tplEx.notes || cat?.notes || ''),
+              rpe: '',
+              primaryMuscles: prim,
+              secondaryMuscles: sec,
+              muscles: [...prim],
+              setLogs
+            };
+          });
+
+          this._deepWorkoutCreatedSessions = [];
+          this._deepWorkoutTab = 'session';
+          this._deepWorkoutShowCatalog = false;
+          this._deepWorkoutEditCatId = null;
+          this._deepWorkoutTplEditId = null;
+          this._deepWorkoutExpandedExIdx = null;
+          this._deepWorkoutDraft = {
+            kind: 'gym',
+            dIdx: targetDay,
+            sessionIdx: targetSessionIdx,
+            gymType: tpl.gymType || 'Torso',
+            templateId: tpl.id,
+            templateName: tpl.name,
+            rpe: '',
+            notes: tpl.notes || '',
+            exercises: preloadedExercises,
+            km: 0,
+            durationMin: 0,
+            avgBpm: 0
+          };
+
+          this._renderDeepWorkoutModalBody();
+          this.openModal('modalDeepWorkout');
+          return true;
+        },
+
         updateDeepWorkoutLivePreview() {
           this._syncDeepWorkoutDraftFromDom();
           const d = this._deepWorkoutDraft;
-          const badge = document.getElementById('deepWorkoutLiveBadge');
-          const paceEl = document.getElementById('deepWorkoutPaceVal');
+          const badge = typeof document !== 'undefined' ? document.getElementById('deepWorkoutLiveBadge') : null;
+          const paceEl = typeof document !== 'undefined' ? document.getElementById('deepWorkoutPaceVal') : null;
           if (!d) return;
           const factor = (typeof getRpeLoadFactor === 'function') ? getRpeLoadFactor(d.rpe) : 1.0;
           if (d.kind === 'run') {
             const paceStr = (typeof formatRunningPace === 'function') ? formatRunningPace(d.km, d.durationMin) : '—';
             if (paceEl) paceEl.textContent = paceStr;
+            const effMeta = this._getRunEffortMeta(d.effortType || 'base');
+            const intSum = (d.intervals && d.intervals.enabled) ? this._formatRunIntervalsSummaryQuick(d.intervals) : '';
+            const intPart = intSum ? ` · ${intSum}` : '';
             const bpmPart = d.avgBpm > 0 ? ` · ${d.avgBpm} bpm` : '';
-            if (badge) badge.textContent = `Ritmo: ${paceStr}${bpmPart} · Carga: ${factor}×`;
+            const rpePart = d.rpe ? ` · RPE ${d.rpe}` : '';
+            if (badge) badge.textContent = `${effMeta.shortLabel}${intPart} · ${Number(d.km || 0).toFixed(1)} km · ${paceStr}${bpmPart}${rpePart}`;
           } else {
-            const totalVol = d.exercises.reduce((acc, ex) => acc + (ex.sets * ex.reps * ex.weightKg), 0);
-            if (badge) badge.textContent = `${d.exercises.length} ejercicios · Vol: ${Math.round(totalVol)} kg · Carga: ${factor}×`;
+            let totalVol = 0;
+            let doneSets = 0;
+            let totalSets = 0;
+            (d.exercises || []).forEach(ex => {
+              const logs = Array.isArray(ex.setLogs) && ex.setLogs.length > 0 ? ex.setLogs : null;
+              if (logs) {
+                logs.forEach(s => {
+                  totalSets++;
+                  if (s.done) doneSets++;
+                  totalVol += (Number(s.reps) || 0) * (Number(s.weightKg) || 0);
+                });
+              } else {
+                const sCnt = Number(ex.sets) || 0;
+                totalSets += sCnt;
+                totalVol += sCnt * (Number(ex.reps) || 0) * (Number(ex.weightKg) || 0);
+              }
+            });
+            const setsPart = doneSets > 0 ? ` · ${doneSets}/${totalSets} series ✓` : (totalSets > 0 ? ` · ${totalSets} series` : '');
+            if (badge) badge.textContent = `${(d.exercises || []).length} ej.${setsPart} · Vol: ${Math.round(totalVol)} kg · ${factor}×`;
           }
         },
 
         _renderDeepWorkoutModalBody() {
+          if (typeof document === 'undefined') return;
           const d = this._deepWorkoutDraft;
           const titleEl = document.getElementById('deepWorkoutModalTitle');
           const subEl = document.getElementById('deepWorkoutModalSubtitle');
@@ -17750,10 +18679,18 @@
               : `Running <span class="italic font-normal">Profundo</span>`;
           }
           if (subEl) {
-            subEl.textContent = `${dayName} · ${d.sessionIdx}ª Sesión · Opcional`;
+            const tplSuffix = d.templateName ? ` · Plantilla: ${d.templateName}` : '';
+            subEl.textContent = `${dayName} · ${d.sessionIdx}ª Sesión${tplSuffix}`;
+          }
+          const saveFooterBtn = document.getElementById('deepWorkoutSaveBtn');
+          if (saveFooterBtn) {
+            const hideSave = (d.kind === 'gym' && (this._deepWorkoutTab || 'session') !== 'session') ||
+                             (d.kind === 'run' && (this._deepWorkoutRunTab || 'session') !== 'session');
+            saveFooterBtn.classList.toggle('hidden', hideSave);
           }
 
-          const rpeOptions = ['', 5, 6, 7, 8, 9, 10].map(v => {
+          const rpeNums = d.kind === 'run' ? ['', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : ['', 5, 6, 7, 8, 9, 10];
+          const rpeOptions = rpeNums.map(v => {
             const label = v === '' ? 'Sin RPE (1.0×)' : `RPE ${v} (${(typeof getRpeLoadFactor === 'function' ? getRpeLoadFactor(v) : 1.0)}×)`;
             return `<option value="${v}" ${String(d.rpe) === String(v) ? 'selected' : ''}>${label}</option>`;
           }).join('');
@@ -17766,6 +18703,7 @@
             return `<button type="button" onclick="app.switchDeepWorkoutSession(${num})" class="px-2 py-1 rounded-md transition cursor-pointer ${d.sessionIdx === num ? 'bg-theme-main text-white' : 'text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white'}">${num}ª</button>`;
           }).join('');
 
+          const gymTypesList = (typeof GYM_TYPES !== 'undefined' ? GYM_TYPES : ['Torso', 'Pierna', 'Fullbody', 'Empuje', 'Tirón', 'Core/Movilidad']).filter(t => t !== 'Personalizado...');
           const sessionSwitcher = `
             <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800">
               <div class="flex flex-wrap items-center gap-1.5">
@@ -17775,8 +18713,8 @@
                 <button type="button" onclick="app.addDeepWorkoutSession()" class="px-2 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main text-[10.5px] font-mono font-bold hover:opacity-90 cursor-pointer" title="Añadir nueva sesión hoy">+ Sesión</button>
                 ${(Number(curBucket?.sessions) || 0) > 0 ? `<button type="button" onclick="app.deleteDeepWorkoutSession()" class="px-2 py-1 rounded-lg subpanel-bg border border-theme-negative/40 text-theme-negative text-[10.5px] font-mono font-bold hover:bg-theme-negative-soft cursor-pointer" title="Eliminar esta sesión">Eliminar</button>` : ''}
               </div>
-              <div class="flex items-center gap-2 text-xs">
-                <label for="deepWorkoutRpeInput" class="font-mono font-bold text-stone-500 dark:text-slate-400">Esfuerzo:</label>
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                ${d.kind === 'gym' ? `<select id="deepWorkoutGymTypeInput" class="input-bg border border-theme/40 rounded-lg px-2 py-1 text-xs font-bold outline-none">${gymTypesList.map(t => `<option value="${escapeHtml(t)}" ${(d.gymType || 'Torso') === t ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('')}</select>` : ''}
                 <select id="deepWorkoutRpeInput" onchange="app.updateDeepWorkoutLivePreview()" class="input-bg border border-theme/40 rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none">${rpeOptions}</select>
               </div>
             </div>
@@ -17784,163 +18722,494 @@
 
           if (d.kind === 'gym') {
             const catalog = Array.isArray(state.workoutCatalog) ? state.workoutCatalog : [];
-            const catalogMap = {};
-            catalog.forEach(item => { if (item && item.name) catalogMap[item.name.toLowerCase()] = item; });
+            const templates = Array.isArray(state.workoutTemplates) ? state.workoutTemplates : [];
+            const categories = (typeof DEFAULT_WORKOUT_CATEGORIES !== 'undefined') ? DEFAULT_WORKOUT_CATEGORIES : ['Pecho', 'Espalda', 'Pierna', 'Hombro', 'Brazo', 'Core', 'Fullbody'];
+            const activeTab = this._deepWorkoutTab || 'session';
             const datalistHtml = `<datalist id="deepWorkoutCatalogDatalist">${catalog.map(c => `<option value="${escapeHtml(c.name)}"></option>`).join('')}</datalist>`;
-            const allMuscles = (typeof ALL_MUSCLE_GROUPS !== 'undefined') ? ALL_MUSCLE_GROUPS : [];
 
-            const catalogPanelHtml = this._deepWorkoutShowCatalog ? `
-              <div class="p-3 rounded-xl panel-bg border border-theme/40 space-y-2.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-[10.5px] font-mono font-bold uppercase tracking-wider text-theme-main">Repositorio de Ejercicios (${catalog.length})</span>
-                  <button type="button" onclick="app.toggleDeepWorkoutCatalogPanel()" class="text-[10.5px] font-mono text-stone-400 hover:text-stone-700 dark:hover:text-white cursor-pointer">Cerrar</button>
-                </div>
-                ${catalog.length === 0
-                  ? `<p class="text-[11px] text-stone-500 dark:text-slate-400 italic">Aún no hay ejercicios guardados. Crea uno abajo o guarda tu sesión.</p>`
-                  : `<div class="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
-                      ${catalog.map(c => {
-                        const mChips = (Array.isArray(c.muscles) ? c.muscles : []).map(mId => `<span class="px-1.5 py-0.2 rounded bg-theme-soft text-theme-main font-mono text-[9px] font-bold">${escapeHtml(this._getShortMuscleLabel(mId))}</span>`).join('');
-                        return `
-                          <div class="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg subpanel-bg border border-stone-200/70 dark:border-slate-800 text-xs">
-                            <div class="min-w-0 flex-1">
-                              <div class="flex items-center gap-1.5 flex-wrap">
-                                <span class="font-bold truncate">${escapeHtml(c.name)}</span>
-                                ${c.prWeightKg ? `<span class="font-mono text-[9.5px] text-theme-positive font-bold">PR ${c.prWeightKg}kg</span>` : ''}
-                                ${mChips}
+            const tabsBarHtml = `
+              <div class="grid grid-cols-3 gap-1 p-1 rounded-xl subpanel-bg border border-theme/30 text-[11px] font-bold">
+                <button type="button" onclick="app.setDeepWorkoutTab('session')" class="py-1.5 px-2 rounded-lg transition cursor-pointer ${activeTab === 'session' ? 'bg-theme-main text-white shadow-xs' : 'text-stone-600 dark:text-slate-300 hover:text-theme-main'}">Sesión Activa</button>
+                <button type="button" onclick="app.setDeepWorkoutTab('templates')" class="py-1.5 px-2 rounded-lg transition cursor-pointer ${activeTab === 'templates' ? 'bg-theme-main text-white shadow-xs' : 'text-stone-600 dark:text-slate-300 hover:text-theme-main'}">Sesiones (${templates.length})</button>
+                <button type="button" onclick="app.setDeepWorkoutTab('catalog')" class="py-1.5 px-2 rounded-lg transition cursor-pointer ${activeTab === 'catalog' ? 'bg-theme-main text-white shadow-xs' : 'text-stone-600 dark:text-slate-300 hover:text-theme-main'}">Ejercicios (${catalog.length})</button>
+              </div>
+            `;
+
+            if (activeTab === 'catalog') {
+              const searchNorm = (typeof normalizeSearchText === 'function') ? normalizeSearchText(this._deepWorkoutCatSearch || '') : String(this._deepWorkoutCatSearch || '').toLowerCase();
+              const activeCatFilter = this._deepWorkoutCatFilter || 'Todos';
+              const filteredCat = catalog.filter(c => {
+                if (!c) return false;
+                if (activeCatFilter !== 'Todos' && (c.category || 'Fullbody') !== activeCatFilter) return false;
+                if (searchNorm) {
+                  const hay = (typeof normalizeSearchText === 'function') ? normalizeSearchText(`${c.name} ${c.category || ''} ${c.notes || ''}`) : `${c.name} ${c.category || ''}`.toLowerCase();
+                  if (!hay.includes(searchNorm)) return false;
+                }
+                return true;
+              });
+
+              bodyEl.innerHTML = `
+                ${tabsBarHtml}
+                <div class="p-3 rounded-xl panel-bg border border-theme/40 space-y-2.5">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-[10.5px] font-mono font-bold uppercase tracking-wider text-theme-main">Repositorio de Ejercicios (${filteredCat.length}/${catalog.length})</span>
+                    <input type="text" value="${escapeHtml(this._deepWorkoutCatSearch || '')}" placeholder="Buscar ejercicio..." oninput="app.setCatalogSearch(this.value)" class="w-40 sm:w-48 input-bg border rounded-lg px-2 py-1 text-xs outline-none focus:border-theme-main" />
+                  </div>
+                  <div class="flex flex-wrap gap-1">
+                    ${['Todos', ...categories].map(catOpt => {
+                      const cnt = catOpt === 'Todos' ? catalog.length : catalog.filter(item => item && (item.category || 'Fullbody') === catOpt).length;
+                      return `<button type="button" onclick="app.setCatalogCategoryFilter('${escapeHtml(catOpt)}')" class="px-2 py-0.5 rounded-md text-[10px] font-bold transition cursor-pointer ${activeCatFilter === catOpt ? 'bg-theme-main text-white' : 'subpanel-bg border text-stone-500 dark:text-slate-400 hover:border-theme'}">${escapeHtml(catOpt)} (${cnt})</button>`;
+                    }).join('')}
+                  </div>
+                  ${filteredCat.length === 0
+                    ? `<p class="text-[11px] text-stone-500 dark:text-slate-400 italic py-2">No hay ejercicios con ese filtro. Crea uno abajo.</p>`
+                    : `<div class="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
+                        ${filteredCat.map(c => {
+                          const mChips = (Array.isArray(c.muscles) ? c.muscles : []).map(mId => `<span class="px-1.5 py-0.2 rounded bg-theme-soft text-theme-main font-mono text-[9px] font-bold">${escapeHtml(this._getShortMuscleLabel(mId))}</span>`).join('');
+                          const lastTxt = c.lastWeightKg > 0 || c.lastReps > 0 ? `Últ: ${c.lastWeightKg || 0}kg × ${c.lastReps || 0}` : '';
+                          return `
+                            <div class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg subpanel-bg border border-stone-200/70 dark:border-slate-800 text-xs">
+                              <div class="min-w-0 flex-1 space-y-0.5">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                  <span class="font-bold truncate">${escapeHtml(c.name)}</span>
+                                  <span class="px-1.5 py-0.2 rounded border border-theme/30 text-[9px] font-mono text-stone-500 dark:text-slate-300">${escapeHtml(c.category || 'Fullbody')}</span>
+                                  <span class="font-mono text-[9.5px] text-stone-500 dark:text-slate-400">${c.defaultSets || 3}×${escapeHtml(c.targetReps || '8-12')}</span>
+                                  ${lastTxt ? `<span class="font-mono text-[9.5px] text-theme-main font-bold">${lastTxt}</span>` : ''}
+                                  ${c.prWeightKg ? `<span class="font-mono text-[9.5px] text-theme-positive font-bold">PR ${c.prWeightKg}kg</span>` : ''}
+                                </div>
+                                <div class="flex items-center gap-1 flex-wrap">${mChips}${c.notes ? `<span class="text-[10px] text-stone-400 truncate max-w-[200px]">· ${escapeHtml(c.notes)}</span>` : ''}</div>
+                              </div>
+                              <div class="flex items-center gap-1 shrink-0">
+                                <button type="button" onclick="app.addExerciseFromCatalog('${escapeHtml(c.id)}')" class="px-2 py-1 rounded bg-theme-main text-white text-[10px] font-bold cursor-pointer">+ Usar</button>
+                                <button type="button" onclick="app.startEditCatalogExercise('${escapeHtml(c.id)}')" class="px-1.5 py-1 rounded border border-theme/40 text-theme-main text-[10px] cursor-pointer" title="Editar">✎</button>
+                                <button type="button" onclick="app.deleteCatalogExercise('${escapeHtml(c.id)}')" class="px-1.5 py-1 rounded text-stone-400 hover:text-theme-negative text-[10px] cursor-pointer" title="Eliminar">✕</button>
                               </div>
                             </div>
-                            <div class="flex items-center gap-1 shrink-0">
-                              <button type="button" onclick="app.addExerciseFromCatalog('${c.id}')" class="px-2 py-0.5 rounded bg-theme-main text-white text-[10px] font-bold cursor-pointer">+ Usar</button>
-                              <button type="button" onclick="app.startEditCatalogExercise('${c.id}')" class="px-1.5 py-0.5 rounded border border-theme/40 text-theme-main text-[10px] cursor-pointer" title="Editar">✎</button>
-                              <button type="button" onclick="app.deleteCatalogExercise('${c.id}')" class="px-1.5 py-0.5 rounded text-stone-400 hover:text-theme-negative text-[10px] cursor-pointer" title="Eliminar">✕</button>
-                            </div>
-                          </div>
-                        `;
-                      }).join('')}
-                    </div>`}
-                <div class="pt-2 border-t border-stone-200/70 dark:border-slate-800 space-y-2">
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <input id="dwCatalogNameInput" type="text" value="${escapeHtml(this._deepWorkoutCatDraftName || '')}" placeholder="${this._deepWorkoutEditCatId ? 'Editar nombre...' : 'Nuevo ejercicio en repositorio...'}" class="flex-1 min-w-[140px] input-bg border rounded-lg px-2 py-1 text-xs outline-none" />
-                    <input id="dwCatalogPrInput" type="number" step="0.5" min="0" value="${escapeHtml(this._deepWorkoutCatDraftPr || '')}" placeholder="PR kg" class="w-20 input-bg border rounded-lg px-2 py-1 text-xs font-mono text-center outline-none" />
-                    <button type="button" onclick="app.saveCatalogExercise()" class="px-2.5 py-1 rounded-lg bg-theme-main text-white text-[11px] font-bold cursor-pointer">${this._deepWorkoutEditCatId ? 'Actualizar' : '+ Guardar'}</button>
-                  </div>
-                  <div class="flex items-center justify-between text-[9.5px] font-mono text-stone-500 dark:text-slate-400">
-                    <span>Clic en silueta: <strong class="text-theme-main">1× Principal (1.0×)</strong> · <strong class="opacity-70">2× Secundario (0.5×)</strong> · 3× Quitar</span>
-                  </div>
-                  <div class="grid grid-cols-2 gap-2">
-                    ${typeof renderSvgAnatomy === 'function' ? renderSvgAnatomy({ mode: 'picker', primaryMuscles: this._deepWorkoutCatDraftPrimary, secondaryMuscles: this._deepWorkoutCatDraftSecondary, onClickExpr: "app.toggleCatalogDraftMuscle('__MUSCLE__')" }) : ''}
+                          `;
+                        }).join('')}
+                      </div>`}
+                  <div class="pt-2.5 border-t border-stone-200/70 dark:border-slate-800 space-y-2">
+                    <div class="text-[10px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">${this._deepWorkoutEditCatId ? 'Editar ejercicio' : 'Nuevo ejercicio en repositorio'}</div>
+                    <div class="grid grid-cols-12 gap-1.5">
+                      <input id="dwCatalogNameInput" type="text" value="${escapeHtml(this._deepWorkoutCatDraftName || '')}" placeholder="Nombre del ejercicio..." class="col-span-7 sm:col-span-5 input-bg border rounded-lg px-2 py-1.5 text-xs outline-none" />
+                      <select id="dwCatalogCategoryInput" class="col-span-5 sm:col-span-3 input-bg border rounded-lg px-2 py-1.5 text-xs font-semibold outline-none">${categories.map(catOpt => `<option value="${escapeHtml(catOpt)}" ${(this._deepWorkoutCatDraftCategory || 'Pecho') === catOpt ? 'selected' : ''}>${escapeHtml(catOpt)}</option>`).join('')}</select>
+                      <input id="dwCatalogSetsInput" type="number" min="1" max="20" value="${escapeHtml(this._deepWorkoutCatDraftSets || '3')}" placeholder="Series" class="col-span-4 sm:col-span-2 input-bg border rounded-lg px-2 py-1.5 text-xs font-mono text-center outline-none" title="Series habituales" />
+                      <input id="dwCatalogRepsInput" type="text" value="${escapeHtml(this._deepWorkoutCatDraftTargetReps || '8-12')}" placeholder="8-12" class="col-span-4 sm:col-span-2 input-bg border rounded-lg px-2 py-1.5 text-xs font-mono text-center outline-none" title="Rango repeticiones objetivo" />
+                      <input id="dwCatalogNotesInput" type="text" value="${escapeHtml(this._deepWorkoutCatDraftNotes || '')}" placeholder="Notas / RPE objetivo (ej: RPE 8, pausa 1s)" class="col-span-8 sm:col-span-7 input-bg border rounded-lg px-2 py-1.5 text-xs outline-none" />
+                      <input id="dwCatalogPrInput" type="number" step="0.5" min="0" value="${escapeHtml(this._deepWorkoutCatDraftPr || '')}" placeholder="PR kg" class="col-span-4 sm:col-span-2 input-bg border rounded-lg px-2 py-1.5 text-xs font-mono text-center outline-none" />
+                      <button type="button" onclick="app.saveCatalogExercise()" class="col-span-12 sm:col-span-3 px-2.5 py-1.5 rounded-lg bg-theme-main text-white text-[11px] font-bold cursor-pointer">${this._deepWorkoutEditCatId ? 'Actualizar' : '+ Guardar'}</button>
+                    </div>
+                    <div class="flex items-center justify-between text-[9.5px] font-mono text-stone-500 dark:text-slate-400">
+                      <span>Clic en silueta: <strong class="text-theme-main">1× Principal (1.0×)</strong> · <strong class="opacity-70">2× Secundario (0.5×)</strong> · 3× Quitar</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                      ${typeof renderSvgAnatomy === 'function' ? renderSvgAnatomy({ mode: 'picker', primaryMuscles: this._deepWorkoutCatDraftPrimary, secondaryMuscles: this._deepWorkoutCatDraftSecondary, onClickExpr: "app.toggleCatalogDraftMuscle('__MUSCLE__')" }) : ''}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ` : '';
+              `;
+            } else if (activeTab === 'templates') {
+              const tplDraft = this._deepWorkoutTplDraft || { name: '', gymType: 'Torso', notes: '', exercises: [] };
+              const pickSearchNorm = (typeof normalizeSearchText === 'function') ? normalizeSearchText(this._deepWorkoutTplPickSearch || '') : String(this._deepWorkoutTplPickSearch || '').toLowerCase();
+              const filteredPicker = catalog.filter(c => {
+                if (!c) return false;
+                if (!pickSearchNorm) return true;
+                const hay = (typeof normalizeSearchText === 'function') ? normalizeSearchText(`${c.name} ${c.category || ''}`) : `${c.name} ${c.category || ''}`.toLowerCase();
+                return hay.includes(pickSearchNorm);
+              });
 
-            const exRowsHtml = d.exercises.length === 0
-              ? `<div class="p-4 rounded-xl subpanel-bg border border-dashed border-theme/40 text-center space-y-2">
-                  <p class="text-xs text-stone-500 dark:text-slate-400">Sin ejercicios detallados todavía. Elige desde el repositorio o añade uno nuevo.</p>
-                  <div class="flex items-center justify-center gap-2">
-                    <button type="button" onclick="app.addDeepWorkoutExerciseRow('')" class="px-3 py-1.5 rounded-lg bg-theme-main text-white text-xs font-bold cursor-pointer">+ Añadir ejercicio</button>
-                    <button type="button" onclick="app.toggleDeepWorkoutCatalogPanel()" class="px-3 py-1.5 rounded-lg subpanel-bg border border-theme text-theme-main text-xs font-bold cursor-pointer">Repositorio (${catalog.length})</button>
+              bodyEl.innerHTML = `
+                ${tabsBarHtml}
+                <div class="space-y-3">
+                  <div class="p-3 rounded-xl panel-bg border border-theme/40 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-[10.5px] font-mono font-bold uppercase tracking-wider text-theme-main">Sesiones Guardadas (${templates.length})</span>
+                      <button type="button" onclick="app.startNewWorkoutTemplate()" class="px-2 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main text-[10.5px] font-bold cursor-pointer">+ Limpiar formulario</button>
+                    </div>
+                    ${templates.length === 0
+                      ? `<p class="text-[11px] text-stone-500 dark:text-slate-400 italic py-1">Aún no tienes sesiones guardadas. Crea tu primera rutina abajo eligiendo ejercicios del repositorio.</p>`
+                      : `<div class="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                          ${templates.map(tpl => {
+                            const exSummary = (tpl.exercises || []).map(e => {
+                              const catM = this._findCatalogExerciseMatch(e.exerciseId, e.name);
+                              const kgTag = (catM && catM.lastWeightKg > 0) ? ` (${catM.lastWeightKg}kg)` : '';
+                              return `${escapeHtml(e.name)} ${e.sets}×${escapeHtml(e.targetReps)}${kgTag}`;
+                            }).join(' · ');
+                            return `
+                              <div class="p-2.5 rounded-lg subpanel-bg border border-stone-200/70 dark:border-slate-800 space-y-1.5">
+                                <div class="flex items-center justify-between gap-2">
+                                  <div class="min-w-0 flex-1">
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                      <span class="font-bold text-xs truncate">${escapeHtml(tpl.name)}</span>
+                                      <span class="px-1.5 py-0.2 rounded bg-theme-soft text-theme-main font-mono text-[9px] font-bold">${escapeHtml(tpl.gymType || 'Torso')}</span>
+                                      <span class="font-mono text-[9.5px] text-stone-500 dark:text-slate-400">${(tpl.exercises || []).length} ej.</span>
+                                    </div>
+                                  </div>
+                                  <div class="flex items-center gap-1 shrink-0">
+                                    <button type="button" onclick="app.launchWorkoutTemplate('${escapeHtml(tpl.id)}', ${d.dIdx})" class="px-2.5 py-1 rounded-lg bg-theme-accent text-white text-[10.5px] font-bold cursor-pointer">Iniciar</button>
+                                    <button type="button" onclick="app.startEditWorkoutTemplate('${escapeHtml(tpl.id)}')" class="px-1.5 py-1 rounded border border-theme/40 text-theme-main text-[10px] cursor-pointer" title="Editar">✎</button>
+                                    <button type="button" onclick="app.duplicateWorkoutTemplate('${escapeHtml(tpl.id)}')" class="px-1.5 py-1 rounded border border-stone-300 dark:border-slate-700 text-stone-500 dark:text-slate-300 text-[10px] cursor-pointer" title="Duplicar">❐</button>
+                                    <button type="button" onclick="app.deleteWorkoutTemplate('${escapeHtml(tpl.id)}')" class="px-1.5 py-1 rounded text-stone-400 hover:text-theme-negative text-[10px] cursor-pointer" title="Eliminar">✕</button>
+                                  </div>
+                                </div>
+                                <p class="text-[10px] font-mono text-stone-500 dark:text-slate-400 leading-snug">${exSummary}</p>
+                              </div>
+                            `;
+                          }).join('')}
+                        </div>`}
                   </div>
-                </div>`
-              : `<div id="deepWorkoutExercisesList" class="space-y-2">
-                  ${d.exercises.map((ex, idx) => {
-                    const catItem = catalogMap[(ex.name || '').toLowerCase()];
-                    const prTxt = catItem && catItem.prWeightKg ? `PR: ${catItem.prWeightKg}kg` : '';
-                    const exPrim = Array.isArray(ex.primaryMuscles) && ex.primaryMuscles.length > 0 ? ex.primaryMuscles : (Array.isArray(ex.muscles) ? ex.muscles : []);
-                    const exSec = Array.isArray(ex.secondaryMuscles) ? ex.secondaryMuscles : [];
-                    const isExpanded = this._deepWorkoutExpandedExIdx === idx;
-                    const summaryParts = [];
-                    if (exPrim.length > 0) summaryParts.push(`P: ${exPrim.map(m => this._getShortMuscleLabel(m)).join(', ')}`);
-                    if (exSec.length > 0) summaryParts.push(`S: ${exSec.map(m => this._getShortMuscleLabel(m)).join(', ')}`);
-                    return `
-                      <div data-ex-idx="${idx}" class="p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 space-y-2">
-                        <div class="grid grid-cols-12 gap-2 items-center">
-                          <div class="col-span-12 sm:col-span-5">
-                            <input type="text" list="deepWorkoutCatalogDatalist" value="${escapeHtml(ex.name)}" placeholder="Ejercicio (ej: Press Banca)" oninput="app.updateDeepWorkoutLivePreview()" class="dw-ex-name w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs font-semibold outline-none" />
-                            <div class="flex items-center gap-1.5 flex-wrap mt-0.5">
-                              ${prTxt ? `<span class="text-[9.5px] font-mono text-theme-positive font-bold">${prTxt}</span>` : ''}
-                              <button type="button" onclick="app.toggleDeepWorkoutExMusclesPanel(${idx})" class="text-[9.5px] font-mono font-bold text-theme-main hover:underline cursor-pointer">
-                                ${summaryParts.length > 0 ? summaryParts.join(' · ') : '+ Mapa muscular'}
-                              </button>
+
+                  <div class="p-3 rounded-xl subpanel-bg border border-theme/30 space-y-2.5">
+                    <div class="text-[10.5px] font-mono font-bold uppercase tracking-wider text-theme-main">${this._deepWorkoutTplEditId ? 'Editar Sesión Guardada' : 'Crear Nueva Sesión Guardada'}</div>
+                    <div class="grid grid-cols-12 gap-1.5">
+                      <input id="dwTplNameInput" type="text" value="${escapeHtml(tplDraft.name || '')}" placeholder="Nombre (ej: Torso A, Pierna Fuerza)" class="col-span-8 input-bg border rounded-lg px-2.5 py-1.5 text-xs font-semibold outline-none" />
+                      <select id="dwTplGymTypeInput" class="col-span-4 input-bg border rounded-lg px-2 py-1.5 text-xs font-bold outline-none">${gymTypesList.map(t => `<option value="${escapeHtml(t)}" ${(tplDraft.gymType || 'Torso') === t ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('')}</select>
+                      <input id="dwTplNotesInput" type="text" value="${escapeHtml(tplDraft.notes || '')}" placeholder="Notas de sesión (opcional)" class="col-span-12 input-bg border rounded-lg px-2.5 py-1.5 text-xs outline-none" />
+                    </div>
+
+                    <div id="dwTplExercisesList" class="space-y-1.5">
+                      ${tplDraft.exercises.length === 0
+                        ? `<p class="text-[11px] text-stone-500 dark:text-slate-400 italic">Añade ejercicios desde la lista de abajo.</p>`
+                        : tplDraft.exercises.map((tex, idx) => `
+                            <div data-tpl-ex-idx="${idx}" class="grid grid-cols-12 gap-1.5 items-center p-2 rounded-lg panel-bg border border-stone-200/70 dark:border-slate-800">
+                              <span class="col-span-5 text-xs font-bold truncate">${idx + 1}. ${escapeHtml(tex.name)}</span>
+                              <div class="col-span-2">
+                                <input type="number" min="1" max="20" value="${tex.sets}" class="dw-tpl-sets w-full input-bg border rounded px-1.5 py-1 text-[11px] font-mono font-bold text-center" title="Series" />
+                              </div>
+                              <div class="col-span-3">
+                                <input type="text" value="${escapeHtml(tex.targetReps)}" placeholder="8-12" class="dw-tpl-reps w-full input-bg border rounded px-1.5 py-1 text-[11px] font-mono font-bold text-center" title="Reps objetivo" />
+                              </div>
+                              <div class="col-span-2 flex items-center justify-end gap-0.5">
+                                <button type="button" onclick="app.moveTemplateDraftExercise(${idx}, -1)" class="px-1 py-0.5 text-[10px] text-stone-400 hover:text-theme-main cursor-pointer" title="Subir">↑</button>
+                                <button type="button" onclick="app.moveTemplateDraftExercise(${idx}, 1)" class="px-1 py-0.5 text-[10px] text-stone-400 hover:text-theme-main cursor-pointer" title="Bajar">↓</button>
+                                <button type="button" onclick="app.removeTemplateDraftExercise(${idx})" class="px-1 py-0.5 text-[10px] text-stone-400 hover:text-theme-negative cursor-pointer" title="Quitar">✕</button>
+                              </div>
                             </div>
-                          </div>
-                          <div class="col-span-3 sm:col-span-2">
-                            <label class="text-[9px] font-mono text-stone-500 block">Series</label>
-                            <input type="number" min="1" max="20" value="${ex.sets}" oninput="app.updateDeepWorkoutLivePreview()" class="dw-ex-sets w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center" />
-                          </div>
-                          <div class="col-span-3 sm:col-span-2">
-                            <label class="text-[9px] font-mono text-stone-500 block">Reps</label>
-                            <input type="number" min="1" max="100" value="${ex.reps}" oninput="app.updateDeepWorkoutLivePreview()" class="dw-ex-reps w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center" />
-                          </div>
-                          <div class="col-span-4 sm:col-span-2">
-                            <label class="text-[9px] font-mono text-stone-500 block">Kg</label>
-                            <input type="number" step="0.5" min="0" value="${ex.weightKg}" oninput="app.updateDeepWorkoutLivePreview()" class="dw-ex-kg w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center" />
-                          </div>
-                          <div class="col-span-2 sm:col-span-1 flex justify-end pt-3">
-                            <button type="button" onclick="app.removeDeepWorkoutExerciseRow(${idx})" class="w-7 h-7 rounded-lg hover:bg-theme-negative-soft text-stone-400 hover:text-theme-negative transition cursor-pointer" title="Quitar ejercicio">✕</button>
-                          </div>
-                        </div>
-                        ${isExpanded ? `
-                          <div class="pt-1.5 border-t border-stone-200/60 dark:border-slate-800 space-y-1.5">
-                            <div class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400">
-                              Clic en silueta: <strong class="text-theme-main">1× Principal (1.0×)</strong> · <strong class="opacity-70">2× Secundario (0.5×)</strong> · 3× Quitar
-                            </div>
-                            <div class="grid grid-cols-2 gap-2">
-                              ${typeof renderSvgAnatomy === 'function' ? renderSvgAnatomy({ mode: 'picker', primaryMuscles: exPrim, secondaryMuscles: exSec, onClickExpr: `app.toggleDeepWorkoutExMuscle(${idx}, '__MUSCLE__')` }) : ''}
-                            </div>
-                          </div>
-                        ` : ''}
+                          `).join('')}
+                    </div>
+
+                    <div class="pt-2 border-t border-stone-200/70 dark:border-slate-800 space-y-1.5">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400">Añadir desde Repositorio</span>
+                        <input type="text" value="${escapeHtml(this._deepWorkoutTplPickSearch || '')}" placeholder="Filtrar..." oninput="app.setTplPickerSearch(this.value)" class="w-36 input-bg border rounded-lg px-2 py-0.5 text-[11px] outline-none" />
                       </div>
-                    `;
-                  }).join('')}
-                </div>`;
+                      <div class="flex flex-wrap gap-1 max-h-28 overflow-y-auto">
+                        ${filteredPicker.map(c => `
+                          <button type="button" onclick="app.addExerciseToTemplateDraft('${escapeHtml(c.id)}')" class="px-2 py-1 rounded-lg panel-bg border border-theme/30 hover:border-theme-main text-[10.5px] font-semibold text-stone-700 dark:text-slate-200 cursor-pointer transition">+ ${escapeHtml(c.name)}</button>
+                        `).join('')}
+                      </div>
+                    </div>
 
-            bodyEl.innerHTML = `
-              ${datalistHtml}
-              ${sessionSwitcher}
-              ${catalogPanelHtml}
-              <div class="space-y-2">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <span class="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 font-mono">Ejercicios, Series y Músculos</span>
-                  <div class="flex items-center gap-1.5">
-                    <button type="button" onclick="app.toggleDeepWorkoutCatalogPanel()" class="px-2.5 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-theme-main text-[11px] font-mono font-bold cursor-pointer">Repositorio (${catalog.length})</button>
-                    <button type="button" onclick="app.addDeepWorkoutExerciseRow('')" class="px-2.5 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main text-[11px] font-bold cursor-pointer hover:opacity-90">+ Ejercicio</button>
+                    <div class="flex justify-end pt-1">
+                      <button type="button" onclick="app.saveWorkoutTemplate()" class="px-3.5 py-1.5 rounded-xl bg-theme-main text-white text-xs font-bold cursor-pointer">${this._deepWorkoutTplEditId ? 'Actualizar sesión' : 'Guardar sesión plantilla'}</button>
+                    </div>
                   </div>
                 </div>
-                ${exRowsHtml}
-              </div>
-              <div class="space-y-1">
-                <label for="deepWorkoutNotesInput" class="text-[11px] font-mono font-bold text-stone-500 dark:text-slate-400">Notas técnicas (opcional)</label>
-                <input id="deepWorkoutNotesInput" type="text" value="${escapeHtml(d.notes)}" placeholder="Sensaciones, técnica, fatiga..." class="w-full input-bg border rounded-xl px-3 py-1.5 text-xs outline-none" />
-              </div>
-            `;
+              `;
+            } else {
+              const templatesBannerHtml = (d.exercises.length === 0 && templates.length > 0)
+                ? `<div class="p-2.5 rounded-xl bg-theme-soft border border-theme/40 space-y-1.5">
+                    <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-theme-main block">Cargar sesión guardada en 1 toque</span>
+                    <div class="flex flex-wrap gap-1.5">
+                      ${templates.map(tpl => `<button type="button" onclick="app.launchWorkoutTemplate('${escapeHtml(tpl.id)}', ${d.dIdx})" class="px-2.5 py-1 rounded-lg panel-bg border border-theme text-theme-main text-[11px] font-bold cursor-pointer hover:opacity-90">${escapeHtml(tpl.name)}</button>`).join('')}
+                    </div>
+                  </div>`
+                : '';
+
+              const exRowsHtml = d.exercises.length === 0
+                ? `<div class="p-4 rounded-xl subpanel-bg border border-dashed border-theme/40 text-center space-y-2">
+                    <p class="text-xs text-stone-500 dark:text-slate-400">Sin ejercicios todavía. Elige una sesión guardada, añade desde el repositorio o crea uno libre.</p>
+                    <div class="flex flex-wrap items-center justify-center gap-2">
+                      <button type="button" onclick="app.addDeepWorkoutExerciseRow('')" class="px-3 py-1.5 rounded-lg bg-theme-main text-white text-xs font-bold cursor-pointer">+ Añadir ejercicio</button>
+                      <button type="button" onclick="app.setDeepWorkoutTab('catalog')" class="px-3 py-1.5 rounded-lg subpanel-bg border border-theme text-theme-main text-xs font-bold cursor-pointer">Repositorio (${catalog.length})</button>
+                    </div>
+                  </div>`
+                : `<div id="deepWorkoutExercisesList" class="space-y-2">
+                    ${d.exercises.map((ex, idx) => {
+                      const catItem = this._findCatalogExerciseMatch(ex.exerciseId, ex.name);
+                      const lastTag = catItem && (catItem.lastWeightKg > 0 || catItem.lastReps > 0) ? `Últ: ${catItem.lastWeightKg}kg × ${catItem.lastReps}` : '';
+                      const prTxt = catItem && catItem.prWeightKg ? `PR: ${catItem.prWeightKg}kg` : '';
+                      const exPrim = Array.isArray(ex.primaryMuscles) && ex.primaryMuscles.length > 0 ? ex.primaryMuscles : (Array.isArray(ex.muscles) ? ex.muscles : []);
+                      const exSec = Array.isArray(ex.secondaryMuscles) ? ex.secondaryMuscles : [];
+                      const isExpanded = this._deepWorkoutExpandedExIdx === idx;
+                      const summaryParts = [];
+                      if (exPrim.length > 0) summaryParts.push(`P: ${exPrim.map(m => this._getShortMuscleLabel(m)).join(', ')}`);
+                      if (exSec.length > 0) summaryParts.push(`S: ${exSec.map(m => this._getShortMuscleLabel(m)).join(', ')}`);
+                      const setLogs = Array.isArray(ex.setLogs) && ex.setLogs.length > 0
+                        ? ex.setLogs
+                        : this._buildExerciseSetLogs(ex.sets, ex.reps, ex.weightKg, null, false);
+
+                      return `
+                        <div data-ex-idx="${idx}" class="p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 space-y-2">
+                          <div class="flex items-start justify-between gap-2">
+                            <div class="flex-1 min-w-0 space-y-1">
+                              <input type="text" list="deepWorkoutCatalogDatalist" value="${escapeHtml(ex.name)}" placeholder="Ejercicio (ej: Press Banca)" oninput="app.updateDeepWorkoutLivePreview()" class="dw-ex-name w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs font-semibold outline-none" />
+                              <div class="flex items-center gap-1.5 flex-wrap">
+                                ${ex.targetReps ? `<span class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400">Obj: ${escapeHtml(ex.targetReps)}</span>` : ''}
+                                ${lastTag ? `<span class="text-[9.5px] font-mono text-theme-main font-bold">${lastTag}</span>` : ''}
+                                ${prTxt ? `<span class="text-[9.5px] font-mono text-theme-positive font-bold">${prTxt}</span>` : ''}
+                                <button type="button" onclick="app.toggleDeepWorkoutExMusclesPanel(${idx})" class="text-[9.5px] font-mono font-bold text-theme-main hover:underline cursor-pointer">
+                                  ${summaryParts.length > 0 ? summaryParts.join(' · ') : '+ Mapa muscular'}
+                                </button>
+                              </div>
+                            </div>
+                            <button type="button" onclick="app.removeDeepWorkoutExerciseRow(${idx})" class="w-7 h-7 rounded-lg hover:bg-theme-negative-soft text-stone-400 hover:text-theme-negative transition cursor-pointer shrink-0" title="Quitar ejercicio">✕</button>
+                          </div>
+
+                          <div class="space-y-1 pt-1 border-t border-stone-200/50 dark:border-slate-800/70">
+                            ${setLogs.map((sItem, sIdx) => `
+                              <div data-set-idx="${sIdx}" class="grid grid-cols-[26px_minmax(0,1fr)_minmax(0,1fr)_32px] gap-1.5 items-center">
+                                <span class="text-[10px] font-mono font-bold text-stone-400 text-center">S${sIdx + 1}</span>
+                                <div class="flex items-center gap-1 input-bg border rounded-lg px-2 py-1">
+                                  <input type="number" step="0.5" min="0" value="${sItem.weightKg}" oninput="app.updateDeepWorkoutLivePreview()" class="dw-set-kg w-full bg-transparent text-xs font-mono font-bold text-center outline-none" aria-label="Kg serie ${sIdx + 1}" />
+                                  <span class="text-[9px] font-mono text-stone-400">kg</span>
+                                </div>
+                                <div class="flex items-center gap-1 input-bg border rounded-lg px-2 py-1">
+                                  <input type="number" min="1" max="100" value="${sItem.reps}" oninput="app.updateDeepWorkoutLivePreview()" class="dw-set-reps w-full bg-transparent text-xs font-mono font-bold text-center outline-none" aria-label="Reps serie ${sIdx + 1}" />
+                                  <span class="text-[9px] font-mono text-stone-400">rep</span>
+                                </div>
+                                <button type="button" onclick="app.toggleDeepWorkoutSetDone(${idx}, ${sIdx})" class="h-7 rounded-lg border flex items-center justify-center transition cursor-pointer ${sItem.done ? 'bg-theme-positive-soft border-theme-positive text-theme-positive font-black' : 'panel-bg border-stone-300 dark:border-slate-700 text-stone-400 hover:border-theme-main'}" title="Marcar serie hecha">
+                                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><polyline points="20 6 9 17 4 12"/></svg>
+                                </button>
+                              </div>
+                            `).join('')}
+                            <div class="flex items-center justify-end gap-1.5 pt-0.5">
+                              ${setLogs.length > 1 ? `<button type="button" onclick="app.removeDeepWorkoutExerciseSet(${idx})" class="px-2 py-0.5 rounded panel-bg border text-[10px] font-mono text-stone-500 hover:text-theme-negative cursor-pointer">− Serie</button>` : ''}
+                              <button type="button" onclick="app.addDeepWorkoutExerciseSet(${idx})" class="px-2 py-0.5 rounded bg-theme-soft border border-theme/40 text-[10px] font-mono font-bold text-theme-main cursor-pointer">+ Serie</button>
+                            </div>
+                          </div>
+
+                          ${isExpanded ? `
+                            <div class="pt-1.5 border-t border-stone-200/60 dark:border-slate-800 space-y-1.5">
+                              <div class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400">
+                                Clic en silueta: <strong class="text-theme-main">1× Principal (1.0×)</strong> · <strong class="opacity-70">2× Secundario (0.5×)</strong> · 3× Quitar
+                              </div>
+                              <div class="grid grid-cols-2 gap-2">
+                                ${typeof renderSvgAnatomy === 'function' ? renderSvgAnatomy({ mode: 'picker', primaryMuscles: exPrim, secondaryMuscles: exSec, onClickExpr: `app.toggleDeepWorkoutExMuscle(${idx}, '__MUSCLE__')` }) : ''}
+                              </div>
+                            </div>
+                          ` : ''}
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>`;
+
+              bodyEl.innerHTML = `
+                ${datalistHtml}
+                ${tabsBarHtml}
+                ${sessionSwitcher}
+                ${templatesBannerHtml}
+                <div class="space-y-2">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 font-mono">Ejercicios, Series y Músculos</span>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      ${d.exercises.length > 0 ? `<button type="button" onclick="app.saveCurrentWorkoutAsTemplate()" class="px-2.5 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-theme-main text-[11px] font-bold cursor-pointer">Guardar como sesión</button>` : ''}
+                      <button type="button" onclick="app.setDeepWorkoutTab('catalog')" class="px-2.5 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-theme-main text-[11px] font-mono font-bold cursor-pointer">+ Desde Repo</button>
+                      <button type="button" onclick="app.addDeepWorkoutExerciseRow('')" class="px-2.5 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main text-[11px] font-bold cursor-pointer hover:opacity-90">+ Libre</button>
+                    </div>
+                  </div>
+                  ${exRowsHtml}
+                </div>
+                <div class="space-y-1">
+                  <label for="deepWorkoutNotesInput" class="text-[11px] font-mono font-bold text-stone-500 dark:text-slate-400">Notas técnicas (opcional)</label>
+                  <input id="deepWorkoutNotesInput" type="text" value="${escapeHtml(d.notes)}" placeholder="Sensaciones, técnica, fatiga..." class="w-full input-bg border rounded-xl px-3 py-1.5 text-xs outline-none" />
+                </div>
+              `;
+            }
           } else {
-            const paceStr = (typeof formatRunningPace === 'function') ? formatRunningPace(d.km, d.durationMin) : '—';
-            bodyEl.innerHTML = `
-              ${sessionSwitcher}
-              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div class="p-2.5 rounded-xl subpanel-bg border space-y-1">
-                  <label for="deepWorkoutRunKm" class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Distancia (km)</label>
-                  <input id="deepWorkoutRunKm" type="number" step="0.1" min="0" value="${d.km || ''}" placeholder="ej. 10.0" oninput="app.updateDeepWorkoutLivePreview()" class="w-full input-bg border rounded-lg px-2 py-1.5 text-sm font-mono font-bold text-theme-main" />
-                </div>
-                <div class="p-2.5 rounded-xl subpanel-bg border space-y-1">
-                  <label for="deepWorkoutRunDur" class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Duración (min)</label>
-                  <input id="deepWorkoutRunDur" type="number" step="0.5" min="0" value="${d.durationMin || ''}" placeholder="ej. 48" oninput="app.updateDeepWorkoutLivePreview()" class="w-full input-bg border rounded-lg px-2 py-1.5 text-sm font-mono font-bold" />
-                </div>
-                <div class="p-2.5 rounded-xl subpanel-bg border space-y-1">
-                  <label for="deepWorkoutRunBpm" class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Pulso Medio (BPM)</label>
-                  <input id="deepWorkoutRunBpm" type="number" step="1" min="40" max="230" value="${d.avgBpm || ''}" placeholder="ej. 152" oninput="app.updateDeepWorkoutLivePreview()" class="w-full input-bg border rounded-lg px-2 py-1.5 text-sm font-mono font-bold text-theme-accent" />
-                </div>
-                <div class="p-2.5 rounded-xl bg-theme-soft border border-theme flex flex-col justify-center items-center text-center">
-                  <span class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400">Ritmo Medio</span>
-                  <span id="deepWorkoutPaceVal" class="font-mono font-black text-sm text-theme-main">${paceStr}</span>
-                </div>
-              </div>
-              <div class="space-y-1">
-                <label for="deepWorkoutNotesInput" class="text-[11px] font-mono font-bold text-stone-500 dark:text-slate-400">Notas de carrera (opcional)</label>
-                <input id="deepWorkoutNotesInput" type="text" value="${escapeHtml(d.notes)}" placeholder="Terreno, parciales, sensaciones..." class="w-full input-bg border rounded-xl px-3 py-1.5 text-xs outline-none" />
+            const runTab = this._deepWorkoutRunTab || 'session';
+            const runHistory = this._collectRecentRunningHistory(30);
+            const runTabsHtml = `
+              <div class="grid grid-cols-2 gap-1 p-1 rounded-xl subpanel-bg border border-theme/30 text-[11px] font-bold">
+                <button type="button" onclick="app.setDeepRunTab('session')" class="py-1.5 px-2 rounded-lg transition cursor-pointer ${runTab === 'session' ? 'bg-theme-main text-white shadow-xs' : 'text-stone-600 dark:text-slate-300 hover:text-theme-main'}">Sesión Activa</button>
+                <button type="button" onclick="app.setDeepRunTab('history')" class="py-1.5 px-2 rounded-lg transition cursor-pointer ${runTab === 'history' ? 'bg-theme-main text-white shadow-xs' : 'text-stone-600 dark:text-slate-300 hover:text-theme-main'}">Historial (${runHistory.length})</button>
               </div>
             `;
+
+            if (runTab === 'history') {
+              bodyEl.innerHTML = `
+                ${runTabsHtml}
+                <div class="p-3 rounded-xl panel-bg border border-theme/40 space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[10.5px] font-mono font-bold uppercase tracking-wider text-theme-main">Historial de Carreras</span>
+                    <span class="text-[10px] font-mono text-stone-500 dark:text-slate-400">${runHistory.length} registradas</span>
+                  </div>
+                  ${runHistory.length === 0
+                    ? `<p class="text-xs text-stone-500 dark:text-slate-400 italic py-3 text-center">Todavía no hay sesiones de running guardadas.</p>`
+                    : `<div class="space-y-1.5 max-h-72 overflow-y-auto pr-0.5">
+                        ${runHistory.map(item => `
+                          <div class="p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 space-y-1">
+                            <div class="flex items-center justify-between gap-2">
+                              <div class="flex items-center gap-1.5 flex-wrap min-w-0">
+                                <span class="text-[10.5px] font-mono font-bold text-stone-600 dark:text-slate-300">${escapeHtml(item.dayLabel)}</span>
+                                <span class="run-effort-badge inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold" data-effort="${escapeHtml(item.effortKey)}">
+                                  <span class="run-effort-dot w-1.5 h-1.5 rounded-full" data-effort="${escapeHtml(item.effortKey)}"></span>
+                                  <span>${escapeHtml(item.effortMeta.label)}</span>
+                                </span>
+                                ${item.intervalsSummary ? `<span class="px-1.5 py-0.5 rounded bg-theme-soft border border-theme/30 text-theme-main text-[10px] font-mono font-bold">${escapeHtml(item.intervalsSummary)}</span>` : ''}
+                              </div>
+                              <button type="button" onclick="app.openRunHistorySession(${item.weekNum}, ${item.dIdx}, ${item.sIdx})" class="px-2 py-1 rounded-lg border border-theme/40 text-theme-main text-[10px] font-bold hover:bg-theme-soft transition cursor-pointer shrink-0">${item.locked ? 'Ver' : 'Editar'}</button>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 text-[10.5px] font-mono text-stone-600 dark:text-slate-300">
+                              <strong class="text-theme-main">${item.km} km</strong>
+                              ${item.durationMin > 0 ? `<span>· ${item.durationMin} min</span>` : ''}
+                              ${item.paceStr !== '—' ? `<span>· ${escapeHtml(item.paceStr)}</span>` : ''}
+                              ${item.rpe ? `<span class="px-1.5 py-0.2 rounded panel-bg border text-stone-700 dark:text-slate-200 font-bold">RPE ${item.rpe}</span>` : ''}
+                              ${item.avgBpm ? `<span>· ${item.avgBpm} bpm</span>` : ''}
+                            </div>
+                            ${item.notes ? `<p class="text-[10px] text-stone-500 dark:text-slate-400 italic truncate">${escapeHtml(item.notes)}</p>` : ''}
+                          </div>
+                        `).join('')}
+                      </div>`}
+                </div>
+              `;
+            } else {
+              const paceStr = (typeof formatRunningPace === 'function') ? formatRunningPace(d.km, d.durationMin) : '—';
+              const effCatalog = this._getRunEffortCatalog();
+              const curEffort = d.effortType || 'base';
+              const presets = (typeof RUNNING_PRESETS !== 'undefined' && Array.isArray(RUNNING_PRESETS))
+                ? RUNNING_PRESETS
+                : [
+                    { id: 'run_preset_6x600', label: 'Series pista 6×600m' },
+                    { id: 'run_preset_5x1k', label: 'Series 5×1km' },
+                    { id: 'run_preset_tempo25', label: "Tempo 25'" },
+                    { id: 'run_preset_easy6', label: 'Rodaje suave 6 km' }
+                  ];
+              const iv = this._normalizeRunIntervalsDraft(d.intervals);
+              const ivCalc = iv.enabled ? this._calcRunIntervalsQuick(iv) : { totalKm: 0, estimatedDurationMin: 0 };
+              const ivSummary = iv.enabled ? this._formatRunIntervalsSummaryQuick(iv) : '';
+              const repTimeDisplay = (() => {
+                const sec = Math.max(0, Math.round(Number(iv.repTimeSec) || 0));
+                if (sec === 0) return '';
+                const m = Math.floor(sec / 60);
+                const s = sec % 60;
+                return `${m}:${String(s).padStart(2, '0')}`;
+              })();
+
+              bodyEl.innerHTML = `
+                ${runTabsHtml}
+                ${sessionSwitcher}
+
+                <!-- Presets rápidos 1 toque -->
+                <div class="p-2.5 rounded-xl subpanel-bg border border-theme/30 space-y-1.5">
+                  <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Presets rápidos</span>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${presets.map(p => `
+                      <button type="button" onclick="app.applyRunPreset('${escapeHtml(p.id)}')" class="px-2.5 py-1 rounded-lg panel-bg border border-theme/40 hover:border-theme text-[11px] font-bold text-theme-main transition cursor-pointer">${escapeHtml(p.label)}</button>
+                    `).join('')}
+                  </div>
+                </div>
+
+                <!-- Tipo de esfuerzo -->
+                <div class="p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 space-y-1.5">
+                  <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Tipo de esfuerzo</span>
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    ${effCatalog.map(eff => {
+                      const isSel = curEffort === eff.key;
+                      return `
+                        <button type="button" onclick="app.setDeepRunEffortType('${escapeHtml(eff.key)}')" data-effort="${escapeHtml(eff.key)}" class="run-effort-pill flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[10.5px] font-bold text-left transition cursor-pointer ${isSel ? 'run-effort-pill-active' : 'panel-bg border-stone-300/70 dark:border-slate-700 text-stone-600 dark:text-slate-300 hover:border-theme'}">
+                          <span class="run-effort-dot w-2 h-2 rounded-full shrink-0" data-effort="${escapeHtml(eff.key)}"></span>
+                          <span class="truncate">${escapeHtml(eff.label)}</span>
+                        </button>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+
+                <!-- Constructor de Series / Intervalos -->
+                <div class="p-2.5 rounded-xl panel-bg border border-theme/40 space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <span class="text-[10.5px] font-mono font-bold uppercase tracking-wider text-theme-main block">Bloque de Series / Intervalos</span>
+                      <span id="dwRunIntervalsPreview" class="text-[10px] font-mono text-stone-500 dark:text-slate-400 block truncate">
+                        ${iv.enabled ? `${escapeHtml(ivSummary)} · Total auto: ${ivCalc.totalKm} km · Est: ${ivCalc.estimatedDurationMin} min` : 'Opcional: estructura repeticiones, descanso y cal/enf'}
+                      </span>
+                    </div>
+                    <button type="button" onclick="app.toggleDeepRunIntervals()" class="px-2.5 py-1 rounded-lg text-[10.5px] font-mono font-bold transition cursor-pointer shrink-0 ${iv.enabled ? 'bg-theme-main text-white' : 'subpanel-bg border border-theme/40 text-theme-main'}">${iv.enabled ? 'Activo ✓' : '+ Activar series'}</button>
+                  </div>
+                  ${iv.enabled ? `
+                    <div class="space-y-2 pt-2 border-t border-stone-200/60 dark:border-slate-800">
+                      <div class="flex items-center gap-1.5 text-[10.5px] font-mono font-bold">
+                        <span class="text-stone-500 dark:text-slate-400">Medida por serie:</span>
+                        <button type="button" onclick="app.setDeepRunIntervalsMode('distance')" class="px-2 py-0.5 rounded-md border transition cursor-pointer ${iv.mode === 'distance' ? 'bg-theme-main text-white border-theme' : 'subpanel-bg text-stone-500 dark:text-slate-400'}">Distancia (m)</button>
+                        <button type="button" onclick="app.setDeepRunIntervalsMode('time')" class="px-2 py-0.5 rounded-md border transition cursor-pointer ${iv.mode === 'time' ? 'bg-theme-main text-white border-theme' : 'subpanel-bg text-stone-500 dark:text-slate-400'}">Tiempo (min:seg)</button>
+                      </div>
+                      <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                        <div class="space-y-0.5">
+                          <label for="dwRunIntReps" class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Series (nº)</label>
+                          <input id="dwRunIntReps" type="number" min="1" max="50" value="${iv.reps}" oninput="app.onDeepRunIntervalsInput()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                        </div>
+                        ${iv.mode === 'distance' ? `
+                          <div class="space-y-0.5">
+                            <label for="dwRunIntDistM" class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Dist. (m)</label>
+                            <input id="dwRunIntDistM" type="number" step="50" min="50" value="${iv.distanceM}" oninput="app.onDeepRunIntervalsInput()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                          </div>
+                        ` : `
+                          <div class="space-y-0.5">
+                            <label for="dwRunIntTimeSec" class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Tiempo (m:ss)</label>
+                            <input id="dwRunIntTimeSec" type="text" value="${escapeHtml(repTimeDisplay)}" placeholder="3:00" oninput="app.onDeepRunIntervalsInput()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                          </div>
+                        `}
+                        <div class="space-y-0.5">
+                          <label for="dwRunIntPace" class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Ritmo obj.</label>
+                          <input id="dwRunIntPace" type="text" value="${escapeHtml(iv.targetPace || '')}" placeholder="4:00" oninput="app.onDeepRunIntervalsInput()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                        </div>
+                        <div class="space-y-0.5">
+                          <label for="dwRunIntRestSec" class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Desc. (seg)</label>
+                          <input id="dwRunIntRestSec" type="number" step="15" min="0" value="${iv.restSec}" oninput="app.onDeepRunIntervalsInput()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                        </div>
+                        <div class="space-y-0.5">
+                          <label for="dwRunIntWarmKm" class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Calent. (km)</label>
+                          <input id="dwRunIntWarmKm" type="number" step="0.5" min="0" value="${iv.warmupKm}" oninput="app.onDeepRunIntervalsInput()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                        </div>
+                        <div class="space-y-0.5">
+                          <label for="dwRunIntCoolKm" class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block">Enfriam. (km)</label>
+                          <input id="dwRunIntCoolKm" type="number" step="0.5" min="0" value="${iv.cooldownKm}" oninput="app.onDeepRunIntervalsInput()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                        </div>
+                      </div>
+                    </div>
+                  ` : ''}
+                </div>
+
+                <!-- Selector rápido RPE 1-10 -->
+                <div class="p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 space-y-1.5">
+                  <div class="flex items-center justify-between text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400">
+                    <span>Esfuerzo Percibido (RPE 1–10)</span>
+                    <span class="text-theme-main">${d.rpe ? `RPE ${d.rpe}` : 'Sin RPE'}</span>
+                  </div>
+                  <div class="grid grid-cols-11 gap-1">
+                    ${['', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(val => {
+                      const active = String(d.rpe) === String(val);
+                      return `<button type="button" onclick="app.setDeepRunRpe('${val}')" class="py-1 rounded-md border text-[10.5px] font-mono font-bold transition cursor-pointer ${active ? 'bg-theme-main text-white border-theme' : 'panel-bg border-stone-300/60 dark:border-slate-700 text-stone-600 dark:text-slate-300 hover:border-theme'}">${val === '' ? '—' : val}</button>`;
+                    }).join('')}
+                  </div>
+                </div>
+
+                <!-- Totales editables y ritmo -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div class="p-2.5 rounded-xl subpanel-bg border space-y-1">
+                    <label for="deepWorkoutRunKm" class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Distancia (km)</label>
+                    <input id="deepWorkoutRunKm" type="number" step="0.1" min="0" value="${d.km || ''}" placeholder="ej. 10.0" oninput="app.onDeepRunManualKmInput()" class="w-full input-bg border rounded-lg px-2 py-1.5 text-sm font-mono font-bold text-theme-main" />
+                  </div>
+                  <div class="p-2.5 rounded-xl subpanel-bg border space-y-1">
+                    <label for="deepWorkoutRunDur" class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Duración (min)</label>
+                    <input id="deepWorkoutRunDur" type="number" step="0.5" min="0" value="${d.durationMin || ''}" placeholder="ej. 48" oninput="app.updateDeepWorkoutLivePreview()" class="w-full input-bg border rounded-lg px-2 py-1.5 text-sm font-mono font-bold" />
+                  </div>
+                  <div class="p-2.5 rounded-xl subpanel-bg border space-y-1">
+                    <label for="deepWorkoutRunBpm" class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Pulso Medio (BPM)</label>
+                    <input id="deepWorkoutRunBpm" type="number" step="1" min="40" max="230" value="${d.avgBpm || ''}" placeholder="ej. 152" oninput="app.updateDeepWorkoutLivePreview()" class="w-full input-bg border rounded-lg px-2 py-1.5 text-sm font-mono font-bold text-theme-accent" />
+                  </div>
+                  <div class="p-2.5 rounded-xl bg-theme-soft border border-theme flex flex-col justify-center items-center text-center">
+                    <span class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400">Ritmo Medio</span>
+                    <span id="deepWorkoutPaceVal" class="font-mono font-black text-sm text-theme-main">${paceStr}</span>
+                  </div>
+                </div>
+                <div class="space-y-1">
+                  <label for="deepWorkoutNotesInput" class="text-[11px] font-mono font-bold text-stone-500 dark:text-slate-400">Notas de carrera (opcional)</label>
+                  <input id="deepWorkoutNotesInput" type="text" value="${escapeHtml(d.notes)}" placeholder="Terreno, parciales, sensaciones..." class="w-full input-bg border rounded-xl px-3 py-1.5 text-xs outline-none" />
+                </div>
+              `;
+            }
           }
 
           this.updateDeepWorkoutLivePreview();
@@ -17957,11 +19226,13 @@
           renderDomains(['habits', 'analytics', 'kpis'], { immediate: true });
           if (d.kind === 'gym') {
             if (newPrs.length > 0) this.showToast(`¡Nuevo PR registrado: ${newPrs.join(', ')}!`, 'success', 3800);
-            else this.showToast('Sesión profunda de gimnasio guardada.', 'success', 2200);
+            else this.showToast('Sesión de gimnasio guardada y últimas marcas actualizadas.', 'success', 2400);
           } else {
+            const effMeta = this._getRunEffortMeta(d.effortType || 'base');
             const paceStr = (typeof formatRunningPace === 'function') ? formatRunningPace(d.km, d.durationMin) : '';
+            const intSum = (d.intervals && d.intervals.enabled) ? ` · ${this._formatRunIntervalsSummaryQuick(d.intervals)}` : '';
             const bpmPart = d.avgBpm > 0 ? ` · ${Math.round(d.avgBpm)} bpm` : '';
-            this.showToast(`Sesión de running guardada${paceStr && paceStr !== '—' ? ` (${paceStr}${bpmPart})` : (bpmPart ? ` (${Math.round(d.avgBpm)} bpm)` : '')}.`, 'success', 2400);
+            this.showToast(`Running (${effMeta.shortLabel}${intSum}) guardado${paceStr && paceStr !== '—' ? ` · ${paceStr}${bpmPart}` : bpmPart}.`, 'success', 2600);
           }
         },
 
@@ -18500,16 +19771,32 @@
       });
 
       let swRegistration = null;
+      let _pwaReloading = false;
       function registerServiceWorker() {
         if (window.PlatformBridge && typeof window.PlatformBridge.isNative === 'function' && window.PlatformBridge.isNative()) {
           return;
         }
         if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-          navigator.serviceWorker.register('./sw.js').then((reg) => {
-            swRegistration = reg;
+          const hadControllerOnBoot = Boolean(navigator.serviceWorker.controller);
 
-            // Si ya hay un worker esperando ser activado
+          navigator.serviceWorker.addEventListener('controllerchange', () => {
+            if (!hadControllerOnBoot || _pwaReloading) return;
+            try {
+              const lastTs = Number(sessionStorage.getItem('cc_sw_reload_ts') || '0');
+              if (Date.now() - lastTs < 8000) return;
+              sessionStorage.setItem('cc_sw_reload_ts', String(Date.now()));
+            } catch (_) {}
+            _pwaReloading = true;
+            window.location.reload();
+          });
+
+          navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+            swRegistration = reg;
+            reg.update().catch(() => {});
+
+            // Si ya hay un worker esperando ser activado, pedir skipWaiting de inmediato
             if (reg.waiting && navigator.serviceWorker.controller) {
+              try { reg.waiting.postMessage({ type: 'SKIP_WAITING', action: 'skipWaiting' }); } catch (_) {}
               const banner = document.getElementById('pwaUpdateBanner');
               if (banner) banner.classList.remove('hidden');
             }
@@ -18519,6 +19806,7 @@
               if (newWorker) {
                 newWorker.addEventListener('statechange', () => {
                   if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                    try { newWorker.postMessage({ type: 'SKIP_WAITING', action: 'skipWaiting' }); } catch (_) {}
                     const banner = document.getElementById('pwaUpdateBanner');
                     if (banner) banner.classList.remove('hidden');
                   }
@@ -18526,10 +19814,10 @@
               }
             });
 
-            // Forzar comprobación de versión cada 30 minutos mientras la app esté abierta
+            // Forzar comprobación de versión cada 15 minutos mientras la app esté abierta
             setInterval(() => {
               reg.update().catch(() => {});
-            }, 30 * 60 * 1000);
+            }, 15 * 60 * 1000);
           }).catch((err) => {
             console.log('Service Worker no activo en entorno actual:', err);
           });

@@ -120,6 +120,70 @@
         `;
       }
 
+      function renderRunningPhysiologyPanel(profile) {
+        const p = (profile && typeof profile === 'object') ? profile : {
+          totalKm: 0, totalSessions: 0, activeEfforts: [], aerobicKm: 0, aerobicPct: 0,
+          qualityKm: 0, qualityPct: 0, avgRpe: null, trainingLoad: 0
+        };
+        const activeEfforts = Array.isArray(p.activeEfforts) ? p.activeEfforts : [];
+        const esc = (typeof escapeHtml === 'function') ? escapeHtml : (s => String(s || ''));
+
+        const barHtml = activeEfforts.length === 0
+          ? `<div class="w-full h-3.5 rounded-full panel-bg border border-dashed border-theme/40 flex items-center justify-center"><span class="text-[9px] font-mono text-stone-400 dark:text-slate-500">Sin volumen registrado en este tramo</span></div>`
+          : `<div class="w-full h-3.5 rounded-full overflow-hidden flex border border-stone-300/60 dark:border-slate-700/70 panel-bg">
+              ${activeEfforts.map(eff => {
+                const wPct = Math.max(4, Number(eff.pct) || 0);
+                const tip = `<strong>${esc(eff.label)}</strong><br>${eff.km} km (${eff.pct}%) · ${eff.sessions} ${eff.sessions === 1 ? 'sesión' : 'sesiones'}`;
+                return `<div class="run-effort-bar-seg h-full transition-all duration-500 cursor-pointer first:rounded-l-full last:rounded-r-full border-r border-black/15 last:border-r-0" data-effort="${esc(eff.key)}" style="width: ${wPct}%" onmouseenter="window.AnalyticsCharts.showTooltip(event, '${tip.replace(/'/g, "\\'")}')" onmouseleave="window.AnalyticsCharts.hideTooltip()"></div>`;
+              }).join('')}
+            </div>`;
+
+        const legendHtml = activeEfforts.length === 0
+          ? ''
+          : `<div class="flex flex-wrap gap-1.5 pt-1">
+              ${activeEfforts.map(eff => `
+                <span class="run-effort-badge inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-mono font-bold" data-effort="${esc(eff.key)}">
+                  <span class="run-effort-dot w-2 h-2 rounded-full shrink-0" data-effort="${esc(eff.key)}"></span>
+                  <span>${esc(eff.shortLabel)}: ${eff.km}k (${eff.pct}% · ${eff.sessions}s)</span>
+                </span>
+              `).join('')}
+            </div>`;
+
+        const rpeMainTxt = p.avgRpe !== null && p.avgRpe !== undefined ? `RPE ${p.avgRpe}` : 'Sin RPE';
+        const loadSubTxt = p.trainingLoad > 0 ? `${p.trainingLoad} u. (km×RPE)` : (p.totalSessions > 0 ? 'Sin datos de RPE' : '—');
+
+        return `
+          <div class="space-y-2.5 w-full">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-[10px] font-mono font-bold text-stone-500 dark:text-slate-400">
+                <span>DISTRIBUCIÓN POR INTENSIDAD</span>
+                <span class="text-theme-main">${p.totalKm} km · ${p.totalSessions} ${p.totalSessions === 1 ? 'sesión' : 'sesiones'}</span>
+              </div>
+              ${barHtml}
+              ${legendHtml}
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5 sm:gap-2">
+              <div class="p-2 rounded-xl panel-bg border border-theme/30 space-y-0.5 min-w-0">
+                <span class="text-[9.5px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block truncate">Base Aeróbica</span>
+                <span class="font-mono font-black text-sm sm:text-base text-theme-positive block leading-tight">${p.aerobicPct}%</span>
+                <span class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block truncate">${p.aerobicKm} km</span>
+              </div>
+              <div class="p-2 rounded-xl panel-bg border border-theme/30 space-y-0.5 min-w-0">
+                <span class="text-[9.5px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block truncate">Calidad / VO2</span>
+                <span class="font-mono font-black text-sm sm:text-base text-theme-accent block leading-tight">${p.qualityPct}%</span>
+                <span class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block truncate">${p.qualityKm} km</span>
+              </div>
+              <div class="p-2 rounded-xl panel-bg border border-theme/30 space-y-0.5 min-w-0">
+                <span class="text-[9.5px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block truncate">Carga Percibida</span>
+                <span class="font-mono font-black text-sm sm:text-base text-theme-main block leading-tight truncate">${rpeMainTxt}</span>
+                <span class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 block truncate">${loadSubTxt}</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
       function renderTriSystemRadar(seriesCount, rodajeCount, tiradaCount, totalKm) {
         const vScore = Math.min(100, seriesCount * 45); // VO2 Max
         const aScore = Math.min(100, (rodajeCount * 30) + (totalKm * 2)); // Aeróbica
@@ -1270,8 +1334,9 @@ if (typeof window !== 'undefined') {
   window.formatRunningPace = formatRunningPace;
   window.computeExerciseEpley1RM = computeExerciseEpley1RM;
   window.getMuscleDisplayName = getMuscleDisplayName;
+  window.renderRunningPhysiologyPanel = renderRunningPhysiologyPanel;
   window.AnalyticsCharts = {
-    renderSvgRing, renderSvgTrack, renderTriSystemRadar, getMuscleStimulusHits,
+    renderSvgRing, renderSvgTrack, renderTriSystemRadar, renderRunningPhysiologyPanel, getMuscleStimulusHits,
     getRpeLoadFactor, formatRunningPace, computeExerciseEpley1RM, getMuscleDisplayName,
     renderSvgAnatomy, renderEvolutionLineChart, getCategoryColor,
     renderDailyExpenseChart, renderFinanceTimeExplorer,
