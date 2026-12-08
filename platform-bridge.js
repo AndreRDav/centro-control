@@ -375,6 +375,245 @@
     return snapshot;
   }
 
+  function formatHoursClean(hoursVal) {
+    const num = Number(hoursVal) || 0;
+    if (num <= 0) return '0m';
+    const totalMin = Math.round(num * 60);
+    const h = Math.floor(totalMin / 60);
+    const m = totalMin % 60;
+    if (h > 0 && m > 0) return `${h}h ${m}m`;
+    if (h > 0) return `${h}h`;
+    return `${m}m`;
+  }
+
+  function toLocalIsoDate(dateObj) {
+    const dt = dateObj instanceof Date ? dateObj : new Date();
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const d = String(dt.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function getWidgetBridgePlugin() {
+    if (!isNative()) return null;
+    const p = getPlugins();
+    if (p && p.WidgetBridge) return p.WidgetBridge;
+    if (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.WidgetBridge) {
+      return window.Capacitor.Plugins.WidgetBridge;
+    }
+    return null;
+  }
+
+  function buildNativeWidgetSnapshot(stateObj, metricsObj, finSummaryObj, paletteColors, refDate) {
+    const st = stateObj && typeof stateObj === 'object' ? stateObj : {};
+    const m = metricsObj && typeof metricsObj === 'object' ? metricsObj : {};
+    const now = refDate instanceof Date ? refDate : new Date();
+    const mode = st.theme === 'light' ? 'light' : 'dark';
+    const pal = paletteColors && typeof paletteColors === 'object' ? paletteColors : {};
+    const modePal = (pal[mode] && typeof pal[mode] === 'object') ? pal[mode] : pal;
+
+    const dayNames = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+    const monthShort = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    const todayIdx = (now.getDay() + 6) % 7;
+    const dateKey = toLocalIsoDate(now);
+    const dayLabel = dayNames[todayIdx] || 'Hoy';
+    const dateLabel = `${now.getDate()} ${monthShort[now.getMonth()] || ''}`.trim();
+
+    const weeks = st.weeks && typeof st.weeks === 'object' ? st.weeks : {};
+    const curWeekNum = Number(st.currentWeek) || 1;
+    const activeWeek = weeks[curWeekNum] || {};
+    const dayData = (Array.isArray(activeWeek.days) && activeWeek.days[todayIdx]) ? activeWeek.days[todayIdx] : {};
+    const weekCustomHabits = (activeWeek.customHabitsData && typeof activeWeek.customHabitsData === 'object') ? activeWeek.customHabitsData : {};
+    const dayCustomLogs = (dayData.customHabits && typeof dayData.customHabits === 'object') ? dayData.customHabits : {};
+    const rawHabits = Array.isArray(st.customHabits) ? st.customHabits : [];
+
+    const habitsOut = [];
+    let completedCount = 0;
+    let totalCount = 0;
+
+    rawHabits.forEach((h) => {
+      if (!h || !h.id || h.archived || h.active === false) return;
+      const habitType = h.type || 'binary_check';
+      const isScheduledToday = (h.dailySlots && Array.isArray(h.dailySlots))
+        ? (Number(h.dailySlots[todayIdx]) > 0)
+        : (Array.isArray(h.activeDays) ? h.activeDays.includes(todayIdx) : true);
+      if (habitType === 'binary_check' && !isScheduledToday) return;
+
+      const isReminderOnly = Boolean(h.isReminderOnly || h.habitIsReminderOnly);
+      const weekArr = Array.isArray(weekCustomHabits[h.id]) ? weekCustomHabits[h.id] : null;
+      const val = weekArr ? weekArr[todayIdx] : dayCustomLogs[h.id];
+      const daySlots = (h.dailySlots && Array.isArray(h.dailySlots) && h.dailySlots[todayIdx] !== undefined)
+        ? Number(h.dailySlots[todayIdx])
+        : (Number(h.slotsCount) || Number(h.blocksPerDay) || 1);
+      const slotsCount = habitType === 'binary_check' ? Math.max(1, daySlots) : 1;
+      const slotLabels = Array.isArray(h.slotLabels) ? h.slotLabels : [];
+
+      let done = false;
+      const slotsOut = [];
+
+      if (habitType === 'binary_check' && slotsCount > 1) {
+        let doneSlots = 0;
+        for (let sIdx = 0; sIdx < slotsCount; sIdx++) {
+          const sDone = Array.isArray(val) ? Boolean(val[sIdx]) : (sIdx === 0 && (val === true || val === 1 || val === 'true'));
+          if (sDone) doneSlots += 1;
+          const lbl = truncateStr(slotLabels[sIdx] || '', 16);
+          slotsOut.push({ idx: sIdx, label: lbl, done: sDone });
+          if (!isReminderOnly) {
+            totalCount += 1;
+            if (sDone) completedCount += 1;
+          }
+        }
+        const rule = h.completionRule || 'proportional';
+        done = rule === 'at_least_one' ? (doneSlots >= 1) : (doneSlots >= slotsCount);
+      } else {
+        if (Array.isArray(val)) {
+          done = Boolean(val[0]);
+        } else if (typeof val === 'number') {
+          if (habitType === 'target_range') {
+            const c = Number(h.targetCenter) || 0;
+            const margin = Number(h.targetMargin) || 0;
+            done = val >= (c - margin) && val <= (c + margin);
+          } else if (habitType === 'max_limit') {
+            done = val <= (Number(h.targetDaily) || 1);
+          } else {
+            done = val >= (Number(h.dailyTarget) || Number(h.targetDaily) || 1);
+          }
+        } else {
+          done = val === true || val === 'true';
+        }
+        if (!isReminderOnly) {
+          totalCount += 1;
+          if (done) completedCount += 1;
+        }
+      }
+
+      habitsOut.push({
+        id: String(h.id),
+        name: truncateStr(h.name || h.title || 'Hábito', 32),
+        type: habitType,
+        done,
+        isReminderOnly,
+        slotsCount,
+        slotLabel: truncateStr((slotLabels[0] || h.fixedHour || ''), 16),
+        completionRule: String(h.completionRule || 'proportional'),
+        slots: slotsOut
+      });
+    });
+
+    const pct = totalCount > 0 ? Math.min(100, Math.round((completedCount / totalCount) * 100)) : 0;
+
+    // Resumen rápido de Estudio (cero decimales) y Running
+    const studyDoneToday = Array.isArray(activeWeek.studyRealHours) ? (Number(activeWeek.studyRealHours[todayIdx]) || 0) : 0;
+    const studyPlanToday = Array.isArray(activeWeek.studyHoursPlan) ? (Number(activeWeek.studyHoursPlan[todayIdx]) || 0) : 0;
+    const studySummary = studyPlanToday > 0
+      ? `${formatHoursClean(studyDoneToday)} / ${formatHoursClean(studyPlanToday)}`
+      : formatHoursClean(studyDoneToday);
+
+    let todayRunKm = 0;
+    if (dayData && dayData.run && typeof dayData.run === 'object') {
+      const sessCount = Number(dayData.run.sessions) || 0;
+      if (sessCount > 0) {
+        for (let s = 1; s <= sessCount; s++) {
+          const sObj = dayData.run[`s${s}`];
+          const sKm = sObj && sObj.km !== undefined && sObj.km !== '' ? Number(sObj.km) : (s === 1 ? Number(dayData.run.km) : 0);
+          if (Number.isFinite(sKm) && sKm > 0) todayRunKm += sKm;
+        }
+      } else if (Number(dayData.run.km) > 0) {
+        todayRunKm = Number(dayData.run.km);
+      }
+    }
+    const weekRunKm = Number(m.runKmReal) || 0;
+    const runSummary = todayRunKm > 0
+      ? `${todayRunKm.toFixed(1)} km`
+      : (weekRunKm > 0 ? `Sem ${weekRunKm.toFixed(1)} km` : '0 km');
+
+    const rawTemplates = Array.isArray(st.workoutTemplates) ? st.workoutTemplates : [];
+    const workoutTemplates = rawTemplates
+      .filter(t => t && t.id)
+      .slice(0, 3)
+      .map(t => ({
+        id: String(t.id),
+        name: truncateStr(t.name || 'Rutina', 26)
+      }));
+
+    const pomo = st.pomo && typeof st.pomo === 'object' ? st.pomo : {};
+
+    return {
+      v: 2,
+      updatedAt: Date.now(),
+      dateKey,
+      dayLabel,
+      dateLabel,
+      weekNum: curWeekNum,
+      dayIdx: todayIdx,
+      score: Math.max(0, Math.min(100, Math.round(Number(m.score) || 0))),
+      completedCount,
+      totalCount,
+      pct,
+      studySummary,
+      runSummary,
+      pomodoroRunning: Boolean(pomo.isRunning),
+      pomodoroSubject: truncateStr(pomo.selectedSubject || 'Estudio General', 28),
+      habits: habitsOut.slice(0, 24),
+      workoutTemplates,
+      theme: {
+        mode,
+        paletteId: String(st.themePalette || 'blue_red'),
+        bg: modePal.bg || '#070B14',
+        panel: modePal.panel || '#0F172A',
+        main: modePal.theme700 || modePal.theme500 || '#06B6D4',
+        accent: modePal.accent || '#F43F5E',
+        positive: modePal.positive || '#10B981'
+      }
+    };
+  }
+
+  async function syncNativeWidgetSnapshot(snapshotOrJson) {
+    if (!isNative()) return false;
+    const plugin = getWidgetBridgePlugin();
+    if (!plugin || typeof plugin.syncSnapshot !== 'function') return false;
+    try {
+      const snapshotJson = typeof snapshotOrJson === 'string'
+        ? snapshotOrJson
+        : JSON.stringify(snapshotOrJson || {});
+      if (!snapshotJson || snapshotJson === '{}') return false;
+      const res = await plugin.syncSnapshot({ snapshotJson });
+      return Boolean(res && res.ok !== false);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function drainPendingWidgetActions() {
+    if (!isNative()) return [];
+    const plugin = getWidgetBridgePlugin();
+    if (!plugin || typeof plugin.drainPendingActions !== 'function') return [];
+    try {
+      const res = await plugin.drainPendingActions();
+      if (res && Array.isArray(res.actions)) return res.actions;
+      if (res && typeof res.actionsJson === 'string' && res.actionsJson.trim()) {
+        const parsed = JSON.parse(res.actionsJson);
+        return Array.isArray(parsed) ? parsed : [];
+      }
+      return [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  async function consumeWidgetLaunchIntent() {
+    if (!isNative()) return null;
+    const plugin = getWidgetBridgePlugin();
+    if (!plugin || typeof plugin.consumeLaunchIntent !== 'function') return null;
+    try {
+      const res = await plugin.consumeLaunchIntent();
+      const route = res && typeof res.route === 'string' ? res.route.trim() : '';
+      return route || null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   async function publishWidgetSnapshot(snapshot) {
     if (!snapshot || typeof snapshot !== 'object') return false;
     const json = JSON.stringify(snapshot);
@@ -1096,6 +1335,17 @@
         if (dl) handleIncomingUrl(dl);
       }).catch(() => {});
     }
+
+    const widgetPlugin = getWidgetBridgePlugin();
+    if (widgetPlugin && typeof widgetPlugin.addListener === 'function') {
+      try {
+        widgetPlugin.addListener('widgetLaunchIntent', () => {
+          if (_lifecycleHandlers && typeof _lifecycleHandlers.onWidgetLaunchIntent === 'function') {
+            _lifecycleHandlers.onWidgetLaunchIntent();
+          }
+        }).catch(() => {});
+      } catch (_) {}
+    }
   }
 
   function initLifecycle(handlers) {
@@ -1157,7 +1407,11 @@
     removeSecureItem,
     parseDeepLink,
     buildWidgetSnapshot,
-    publishWidgetSnapshot
+    publishWidgetSnapshot,
+    buildNativeWidgetSnapshot,
+    syncNativeWidgetSnapshot,
+    drainPendingWidgetActions,
+    consumeWidgetLaunchIntent
   };
 
   if (typeof window !== 'undefined') {

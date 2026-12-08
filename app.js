@@ -4841,6 +4841,150 @@
           return false;
         },
 
+        applyPendingWidgetActions(actions, refDate = new Date()) {
+          if (!Array.isArray(actions) || actions.length === 0) {
+            return { processed: 0, applied: 0, touchedWeeks: [] };
+          }
+          const applyFn = (typeof window !== 'undefined' && typeof window.applyPendingWidgetActionsToState === 'function')
+            ? window.applyPendingWidgetActionsToState
+            : (typeof applyPendingWidgetActionsToState === 'function' ? applyPendingWidgetActionsToState : null);
+          if (!applyFn) return { processed: 0, applied: 0, touchedWeeks: [] };
+
+          const result = applyFn(actions, state, refDate);
+          if (result.applied > 0) {
+            try {
+              if (typeof renderDailyHabits === 'function') renderDailyHabits();
+              const w = typeof getActiveWeek === 'function' ? getActiveWeek() : null;
+              if (w && typeof calculateWeekMetrics === 'function' && typeof renderFullWeekTable === 'function') {
+                const todayIdx = (new Date().getDay() + 6) % 7;
+                const m = calculateWeekMetrics(w);
+                const streaks = typeof calculateStreaks === 'function' ? calculateStreaks(w.weekNum) : {};
+                const isOverdue = typeof isWeekOverdue === 'function' ? (isWeekOverdue(w.weekNum) && !w.isClosed) : false;
+                renderFullWeekTable(isOverdue ? -1 : todayIdx, m, streaks);
+              }
+              if (typeof renderHeaderAndKPIs === 'function') renderHeaderAndKPIs();
+              if (typeof updateHeaderDailyProgress === 'function') updateHeaderDailyProgress();
+              if (window.WidgetsRegistry && typeof window.WidgetsRegistry.syncAllClones === 'function') {
+                window.WidgetsRegistry.syncAllClones();
+              }
+            } catch (_) {}
+            if (typeof saveState === 'function') saveState();
+            if (typeof triggerHaptic === 'function') triggerHaptic('success');
+          } else if (result.processed > 0 && typeof window !== 'undefined' && typeof window.scheduleWidgetSnapshotPublish === 'function') {
+            window.scheduleWidgetSnapshotPublish();
+          }
+          return result;
+        },
+
+        handleWidgetLaunchIntent(routeStr) {
+          const route = String(routeStr || '').trim();
+          if (!route) return { handled: false, route: '' };
+          const todayIdx = (new Date().getDay() + 6) % 7;
+          const firstWsId = (Array.isArray(state?.workspaces) && state.workspaces[0] && state.workspaces[0].id)
+            ? state.workspaces[0].id
+            : 1;
+
+          if (route === 'open_today') {
+            if (!state.ui) state.ui = {};
+            state.ui.selectedFocusDay = todayIdx;
+            if (typeof this.switchTab === 'function') this.switchTab(firstWsId);
+            if (typeof renderTodayFocusCard === 'function') renderTodayFocusCard(todayIdx);
+            return { handled: true, route, action: 'open_today' };
+          }
+
+          if (route.startsWith('open_gym_template:')) {
+            const tplId = route.slice('open_gym_template:'.length).trim();
+            if (!state.ui) state.ui = {};
+            state.ui.selectedFocusDay = todayIdx;
+            if (typeof this.switchTab === 'function') this.switchTab(firstWsId);
+            const hasTpl = tplId && Array.isArray(state?.workoutTemplates) && state.workoutTemplates.some(t => t && String(t.id) === tplId);
+            if (hasTpl && typeof this.launchWorkoutTemplate === 'function') {
+              this.launchWorkoutTemplate(tplId, todayIdx);
+              return { handled: true, route, action: 'launch_gym_template', templateId: tplId };
+            }
+            if (typeof this.openDeepWorkoutModal === 'function') {
+              this.openDeepWorkoutModal('gym', todayIdx, 1);
+              return { handled: true, route, action: 'open_gym_modal_fallback', templateId: tplId };
+            }
+            return { handled: false, route };
+          }
+
+          if (route === 'open_gym_modal') {
+            if (typeof this.switchTab === 'function') this.switchTab(firstWsId);
+            if (typeof this.openDeepWorkoutModal === 'function') {
+              this.openDeepWorkoutModal('gym', todayIdx, 1);
+              return { handled: true, route, action: 'open_gym_modal' };
+            }
+            return { handled: false, route };
+          }
+
+          if (route === 'open_running_express') {
+            if (typeof this.switchTab === 'function') this.switchTab(firstWsId);
+            if (typeof this.openDeepWorkoutModal === 'function') {
+              this.openDeepWorkoutModal('run', todayIdx, 1);
+              return { handled: true, route, action: 'open_running_express' };
+            }
+            return { handled: false, route };
+          }
+
+          if (route === 'open_study_pomodoro') {
+            if (typeof this.openFocusStage === 'function') {
+              this.openFocusStage();
+              return { handled: true, route, action: 'open_study_pomodoro' };
+            }
+            if (typeof this.toggleZen === 'function') {
+              this.toggleZen(true);
+              return { handled: true, route, action: 'open_study_pomodoro' };
+            }
+            return { handled: false, route };
+          }
+
+          if (route === 'open_quick_expense') {
+            if (typeof this.toggleDockExpense === 'function') {
+              this.toggleDockExpense(true);
+              return { handled: true, route, action: 'open_quick_expense' };
+            }
+            return { handled: false, route };
+          }
+
+          return { handled: false, route };
+        },
+
+        async syncNativeWidgetBridgeState() {
+          const pb = typeof window !== 'undefined' ? window.PlatformBridge : null;
+          if (!pb || typeof pb.isNative !== 'function' || !pb.isNative()) {
+            return { applied: 0, route: null };
+          }
+          if (this._nativeWidgetBridgeBusy) {
+            return { applied: 0, route: null, skipped: true };
+          }
+          this._nativeWidgetBridgeBusy = true;
+          let applied = 0;
+          let route = null;
+          try {
+            if (typeof pb.drainPendingWidgetActions === 'function') {
+              const actions = await pb.drainPendingWidgetActions();
+              if (Array.isArray(actions) && actions.length > 0) {
+                const res = this.applyPendingWidgetActions(actions);
+                applied = res.applied || 0;
+              }
+            }
+            if (typeof pb.consumeWidgetLaunchIntent === 'function') {
+              route = await pb.consumeWidgetLaunchIntent();
+              if (route) {
+                this.handleWidgetLaunchIntent(route);
+              }
+            }
+            if (typeof window !== 'undefined' && typeof window.scheduleWidgetSnapshotPublish === 'function') {
+              window.scheduleWidgetSnapshotPublish();
+            }
+          } catch (_) {
+          } finally {
+            this._nativeWidgetBridgeBusy = false;
+          }
+          return { applied, route };
+        },
+
         toggleSidebar(forceOpen = null) {
           const sidebar = document.getElementById('workspaceSidebar');
           const pullTab = document.getElementById('sidebarPullTab');
@@ -20891,9 +21035,16 @@
                 requestPomoWakeLock();
               }
               checkWeekRollover();
-              renderHeaderAndKPIs();
-              if (gdriveUserEmail && !(typeof hasLocalPendingSync === 'function' && hasLocalPendingSync())) {
-                syncGdriveCloud(true, false, false, true);
+              const finishResume = () => {
+                renderHeaderAndKPIs();
+                if (gdriveUserEmail && !(typeof hasLocalPendingSync === 'function' && hasLocalPendingSync())) {
+                  syncGdriveCloud(true, false, false, true);
+                }
+              };
+              if (typeof app !== 'undefined' && typeof app.syncNativeWidgetBridgeState === 'function') {
+                app.syncNativeWidgetBridgeState().then(finishResume).catch(finishResume);
+              } else {
+                finishResume();
               }
             },
             onPause: () => {
@@ -20910,12 +21061,28 @@
               if (typeof app !== 'undefined' && typeof app.handleDeepLink === 'function') {
                 app.handleDeepLink(urlStr, parsedLink);
               }
+            },
+            onWidgetLaunchIntent: () => {
+              if (typeof app !== 'undefined' && typeof app.syncNativeWidgetBridgeState === 'function') {
+                app.syncNativeWidgetBridgeState();
+              }
             }
           });
           if (state && state.mobileSettings && state.mobileSettings.dailyReviewReminderEnabled && typeof window.PlatformBridge.syncDailyReviewReminder === 'function') {
             window.PlatformBridge.syncDailyReviewReminder({
               enabled: true,
               timeStr: state.mobileSettings.dailyReviewReminderTime || '21:30'
+            });
+          }
+        }
+        if (typeof app !== 'undefined' && typeof app.syncNativeWidgetBridgeState === 'function') {
+          app.syncNativeWidgetBridgeState();
+          if (!window.__ccWidgetVisibilityBound) {
+            window.__ccWidgetVisibilityBound = true;
+            document.addEventListener('visibilitychange', () => {
+              if (document.visibilityState === 'visible' && typeof app.syncNativeWidgetBridgeState === 'function') {
+                app.syncNativeWidgetBridgeState();
+              }
             });
           }
         }

@@ -2957,6 +2957,7 @@ let lastLocalEditAt = 0;
           try { app.applyGridLayout(); } catch (_) {}
         }
         updateGdriveUI();
+        scheduleWidgetSnapshotPublish();
         logDriveDebug('¡Datos de Google Drive descargados y aplicados!');
         if (!isSilentBackground && window.renderSystemToast) {
           window.renderSystemToast('Datos de Google Drive descargados y aplicados.', 'success');
@@ -5213,8 +5214,118 @@ let lastLocalEditAt = 0;
       };
 
       let _widgetSnapshotDebounceTimer = null;
+      function resolveDateKeyToWeekAndDay(dateKey, targetState, refDate) {
+        const st = targetState || (typeof state !== 'undefined' ? state : {});
+        const now = refDate instanceof Date ? refDate : new Date();
+        const fallbackWeekNum = Number(st.currentWeek) || 1;
+        const fallbackDayIdx = (now.getDay() + 6) % 7;
+
+        if (typeof dateKey !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey.trim())) {
+          return { weekNum: fallbackWeekNum, dayIdx: fallbackDayIdx };
+        }
+        const [ty, tm, td] = dateKey.trim().split('-').map(Number);
+        const targetLocal = new Date(ty, tm - 1, td);
+        targetLocal.setHours(0, 0, 0, 0);
+
+        let base;
+        if (typeof st.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(st.startDate)) {
+          const [by, bm, bd] = st.startDate.split('-').map(Number);
+          base = new Date(by, bm - 1, bd);
+        } else {
+          base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        }
+        const mondayOffset = (base.getDay() + 6) % 7;
+        const firstMonday = new Date(base.getFullYear(), base.getMonth(), base.getDate() - mondayOffset);
+        firstMonday.setHours(0, 0, 0, 0);
+
+        const diffDays = Math.round((targetLocal.getTime() - firstMonday.getTime()) / 86400000);
+        if (!Number.isFinite(diffDays) || diffDays < 0) {
+          return { weekNum: fallbackWeekNum, dayIdx: fallbackDayIdx };
+        }
+        const weekNum = Math.floor(diffDays / 7) + 1;
+        const dayIdx = ((diffDays % 7) + 7) % 7;
+        if (st.weeks && st.weeks[weekNum]) {
+          return { weekNum, dayIdx };
+        }
+        return { weekNum: fallbackWeekNum, dayIdx };
+      }
+
+      function applyPendingWidgetActionsToState(actions, targetState, refDate) {
+        const st = targetState || (typeof state !== 'undefined' ? state : null);
+        if (!st || !Array.isArray(actions) || actions.length === 0) {
+          return { processed: 0, applied: 0, touchedWeeks: [] };
+        }
+
+        const ordered = actions
+          .filter(a => a && typeof a === 'object')
+          .slice()
+          .sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0));
+
+        let applied = 0;
+        const touchedWeeksSet = new Set();
+
+        ordered.forEach((act) => {
+          if (act.type !== 'toggle_habit' || !act.habitId) return;
+          const habitId = String(act.habitId);
+          const habit = Array.isArray(st.customHabits)
+            ? st.customHabits.find(h => h && String(h.id) === habitId)
+            : null;
+          if (!habit) return;
+
+          const { weekNum, dayIdx } = resolveDateKeyToWeekAndDay(act.dateKey, st, refDate);
+          const wk = st.weeks && st.weeks[weekNum];
+          if (!wk || wk.isClosed) return;
+
+          if (!wk.customHabitsData || typeof wk.customHabitsData !== 'object') {
+            wk.customHabitsData = {};
+          }
+          if (!Array.isArray(wk.customHabitsData[habitId])) {
+            wk.customHabitsData[habitId] = [null, null, null, null, null, null, null];
+          }
+
+          const daySlots = (habit.dailySlots && Array.isArray(habit.dailySlots) && habit.dailySlots[dayIdx] !== undefined)
+            ? Number(habit.dailySlots[dayIdx])
+            : (Number(habit.slotsCount) > 1 ? Number(habit.slotsCount) : 1);
+          const slotsCount = Math.max(1, daySlots);
+          const desiredVal = Boolean(act.value);
+          const cur = wk.customHabitsData[habitId][dayIdx];
+
+          if (slotsCount <= 1) {
+            const curBool = (cur === true || cur === 1 || cur === 'true' || (Array.isArray(cur) && Boolean(cur[0])));
+            if (curBool !== desiredVal) {
+              wk.customHabitsData[habitId][dayIdx] = desiredVal ? true : null;
+              applied += 1;
+              touchedWeeksSet.add(weekNum);
+            }
+          } else {
+            let slotsArr;
+            if (Array.isArray(cur)) {
+              slotsArr = cur.slice();
+            } else if (cur === true || cur === 1 || cur === 'true') {
+              slotsArr = Array(slotsCount).fill(true);
+            } else {
+              slotsArr = Array(slotsCount).fill(false);
+            }
+            while (slotsArr.length < slotsCount) slotsArr.push(false);
+            const sIdx = Math.max(0, Math.min(slotsCount - 1, Number(act.slotIdx) || 0));
+            if (Boolean(slotsArr[sIdx]) !== desiredVal) {
+              slotsArr[sIdx] = desiredVal;
+              wk.customHabitsData[habitId][dayIdx] = slotsArr;
+              applied += 1;
+              touchedWeeksSet.add(weekNum);
+            }
+          }
+        });
+
+        return {
+          processed: ordered.length,
+          applied,
+          touchedWeeks: Array.from(touchedWeeksSet)
+        };
+      }
+
       function scheduleWidgetSnapshotPublish() {
-        if (typeof window === 'undefined' || !window.PlatformBridge || typeof window.PlatformBridge.buildWidgetSnapshot !== 'function') return;
+        if (typeof window === 'undefined' || !window.PlatformBridge) return;
         if (_widgetSnapshotDebounceTimer) clearTimeout(_widgetSnapshotDebounceTimer);
         _widgetSnapshotDebounceTimer = setTimeout(() => {
           _widgetSnapshotDebounceTimer = null;
@@ -5223,13 +5334,21 @@ let lastLocalEditAt = 0;
             const metricsObj = (typeof calculateWeekMetrics === 'function') ? calculateWeekMetrics(activeWk) : {};
             const finObj = (typeof computeFinancialSummary === 'function') ? computeFinancialSummary(state, activeWk) : {};
             const palObj = (typeof ACCENT_PALETTES !== 'undefined' && state?.themePalette) ? ACCENT_PALETTES[state.themePalette] : null;
-            const snapshot = window.PlatformBridge.buildWidgetSnapshot(state, metricsObj, finObj, palObj);
-            window.PlatformBridge.publishWidgetSnapshot(snapshot);
+            if (typeof window.PlatformBridge.buildWidgetSnapshot === 'function' && typeof window.PlatformBridge.publishWidgetSnapshot === 'function') {
+              const snapshot = window.PlatformBridge.buildWidgetSnapshot(state, metricsObj, finObj, palObj);
+              window.PlatformBridge.publishWidgetSnapshot(snapshot);
+            }
+            if (typeof window.PlatformBridge.buildNativeWidgetSnapshot === 'function' && typeof window.PlatformBridge.syncNativeWidgetSnapshot === 'function') {
+              const nativeSnap = window.PlatformBridge.buildNativeWidgetSnapshot(state, metricsObj, finObj, palObj);
+              window.PlatformBridge.syncNativeWidgetSnapshot(nativeSnap);
+            }
           } catch (_) {}
-        }, 400);
+        }, 350);
       }
       if (typeof window !== 'undefined') {
         window.scheduleWidgetSnapshotPublish = scheduleWidgetSnapshotPublish;
+        window.resolveDateKeyToWeekAndDay = resolveDateKeyToWeekAndDay;
+        window.applyPendingWidgetActionsToState = applyPendingWidgetActionsToState;
       }
 
       function saveState(skipDiskSync = false) {
