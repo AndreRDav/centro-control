@@ -17856,10 +17856,14 @@
           const paceEl = typeof document !== 'undefined' ? document.getElementById('dwQuickPaceInput') : null;
           const restEl = typeof document !== 'undefined' ? document.getElementById('dwQuickRestInput') : null;
           const recPaceEl = typeof document !== 'undefined' ? document.getElementById('dwQuickRecPaceInput') : null;
+          const warmEl = typeof document !== 'undefined' ? document.getElementById('dwQuickWarmKmInput') : null;
+          const coolEl = typeof document !== 'undefined' ? document.getElementById('dwQuickCoolKmInput') : null;
           if (repsEl) b0.reps = Math.max(1, Math.min(50, parseInt(repsEl.value || '1', 10) || 1));
           if (paceEl) b0.targetPace = String(paceEl.value || '').trim();
           if (restEl) b0.restSec = Math.max(0, Math.round(parseFloat(String(restEl.value || '0').replace(',', '.')) || 0));
           if (recPaceEl) b0.recoveryPace = String(recPaceEl.value || '').trim();
+          if (warmEl) d.intervals.warmupKm = Math.max(0, parseFloat(String(warmEl.value || '0').replace(',', '.')) || 0);
+          if (coolEl) d.intervals.cooldownKm = Math.max(0, parseFloat(String(coolEl.value || '0').replace(',', '.')) || 0);
           d.intervals.enabled = true;
           d.intervals.manualKmOverride = false;
           this._deepWorkoutRunBlockTouched = true;
@@ -17867,8 +17871,8 @@
           const calc = this._calcRunIntervalsQuick(d.intervals);
           const kmEl = typeof document !== 'undefined' ? document.getElementById('deepWorkoutRunKm') : null;
           const durEl = typeof document !== 'undefined' ? document.getElementById('deepWorkoutRunDur') : null;
-          if (kmEl && calc.totalKm > 0) kmEl.value = calc.totalKm;
-          if (durEl && calc.estimatedDurationMin > 0) durEl.value = calc.estimatedDurationMin;
+          if (kmEl && calc.totalKm >= 0) kmEl.value = calc.totalKm > 0 ? calc.totalKm : '';
+          if (durEl && calc.estimatedDurationMin >= 0) durEl.value = calc.estimatedDurationMin > 0 ? calc.estimatedDurationMin : '';
           const sumEl = typeof document !== 'undefined' ? document.getElementById('dwQuickStructSummary') : null;
           if (sumEl) {
             const sumTxt = this._formatRunIntervalsSummaryQuick(d.intervals);
@@ -18723,8 +18727,8 @@
             if (bpmEl) d.avgBpm = Math.max(0, parseInt(String(bpmEl.value || '0'), 10) || 0);
 
             if (!d.intervals) d.intervals = this._normalizeRunIntervalsDraft(null, d.effortType || 'intervals');
-            const intWarmEl = document.getElementById('dwRunIntWarmKm');
-            const intCoolEl = document.getElementById('dwRunIntCoolKm');
+            const intWarmEl = document.getElementById('dwRunIntWarmKm') || document.getElementById('dwQuickWarmKmInput');
+            const intCoolEl = document.getElementById('dwRunIntCoolKm') || document.getElementById('dwQuickCoolKmInput');
             if (intWarmEl) d.intervals.warmupKm = Math.max(0, parseFloat(String(intWarmEl.value || '0').replace(',', '.')) || 0);
             if (intCoolEl) d.intervals.cooldownKm = Math.max(0, parseFloat(String(intCoolEl.value || '0').replace(',', '.')) || 0);
 
@@ -19998,18 +20002,24 @@
                     return `<button type="button" data-quick-chip="tempo_${c.k}" onclick="app.applyQuickRunChip('tempo', '${c.k}')" class="px-2 py-1 rounded-lg border text-[10.5px] font-mono font-bold transition cursor-pointer ${active ? 'bg-theme-main text-white border-theme' : 'panel-bg border-theme/40 text-theme-main hover:border-theme'}">${c.lbl}</button>`;
                   }).join('');
                   inputsHtml = `
-                    <div class="grid grid-cols-2 gap-1.5 items-end">
-                      <div class="space-y-0.5">
-                        <label for="dwQuickPaceInput" class="text-[9px] font-mono text-stone-500 dark:text-slate-400 block">Ritmo objetivo (/km)</label>
-                        <input id="dwQuickPaceInput" type="text" value="${escapeHtml(b0Quick.targetPace || '4:30')}" placeholder="4:30" oninput="app.onQuickRunStructInput()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
-                      </div>
-                      <div class="p-1.5 rounded-lg panel-bg border text-center">
-                        <span class="text-[9px] font-mono text-stone-400 block">Cal. + Enfr.</span>
-                        <span class="text-[11px] font-mono font-bold text-theme-main">${iv.warmupKm || 0} + ${iv.cooldownKm || 0} km</span>
-                      </div>
+                    <div class="space-y-0.5">
+                      <label for="dwQuickPaceInput" class="text-[9px] font-mono text-stone-500 dark:text-slate-400 block">Ritmo objetivo (/km)</label>
+                      <input id="dwQuickPaceInput" type="text" value="${escapeHtml(b0Quick.targetPace || '4:30')}" placeholder="4:30" oninput="app.onQuickRunStructInput()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
                     </div>
                   `;
                 }
+                const quickWarmCoolHtml = `
+                  <div class="grid grid-cols-2 gap-1.5 pt-1 border-t border-stone-200/60 dark:border-slate-800">
+                    <div class="space-y-0.5">
+                      <label for="dwQuickWarmKmInput" class="text-[9px] font-mono text-stone-500 dark:text-slate-400 block">Calent. (km)</label>
+                      <input id="dwQuickWarmKmInput" type="number" step="0.5" min="0" value="${iv.warmupKm ?? 0}" oninput="app.onQuickRunStructInput()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                    </div>
+                    <div class="space-y-0.5">
+                      <label for="dwQuickCoolKmInput" class="text-[9px] font-mono text-stone-500 dark:text-slate-400 block">Enfriam. (km)</label>
+                      <input id="dwQuickCoolKmInput" type="number" step="0.5" min="0" value="${iv.cooldownKm ?? 0}" oninput="app.onQuickRunStructInput()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none" />
+                    </div>
+                  </div>
+                `;
                 quickStructHtml = `
                   <div id="dwRunQuickStructPanel" data-quick-effort="${escapeHtml(curEffort)}" class="p-2.5 rounded-xl panel-bg border border-theme/45 space-y-2 shadow-2xs">
                     <div class="flex items-center justify-between gap-2">
@@ -20020,6 +20030,7 @@
                       ${chipsHtml}
                     </div>
                     ${inputsHtml}
+                    ${quickWarmCoolHtml}
                     <div class="flex justify-end pt-0.5">
                       <button type="button" onclick="app.toggleDeepRunExpanded(true)" class="text-[10.5px] font-mono font-bold text-theme-main hover:underline cursor-pointer">+ Añadir más bloques / Editar completo</button>
                     </div>
