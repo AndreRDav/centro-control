@@ -4884,7 +4884,15 @@
             ? state.workspaces[0].id
             : 1;
 
+          const ensureCurrentWeekActive = () => {
+            if (state && state.currentWeek && state.viewingWeek !== state.currentWeek) {
+              state.viewingWeek = state.currentWeek;
+              if (typeof renderApp === 'function') renderApp();
+            }
+          };
+
           if (route === 'open_today') {
+            ensureCurrentWeekActive();
             if (!state.ui) state.ui = {};
             state.ui.selectedFocusDay = todayIdx;
             if (typeof this.switchTab === 'function') this.switchTab(firstWsId);
@@ -4894,6 +4902,7 @@
 
           if (route.startsWith('open_gym_template:')) {
             const tplId = route.slice('open_gym_template:'.length).trim();
+            ensureCurrentWeekActive();
             if (!state.ui) state.ui = {};
             state.ui.selectedFocusDay = todayIdx;
             if (typeof this.switchTab === 'function') this.switchTab(firstWsId);
@@ -4910,6 +4919,7 @@
           }
 
           if (route === 'open_gym_modal') {
+            ensureCurrentWeekActive();
             if (typeof this.switchTab === 'function') this.switchTab(firstWsId);
             if (typeof this.openDeepWorkoutModal === 'function') {
               this.openDeepWorkoutModal('gym', todayIdx, 1);
@@ -4919,6 +4929,7 @@
           }
 
           if (route === 'open_running_express') {
+            ensureCurrentWeekActive();
             if (typeof this.switchTab === 'function') this.switchTab(firstWsId);
             if (typeof this.openDeepWorkoutModal === 'function') {
               this.openDeepWorkoutModal('run', todayIdx, 1);
@@ -4956,9 +4967,11 @@
             return { applied: 0, route: null };
           }
           if (this._nativeWidgetBridgeBusy) {
-            return { applied: 0, route: null, skipped: true };
+            this._nativeWidgetBridgeQueued = true;
+            return { applied: 0, route: null, queued: true };
           }
           this._nativeWidgetBridgeBusy = true;
+          this._nativeWidgetBridgeQueued = false;
           let applied = 0;
           let route = null;
           try {
@@ -4981,6 +4994,10 @@
           } catch (_) {
           } finally {
             this._nativeWidgetBridgeBusy = false;
+            if (this._nativeWidgetBridgeQueued) {
+              this._nativeWidgetBridgeQueued = false;
+              Promise.resolve().then(() => this.syncNativeWidgetBridgeState());
+            }
           }
           return { applied, route };
         },
@@ -21012,6 +21029,10 @@
         }
         updateGdriveUI();
         if (typeof updateHeaderPendingSyncBadge === 'function') updateHeaderPendingSyncBadge();
+        // Drenar acciones offline de widgets nativos ANTES de sincronizar con Drive en arranque en frío
+        if (typeof app !== 'undefined' && typeof app.syncNativeWidgetBridgeState === 'function') {
+          await app.syncNativeWidgetBridgeState();
+        }
         if (gdriveUserEmail) {
           syncGdriveCloud(true, false, false, true);
         }
@@ -21076,7 +21097,6 @@
           }
         }
         if (typeof app !== 'undefined' && typeof app.syncNativeWidgetBridgeState === 'function') {
-          app.syncNativeWidgetBridgeState();
           if (!window.__ccWidgetVisibilityBound) {
             window.__ccWidgetVisibilityBound = true;
             document.addEventListener('visibilitychange', () => {
@@ -21084,6 +21104,11 @@
                 app.syncNativeWidgetBridgeState();
               }
             });
+            window.addEventListener('cc:cap-plugins-ready', () => {
+              if (typeof app.syncNativeWidgetBridgeState === 'function') {
+                app.syncNativeWidgetBridgeState();
+              }
+            }, { once: true });
           }
         }
         if (window.__ccRecoveredFromMirror) {

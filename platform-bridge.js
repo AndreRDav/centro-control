@@ -434,19 +434,23 @@
     rawHabits.forEach((h) => {
       if (!h || !h.id || h.archived || h.active === false) return;
       const habitType = h.type || 'binary_check';
-      const isScheduledToday = (h.dailySlots && Array.isArray(h.dailySlots))
-        ? (Number(h.dailySlots[todayIdx]) > 0)
+      const rawDailySlot = (h.dailySlots && Array.isArray(h.dailySlots)) ? h.dailySlots[todayIdx] : undefined;
+      const hasExplicitDailySlot = rawDailySlot !== undefined && rawDailySlot !== null && rawDailySlot !== '';
+      const isScheduledToday = hasExplicitDailySlot
+        ? (Number(rawDailySlot) > 0)
         : (Array.isArray(h.activeDays) ? h.activeDays.includes(todayIdx) : true);
       if (habitType === 'binary_check' && !isScheduledToday) return;
 
       const isReminderOnly = Boolean(h.isReminderOnly || h.habitIsReminderOnly);
       const weekArr = Array.isArray(weekCustomHabits[h.id]) ? weekCustomHabits[h.id] : null;
       const val = weekArr ? weekArr[todayIdx] : dayCustomLogs[h.id];
-      const daySlots = (h.dailySlots && Array.isArray(h.dailySlots) && h.dailySlots[todayIdx] !== undefined)
-        ? Number(h.dailySlots[todayIdx])
-        : (Number(h.slotsCount) || Number(h.blocksPerDay) || 1);
-      const slotsCount = habitType === 'binary_check' ? Math.max(1, daySlots) : 1;
       const slotLabels = Array.isArray(h.slotLabels) ? h.slotLabels : [];
+      const slotLabelsCount = slotLabels.filter(l => String(l || '').trim() !== '').length;
+      const valArrLen = Array.isArray(val) ? val.length : 0;
+      const daySlots = hasExplicitDailySlot
+        ? Number(rawDailySlot)
+        : Math.max(Number(h.slotsCount) || Number(h.blocksPerDay) || 1, slotLabelsCount, valArrLen, 1);
+      const slotsCount = habitType === 'binary_check' ? Math.max(1, daySlots) : 1;
 
       let done = false;
       const slotsOut = [];
@@ -512,10 +516,16 @@
     let todayRunKm = 0;
     if (dayData && dayData.run && typeof dayData.run === 'object') {
       const sessCount = Number(dayData.run.sessions) || 0;
+      const effectiveKmFn = (globalScope && typeof globalScope.getRunSessionEffectiveKm === 'function')
+        ? globalScope.getRunSessionEffectiveKm
+        : null;
       if (sessCount > 0) {
         for (let s = 1; s <= sessCount; s++) {
           const sObj = dayData.run[`s${s}`];
-          const sKm = sObj && sObj.km !== undefined && sObj.km !== '' ? Number(sObj.km) : (s === 1 ? Number(dayData.run.km) : 0);
+          const computedKm = effectiveKmFn && sObj ? Number(effectiveKmFn(sObj)) : NaN;
+          const sKm = (Number.isFinite(computedKm) && computedKm > 0)
+            ? computedKm
+            : (sObj && sObj.km !== undefined && sObj.km !== '' ? Number(sObj.km) : (s === 1 ? Number(dayData.run.km) : 0));
           if (Number.isFinite(sKm) && sKm > 0) todayRunKm += sKm;
         }
       } else if (Number(dayData.run.km) > 0) {

@@ -5224,11 +5224,10 @@ let lastLocalEditAt = 0;
           return { weekNum: fallbackWeekNum, dayIdx: fallbackDayIdx };
         }
         const [ty, tm, td] = dateKey.trim().split('-').map(Number);
-        const targetLocal = new Date(ty, tm - 1, td);
-        targetLocal.setHours(0, 0, 0, 0);
 
+        const hasExplicitStart = typeof st.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(st.startDate);
         let base;
-        if (typeof st.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(st.startDate)) {
+        if (hasExplicitStart) {
           const [by, bm, bd] = st.startDate.split('-').map(Number);
           base = new Date(by, bm - 1, bd);
         } else {
@@ -5236,18 +5235,19 @@ let lastLocalEditAt = 0;
         }
         const mondayOffset = (base.getDay() + 6) % 7;
         const firstMonday = new Date(base.getFullYear(), base.getMonth(), base.getDate() - mondayOffset);
-        firstMonday.setHours(0, 0, 0, 0);
 
-        const diffDays = Math.round((targetLocal.getTime() - firstMonday.getTime()) / 86400000);
+        const targetUtcMs = Date.UTC(ty, tm - 1, td);
+        const firstMondayUtcMs = Date.UTC(firstMonday.getFullYear(), firstMonday.getMonth(), firstMonday.getDate());
+        const diffDays = Math.round((targetUtcMs - firstMondayUtcMs) / 86400000);
         if (!Number.isFinite(diffDays) || diffDays < 0) {
-          return { weekNum: fallbackWeekNum, dayIdx: fallbackDayIdx };
+          return hasExplicitStart ? { weekNum: null, dayIdx: -1 } : { weekNum: fallbackWeekNum, dayIdx: fallbackDayIdx };
         }
         const weekNum = Math.floor(diffDays / 7) + 1;
         const dayIdx = ((diffDays % 7) + 7) % 7;
         if (st.weeks && st.weeks[weekNum]) {
           return { weekNum, dayIdx };
         }
-        return { weekNum: fallbackWeekNum, dayIdx };
+        return hasExplicitStart ? { weekNum: null, dayIdx: -1 } : { weekNum: fallbackWeekNum, dayIdx };
       }
 
       function applyPendingWidgetActionsToState(actions, targetState, refDate) {
@@ -5271,8 +5271,10 @@ let lastLocalEditAt = 0;
             ? st.customHabits.find(h => h && String(h.id) === habitId)
             : null;
           if (!habit) return;
+          if (habit.type && habit.type !== 'binary_check') return;
 
           const { weekNum, dayIdx } = resolveDateKeyToWeekAndDay(act.dateKey, st, refDate);
+          if (weekNum === null || dayIdx < 0 || dayIdx > 6) return;
           const wk = st.weeks && st.weeks[weekNum];
           if (!wk || wk.isClosed) return;
 
@@ -5283,12 +5285,18 @@ let lastLocalEditAt = 0;
             wk.customHabitsData[habitId] = [null, null, null, null, null, null, null];
           }
 
-          const daySlots = (habit.dailySlots && Array.isArray(habit.dailySlots) && habit.dailySlots[dayIdx] !== undefined)
-            ? Number(habit.dailySlots[dayIdx])
-            : (Number(habit.slotsCount) > 1 ? Number(habit.slotsCount) : 1);
+          const rawDailySlot = (habit.dailySlots && Array.isArray(habit.dailySlots)) ? habit.dailySlots[dayIdx] : undefined;
+          const hasExplicitDailySlot = rawDailySlot !== undefined && rawDailySlot !== null && rawDailySlot !== '';
+          const slotLabelsCount = Array.isArray(habit.slotLabels)
+            ? habit.slotLabels.filter(l => String(l || '').trim() !== '').length
+            : 0;
+          const cur = wk.customHabitsData[habitId][dayIdx];
+          const curArrLen = Array.isArray(cur) ? cur.length : 0;
+          const daySlots = hasExplicitDailySlot
+            ? Number(rawDailySlot)
+            : Math.max(Number(habit.slotsCount) || Number(habit.blocksPerDay) || 1, slotLabelsCount, curArrLen, 1);
           const slotsCount = Math.max(1, daySlots);
           const desiredVal = Boolean(act.value);
-          const cur = wk.customHabitsData[habitId][dayIdx];
 
           if (slotsCount <= 1) {
             const curBool = (cur === true || cur === 1 || cur === 'true' || (Array.isArray(cur) && Boolean(cur[0])));
@@ -5330,9 +5338,10 @@ let lastLocalEditAt = 0;
         _widgetSnapshotDebounceTimer = setTimeout(() => {
           _widgetSnapshotDebounceTimer = null;
           try {
-            const activeWk = (typeof getActiveWeek === 'function') ? getActiveWeek() : (state?.weeks?.[state?.currentWeek] || {});
-            const metricsObj = (typeof calculateWeekMetrics === 'function') ? calculateWeekMetrics(activeWk) : {};
-            const finObj = (typeof computeFinancialSummary === 'function') ? computeFinancialSummary(state, activeWk) : {};
+            const fallbackWk = (typeof getActiveWeek === 'function') ? getActiveWeek() : {};
+            const currentWk = (state && state.weeks && state.weeks[state.currentWeek]) ? state.weeks[state.currentWeek] : fallbackWk;
+            const metricsObj = (typeof calculateWeekMetrics === 'function') ? calculateWeekMetrics(currentWk) : {};
+            const finObj = (typeof computeFinancialSummary === 'function') ? computeFinancialSummary(state, currentWk) : {};
             const palObj = (typeof ACCENT_PALETTES !== 'undefined' && state?.themePalette) ? ACCENT_PALETTES[state.themePalette] : null;
             if (typeof window.PlatformBridge.buildWidgetSnapshot === 'function' && typeof window.PlatformBridge.publishWidgetSnapshot === 'function') {
               const snapshot = window.PlatformBridge.buildWidgetSnapshot(state, metricsObj, finObj, palObj);
@@ -5410,10 +5419,15 @@ let lastLocalEditAt = 0;
 
       // Escucha inteligente de pestaña activa para pull silencioso entre dispositivos (debounce 30s)
       let lastFocusPullTime = 0;
-      function handleAppFocusPull() {
+      async function handleAppFocusPull() {
         const now = Date.now();
         if (now - lastFocusPullTime < 30000) return;
         lastFocusPullTime = now;
+        try {
+          if (typeof window !== 'undefined' && window.PlatformBridge && typeof window.PlatformBridge.isNative === 'function' && window.PlatformBridge.isNative() && window.app && typeof window.app.syncNativeWidgetBridgeState === 'function') {
+            await window.app.syncNativeWidgetBridgeState();
+          }
+        } catch (_) {}
         if (typeof hasLocalPendingSync === 'function' && hasLocalPendingSync()) return;
         if (typeof canAutoSyncGdrive === 'function' && canAutoSyncGdrive()) {
           syncGdriveCloud(true, false, false, true);
