@@ -1651,9 +1651,10 @@
 
         // OLA 2B: Sistema universal de celdas adaptativas por densidad y espacio real
         const _todayHostEl = document.getElementById('todayFocusContainer');
+        const _isHostCompact = Boolean(_todayHostEl && _todayHostEl.classList.contains('card-mode-compact'));
         const _matrixDensity = (_todayHostEl && _todayHostEl.getAttribute('data-matrix-density')) || 'normal';
         const _matrixWrapW = document.getElementById('weekTableContainer')?.clientWidth || 720;
-        const _isTightMatrix = (_matrixDensity === 'dense' || _matrixDensity === 'ultra' || _matrixWrapW < 640);
+        const _isTightMatrix = (_isHostCompact || _matrixDensity === 'dense' || _matrixDensity === 'ultra' || _matrixWrapW < 560);
 
         // 1. Gym
         let gymHtml = `<td class="matrix-habit-cell py-1 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px]"><div class="flex items-center gap-1.5"><div class="matrix-habit-icon vector-seal bg-theme-main text-white w-4 h-4 shadow-xs shrink-0"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5v14M18 5v14M2 9v6M22 9v6M6 12h12"/></svg></div><span class="matrix-habit-name text-[11px] truncate">Gym</span></div><div class="matrix-habit-sub text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate">${w.goals.gymSessions}s</div></td>`;
@@ -1836,8 +1837,8 @@
               : (hasAbs ? 'bg-theme-accent-soft border-theme-accent text-theme-accent' : 'subpanel-bg border text-stone-600 dark:text-slate-300');
             attHtml += `
               <td class="py-1.5 px-0.5 ${colClass} align-middle">
-                <button type="button" onclick="app.setSelectedDay(${dIdx})" class="w-full py-1 px-1 rounded-lg border font-mono text-[8.5px] font-bold truncate cursor-pointer ${pillCls}" title="${doneCnt}/${classes.length} clases — Clic para gestionar en Hoy">
-                  ${doneCnt}/${classes.length} cl.
+                <button type="button" data-matrix-att-btn="${dIdx}" onclick="event.stopPropagation(); app.openCompactQuickEditor('academic', ${dIdx}, null, this)" class="w-full py-1 px-1 rounded-lg border font-mono text-[8.5px] font-bold truncate cursor-pointer hover:border-theme transition ${pillCls}" title="${doneCnt}/${classes.length} clases — Clic para marcar asistencia">
+                  ${doneCnt}/${classes.length} cl. ▾
                 </button>
               </td>
             `;
@@ -4957,11 +4958,23 @@
             const ws = window.WorkspacesManager ? window.WorkspacesManager.getActiveWorkspace() : null;
             if (ws && ws.grid && ws.grid['todayFocusContainer']) {
               const cfg = ws.grid['todayFocusContainer'];
-              cfg.minRows = Math.max(12, minReq);
+              cfg.minRows = Math.max(6, minReq);
               if (!cfg.manualRows || cfg.manualRows < cfg.minRows) {
                 cfg.rowSpan = cfg.minRows;
               }
             }
+          }
+          const weekWrapEl = document.getElementById('weekTableContainer');
+          if (weekWrapEl && typeof ResizeObserver !== 'undefined' && !weekWrapEl._ccMatrixRO) {
+            weekWrapEl._ccLastTight = (weekWrapEl.clientWidth || 720) < 560;
+            weekWrapEl._ccMatrixRO = new ResizeObserver(() => {
+              const nowTight = (weekWrapEl.clientWidth || 720) < 560;
+              if (nowTight !== weekWrapEl._ccLastTight) {
+                weekWrapEl._ccLastTight = nowTight;
+                if (typeof renderDailyHabits === 'function') renderDailyHabits();
+              }
+            });
+            weekWrapEl._ccMatrixRO.observe(weekWrapEl);
           }
           if (typeof this.syncTodayFocusCompactButton === 'function') this.syncTodayFocusCompactButton();
           if (typeof this.syncDesktopDockClearance === 'function') this.syncDesktopDockClearance();
@@ -5095,6 +5108,10 @@
             window.removeEventListener('mouseup', onEnd);
             window.removeEventListener('touchmove', onMove);
             window.removeEventListener('touchend', onEnd);
+            if (typeof renderDailyHabits === 'function') renderDailyHabits();
+            if (typeof app.updateTodayDensityTier === 'function') app.updateTodayDensityTier();
+            if (typeof app.syncHabitsCompoundLayout === 'function') app.syncHabitsCompoundLayout();
+            if (window.GridEngine && typeof window.GridEngine.applyGridLayout === 'function') window.GridEngine.applyGridLayout();
             if (typeof app.saveUiOnly === 'function') app.saveUiOnly();
             else saveState();
           };
@@ -17767,25 +17784,30 @@
           if (!d || d.kind !== 'run') return;
           const meta = this._getRunEffortMeta(effortKey);
           d.effortType = meta.key;
-          const isStructuredEffort = (meta.key === 'intervals' || meta.key === 'fartlek' || meta.key === 'tempo');
-          if (isStructuredEffort) {
-            this._deepWorkoutRunExpanded = true;
-            if (!d.intervals) d.intervals = this._normalizeRunIntervalsDraft(null, meta.key);
-            d.intervals.enabled = true;
-            if (!this._deepWorkoutRunBlockTouched && (!Array.isArray(d.intervals.blocks) || d.intervals.blocks.length <= 1)) {
+          const isStructuredEffort = (meta.key === 'intervals' || meta.key === 'fartlek' || meta.key === 'tempo' || meta.key === 'race');
+          if (!d.intervals) d.intervals = this._normalizeRunIntervalsDraft(null, meta.key);
+          const hasSingleBlock = !Array.isArray(d.intervals.blocks) || d.intervals.blocks.length <= 1;
+          if (this._deepWorkoutRunExpanded) {
+            if (isStructuredEffort) {
+              d.intervals.enabled = true;
+              if (hasSingleBlock) {
+                d.intervals.blocks = [this._createDefaultRunBlock(meta.key, 1)];
+                d.intervals.warmupKm = (meta.key === 'tempo' || meta.key === 'race') ? 1.5 : 2;
+                d.intervals.cooldownKm = (meta.key === 'tempo' || meta.key === 'race') ? 1 : 1.5;
+                d.intervals.manualKmOverride = false;
+                this._syncAutoKmDurationFromRunIntervals();
+              }
+            } else if ((meta.key === 'easy' || meta.key === 'base' || meta.key === 'long') && hasSingleBlock) {
               d.intervals.blocks = [this._createDefaultRunBlock(meta.key, 1)];
-              d.intervals.warmupKm = meta.key === 'tempo' ? 1.5 : 2;
-              d.intervals.cooldownKm = meta.key === 'tempo' ? 1 : 1.5;
-              d.intervals.manualKmOverride = false;
+              if (d.intervals.enabled) {
+                d.intervals.manualKmOverride = false;
+                this._syncAutoKmDurationFromRunIntervals();
+              }
             }
-            this._syncAutoKmDurationFromRunIntervals();
-          } else if (meta.key === 'easy' || meta.key === 'base') {
-            if (!this._deepWorkoutRunBlockTouched && !this._deepWorkoutRunManualExpand) {
-              this._deepWorkoutRunExpanded = false;
-              if (d.intervals) d.intervals.enabled = false;
-            }
-          } else if (!d.intervals || !d.intervals.enabled) {
+          } else {
+            // En vista Express: preparar bloque coherente en segundo plano sin abrir Modo Profundo
             d.intervals = this._normalizeRunIntervalsDraft(null, meta.key);
+            d.intervals.enabled = false;
           }
           this._renderDeepWorkoutModalBody();
         },
@@ -17970,32 +17992,165 @@
           this.updateDeepWorkoutLivePreview();
         },
 
+        getDynamicRunPresets(limit = 4) {
+          const basePresets = (typeof RUNNING_PRESETS !== 'undefined' && Array.isArray(RUNNING_PRESETS))
+            ? RUNNING_PRESETS
+            : [
+                { id: 'run_preset_6x600', label: 'Series pista 6×600m', effortType: 'intervals', rpe: 8, structured: true, intervals: { enabled: true, warmupKm: 2, cooldownKm: 1.5, manualKmOverride: false, blocks: [{ id: 'blk_1', kind: 'intervals', reps: 6, mode: 'distance', fastUnit: 'm', distanceM: 600, repTimeSec: 180, targetPace: '3:55', restSec: 90 }] } },
+                { id: 'run_preset_5x1k', label: 'Series 5×1km', effortType: 'intervals', rpe: 8, structured: true, intervals: { enabled: true, warmupKm: 2, cooldownKm: 1.5, manualKmOverride: false, blocks: [{ id: 'blk_1', kind: 'intervals', reps: 5, mode: 'distance', fastUnit: 'm', distanceM: 1000, repTimeSec: 250, targetPace: '4:10', restSec: 120 }] } },
+                { id: 'run_preset_tempo25', label: "Tempo 25'", effortType: 'tempo', rpe: 7, structured: true, intervals: { enabled: true, warmupKm: 1.5, cooldownKm: 1, manualKmOverride: false, blocks: [{ id: 'blk_1', kind: 'steady', reps: 1, mode: 'time', fastUnit: 'time', distanceM: 5000, repTimeSec: 1500, targetPace: '4:30', restSec: 0 }] } },
+                { id: 'run_preset_easy6', label: 'Rodaje suave 6 km', effortType: 'easy', rpe: 4, structured: false, km: 6, durationMin: 34, intervals: { enabled: false } }
+              ];
+
+          const result = [];
+          const seenKeys = new Set();
+          const makeSig = (eff, intObj, kmVal) => {
+            const sum = (intObj && intObj.enabled) ? this._formatRunIntervalsSummaryQuick(intObj) : '';
+            const kmBucket = Math.round((Number(kmVal) || 0) * 2) / 2;
+            return `${eff || 'base'}|${sum || `${kmBucket}k`}`;
+          };
+
+          // 1. Prioridad máxima: presets guardados por el usuario (state.runningTemplates)
+          const savedList = Array.isArray(state.runningTemplates) ? state.runningTemplates : [];
+          savedList.forEach(tpl => {
+            if (!tpl || !tpl.label || result.length >= limit) return;
+            const sig = makeSig(tpl.effortType, tpl.intervals, tpl.km);
+            seenKeys.add(sig);
+            result.push(Object.assign({}, tpl, { source: 'saved' }));
+          });
+
+          // 2. Entrenos más recurrentes del historial real de carreras
+          if (result.length < limit) {
+            const history = this._collectRecentRunningHistory(60);
+            const groups = new Map();
+            history.forEach(item => {
+              const wObj = state.weeks && state.weeks[item.weekNum];
+              const rawSess = wObj?.days?.[item.dIdx]?.run?.[`s${item.sIdx}`];
+              const rawInt = (rawSess && rawSess.intervals && rawSess.intervals.enabled) ? rawSess.intervals : { enabled: false };
+              const sig = makeSig(item.effortKey, rawInt, item.km);
+              if (seenKeys.has(sig)) return;
+              if (!groups.has(sig)) {
+                groups.set(sig, { count: 0, item, rawInt, sig });
+              }
+              groups.get(sig).count += 1;
+            });
+            const ranked = Array.from(groups.values())
+              .filter(g => g.count >= 2)
+              .sort((a, b) => b.count - a.count);
+            ranked.forEach(g => {
+              if (result.length >= limit) return;
+              seenKeys.add(g.sig);
+              const effMeta = g.item.effortMeta || this._getRunEffortMeta(g.item.effortKey);
+              const label = g.item.intervalsSummary
+                ? `${effMeta.shortLabel} ${g.item.intervalsSummary}`
+                : `${effMeta.shortLabel} ${Number(g.item.km || 0).toFixed(1).replace(/\.0$/, '')} km`;
+              result.push({
+                id: `run_rec_${g.sig.replace(/[^a-z0-9]/gi, '_')}`,
+                label,
+                effortType: g.item.effortKey,
+                km: g.item.km,
+                durationMin: g.item.durationMin,
+                rpe: g.item.rpe || null,
+                structured: Boolean(g.rawInt && g.rawInt.enabled),
+                intervals: this._normalizeRunIntervalsDraft(g.rawInt, g.item.effortKey),
+                source: 'recurrent',
+                count: g.count
+              });
+            });
+          }
+
+          // 3. Respaldo inicial con los presets base
+          basePresets.forEach(bp => {
+            if (result.length >= limit) return;
+            const sig = makeSig(bp.effortType, bp.intervals, bp.km);
+            if (seenKeys.has(sig)) return;
+            seenKeys.add(sig);
+            result.push(Object.assign({}, bp, { source: 'base' }));
+          });
+
+          return result.slice(0, limit);
+        },
+
+        saveCurrentRunAsPreset(customLabel = null) {
+          this._syncDeepWorkoutDraftFromDom();
+          const d = this._deepWorkoutDraft;
+          if (!d || d.kind !== 'run') return null;
+          const effMeta = this._getRunEffortMeta(d.effortType || 'base');
+          const iv = this._normalizeRunIntervalsDraft(d.intervals, effMeta.key);
+          const ivSum = iv.enabled ? this._formatRunIntervalsSummaryQuick(iv) : '';
+          const defaultName = ivSum
+            ? `${effMeta.shortLabel} ${ivSum}`
+            : `${effMeta.shortLabel} ${Number(d.km || 0).toFixed(1).replace(/\.0$/, '')} km`;
+
+          const persistPreset = (rawName) => {
+            const cleanName = String(rawName || '').trim();
+            if (!cleanName) return null;
+            if (!Array.isArray(state.runningTemplates)) state.runningTemplates = [];
+            const newTpl = {
+              id: `run_tpl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+              label: cleanName,
+              effortType: effMeta.key,
+              km: Number((Number(d.km) || 0).toFixed(2)),
+              durationMin: Number((Number(d.durationMin) || 0).toFixed(1)),
+              rpe: d.rpe === '' ? null : Number(d.rpe),
+              structured: Boolean(iv.enabled),
+              intervals: JSON.parse(JSON.stringify(iv)),
+              notes: String(d.notes || '').trim(),
+              updatedAt: new Date().toISOString()
+            };
+            state.runningTemplates.unshift(newTpl);
+            if (Array.isArray(state.deletedRunningTemplateIds)) {
+              state.deletedRunningTemplateIds = state.deletedRunningTemplateIds.filter(id => id !== newTpl.id);
+            }
+            saveState();
+            this._renderDeepWorkoutModalBody();
+            this.showToast(`Preset "${cleanName}" guardado en tus Presets rápidos.`, 'success', 2200);
+            return newTpl;
+          };
+
+          if (customLabel !== null && customLabel !== undefined) {
+            return persistPreset(customLabel);
+          }
+          if (typeof this.showPrompt === 'function') {
+            this.showPrompt('Guardar preset de Running', 'Nombre para este preset rápido:', defaultName, (val) => {
+              if (val && String(val).trim()) persistPreset(val);
+            });
+            return null;
+          }
+          return persistPreset(defaultName);
+        },
+
+        deleteRunningTemplate(tplId) {
+          if (!tplId || !Array.isArray(state.runningTemplates)) return;
+          state.runningTemplates = state.runningTemplates.filter(t => t && t.id !== tplId);
+          if (!Array.isArray(state.deletedRunningTemplateIds)) state.deletedRunningTemplateIds = [];
+          if (!state.deletedRunningTemplateIds.includes(tplId)) state.deletedRunningTemplateIds.push(tplId);
+          saveState();
+          this._renderDeepWorkoutModalBody();
+          this.showToast('Preset de Running eliminado.', 'info', 1800);
+        },
+
         applyRunPreset(presetId) {
           this._syncDeepWorkoutDraftFromDom();
           const d = this._deepWorkoutDraft;
           if (!d || d.kind !== 'run') return;
-          const presets = (typeof RUNNING_PRESETS !== 'undefined' && Array.isArray(RUNNING_PRESETS))
-            ? RUNNING_PRESETS
-            : [
-                { id: 'run_preset_6x600', label: 'Series pista 6×600m', effortType: 'intervals', rpe: 8, structured: true, intervals: { enabled: true, warmupKm: 2, cooldownKm: 1.5, manualKmOverride: false, blocks: [{ id: 'blk_1', kind: 'intervals', reps: 6, mode: 'distance', distanceM: 600, repTimeSec: 180, targetPace: '3:55', restSec: 90 }] } },
-                { id: 'run_preset_5x1k', label: 'Series 5×1km', effortType: 'intervals', rpe: 8, structured: true, intervals: { enabled: true, warmupKm: 2, cooldownKm: 1.5, manualKmOverride: false, blocks: [{ id: 'blk_1', kind: 'intervals', reps: 5, mode: 'distance', distanceM: 1000, repTimeSec: 250, targetPace: '4:10', restSec: 120 }] } },
-                { id: 'run_preset_tempo25', label: "Tempo 25'", effortType: 'tempo', rpe: 7, structured: true, intervals: { enabled: true, warmupKm: 1.5, cooldownKm: 1, manualKmOverride: false, blocks: [{ id: 'blk_1', kind: 'steady', reps: 1, mode: 'time', distanceM: 5000, repTimeSec: 1500, targetPace: '4:30', restSec: 0 }] } },
-                { id: 'run_preset_easy6', label: 'Rodaje suave 6 km', effortType: 'easy', rpe: 4, structured: false, km: 6, durationMin: 34, intervals: { enabled: false } }
-              ];
-          const p = presets.find(item => item.id === presetId);
+          const dynamicList = this.getDynamicRunPresets(12);
+          const baseList = (typeof RUNNING_PRESETS !== 'undefined' && Array.isArray(RUNNING_PRESETS)) ? RUNNING_PRESETS : [];
+          const savedList = Array.isArray(state.runningTemplates) ? state.runningTemplates : [];
+          const p = dynamicList.find(item => item.id === presetId)
+            || savedList.find(item => item.id === presetId)
+            || baseList.find(item => item.id === presetId);
           if (!p) return;
           d.effortType = p.effortType || 'base';
-          if (p.rpe !== undefined) d.rpe = p.rpe;
+          if (p.rpe !== undefined && p.rpe !== null) d.rpe = p.rpe;
           d.intervals = this._normalizeRunIntervalsDraft(p.intervals || { enabled: false }, d.effortType);
           if (d.intervals.enabled) {
             this._syncAutoKmDurationFromRunIntervals();
             this._deepWorkoutRunExpanded = true;
-            this._deepWorkoutRunBlockTouched = true;
           } else {
             d.km = Number(p.km) || 0;
             d.durationMin = Number(p.durationMin) || 0;
             this._deepWorkoutRunExpanded = Boolean(p.structured);
-            this._deepWorkoutRunBlockTouched = Boolean(p.structured);
           }
           if (typeof triggerHaptic === 'function') triggerHaptic('light');
           this._renderDeepWorkoutModalBody();
@@ -19040,17 +19195,27 @@
           const badge = typeof document !== 'undefined' ? document.getElementById('deepWorkoutLiveBadge') : null;
           const paceEl = typeof document !== 'undefined' ? document.getElementById('deepWorkoutPaceVal') : null;
           if (!d) return;
-          const factor = (typeof getRpeLoadFactor === 'function') ? getRpeLoadFactor(d.rpe) : 1.0;
           if (d.kind === 'run') {
             const paceStr = (typeof formatRunningPace === 'function') ? formatRunningPace(d.km, d.durationMin) : '—';
             if (paceEl) paceEl.textContent = paceStr;
             const effMeta = this._getRunEffortMeta(d.effortType || 'base');
-            const intSum = (d.intervals && d.intervals.enabled) ? this._formatRunIntervalsSummaryQuick(d.intervals) : '';
-            const intPart = intSum ? ` · ${intSum}` : '';
-            const bpmPart = d.avgBpm > 0 ? ` · ${d.avgBpm} bpm` : '';
-            const rpePart = d.rpe ? ` · RPE ${d.rpe}` : '';
-            if (badge) badge.textContent = `${effMeta.shortLabel}${intPart} · ${Number(d.km || 0).toFixed(1)} km · ${paceStr}${bpmPart}${rpePart}`;
+            if (!this._deepWorkoutRunExpanded) {
+              if (badge) badge.textContent = `${effMeta.shortLabel} · ${Number(d.km || 0).toFixed(1)} km · ${paceStr}`;
+            } else {
+              const intSum = (d.intervals && d.intervals.enabled) ? this._formatRunIntervalsSummaryQuick(d.intervals) : '';
+              const intPart = intSum ? ` · ${intSum}` : '';
+              const bpmPart = d.avgBpm > 0 ? ` · ${d.avgBpm} bpm` : '';
+              const rpePart = d.rpe ? ` · RPE ${d.rpe}` : '';
+              if (badge) badge.textContent = `${effMeta.shortLabel}${intPart} · ${Number(d.km || 0).toFixed(1)} km · ${paceStr}${bpmPart}${rpePart}`;
+            }
           } else {
+            if (!this._deepWorkoutGymExpanded) {
+              const labelTxt = d.templateName
+                ? `Plantilla: ${d.templateName}`
+                : (d.gymType ? `Sesión rápida · ${d.gymType}` : 'Registro Express');
+              if (badge) badge.textContent = labelTxt;
+              return;
+            }
             let totalVol = 0;
             let doneSets = 0;
             let totalSets = 0;
@@ -19069,7 +19234,7 @@
               }
             });
             const setsPart = doneSets > 0 ? ` · ${doneSets}/${totalSets} series ✓` : (totalSets > 0 ? ` · ${totalSets} series` : '');
-            if (badge) badge.textContent = `${(d.exercises || []).length} ej.${setsPart} · Vol: ${Math.round(totalVol)} kg · ${factor}×`;
+            if (badge) badge.textContent = `${(d.exercises || []).length} ej.${setsPart} · Vol: ${Math.round(totalVol)} kg`;
           }
         },
 
@@ -19098,12 +19263,6 @@
             saveFooterBtn.classList.toggle('hidden', hideSave);
           }
 
-          const rpeNums = ['', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-          const rpeOptions = rpeNums.map(v => {
-            const label = v === '' ? 'Sin RPE (1.0×)' : `RPE ${v} (${(typeof getRpeLoadFactor === 'function' ? getRpeLoadFactor(v) : 1.0)}×)`;
-            return `<option value="${v}" ${String(d.rpe) === String(v) ? 'selected' : ''}>${label}</option>`;
-          }).join('');
-
           const curW = getActiveWeek();
           const curBucket = curW?.days?.[d.dIdx]?.[d.kind === 'gym' ? 'gym' : 'run'];
           const sessionCount = Math.max(1, Number(curBucket?.sessions) || 0, d.sessionIdx);
@@ -19122,10 +19281,11 @@
                 <button type="button" onclick="app.addDeepWorkoutSession()" class="px-2 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main text-[10.5px] font-mono font-bold hover:opacity-90 cursor-pointer" title="Añadir nueva sesión hoy">+ Sesión</button>
                 ${(Number(curBucket?.sessions) || 0) > 0 ? `<button type="button" onclick="app.deleteDeepWorkoutSession()" class="px-2 py-1 rounded-lg subpanel-bg border border-theme-negative/40 text-theme-negative text-[10.5px] font-mono font-bold hover:bg-theme-negative-soft cursor-pointer" title="Eliminar esta sesión">Eliminar</button>` : ''}
               </div>
-              <div class="flex flex-wrap items-center gap-2 text-xs">
-                ${d.kind === 'gym' ? `<select id="deepWorkoutGymTypeInput" class="input-bg border border-theme/40 rounded-lg px-2 py-1 text-xs font-bold outline-none">${gymTypesList.map(t => `<option value="${escapeHtml(t)}" ${(d.gymType || 'Torso') === t ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('')}</select>` : ''}
-                <select id="deepWorkoutRpeInput" onchange="app.updateDeepWorkoutLivePreview()" class="input-bg border border-theme/40 rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none">${rpeOptions}</select>
-              </div>
+              ${d.kind === 'gym' ? `
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                  <select id="deepWorkoutGymTypeInput" onchange="app.updateDeepWorkoutLivePreview()" class="input-bg border border-theme/40 rounded-lg px-2.5 py-1 text-xs font-bold outline-none">${gymTypesList.map(t => `<option value="${escapeHtml(t)}" ${(d.gymType || 'Torso') === t ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('')}</select>
+                </div>
+              ` : ''}
             </div>
           `;
 
@@ -19318,34 +19478,24 @@
             } else {
               const gymExpanded = Boolean(this._deepWorkoutGymExpanded);
               const templatesQuickHtml = templates.length > 0
-                ? `<div class="p-2.5 rounded-xl bg-theme-soft border border-theme/40 space-y-1.5">
+                ? `<div id="dwGymTemplatesQuick" class="p-2.5 rounded-xl subpanel-bg border border-theme/30 space-y-2">
                     <div class="flex items-center justify-between gap-2">
                       <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-theme-main">Sesiones guardadas en 1 toque</span>
                       <button type="button" onclick="app.setDeepWorkoutTab('templates')" class="text-[10px] font-mono font-bold text-theme-main hover:underline cursor-pointer">Gestionar</button>
                     </div>
-                    <div class="flex flex-wrap gap-1.5">
-                      ${templates.map(tpl => `<button type="button" onclick="app.launchWorkoutTemplate('${escapeHtml(tpl.id)}', ${d.dIdx})" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold cursor-pointer transition ${d.templateId === tpl.id ? 'bg-theme-main text-white border-theme' : 'panel-bg border-theme/50 text-theme-main hover:border-theme'}">${escapeHtml(tpl.name)} <span class="font-mono text-[9.5px] opacity-80">(${(tpl.exercises || []).length})</span></button>`).join('')}
+                    <div class="grid grid-cols-2 gap-2">
+                      ${templates.map(tpl => `
+                        <button type="button" onclick="app.launchWorkoutTemplate('${escapeHtml(tpl.id)}', ${d.dIdx})" class="p-2.5 rounded-xl border text-left cursor-pointer transition flex flex-col justify-between gap-1 shadow-2xs ${d.templateId === tpl.id ? 'bg-theme-main text-white border-theme' : 'panel-bg border-theme/40 hover:border-theme'}">
+                          <span class="font-bold text-xs leading-tight truncate ${d.templateId === tpl.id ? 'text-white' : 'text-stone-900 dark:text-white'}">${escapeHtml(tpl.name)}</span>
+                          <span class="font-mono text-[10px] ${d.templateId === tpl.id ? 'text-white/85' : 'text-stone-500 dark:text-slate-400'}">${escapeHtml(tpl.gymType || 'Fuerza')} · ${(tpl.exercises || []).length} ej.</span>
+                        </button>
+                      `).join('')}
                     </div>
                   </div>`
-                : `<div class="p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
+                : `<div id="dwGymTemplatesQuick" class="p-3 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 flex items-center justify-between gap-2 text-xs">
                     <span class="text-[11px] text-stone-500 dark:text-slate-400">Sin sesiones guardadas todavía.</span>
                     <button type="button" onclick="app.setDeepWorkoutTab('templates')" class="px-2.5 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main text-[10.5px] font-bold cursor-pointer">+ Crear sesión</button>
                   </div>`;
-
-              const gymQuickRpeHtml = `
-                <div class="p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 space-y-1.5">
-                  <div class="flex items-center justify-between text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400">
-                    <span>Esfuerzo Percibido (RPE 1–10)</span>
-                    <span class="text-theme-main">${d.rpe ? `RPE ${d.rpe}` : 'Sin RPE'}</span>
-                  </div>
-                  <div class="grid grid-cols-11 gap-1">
-                    ${['', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(val => {
-                      const active = String(d.rpe) === String(val);
-                      return `<button type="button" onclick="app.setDeepGymRpe('${val}')" class="py-1 rounded-md border text-[10.5px] font-mono font-bold transition cursor-pointer ${active ? 'bg-theme-main text-white border-theme' : 'panel-bg border-stone-300/60 dark:border-slate-700 text-stone-600 dark:text-slate-300 hover:border-theme'}">${val === '' ? '—' : val}</button>`;
-                    }).join('')}
-                  </div>
-                </div>
-              `;
 
               const exRowsHtml = d.exercises.length === 0
                 ? `<div class="p-4 rounded-xl subpanel-bg border border-dashed border-theme/40 text-center space-y-2">
@@ -19404,9 +19554,15 @@
                                 </button>
                               </div>
                             `).join('')}
-                            <div class="flex items-center justify-end gap-1.5 pt-0.5">
-                              ${setLogs.length > 1 ? `<button type="button" onclick="app.removeDeepWorkoutExerciseSet(${idx})" class="px-2 py-0.5 rounded panel-bg border text-[10px] font-mono text-stone-500 hover:text-theme-negative cursor-pointer">− Serie</button>` : ''}
-                              <button type="button" onclick="app.addDeepWorkoutExerciseSet(${idx})" class="px-2 py-0.5 rounded bg-theme-soft border border-theme/40 text-[10px] font-mono font-bold text-theme-main cursor-pointer">+ Serie</button>
+                            <div class="flex items-center justify-between gap-1.5 pt-0.5">
+                              <div class="flex items-center gap-1.5">
+                                <span class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400">RPE ej.</span>
+                                <input type="number" min="1" max="10" step="0.5" value="${ex.rpe !== '' && ex.rpe !== null && ex.rpe !== undefined ? ex.rpe : ''}" placeholder="—" oninput="app.updateDeepWorkoutLivePreview()" class="dw-ex-rpe w-12 input-bg border rounded-md px-1.5 py-0.5 text-[10.5px] font-mono font-bold text-center outline-none" title="RPE individual del ejercicio (1–10)" />
+                              </div>
+                              <div class="flex items-center gap-1.5">
+                                ${setLogs.length > 1 ? `<button type="button" onclick="app.removeDeepWorkoutExerciseSet(${idx})" class="px-2 py-0.5 rounded panel-bg border text-[10px] font-mono text-stone-500 hover:text-theme-negative cursor-pointer">− Serie</button>` : ''}
+                                <button type="button" onclick="app.addDeepWorkoutExerciseSet(${idx})" class="px-2 py-0.5 rounded bg-theme-soft border border-theme/40 text-[10px] font-mono font-bold text-theme-main cursor-pointer">+ Serie</button>
+                              </div>
                             </div>
                           </div>
 
@@ -19430,11 +19586,10 @@
                 ${tabsBarHtml}
                 ${sessionSwitcher}
                 ${templatesQuickHtml}
-                ${gymQuickRpeHtml}
                 <div class="flex items-center justify-between gap-2">
-                  <button type="button" id="dwGymToggleDetailBtn" aria-expanded="${gymExpanded ? 'true' : 'false'}" onclick="app.toggleDeepGymExpanded()" class="w-full py-2 px-3 rounded-xl subpanel-bg border border-theme/40 hover:border-theme text-theme-main text-xs font-bold flex items-center justify-between gap-2 transition cursor-pointer">
-                    <span>${gymExpanded ? `− Ocultar detalle (${d.exercises.length} ej.)` : `+ Personalizar / Detalle${d.exercises.length > 0 ? ` (${d.exercises.length} ej.)` : ''}`}</span>
-                    <span class="font-mono text-[10px] opacity-75">${gymExpanded ? 'Ejercicios y notas' : 'Ejercicios sueltos y notas'}</span>
+                  <button type="button" id="dwGymToggleDetailBtn" aria-expanded="${gymExpanded ? 'true' : 'false'}" onclick="app.toggleDeepGymExpanded()" class="w-full py-2 px-3 rounded-xl ${gymExpanded ? 'bg-theme-soft border-theme text-theme-main' : 'subpanel-bg border-theme/40 hover:border-theme text-theme-main'} border text-xs font-bold flex items-center justify-between gap-2 transition cursor-pointer">
+                    <span>${gymExpanded ? `− Ocultar Modo Profundo (${d.exercises.length} ej.)` : `Personalizar / Modo Profundo${d.exercises.length > 0 ? ` · ${d.exercises.length} ej.` : ''}`}</span>
+                    <span class="font-mono text-[10px] opacity-80">Ejercicios, series, RPE y notas</span>
                   </button>
                 </div>
                 ${gymExpanded ? `
@@ -19508,14 +19663,7 @@
               const effCatalog = this._getRunEffortCatalog();
               const curEffort = d.effortType || 'base';
               const runExpanded = Boolean(this._deepWorkoutRunExpanded);
-              const presets = (typeof RUNNING_PRESETS !== 'undefined' && Array.isArray(RUNNING_PRESETS))
-                ? RUNNING_PRESETS
-                : [
-                    { id: 'run_preset_6x600', label: 'Series pista 6×600m' },
-                    { id: 'run_preset_5x1k', label: 'Series 5×1km' },
-                    { id: 'run_preset_tempo25', label: "Tempo 25'" },
-                    { id: 'run_preset_easy6', label: 'Rodaje suave 6 km' }
-                  ];
+              const presets = this.getDynamicRunPresets(4);
               const iv = this._normalizeRunIntervalsDraft(d.intervals, curEffort);
               const ivCalc = iv.enabled ? this._calcRunIntervalsQuick(iv) : { totalKm: 0, estimatedDurationMin: 0 };
               const ivSummary = iv.enabled ? this._formatRunIntervalsSummaryQuick(iv) : '';
@@ -19648,17 +19796,25 @@
                 const pSub = pCalc && pCalc.totalKm > 0
                   ? `${pSum ? `${pSum} · ` : ''}${pCalc.totalKm} km`
                   : `${p.km || 0} km${p.durationMin ? ` · ${p.durationMin} min` : ''}`;
+                const srcTag = p.source === 'saved'
+                  ? `<span class="px-1 py-0.2 rounded bg-theme-soft text-theme-main text-[8.5px] font-mono font-bold shrink-0">Guardado</span>`
+                  : (p.source === 'recurrent' && p.count
+                    ? `<span class="px-1 py-0.2 rounded subpanel-bg text-stone-500 dark:text-slate-400 text-[8.5px] font-mono font-bold shrink-0">${p.count}×</span>`
+                    : '');
                 return `
-                  <button type="button" onclick="app.applyRunPreset('${escapeHtml(p.id)}')" class="p-2.5 rounded-xl panel-bg border border-theme/35 hover:border-theme text-left transition cursor-pointer flex flex-col justify-between gap-1 shadow-2xs">
-                    <div class="flex items-center justify-between gap-1.5">
-                      <span class="font-bold text-xs text-stone-900 dark:text-white leading-tight truncate">${escapeHtml(p.label)}</span>
-                      <span class="run-effort-dot w-2 h-2 rounded-full shrink-0" data-effort="${escapeHtml(pEffort)}"></span>
-                    </div>
-                    <div class="flex items-center justify-between gap-1 text-[10px] font-mono text-stone-500 dark:text-slate-400">
-                      <span class="truncate">${escapeHtml(pSub)}</span>
-                      ${p.rpe ? `<span class="text-theme-main font-bold shrink-0">RPE ${p.rpe}</span>` : ''}
-                    </div>
-                  </button>
+                  <div class="relative group">
+                    <button type="button" data-preset-source="${escapeHtml(p.source || 'base')}" onclick="app.applyRunPreset('${escapeHtml(p.id)}')" class="w-full p-2.5 rounded-xl panel-bg border border-theme/35 hover:border-theme text-left transition cursor-pointer flex flex-col justify-between gap-1 shadow-2xs">
+                      <div class="flex items-center justify-between gap-1.5 pr-3">
+                        <span class="font-bold text-xs text-stone-900 dark:text-white leading-tight truncate">${escapeHtml(p.label)}</span>
+                        <span class="run-effort-dot w-2 h-2 rounded-full shrink-0" data-effort="${escapeHtml(pEffort)}"></span>
+                      </div>
+                      <div class="flex items-center justify-between gap-1 text-[10px] font-mono text-stone-500 dark:text-slate-400">
+                        <span class="truncate">${escapeHtml(pSub)}</span>
+                        ${srcTag}
+                      </div>
+                    </button>
+                    ${p.source === 'saved' ? `<button type="button" onclick="event.stopPropagation(); app.deleteRunningTemplate('${escapeHtml(p.id)}')" class="absolute top-1 right-1 w-4 h-4 rounded text-[10px] text-stone-400 hover:text-theme-negative hover:bg-theme-negative-soft flex items-center justify-center cursor-pointer" title="Eliminar preset guardado">✕</button>` : ''}
+                  </div>
                 `;
               }).join('');
 
@@ -19666,7 +19822,7 @@
                 ${runTabsHtml}
                 ${sessionSwitcher}
 
-                <!-- 1. Bloque Protagonista: Presets Rápidos 2x2 -->
+                <!-- 1. Bloque Protagonista: Presets Rápidos 2x2 (Guardados + Recurrentes + Base) -->
                 <div id="dwRunPresetsGrid" class="p-2.5 rounded-xl subpanel-bg border border-theme/30 space-y-2">
                   <div class="flex items-center justify-between gap-2">
                     <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-theme-main">Presets rápidos</span>
@@ -19677,7 +19833,7 @@
                   </div>
                 </div>
 
-                <!-- 2. Tipo de Esfuerzo (reactivo) -->
+                <!-- 2. Tipo de Esfuerzo -->
                 <div class="p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 space-y-1.5">
                   <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Tipo de esfuerzo</span>
                   <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
@@ -19693,13 +19849,8 @@
                   </div>
                 </div>
 
-                <!-- 3. Datos de la sesión (Distancia, Duración, Ritmo, RPE, Pulso y Notas integrados) -->
-                <div id="dwRunSessionDataCard" class="p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 space-y-2.5">
-                  <div class="flex items-center justify-between">
-                    <span class="text-[10px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Datos de la sesión</span>
-                    <span class="text-[10px] font-mono font-bold text-theme-main">${d.rpe ? `RPE ${d.rpe}` : 'RPE opcional'}</span>
-                  </div>
-
+                <!-- 3. Registro Express: Solo Distancia, Duración y Ritmo Medio -->
+                <div id="dwRunSessionDataCard" class="p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 space-y-2">
                   <div class="grid grid-cols-3 gap-2">
                     <div class="p-2 rounded-xl panel-bg border space-y-0.5">
                       <label for="deepWorkoutRunKm" class="text-[9.5px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Distancia (km)</label>
@@ -19714,37 +19865,43 @@
                       <span id="deepWorkoutPaceVal" class="font-mono font-black text-sm text-theme-main">${paceStr}</span>
                     </div>
                   </div>
-
-                  <div class="space-y-1">
-                    <span class="text-[9.5px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Esfuerzo Percibido (RPE 1–10)</span>
-                    <div class="grid grid-cols-11 gap-1">
-                      ${['', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(val => {
-                        const active = String(d.rpe) === String(val);
-                        return `<button type="button" onclick="app.setDeepRunRpe('${val}')" class="py-1 rounded-md border text-[10.5px] font-mono font-bold transition cursor-pointer ${active ? 'bg-theme-main text-white border-theme' : 'panel-bg border-stone-300/60 dark:border-slate-700 text-stone-600 dark:text-slate-300 hover:border-theme'}">${val === '' ? '—' : val}</button>`;
-                      }).join('')}
-                    </div>
-                  </div>
-
-                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 border-t border-stone-200/60 dark:border-slate-800">
-                    <div class="space-y-0.5">
-                      <label for="deepWorkoutRunBpm" class="text-[9.5px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Pulso Medio (BPM)</label>
-                      <input id="deepWorkoutRunBpm" type="number" step="1" min="40" max="230" value="${d.avgBpm || ''}" placeholder="ej. 152" oninput="app.updateDeepWorkoutLivePreview()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-theme-accent" />
-                    </div>
-                    <div class="sm:col-span-2 space-y-0.5">
-                      <label for="deepWorkoutNotesInput" class="text-[9.5px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Notas de carrera (opcional)</label>
-                      <input id="deepWorkoutNotesInput" type="text" value="${escapeHtml(d.notes)}" placeholder="Terreno, parciales, sensaciones..." class="w-full input-bg border rounded-lg px-2.5 py-1 text-xs outline-none" />
-                    </div>
-                  </div>
                 </div>
 
-                <!-- 4. Conmutador visible: Personalizar sesión (Constructor Multibloque) -->
+                <!-- 4. Conmutador explícito: Personalizar / Modo Profundo -->
                 <button type="button" id="dwRunToggleDetailBtn" aria-expanded="${runExpanded ? 'true' : 'false'}" onclick="app.toggleDeepRunExpanded()" class="w-full py-2 px-3 rounded-xl ${runExpanded ? 'bg-theme-soft border-theme text-theme-main' : 'subpanel-bg border-theme/40 hover:border-theme text-theme-main'} border text-xs font-bold flex items-center justify-between gap-2 transition cursor-pointer">
-                  <span>${runExpanded ? '− Ocultar personalización y bloques' : `Personalizar sesión${iv.enabled ? ` · ${iv.blocks.length} blq.` : ''}`}</span>
-                  <span class="font-mono text-[10px] opacity-80 truncate">${iv.enabled && ivSummary ? escapeHtml(ivSummary) : 'Series, Fartlek, Tempo y bloques'}</span>
+                  <span>${runExpanded ? '− Ocultar Modo Profundo' : `Personalizar / Modo Profundo${iv.enabled ? ` · ${iv.blocks.length} blq.` : ''}`}</span>
+                  <span class="font-mono text-[10px] opacity-80 truncate">${iv.enabled && ivSummary ? escapeHtml(ivSummary) : 'RPE, pulso, notas y bloques'}</span>
                 </button>
 
                 ${runExpanded ? `
-                  <div id="dwRunDetailSection" class="space-y-2.5 pt-1">
+                  <div id="dwRunDetailSection" class="space-y-2.5 pt-1 border-t border-stone-200/70 dark:border-slate-800">
+                    <!-- RPE 1-10 + Pulso Medio + Notas (exclusivos de Modo Profundo) -->
+                    <div class="p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 space-y-2.5">
+                      <div class="space-y-1">
+                        <div class="flex items-center justify-between text-[9.5px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400">
+                          <span>Esfuerzo Percibido (RPE 1–10)</span>
+                          <span class="text-theme-main">${d.rpe ? `RPE ${d.rpe}` : 'Opcional'}</span>
+                        </div>
+                        <div class="grid grid-cols-11 gap-1">
+                          ${['', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(val => {
+                            const active = String(d.rpe) === String(val);
+                            return `<button type="button" onclick="app.setDeepRunRpe('${val}')" class="py-1 rounded-md border text-[10.5px] font-mono font-bold transition cursor-pointer ${active ? 'bg-theme-main text-white border-theme' : 'panel-bg border-stone-300/60 dark:border-slate-700 text-stone-600 dark:text-slate-300 hover:border-theme'}">${val === '' ? '—' : val}</button>`;
+                          }).join('')}
+                        </div>
+                      </div>
+
+                      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1.5 border-t border-stone-200/60 dark:border-slate-800">
+                        <div class="space-y-0.5">
+                          <label for="deepWorkoutRunBpm" class="text-[9.5px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Pulso Medio (BPM)</label>
+                          <input id="deepWorkoutRunBpm" type="number" step="1" min="40" max="230" value="${d.avgBpm || ''}" placeholder="ej. 152" oninput="app.updateDeepWorkoutLivePreview()" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-theme-accent" />
+                        </div>
+                        <div class="sm:col-span-2 space-y-0.5">
+                          <label for="deepWorkoutNotesInput" class="text-[9.5px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Notas de carrera (opcional)</label>
+                          <input id="deepWorkoutNotesInput" type="text" value="${escapeHtml(d.notes)}" placeholder="Terreno, parciales, sensaciones..." class="w-full input-bg border rounded-lg px-2.5 py-1 text-xs outline-none" />
+                        </div>
+                      </div>
+                    </div>
+
                     <!-- Constructor Multibloque Adaptativo -->
                     <div class="p-2.5 rounded-xl panel-bg border border-theme/40 space-y-2.5">
                       <div class="flex items-center justify-between gap-2">
@@ -19780,6 +19937,10 @@
                           </div>
                         </div>
                       ` : ''}
+
+                      <div class="flex items-center justify-end pt-1.5 border-t border-stone-200/60 dark:border-slate-800">
+                        <button type="button" id="dwRunSavePresetBtn" onclick="app.saveCurrentRunAsPreset()" class="px-2.5 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-theme-main text-[11px] font-bold cursor-pointer transition">Guardar como preset</button>
+                      </div>
                     </div>
                   </div>
                 ` : ''}

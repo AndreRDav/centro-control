@@ -1104,8 +1104,10 @@
         workoutCatalog: [],
         workoutCatalogSeeded: false,
         workoutTemplates: [],
+        runningTemplates: [],
         deletedWorkoutCatalogIds: [],
         deletedWorkoutTemplateIds: [],
+        deletedRunningTemplateIds: [],
         theme: 'dark',
         themePalette: 'blue_red',
         currentWeek: 1,
@@ -1449,6 +1451,29 @@
           repTimeSec: first.repTimeSec,
           targetPace: first.targetPace,
           restSec: first.restSec
+        };
+      }
+
+      function normalizeRunningTemplateItem(raw) {
+        if (!raw || typeof raw !== 'object') return null;
+        const label = String(raw.label || raw.name || '').trim();
+        if (!label) return null;
+        const effortType = (raw.effortType && RUNNING_EFFORT_MAP[raw.effortType]) ? raw.effortType : 'base';
+        const intervals = normalizeRunIntervals(raw.intervals || { enabled: false }, effortType);
+        const km = Math.max(0, Number(raw.km) || 0);
+        const durationMin = Math.max(0, Number(raw.durationMin) || 0);
+        const rpe = (raw.rpe !== undefined && raw.rpe !== null && raw.rpe !== '') ? Math.max(1, Math.min(10, Math.round(Number(raw.rpe)))) : null;
+        return {
+          id: String(raw.id || `run_tpl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`),
+          label,
+          effortType,
+          km: Number(km.toFixed(2)),
+          durationMin: Number(durationMin.toFixed(1)),
+          rpe,
+          structured: Boolean(intervals.enabled),
+          intervals,
+          notes: String(raw.notes || '').trim(),
+          updatedAt: String(raw.updatedAt || new Date().toISOString())
         };
       }
 
@@ -3681,11 +3706,15 @@ let lastLocalEditAt = 0;
         if (!s.categoryBudgets || typeof s.categoryBudgets !== 'object') s.categoryBudgets = {};
         s.deletedWorkoutCatalogIds = Array.isArray(s.deletedWorkoutCatalogIds) ? Array.from(new Set(s.deletedWorkoutCatalogIds.map(String))) : [];
         s.deletedWorkoutTemplateIds = Array.isArray(s.deletedWorkoutTemplateIds) ? Array.from(new Set(s.deletedWorkoutTemplateIds.map(String))) : [];
+        s.deletedRunningTemplateIds = Array.isArray(s.deletedRunningTemplateIds) ? Array.from(new Set(s.deletedRunningTemplateIds.map(String))) : [];
         if (!Array.isArray(s.workoutCatalog)) s.workoutCatalog = [];
         s.workoutCatalog = mergeDefaultWorkoutCatalog(s.workoutCatalog, s.deletedWorkoutCatalogIds);
         s.workoutCatalogSeeded = true;
         if (!Array.isArray(s.workoutTemplates)) s.workoutTemplates = [];
         s.workoutTemplates = s.workoutTemplates.map(normalizeWorkoutTemplateItem).filter(Boolean);
+        if (!Array.isArray(s.runningTemplates)) s.runningTemplates = [];
+        const delRunTplSet = new Set(s.deletedRunningTemplateIds);
+        s.runningTemplates = s.runningTemplates.map(normalizeRunningTemplateItem).filter(item => item && !delRunTplSet.has(item.id));
         s.ui = Object.assign({}, DEFAULT_STATE.ui, s.ui);
         if (!s.ui.dailyViewMode) s.ui.dailyViewMode = 'today';
         if (!s.ui.habitsSubView) s.ui.habitsSubView = 'today';
@@ -4956,6 +4985,21 @@ let lastLocalEditAt = 0;
           autoFilledCount += wTplMerge.autoAddedFromCloud;
         } else {
           merged.workoutTemplates = (merged.workoutTemplates || []).filter(item => item && !delTplSet.has(item.id));
+        }
+        const delRunTplSet = new Set([
+          ...(Array.isArray(merged.deletedRunningTemplateIds) ? merged.deletedRunningTemplateIds : []),
+          ...(Array.isArray(cloudSt.deletedRunningTemplateIds) ? cloudSt.deletedRunningTemplateIds : [])
+        ]);
+        merged.deletedRunningTemplateIds = Array.from(delRunTplSet);
+        if (Array.isArray(cloudSt.runningTemplates) && cloudSt.runningTemplates.length > 0) {
+          const rTplMerge = mergeByIdCollection(merged.runningTemplates, cloudSt.runningTemplates, null);
+          merged.runningTemplates = rTplMerge.items
+            .filter(item => item && !delRunTplSet.has(item.id))
+            .map(normalizeRunningTemplateItem)
+            .filter(Boolean);
+          autoFilledCount += rTplMerge.autoAddedFromCloud;
+        } else {
+          merged.runningTemplates = (merged.runningTemplates || []).filter(item => item && !delRunTplSet.has(item.id));
         }
         if (merged.workoutCatalog.length > 0 || cloudSt.workoutCatalogSeeded) {
           merged.workoutCatalogSeeded = true;
