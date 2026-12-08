@@ -2,6 +2,158 @@
 // UI Renderers, Tab Handlers, Modals & Business Logic
 'use strict';
 
+      // ========================================================
+      // PRIMITIVAS ACCESIBLES UNIFICADAS: ModalHost & SheetHost (Fase 1B)
+      // ========================================================
+      const ModalHost = (() => {
+        const _stack = [];
+        const _returnFocus = new Map();
+        const FOCUSABLE_SEL = 'a[href], button:not([disabled]):not([tabindex="-1"]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+        function getFocusable(container) {
+          if (!container) return [];
+          return Array.from(container.querySelectorAll(FOCUSABLE_SEL)).filter(el => {
+            if (el.offsetParent === null && getComputedStyle(el).position !== 'fixed') return false;
+            return !el.closest('.hidden');
+          });
+        }
+
+        function onKeyDownTrap(e) {
+          if (e.key !== 'Tab' || _stack.length === 0) return;
+          const topId = _stack[_stack.length - 1];
+          const modalEl = document.getElementById(topId);
+          if (!modalEl || modalEl.classList.contains('hidden')) return;
+          const focusables = getFocusable(modalEl);
+          if (focusables.length === 0) {
+            e.preventDefault();
+            return;
+          }
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (e.shiftKey) {
+            if (document.activeElement === first || !modalEl.contains(document.activeElement)) {
+              e.preventDefault();
+              last.focus();
+            }
+          } else {
+            if (document.activeElement === last || !modalEl.contains(document.activeElement)) {
+              e.preventDefault();
+              first.focus();
+            }
+          }
+        }
+
+        if (typeof document !== 'undefined') {
+          document.addEventListener('keydown', onKeyDownTrap, true);
+        }
+
+        return {
+          getStack() { return _stack.slice(); },
+          open(id, opts = {}) {
+            if (typeof window !== 'undefined' && window.AnalyticsCharts && typeof window.AnalyticsCharts.hideTooltip === 'function') {
+              window.AnalyticsCharts.hideTooltip();
+            }
+            const el = document.getElementById(id);
+            if (!el) return false;
+            if (document.activeElement && !el.contains(document.activeElement)) {
+              _returnFocus.set(id, document.activeElement);
+            }
+            el.setAttribute('role', 'dialog');
+            el.setAttribute('aria-modal', 'true');
+            if (!el.getAttribute('aria-labelledby')) {
+              const heading = el.querySelector('h1, h2, h3');
+              if (heading) {
+                if (!heading.id) heading.id = id + '_heading';
+                el.setAttribute('aria-labelledby', heading.id);
+              }
+            }
+            el.classList.remove('hidden');
+            el.classList.add('cc-modal-open');
+            const idx = _stack.indexOf(id);
+            if (idx !== -1) _stack.splice(idx, 1);
+            _stack.push(id);
+
+            if (typeof requestAnimationFrame === 'function') {
+              requestAnimationFrame(() => {
+                if (el.classList.contains('hidden')) return;
+                if (opts.initialFocus) {
+                  const target = typeof opts.initialFocus === 'string' ? el.querySelector(opts.initialFocus) : opts.initialFocus;
+                  if (target && typeof target.focus === 'function') { target.focus(); return; }
+                }
+                if (!el.contains(document.activeElement)) {
+                  const focusables = getFocusable(el);
+                  if (focusables.length > 0) {
+                    focusables[0].focus({ preventScroll: true });
+                  } else {
+                    if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+                    el.focus({ preventScroll: true });
+                  }
+                }
+              });
+            }
+            return true;
+          },
+          close(id) {
+            const el = document.getElementById(id);
+            if (el) {
+              el.classList.add('hidden');
+              el.classList.remove('cc-modal-open');
+            }
+            const idx = _stack.indexOf(id);
+            if (idx !== -1) _stack.splice(idx, 1);
+            const prev = _returnFocus.get(id);
+            _returnFocus.delete(id);
+            if (prev && prev.isConnected && typeof prev.focus === 'function') {
+              try { prev.focus({ preventScroll: true }); } catch (_) {}
+            }
+          }
+        };
+      })();
+
+      const SheetHost = (() => {
+        const _returnFocus = new Map();
+        return {
+          open(sheetId, opts = {}) {
+            const el = typeof sheetId === 'string' ? document.getElementById(sheetId) : sheetId;
+            if (!el) return false;
+            const key = el.id || 'sheet';
+            if (document.activeElement && !el.contains(document.activeElement)) {
+              _returnFocus.set(key, document.activeElement);
+            }
+            el.setAttribute('role', 'dialog');
+            el.setAttribute('aria-modal', 'true');
+            el.classList.remove('hidden');
+            el.classList.add('cc-sheet-open');
+            if (opts.backdropId) {
+              const bd = document.getElementById(opts.backdropId);
+              if (bd) bd.classList.remove('hidden');
+            }
+            return true;
+          },
+          close(sheetId, opts = {}) {
+            const el = typeof sheetId === 'string' ? document.getElementById(sheetId) : sheetId;
+            if (!el) return;
+            const key = el.id || 'sheet';
+            el.classList.add('hidden');
+            el.classList.remove('cc-sheet-open');
+            if (opts.backdropId) {
+              const bd = document.getElementById(opts.backdropId);
+              if (bd) bd.classList.add('hidden');
+            }
+            const prev = _returnFocus.get(key);
+            _returnFocus.delete(key);
+            if (prev && prev.isConnected && typeof prev.focus === 'function') {
+              try { prev.focus({ preventScroll: true }); } catch (_) {}
+            }
+          }
+        };
+      })();
+
+      if (typeof window !== 'undefined') {
+        window.ModalHost = ModalHost;
+        window.SheetHost = SheetHost;
+      }
+
       // RENDERIZADO GENERAL Y KPIS
       function renderHeaderAndKPIs() {
         const w = getActiveWeek();
@@ -296,7 +448,7 @@
         if (expBar) {
           const expPct = budgetVal > 0 ? Math.min(100, Math.round((spentVal / budgetVal) * 100)) : 0;
           expBar.style.width = `${expPct}%`;
-          expBar.style.backgroundColor = (spentVal > budgetVal) ? 'var(--theme-negative, #ef4444)' : 'var(--theme-accent, #3b82f6)';
+          expBar.style.backgroundColor = (spentVal > budgetVal) ? 'var(--theme-negative)' : 'var(--theme-accent)';
         }
 
         // Actualizar modales de KPI en vivo si alguno está abierto
@@ -372,27 +524,42 @@
         }
       }
 
-      // CÁLCULO DE RACHA DE DÍAS CONSECUTIVOS DE UN HÁBITO
+      // CÁLCULO DE RACHA DE DÍAS CONSECUTIVOS DE UN HÁBITO (multi-semana y respetando días de descanso)
       function getCustomHabitConsecutiveStreak(hId) {
-        const w = getActiveWeek();
-        if (!w) return 0;
+        const activeWk = getActiveWeek();
+        if (!activeWk) return 0;
         const h = (state.customHabits || []).find(x => x.id === hId);
         if (!h) return 0;
+
+        const startWkNum = Number(activeWk.weekNum) || Number(state.currentWeek) || 1;
         const todayIdx = (new Date().getDay() + 6) % 7;
+        const isCurrentWeek = Number(startWkNum) === Number(state.currentWeek);
+        const startDayIdx = isCurrentWeek ? todayIdx : 6;
         let streak = 0;
-        const hData = w.customHabitsData?.[hId] || [];
-        for (let i = todayIdx; i >= 0; i--) {
-          if (isCustomHabitDoneOnDay(h, hData[i], i)) {
-            streak++;
-          } else {
-            if (i === todayIdx) continue;
-            break;
+
+        for (let wkNum = startWkNum; wkNum >= 1; wkNum--) {
+          const wk = state.weeks?.[wkNum];
+          if (!wk) break;
+          const hData = wk.customHabitsData?.[hId] || [];
+          const maxDay = (wkNum === startWkNum) ? startDayIdx : 6;
+          for (let i = maxDay; i >= 0; i--) {
+            const isScheduled = (h.dailySlots && Array.isArray(h.dailySlots))
+              ? Number(h.dailySlots[i]) > 0
+              : (!Array.isArray(h.activeDays) || h.activeDays.includes(i));
+            if (!isScheduled) continue; // Días de descanso programados no rompen la racha
+
+            if (isCustomHabitDoneOnDay(h, hData[i], i)) {
+              streak++;
+            } else {
+              if (wkNum === startWkNum && isCurrentWeek && i === todayIdx) continue;
+              return streak;
+            }
           }
         }
         return streak;
       }
 
-      // CALIBRADOR DINÁMICO DE DENSIDAD DE HOY (TIER 1, TIER 2, TIER 3)
+      // CALIBRADOR DINÁMICO DE DENSIDAD DE HOY Y MATRIZ (VARIABLE SEGÚN CARGA REAL)
       function updateTodayDensityTier() {
         const container = document.getElementById('todayFocusContainer');
         const content = document.getElementById('todayFocusContent');
@@ -400,18 +567,22 @@
 
         if (container.classList.contains('card-mode-compact')) {
           container.setAttribute('data-density', 'tier-3');
+          container.setAttribute('data-hoy-density', 'ultra');
+          container.setAttribute('data-matrix-density', 'ultra');
           return;
         }
 
-        const grid = content.querySelector('.adaptive-internal-grid');
-        if (!grid) return;
+        const bandGrids = content.querySelectorAll('.today-band-grid, .adaptive-internal-grid');
+        if (!bandGrids || bandGrids.length === 0) return;
 
-        const cards = grid.children.length;
+        const allCardEls = content.querySelectorAll('.today-band-grid > div, .adaptive-internal-grid > div');
+        const cards = allCardEls.length;
         if (cards === 0) return;
 
+        const grid = bandGrids[0];
         const computedStyle = window.getComputedStyle(grid);
         const templateCols = computedStyle.gridTemplateColumns;
-        const colsCount = Math.max(1, templateCols ? templateCols.split(' ').filter(Boolean).length : 3);
+        const colsCount = Math.max(1, templateCols ? templateCols.split(' ').filter(Boolean).length : 2);
         const rowsNeeded = Math.max(1, Math.ceil(cards / colsCount));
         const availableW = grid.clientWidth || content.clientWidth || container.clientWidth || 600;
         const cardW = availableW / colsCount;
@@ -428,6 +599,32 @@
           tier = 'tier-3';
         }
         container.setAttribute('data-density', tier);
+
+        // Densidad variable de Hoy según carga real (tarjetas totales, complejas vs simples) y alto útil
+        const vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 900;
+        const usableH = Math.max(380, vh - 250);
+        const simpleCount = content.querySelectorAll('.today-habit-simple').length;
+        const complexCount = Math.max(0, cards - simpleCount);
+        const weightedLoad = complexCount * 1.35 + simpleCount * 0.75;
+
+        let hoyDensity = 'normal';
+        if (weightedLoad > 10.5 || (cards >= 10 && usableH < 720) || (rowsNeeded >= 5 && usableH < 680)) {
+          hoyDensity = 'ultra';
+        } else if (weightedLoad > 6.5 || cards >= 7) {
+          hoyDensity = 'dense';
+        }
+        container.setAttribute('data-hoy-density', hoyDensity);
+
+        // Densidad variable de Matriz Semanal según número real de filas y alto útil
+        const matrixTbody = document.getElementById('dailyTableBody');
+        const matrixRows = matrixTbody ? matrixTbody.querySelectorAll('tr').length : 0;
+        let matrixDensity = 'normal';
+        if (matrixRows >= 12 || (matrixRows >= 9 && usableH < 660)) {
+          matrixDensity = 'ultra';
+        } else if (matrixRows >= 7) {
+          matrixDensity = 'dense';
+        }
+        container.setAttribute('data-matrix-density', matrixDensity);
       }
 
       function renderTodayFocusCard(dIdx) {
@@ -502,65 +699,10 @@
         const activeHabits = (state.customHabits || []).filter(h => h.active !== false);
         const habitsData = w.customHabitsData || {};
         
-        // Barra de progreso destacada de Hoy
-        const activeHabitsList = (state.customHabits || []).filter(h => h.active !== false);
-        let todayTotalTasks = 0;
-        let todayDoneTasks = 0;
-
-        if (enabled.gym) {
-          todayTotalTasks += 1;
-          if (day.gym && day.gym.sessions > 0) todayDoneTasks += 1;
-        }
-        if (enabled.run) {
-          todayTotalTasks += 1;
-          if (day.run && day.run.km > 0) todayDoneTasks += 1;
-        }
-        if (enabled.study) {
-          const sPlan = Number((w.studyHoursPlan && w.studyHoursPlan[dIdx]) || 0);
-          const sReal = Number((w.studyRealHours && w.studyRealHours[dIdx]) || 0);
-          if (sPlan > 0) {
-            todayTotalTasks += 1;
-            if (sReal >= sPlan) todayDoneTasks += 1;
-          }
-        }
-        if (enabled.nutri) {
-          const nEval = evalNutritionStatus(day.nutritionKcal, w.goals?.nutri?.kcal, w.goals?.nutri?.phase, w.goals?.nutri?.margin);
-          if (nEval) {
-            todayTotalTasks += 1;
-            if (nEval.status === 'success' || nEval.score >= 0.8) todayDoneTasks += 1;
-          }
-        }
-
-        activeHabitsList.forEach(h => {
-          if (h.isReminderOnly) return;
-          const daySlotsCount = (h.dailySlots && Array.isArray(h.dailySlots)) ? (Number(h.dailySlots[dIdx]) || 0) : (Number(h.slotsCount) || 1);
-          const activeDaysArr = Array.isArray(h.activeDays) ? h.activeDays : [0, 1, 2, 3, 4, 5, 6];
-          if (h.type === 'binary_check' && !h.dailySlots && !activeDaysArr.includes(dIdx)) return;
-          if (h.type === 'binary_check' && h.dailySlots && daySlotsCount === 0) return;
-
-          const val = (habitsData[h.id] || [])[dIdx];
-          if (h.type === 'binary_check' && daySlotsCount > 1) {
-            todayTotalTasks += daySlotsCount;
-            if (Array.isArray(val)) {
-              todayDoneTasks += val.filter(Boolean).length;
-            } else if (val) {
-              todayDoneTasks += daySlotsCount;
-            }
-          } else if (h.type === 'binary_check') {
-            todayTotalTasks += 1;
-            if (val === true || val === 1 || val === 'true') todayDoneTasks += 1;
-          } else if (h.type === 'max_limit') {
-            todayTotalTasks += 1;
-            if (val !== null && val !== undefined && Number(val) <= Number(h.targetDaily)) todayDoneTasks += 1;
-          } else if (h.type === 'min_accum') {
-            todayTotalTasks += 1;
-            if (val !== null && val !== undefined && Number(val) >= (Number(h.targetDaily) || 1)) todayDoneTasks += 1;
-          } else if (h.type === 'target_range') {
-            todayTotalTasks += 1;
-            const c = Number(h.targetCenter) || 0, mg = Number(h.targetMargin) || 0;
-            if (val !== null && val !== undefined && Number(val) >= (c - mg) && Number(val) <= (c + mg)) todayDoneTasks += 1;
-          }
-        });
+        // Barra de progreso destacada de Hoy (fuente única compartida con cabecera)
+        const dayProg = computeDayDailyProgress(w, dIdx);
+        const todayTotalTasks = dayProg.totalTasks;
+        const todayDoneTasks = dayProg.doneTasks;
 
         const todayProgressPct = todayTotalTasks > 0 ? Math.round((todayDoneTasks / todayTotalTasks) * 100) : 0;
 
@@ -601,9 +743,9 @@
 
           gymCardHtml = `
             <!-- Gimnasio -->
-            <div class="today-habit-card p-3 rounded-xl subpanel-bg border space-y-2 flex flex-col justify-between h-full shadow-2xs">
+            <div class="today-habit-card p-3 rounded-xl subpanel-bg border space-y-2 flex flex-col justify-start h-full shadow-2xs">
               <!-- Tier 3: Micro-Botón (Pastilla Horizontal) -->
-              <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="app.cycleGymSessionCount(${dIdx})">
+              <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="app.openDeepWorkoutModal('gym', ${dIdx}, 1)" title="Clic para editar ejercicios, cargas y RPE">
                 <div class="flex items-center gap-2 min-w-0">
                   <div class="vector-seal bg-theme-main text-white w-6 h-6 shadow-xs shrink-0 flex items-center justify-center">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5v14M18 5v14M2 9v6M22 9v6M6 12h12"/></svg>
@@ -611,9 +753,12 @@
                   <span class="font-bold text-xs truncate">Gimnasio</span>
                   <span class="text-[10px] font-mono font-bold text-theme-main truncate">${day.gym.sessions > 0 ? (day.gym.s1?.type || 'Sesión') : 'Sin reg.'}</span>
                 </div>
-                <button type="button" onclick="event.stopPropagation(); app.cycleGymSessionCount(${dIdx})" class="px-2.5 py-1 rounded-lg ${day.gym.sessions > 0 ? 'bg-theme-main text-white font-bold' : 'subpanel-bg border text-stone-500'} text-xs shrink-0 transition active:scale-95">
-                  ${day.gym.sessions === 0 ? '+ Registrar' : (day.gym.sessions === 1 ? '1 Sesión' : `${day.gym.sessions} Ses.`)}
-                </button>
+                <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+                  <button type="button" onclick="event.stopPropagation(); app.cycleGymSessionCount(${dIdx})" class="px-2.5 py-1 rounded-lg ${day.gym.sessions > 0 ? 'bg-theme-main text-white font-bold' : 'subpanel-bg border text-stone-500'} text-xs shrink-0 transition active:scale-95 cursor-pointer">
+                    ${day.gym.sessions === 0 ? '+ Registrar' : (day.gym.sessions === 1 ? '1 Sesión' : `${day.gym.sessions} Ses.`)}
+                  </button>
+                  ${day.gym.sessions >= 2 ? `<button type="button" onclick="event.stopPropagation(); app.addExtraGymSession(${dIdx})" class="px-1.5 py-1 rounded-lg subpanel-bg border border-theme text-theme-main font-bold text-xs hover:bg-theme-soft transition cursor-pointer" title="Añadir otra sesión">+</button>` : ''}
+                </div>
               </div>
 
               <!-- Header Estándar / Rico -->
@@ -639,46 +784,41 @@
                 </span>
               </div>
 
-              <!-- Tier 2: Controles Estándar -->
-              <div class="today-tier-2-body space-y-1.5 flex-1 flex flex-col justify-center">
-                ${day.gym.sessions >= 1 ? `
-                  <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-stone-200 dark:border-slate-700/40">
-                    <select onchange="app.handleGymTypeSelection(${dIdx}, 1, this.value)" class="input-bg border rounded-lg px-2 py-1 text-xs outline-none">
-                      ${GYM_TYPES.map(t => `<option value="${t}" ${(day.gym.s1?.type || '') === t ? 'selected' : ''}>${t}</option>`).join('')}
-                    </select>
-                    ${(day.gym.s1?.type === 'Personalizado...' || day.gym.s1?.type === 'Otro...') ? `
-                      <button onclick="app.openCustomMuscleModal(${dIdx}, 1, 'gym')" class="px-2 py-0.5 rounded bg-theme-soft text-theme-main border border-theme text-[10px] font-semibold" title="Configurar">${day.gym.s1.custom || 'Configurar'}${day.gym.s1.cardio?.enabled ? ' (+Cardio)' : ''}</button>
-                    ` : ''}
-                  </div>
-                ` : '<div class="text-[10.5px] text-stone-400 italic py-0.5 compact-hide">Sin entrenamiento registrado hoy</div>'}
-                ${(() => {
-                  if (day.gym.sessions < 2) return '';
-                  let extraHtml = '';
-                  for (let sIdx = 2; sIdx <= day.gym.sessions; sIdx++) {
+              <!-- Tier 2: Controles Estándar (Arquitectura uniforme 1ª..Nª) -->
+              <div class="today-tier-2-body space-y-1 flex-1 flex flex-col justify-start min-w-0">
+                ${day.gym.sessions >= 1 ? (() => {
+                  let rowsHtml = '';
+                  for (let sIdx = 1; sIdx <= day.gym.sessions; sIdx++) {
                     const sObj = day.gym[`s${sIdx}`] || {};
-                    extraHtml += `
-                      <div class="flex flex-wrap items-center gap-1.5 pt-1">
-                        <span class="text-[10px] font-bold text-theme-accent">${sIdx}ª:</span>
-                        <select onchange="app.handleGymTypeSelection(${dIdx}, ${sIdx}, this.value)" class="input-bg border rounded-lg px-2 py-1 text-xs text-theme-accent outline-none">
-                          ${GYM_TYPES.map(t => `<option value="${t}" ${(sObj.type || '') === t ? 'selected' : ''}>${sIdx}ª: ${t}</option>`).join('')}
+                    const exCount = Array.isArray(sObj.exercises) ? sObj.exercises.length : 0;
+                    rowsHtml += `
+                      <div class="grid grid-cols-[20px_minmax(0,1fr)_40px_auto] items-center gap-1 min-w-0 ${sIdx === 1 ? 'pt-1 border-t border-stone-200 dark:border-slate-700/40' : ''}">
+                        <span class="text-[10px] font-mono font-bold text-stone-500 dark:text-slate-400 text-center">${sIdx}ª</span>
+                        <select onchange="app.handleGymTypeSelection(${dIdx}, ${sIdx}, this.value)" class="w-full min-w-0 input-bg border rounded-lg px-1.5 py-1 text-[11px] outline-none truncate">
+                          ${GYM_TYPES.map(t => `<option value="${t}" ${(sObj.type || '') === t ? 'selected' : ''}>${t}</option>`).join('')}
                         </select>
-                        ${(sObj.type === 'Personalizado...' || sObj.type === 'Otro...') ? `
-                          <button onclick="app.openCustomMuscleModal(${dIdx}, ${sIdx}, 'gym')" class="px-2 py-0.5 rounded bg-theme-accent-soft text-theme-accent border border-theme-accent text-[10px] font-semibold" title="Configurar">${sObj.custom || 'Configurar'}${sObj.cardio?.enabled ? ' (+Cardio)' : ''}</button>
-                        ` : ''}
+                        <input type="number" min="1" max="10" step="1" placeholder="RPE" value="${sObj.rpe ?? ''}" oninput="app.setWorkoutInlineRpe('gym', ${dIdx}, ${sIdx}, this.value, false)" onchange="app.setWorkoutInlineRpe('gym', ${dIdx}, ${sIdx}, this.value, true)" class="w-full min-w-0 input-bg border rounded-lg px-1 py-1 text-center font-mono font-bold text-[11px] outline-none" title="RPE ${sIdx}ª sesión (1–10)" autocomplete="off" />
+                        <div class="flex items-center gap-0.5 shrink-0">
+                          <button type="button" onclick="app.openDeepWorkoutModal('gym', ${dIdx}, ${sIdx})" class="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-[10px] font-mono font-bold text-theme-main transition cursor-pointer" title="Editar ${sIdx}ª sesión (ejercicios, músculos, RPE y PRs)">
+                            <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                            ${exCount > 0 ? `<span>${exCount}</span>` : ''}
+                          </button>
+                          <button type="button" onclick="app.deleteWorkoutSession(${dIdx}, 'gym', ${sIdx})" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-200 dark:border-slate-700 hover:border-theme-negative hover:text-theme-negative text-stone-400 text-[11px] font-bold flex items-center justify-center transition cursor-pointer" title="Eliminar ${sIdx}ª sesión">×</button>
+                        </div>
                       </div>
                     `;
                   }
-                  return extraHtml;
-                })()}
+                  return day.gym.sessions >= 3 ? `<div class="today-sessions-scroll max-h-[118px] overflow-y-auto pr-0.5 space-y-1">${rowsHtml}</div>` : rowsHtml;
+                })() : '<div class="text-[10.5px] text-stone-400 italic py-0.5 compact-hide">Sin entrenamiento registrado hoy</div>'}
               </div>
 
               <!-- Footer Estándar / Rico -->
               <div class="today-card-footer mt-auto pt-2 flex items-center justify-end gap-1.5 border-t border-stone-200/50 dark:border-slate-800/50">
-                <button onclick="app.cycleGymSessionCount(${dIdx})" class="px-3 py-1.5 rounded-lg ${day.gym.sessions > 0 ? 'bg-theme-main text-white font-bold border border-theme shadow-sm' : 'subpanel-bg border text-stone-600 dark:text-slate-400 font-semibold'} text-xs active:translate-y-0.5 transition">
+                <button onclick="app.cycleGymSessionCount(${dIdx})" class="px-3 py-1.5 rounded-lg ${day.gym.sessions > 0 ? 'bg-theme-main text-white font-bold border border-theme shadow-sm' : 'subpanel-bg border text-stone-600 dark:text-slate-400 font-semibold'} text-xs active:translate-y-0.5 transition cursor-pointer">
                   ${day.gym.sessions === 0 ? '+ Registrar' : (day.gym.sessions === 1 ? '1 Sesión' : `${day.gym.sessions} Sesiones`)}
                 </button>
                 ${day.gym.sessions >= 2 ? `
-                  <button onclick="app.addExtraGymSession(${dIdx})" class="px-2 py-1.5 rounded-lg subpanel-bg border border-theme-accent text-theme-accent font-bold text-xs hover:bg-theme-accent-soft active:translate-y-0.5 transition" title="Añadir otra sesión">+</button>
+                  <button onclick="app.addExtraGymSession(${dIdx})" class="px-2 py-1.5 rounded-lg subpanel-bg border border-theme text-theme-main font-bold text-xs hover:bg-theme-soft active:translate-y-0.5 transition cursor-pointer" title="Añadir otra sesión">+</button>
                 ` : ''}
               </div>
             </div>
@@ -696,9 +836,9 @@
 
           runCardHtml = `
             <!-- Running -->
-            <div class="today-habit-card p-3 rounded-xl subpanel-bg border space-y-2 flex flex-col justify-between h-full shadow-2xs">
+            <div class="today-habit-card p-3 rounded-xl subpanel-bg border space-y-2 flex flex-col justify-start h-full shadow-2xs">
               <!-- Tier 3: Micro-Botón (Pastilla Horizontal) -->
-              <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="app.cycleRunSessionCount(${dIdx})">
+              <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="app.openDeepWorkoutModal('run', ${dIdx}, 1)" title="Clic para editar km, duración, ritmo, BPM y RPE">
                 <div class="flex items-center gap-2 min-w-0">
                   <div class="vector-seal bg-theme-main text-white w-6 h-6 shadow-xs shrink-0 flex items-center justify-center">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path></svg>
@@ -706,9 +846,12 @@
                   <span class="font-bold text-xs truncate">Running</span>
                   <span class="text-[10px] font-mono font-bold text-theme-main truncate">${day.run.km ? day.run.km + ' km' : (day.run.sessions > 0 ? 'Activo' : '0 km')}</span>
                 </div>
-                <button type="button" onclick="event.stopPropagation(); app.cycleRunSessionCount(${dIdx})" class="px-2.5 py-1 rounded-lg ${day.run.sessions > 0 ? 'bg-theme-main text-white font-bold' : 'subpanel-bg border text-stone-500'} text-xs shrink-0 transition active:scale-95">
-                  ${day.run.sessions === 0 ? '+ Registrar' : (day.run.sessions === 1 ? '1 Sesión' : `${day.run.sessions} Ses.`)}
-                </button>
+                <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+                  <button type="button" onclick="event.stopPropagation(); app.cycleRunSessionCount(${dIdx})" class="px-2.5 py-1 rounded-lg ${day.run.sessions > 0 ? 'bg-theme-main text-white font-bold' : 'subpanel-bg border text-stone-500'} text-xs shrink-0 transition active:scale-95 cursor-pointer">
+                    ${day.run.sessions === 0 ? '+ Registrar' : (day.run.sessions === 1 ? '1 Sesión' : `${day.run.sessions} Ses.`)}
+                  </button>
+                  ${day.run.sessions >= 2 ? `<button type="button" onclick="event.stopPropagation(); app.addExtraRunSession(${dIdx})" class="px-1.5 py-1 rounded-lg subpanel-bg border border-theme text-theme-main font-bold text-xs hover:bg-theme-soft transition cursor-pointer" title="Añadir otra sesión">+</button>` : ''}
+                </div>
               </div>
 
               <!-- Header Estándar / Rico -->
@@ -734,51 +877,51 @@
                 </span>
               </div>
 
-              <!-- Tier 2: Controles Estándar -->
-              <div class="today-tier-2-body space-y-1.5 flex-1 flex flex-col justify-center">
-                ${day.run.sessions >= 1 ? `
-                  <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-stone-200 dark:border-slate-700/40">
-                    <input type="number" step="0.5" placeholder="Km 1" value="${day.run.s1?.km !== undefined ? day.run.s1.km : (day.run.km || '')}" oninput="app.setRunSessionKm(${dIdx}, 1, this.value)" onchange="app.setRunSessionKm(${dIdx}, 1, this.value)" class="w-16 input-bg border rounded-lg px-2 py-1 text-center font-mono font-bold text-theme-main text-xs" title="Km 1ª sesión" autocomplete="off" />
-                    <select onchange="app.setRunType(${dIdx}, 1, this.value)" class="input-bg border rounded-lg px-2 py-1 text-xs outline-none">
-                      ${RUN_TYPES.map(t => `<option value="${t}" ${(day.run.s1?.type || '') === t ? 'selected' : ''}>${t}</option>`).join('')}
-                    </select>
-                    ${(day.run.s1?.type === 'Personalizado...' || day.run.s1?.type === 'Otro...') ? `
-                      <button onclick="app.openCustomRunModal(${dIdx}, 1)" class="px-2 py-0.5 rounded bg-theme-soft text-theme-main border border-theme text-[10px] font-semibold" title="Configurar">${day.run.s1.custom || 'Configurar'}</button>
-                    ` : ''}
-                  </div>
-                ` : '<div class="text-[10.5px] text-stone-400 italic py-0.5 compact-hide">Sin carrera registrada hoy</div>'}
-                ${(() => {
-                  if (day.run.sessions < 2) return '';
-                  let extraRun = '';
-                  let totalDayKm = Number(day.run.s1?.km) || 0;
-                  for (let sIdx = 2; sIdx <= day.run.sessions; sIdx++) {
+              <!-- Tier 2: Controles Estándar (Arquitectura uniforme 1ª..Nª) -->
+              <div class="today-tier-2-body space-y-1 flex-1 flex flex-col justify-start min-w-0">
+                ${day.run.sessions >= 1 ? (() => {
+                  let rowsHtml = '';
+                  let totalDayKm = 0;
+                  for (let sIdx = 1; sIdx <= day.run.sessions; sIdx++) {
                     const sObj = day.run[`s${sIdx}`] || {};
-                    totalDayKm += Number(sObj.km) || 0;
-                    extraRun += `
-                      <div class="flex flex-wrap items-center gap-1.5 pt-1">
-                        <span class="text-[10px] font-bold text-theme-accent">${sIdx}ª:</span>
-                        <input type="number" step="0.5" placeholder="Km ${sIdx}" value="${sObj.km !== undefined ? sObj.km : ''}" oninput="app.setRunSessionKm(${dIdx}, ${sIdx}, this.value)" onchange="app.setRunSessionKm(${dIdx}, ${sIdx}, this.value)" class="w-16 input-bg border rounded-lg px-2 py-1 text-center font-mono font-bold text-theme-accent text-xs" title="Km ${sIdx}ª sesión" autocomplete="off" />
-                        <select onchange="app.setRunType(${dIdx}, ${sIdx}, this.value)" class="input-bg border rounded-lg px-2 py-1 text-xs text-theme-accent outline-none">
-                          ${RUN_TYPES.map(t => `<option value="${t}" ${(sObj.type || '') === t ? 'selected' : ''}>${sIdx}ª: ${t}</option>`).join('')}
+                    const kmVal = sObj.km !== undefined ? sObj.km : (sIdx === 1 ? (day.run.km || '') : '');
+                    totalDayKm += Number(kmVal) || 0;
+                    const dur = Number(sObj.durationMin) || 0;
+                    const kmNum = Number(kmVal) || 0;
+                    const bpm = Number(sObj.avgBpm) || 0;
+                    const tipParts = [`Editar ${sIdx}ª sesión`];
+                    if (kmNum > 0 && dur > 0 && typeof formatRunningPace === 'function') tipParts.push(formatRunningPace(kmNum, dur));
+                    if (bpm > 0) tipParts.push(`${bpm} bpm`);
+                    rowsHtml += `
+                      <div class="grid grid-cols-[20px_42px_minmax(0,1fr)_38px_auto] items-center gap-1 min-w-0 ${sIdx === 1 ? 'pt-1 border-t border-stone-200 dark:border-slate-700/40' : ''}">
+                        <span class="text-[10px] font-mono font-bold text-stone-500 dark:text-slate-400 text-center">${sIdx}ª</span>
+                        <input type="number" step="0.5" placeholder="Km" value="${kmVal}" oninput="app.setRunSessionKm(${dIdx}, ${sIdx}, this.value, false)" onchange="app.setRunSessionKm(${dIdx}, ${sIdx}, this.value, true)" class="w-full min-w-0 input-bg border rounded-lg px-1 py-1 text-center font-mono font-bold text-theme-main text-[11px] outline-none" title="Km ${sIdx}ª sesión" autocomplete="off" />
+                        <select onchange="app.setRunType(${dIdx}, ${sIdx}, this.value)" class="w-full min-w-0 input-bg border rounded-lg px-1 py-1 text-[11px] outline-none truncate">
+                          ${RUN_TYPES.map(t => `<option value="${t}" ${(sObj.type || '') === t ? 'selected' : ''}>${t}</option>`).join('')}
                         </select>
-                        ${(sObj.type === 'Personalizado...' || sObj.type === 'Otro...') ? `
-                          <button onclick="app.openCustomRunModal(${dIdx}, ${sIdx})" class="px-2 py-0.5 rounded bg-theme-accent-soft text-theme-accent border border-theme-accent text-[10px] font-semibold" title="Configurar">${sObj.custom || 'Configurar'}</button>
-                        ` : ''}
+                        <input type="number" min="1" max="10" step="1" placeholder="RPE" value="${sObj.rpe ?? ''}" oninput="app.setWorkoutInlineRpe('run', ${dIdx}, ${sIdx}, this.value, false)" onchange="app.setWorkoutInlineRpe('run', ${dIdx}, ${sIdx}, this.value, true)" class="w-full min-w-0 input-bg border rounded-lg px-1 py-1 text-center font-mono font-bold text-[11px] outline-none" title="RPE ${sIdx}ª sesión (1–10)" autocomplete="off" />
+                        <div class="flex items-center gap-0.5 shrink-0">
+                          <button type="button" onclick="app.openDeepWorkoutModal('run', ${dIdx}, ${sIdx})" class="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-[10px] font-mono font-bold text-theme-main transition cursor-pointer" title="${tipParts.join(' · ')}">
+                            <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                          </button>
+                          <button type="button" onclick="app.deleteWorkoutSession(${dIdx}, 'run', ${sIdx})" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-200 dark:border-slate-700 hover:border-theme-negative hover:text-theme-negative text-stone-400 text-[11px] font-bold flex items-center justify-center transition cursor-pointer" title="Eliminar ${sIdx}ª sesión">×</button>
+                        </div>
                       </div>
                     `;
                   }
-                  extraRun += `<div class="text-[10px] font-mono font-bold text-theme-main pt-0.5">Total hoy: ${totalDayKm.toFixed(1)} km</div>`;
-                  return extraRun;
-                })()}
+                  const listBlock = day.run.sessions >= 3 ? `<div class="today-sessions-scroll max-h-[118px] overflow-y-auto pr-0.5 space-y-1">${rowsHtml}</div>` : rowsHtml;
+                  const totalLine = day.run.sessions >= 2 ? `<div class="text-[10px] font-mono font-bold text-theme-main pt-0.5 text-right">Total: ${totalDayKm.toFixed(1)} km</div>` : '';
+                  return listBlock + totalLine;
+                })() : '<div class="text-[10.5px] text-stone-400 italic py-0.5 compact-hide">Sin carrera registrada hoy</div>'}
               </div>
 
               <!-- Footer Estándar / Rico -->
               <div class="today-card-footer mt-auto pt-2 flex items-center justify-end gap-1.5 border-t border-stone-200/50 dark:border-slate-800/50">
-                <button onclick="app.cycleRunSessionCount(${dIdx})" class="px-3 py-1.5 rounded-lg ${day.run.sessions > 0 ? 'bg-theme-main text-white font-bold border border-theme shadow-sm' : 'subpanel-bg border text-stone-600 dark:text-slate-400 font-semibold'} text-xs active:translate-y-0.5 transition">
+                <button onclick="app.cycleRunSessionCount(${dIdx})" class="px-3 py-1.5 rounded-lg ${day.run.sessions > 0 ? 'bg-theme-main text-white font-bold border border-theme shadow-sm' : 'subpanel-bg border text-stone-600 dark:text-slate-400 font-semibold'} text-xs active:translate-y-0.5 transition cursor-pointer">
                   ${day.run.sessions === 0 ? '+ Registrar' : (day.run.sessions === 1 ? '1 Sesión' : `${day.run.sessions} Sesiones`)}
                 </button>
                 ${day.run.sessions >= 2 ? `
-                  <button onclick="app.addExtraRunSession(${dIdx})" class="px-2 py-1.5 rounded-lg subpanel-bg border border-theme-accent text-theme-accent font-bold text-xs hover:bg-theme-accent-soft active:translate-y-0.5 transition" title="Añadir otra sesión">+</button>
+                  <button onclick="app.addExtraRunSession(${dIdx})" class="px-2 py-1.5 rounded-lg subpanel-bg border border-theme text-theme-main font-bold text-xs hover:bg-theme-soft active:translate-y-0.5 transition cursor-pointer" title="Añadir otra sesión">+</button>
                 ` : ''}
               </div>
             </div>
@@ -799,7 +942,7 @@
             <!-- Nutrición y Calorías -->
             <div class="today-habit-card p-2.5 rounded-xl subpanel-bg border space-y-1.5 flex flex-col justify-between h-full shadow-2xs">
               <!-- Tier 3: Micro-Botón (Pastilla Horizontal) -->
-              <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="app.cycleNutrition(${dIdx})">
+              <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="app.openCompactQuickEditor('nutri', ${dIdx}, null, this)" title="Clic para editar calorías y proteína">
                 <div class="flex items-center gap-2 min-w-0">
                   <div class="vector-seal bg-theme-main text-white w-6 h-6 shadow-xs shrink-0 flex items-center justify-center">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 17 4.5s-.5 1.5-1.6 7.2A7 7 0 0 1 11 20z"></path></svg>
@@ -841,7 +984,7 @@
                   </div>
                 </div>
                 <div class="nutri-actions-row flex flex-wrap items-center justify-between gap-1 min-w-0">
-                  <div class="nutri-quick-btns flex items-center gap-1 shrink-0">
+                  <div class="nutri-quick-btns flex flex-wrap items-center gap-1 min-w-0 max-w-full">
                     <button type="button" onclick="app.adjustDayKcal(${dIdx}, 250)" class="px-1.5 py-0.5 rounded-md panel-bg border border-theme/30 hover:border-theme-main text-[9.5px] font-mono font-bold text-theme-main cursor-pointer">+250</button>
                     <button type="button" onclick="app.adjustDayKcal(${dIdx}, 500)" class="px-1.5 py-0.5 rounded-md panel-bg border border-theme/30 hover:border-theme-main text-[9.5px] font-mono font-bold text-theme-main cursor-pointer">+500</button>
                     <button type="button" onclick="app.adjustDayKcal(${dIdx}, -100)" class="px-1.5 py-0.5 rounded-md panel-bg border hover:border-theme-accent text-[9.5px] font-mono font-bold text-stone-500 hover:text-theme-accent cursor-pointer">-100</button>
@@ -869,7 +1012,7 @@
             <!-- Asistencia Clases Hoy -->
             <div class="today-habit-card academic-card p-3 rounded-xl subpanel-bg border space-y-2 flex flex-col justify-between h-full shadow-2xs">
               <!-- Tier 3: Micro-Botón (Pastilla Horizontal) -->
-              <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="app.switchTab(2)">
+              <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="event.stopPropagation(); app.openCompactQuickEditor('academic', ${dIdx}, null, this)" title="Clic para registrar asistencia de hoy">
                 <div class="flex items-center gap-2 min-w-0">
                   <div class="vector-seal bg-theme-main text-white w-6 h-6 shadow-xs shrink-0 flex items-center justify-center">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11"></path></svg>
@@ -946,17 +1089,18 @@
             <!-- Horas de Estudio de Hoy -->
             <div class="today-habit-card p-3 rounded-xl subpanel-bg border space-y-2 flex flex-col justify-between h-full shadow-2xs">
               <!-- Tier 3: Micro-Botón (Pastilla Horizontal) -->
-              <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer">
-                <div class="flex items-center gap-2 min-w-0" onclick="app.addStudyToDay(${dIdx}, 0.5)">
+              <div data-compact-study-pill="1" class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="event.stopPropagation(); app.openCompactQuickEditor('study', ${dIdx}, null, this)" title="Clic para editar horas de estudio">
+                <div class="flex items-center gap-2 min-w-0">
                   <div class="vector-seal bg-theme-main text-white w-6 h-6 shadow-xs shrink-0 flex items-center justify-center">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg>
                   </div>
                   <span class="font-bold text-xs truncate">Estudio</span>
                   <span class="text-[10px] font-mono font-bold text-theme-main truncate">${formatHoursToHMin(studyDone)}</span>
                 </div>
-                <div class="flex items-center gap-1 shrink-0">
-                  <button type="button" onclick="app.addStudyToDay(${dIdx}, 0.5)" class="px-2 py-0.5 rounded subpanel-bg border text-[10px] font-bold hover:border-theme">+30m</button>
-                  <button type="button" onclick="app.toggleZen(true)" class="px-2 py-0.5 rounded bg-theme-accent text-white text-[10px] font-bold">▶</button>
+                <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+                  <button type="button" onclick="event.stopPropagation(); app.addStudyToDay(${dIdx}, -0.5)" class="px-1.5 py-0.5 rounded subpanel-bg border text-[10px] font-bold hover:border-theme cursor-pointer" title="Restar 30m">-30m</button>
+                  <button type="button" onclick="event.stopPropagation(); app.addStudyToDay(${dIdx}, 0.5)" class="px-1.5 py-0.5 rounded subpanel-bg border text-[10px] font-bold hover:border-theme cursor-pointer" title="Sumar 30m">+30m</button>
+                  <button type="button" onclick="event.stopPropagation(); app.toggleZen(true)" class="px-2 py-0.5 rounded bg-theme-accent text-white text-[10px] font-bold cursor-pointer" title="Iniciar Pomodoro">▶</button>
                 </div>
               </div>
 
@@ -971,10 +1115,10 @@
                     <span class="text-[10px] text-stone-500 dark:text-slate-400 block truncate">Plan: ${formatHoursToHMin(studyPlan)} · Semanal: ${formatHoursToHMin(totalWeeklyStudy)}</span>
                   </div>
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+                <button type="button" onclick="app.openCompactQuickEditor('study', ${dIdx}, null, this)" class="flex items-center gap-1 shrink-0 whitespace-nowrap px-1.5 py-0.5 rounded-lg hover:bg-theme-soft transition cursor-pointer" title="Editar horas exactas de estudio">
                   <span class="text-xs font-extrabold font-mono text-theme-main whitespace-nowrap">${formatHoursToHMin(studyDone)}</span>
                   <span class="text-[9.5px] font-mono font-bold text-stone-400 whitespace-nowrap">(${studyPct}%)</span>
-                </div>
+                </button>
               </div>
 
               <!-- Tier 2: Controles Estándar -->
@@ -996,17 +1140,18 @@
               </div>
 
               <!-- Footer Estándar / Rico -->
-              <div class="today-card-footer mt-auto pt-2 flex items-center justify-between gap-1.5 text-xs border-t border-stone-200/50 dark:border-slate-800/50">
-                <button onclick="app.addStudyToDay(${dIdx}, 0.5)" class="flex-1 py-1 rounded-lg subpanel-bg border hover:border-theme font-semibold text-[11px] active:translate-y-0.5 transition">+30m</button>
-                <button onclick="app.addStudyToDay(${dIdx}, 1.0)" class="flex-1 py-1 rounded-lg subpanel-bg border hover:border-theme font-semibold text-[11px] active:translate-y-0.5 transition">+1h</button>
-                <button onclick="app.toggleZen(true)" class="flex-1 py-1 rounded-lg bg-theme-accent hover:bg-theme-accent text-white font-bold text-[11px] flex items-center justify-center gap-1 border border-theme-accent shadow-xs active:translate-y-0.5 transition"><span>▶</span> Pomo</button>
+              <div class="today-card-footer mt-auto pt-2 flex items-center justify-between gap-1 text-xs border-t border-stone-200/50 dark:border-slate-800/50">
+                <button type="button" onclick="app.addStudyToDay(${dIdx}, -0.5)" class="flex-1 py-1 rounded-lg subpanel-bg border hover:border-theme font-mono font-semibold text-[11px] active:translate-y-0.5 transition cursor-pointer" title="Restar 30m">-30m</button>
+                <button type="button" onclick="app.addStudyToDay(${dIdx}, 0.5)" class="flex-1 py-1 rounded-lg subpanel-bg border hover:border-theme font-mono font-semibold text-[11px] active:translate-y-0.5 transition cursor-pointer" title="Sumar 30m">+30m</button>
+                <button type="button" onclick="app.toggleZen(true)" class="flex-1 py-1 rounded-lg bg-theme-accent hover:bg-theme-accent text-white font-bold text-[11px] flex items-center justify-center gap-1 border border-theme-accent shadow-xs active:translate-y-0.5 transition cursor-pointer"><span>▶</span> Pomo</button>
               </div>
             </div>
           `;
         }
 
-        // Generar tarjetas para hábitos personalizados activos (separando métricos y recordatorios)
-        const metricCustomCards = [];
+        // Generar tarjetas para hábitos personalizados activos (ordenados: numéricos -> checks -> recordatorios)
+        const numericCustomCards = [];
+        const checkCustomCards = [];
         const reminderCustomCards = [];
 
         activeHabits.forEach(h => {
@@ -1033,7 +1178,7 @@
             bodyHtml = `
               <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 min-w-0">
                 <div class="flex items-center gap-1.5 flex-1 min-w-0">
-                  <input type="number" step="0.1" placeholder="0" value="${curVal !== null ? curVal : ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" class="w-14 sm:w-16 min-w-0 shrink-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-xs" />
+                  <input type="number" step="0.1" placeholder="0" value="${curVal !== null ? curVal : ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, false)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, true)" class="w-14 sm:w-16 min-w-0 shrink-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-xs" />
                   <span class="text-[10px] font-semibold text-stone-500 truncate">${h.unit || 'h'} (máx ${maxDaily})</span>
                 </div>
                 <button type="button" onclick="app.setHabitDayValue(${dIdx}, '${h.id}', ${curVal === null ? 0 : 'null'})" class="px-2 py-0.5 rounded-lg border text-[10px] font-bold truncate max-w-full shrink-0 cursor-pointer active:scale-95 transition ${badgeClass}" title="Clic para alternar registro">${badgeLabel}</button>
@@ -1044,7 +1189,7 @@
             bodyHtml = `
               <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 min-w-0">
                 <div class="flex items-center gap-1.5 flex-1 min-w-0">
-                  <input type="number" step="0.5" placeholder="0" value="${curVal || ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" class="w-14 sm:w-16 min-w-0 shrink-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-xs text-theme-main" />
+                  <input type="number" step="0.5" placeholder="0" value="${curVal || ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, false)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, true)" class="w-14 sm:w-16 min-w-0 shrink-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-xs text-theme-main" />
                   <span class="text-[10px] font-semibold text-stone-500 truncate">${h.unit || ''} hoy</span>
                 </div>
                 <div class="flex gap-1 shrink-0">
@@ -1072,13 +1217,16 @@
                 : (isChecked ? 'bg-theme-main text-white border-theme-main shadow-xs' : (isLate ? 'border-theme-warning bg-theme-warning-soft text-theme-warning ring-2 ring-theme-warning dark:text-theme-warning' : 'bg-white/90 dark:bg-slate-800 border-stone-300 dark:border-slate-600 text-stone-700 dark:text-stone-200 hover:border-theme-main shadow-2xs'));
 
               bodyHtml = `
-                <div class="pt-1 flex items-center justify-between gap-2">
+                <div class="pt-0.5 flex items-center justify-between gap-2">
                   <div class="flex items-center gap-1.5 text-[10px] font-mono ${isLate ? 'text-theme-warning font-bold' : (isRem ? 'text-theme-accent font-semibold' : 'text-stone-400')}">
-                    ${slotHour ? `<span class="flex items-center gap-1">${isLate ? '<svg class="w-2.5 h-2.5 text-theme-warning shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> Atrasado (' + slotHour + ')' : '<svg class="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> ' + slotHour}</span>` : '<span>Estado:</span>'}
+                    ${slotHour ? `<span class="flex items-center gap-1">${isLate ? '<svg class="w-2.5 h-2.5 text-theme-warning shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg> ' + slotHour : '<svg class="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> ' + slotHour}</span>` : ''}
                   </div>
-                  <button onclick="app.toggleCustomHabitCheck('${h.id}', ${dIdx}, 0)" class="px-3 py-1.5 rounded-lg border-2 text-xs font-bold transition flex items-center gap-2 cursor-pointer ${chkBtnClass}">
-                    ${isChecked ? '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> <span>Cumplido</span>' : (isLate ? '<span class="text-[11px] font-black leading-none">!</span> <span>Pendiente</span>' : '<span class="w-3.5 h-3.5 rounded-xs border-2 border-stone-400 dark:border-slate-500 inline-block shrink-0"></span> <span>Pendiente</span>')}
-                  </button>
+                  <div class="flex items-center gap-1.5 ml-auto">
+                    ${(!isRem && !isChecked) ? `<button type="button" onclick="app.startZenFocusForHabit('${h.id}')" class="px-1.5 py-1 rounded-lg subpanel-bg border border-theme/30 hover:border-theme-main text-theme-main text-[11px] font-bold transition flex items-center justify-center cursor-pointer" title="Lanzar Zen Focus para este hábito"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg></button>` : ''}
+                    <button onclick="app.toggleCustomHabitCheck('${h.id}', ${dIdx}, 0)" class="px-2.5 py-1 rounded-lg border text-[11px] font-bold transition flex items-center gap-1.5 cursor-pointer ${chkBtnClass}">
+                      ${isChecked ? '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> <span>Cumplido</span>' : (isLate ? '<span class="text-[11px] font-black leading-none">!</span> <span>Pendiente</span>' : '<span class="w-3 h-3 rounded-xs border-2 border-stone-400 dark:border-slate-500 inline-block shrink-0"></span> <span>Pendiente</span>')}
+                    </button>
+                  </div>
                 </div>
               `;
             } else {
@@ -1117,7 +1265,7 @@
             bodyHtml = `
               <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 min-w-0">
                 <div class="flex items-center gap-1.5 flex-1 min-w-0">
-                  <input type="number" step="0.5" placeholder="0" value="${curVal !== null ? curVal : ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" class="w-14 sm:w-16 min-w-0 shrink-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-xs" />
+                  <input type="number" step="0.5" placeholder="0" value="${curVal !== null ? curVal : ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, false)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, true)" class="w-14 sm:w-16 min-w-0 shrink-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-xs" />
                   <span class="text-[10px] font-semibold text-stone-500 truncate">Diana: ${c} ± ${margin} ${h.unit || ''}</span>
                 </div>
                 <button type="button" onclick="app.setHabitDayValue(${dIdx}, '${h.id}', ${curVal === null ? c : 'null'})" class="px-2 py-0.5 rounded-lg border text-[10px] font-bold truncate max-w-full shrink-0 cursor-pointer active:scale-95 transition ${badgeClass}" title="Clic para registrar o alternar diana">${badgeLabel}</button>
@@ -1130,18 +1278,18 @@
           const curVal = dayVal !== null && dayVal !== undefined ? Number(dayVal) : null;
 
           const cardClass = isReminder
-            ? 'today-habit-card p-3 rounded-xl bg-theme-accent-soft border-2 border-theme-accent/60 space-y-2 flex flex-col justify-between h-full shadow-xs'
-            : 'today-habit-card p-3 rounded-xl subpanel-bg border border-theme space-y-2 flex flex-col justify-between h-full shadow-2xs';
+            ? 'today-habit-card today-habit-simple p-2.5 rounded-xl bg-theme-accent-soft border-2 border-theme-accent/60 space-y-1.5 flex flex-col justify-between h-full shadow-xs'
+            : 'today-habit-card today-habit-simple p-2.5 rounded-xl subpanel-bg border border-theme space-y-1.5 flex flex-col justify-between h-full shadow-2xs';
 
           const iconSealClass = isReminder
-            ? 'w-6 h-6 rounded-lg bg-theme-accent text-white flex items-center justify-center shrink-0 shadow-xs'
-            : 'w-6 h-6 rounded-lg subpanel-bg border border-theme text-theme-main flex items-center justify-center shrink-0 shadow-2xs';
+            ? 'w-5 h-5 rounded-md bg-theme-accent text-white flex items-center justify-center shrink-0 shadow-xs'
+            : 'w-5 h-5 rounded-md subpanel-bg border border-theme text-theme-main flex items-center justify-center shrink-0 shadow-2xs';
 
           const iconColor = isReminder ? 'text-white' : 'text-theme-main';
 
           const badgeHtml = isReminder
             ? '<span class="px-1.5 py-0.5 rounded text-[8px] font-bold bg-theme-accent text-white font-mono shrink-0 uppercase tracking-wider">Recordatorio</span>'
-            : '<span class="text-[8.5px] font-mono text-stone-400 font-bold uppercase shrink-0">Hábito</span>';
+            : `<span class="text-[10px] font-mono font-bold text-theme-main shrink-0">${Math.round(m.customHabitsPct?.[h.id] || 0)}%</span>`;
 
           const footerStatus = isReminder
             ? '<span class="font-mono font-bold text-theme-accent">Rutina</span>'
@@ -1166,7 +1314,7 @@
             `;
           } else {
             tier3PillHtml = `
-              <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer">
+              <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="app.openCompactQuickEditor('habit', ${dIdx}, '${h.id}', this)" title="Clic para registrar valor exacto">
                 <div class="flex items-center gap-2 min-w-0">
                   <span class="${iconSealClass}">
                     ${renderItemIcon(h.iconId || h.icon || h.emoji || 'star', `w-3.5 h-3.5 ${iconColor}`)}
@@ -1174,8 +1322,8 @@
                   <span class="font-bold text-xs truncate text-stone-900 dark:text-white">${escapeHtml(h.name)}</span>
                   <span class="text-[10px] font-mono font-bold text-theme-main truncate">${curVal !== null ? curVal + (h.unit || '') : '0' + (h.unit || '')}</span>
                 </div>
-                <button type="button" onclick="app.setHabitDayValue(${dIdx}, '${h.id}', ${curVal === null ? (h.type === 'max_limit' ? 0 : 1) : 'null'})" class="px-2 py-0.5 rounded border text-[10px] font-bold ${curVal !== null ? 'bg-theme-soft text-theme-main border-theme' : 'subpanel-bg text-stone-500'} shrink-0">
-                  ${curVal !== null ? 'OK' : '+ Reg.'}
+                <button type="button" onclick="event.stopPropagation(); app.openCompactQuickEditor('habit', ${dIdx}, '${h.id}', this)" class="px-2 py-0.5 rounded border text-[10px] font-bold ${curVal !== null ? 'bg-theme-soft text-theme-main border-theme' : 'subpanel-bg text-stone-500'} shrink-0 cursor-pointer">
+                  ${curVal !== null ? 'Editar' : '+ Reg.'}
                 </button>
               </div>
             `;
@@ -1219,29 +1367,125 @@
 
           if (isReminder) {
             reminderCustomCards.push(cardHtml);
+          } else if (h.type === 'max_limit' || h.type === 'min_accum' || h.type === 'target_range') {
+            numericCustomCards.push(cardHtml);
           } else {
-            metricCustomCards.push(cardHtml);
+            checkCustomCards.push(cardHtml);
           }
         });
 
         const todayContainerEl = document.getElementById('todayFocusContainer');
 
-        // Agrupar tarjetas en cuadrícula Bento Box adaptativa
-        const todayMetricCards = [];
-        if (gymCardHtml) todayMetricCards.push(gymCardHtml);
-        if (runCardHtml) todayMetricCards.push(runCardHtml);
-        if (academicCardHtml) todayMetricCards.push(academicCardHtml);
-        if (studyCardHtml) todayMetricCards.push(studyCardHtml);
-        if (nutriCardHtml) todayMetricCards.push(nutriCardHtml);
-        metricCustomCards.forEach(c => todayMetricCards.push(c));
+        let biometricsTodayCardHtml = '';
+        if (enabled.biometrics !== false && typeof MetricsEngine !== 'undefined' && MetricsEngine.computeBiometricsSummary) {
+          const dayIsoDate = MetricsEngine.getWeekDayIsoDate ? MetricsEngine.getWeekDayIsoDate(w.weekNum, dIdx, state) : todayIso;
+          const bSum = MetricsEngine.computeBiometricsSummary(state, dayIsoDate);
+          const bLog = bSum.todayLog;
+          const bWater = bLog.waterL !== null ? Number(bLog.waterL) : 0;
+          const bSleepToneCls = bSum.sleepEval.tone === 'positive'
+            ? 'bg-theme-soft border-theme text-theme-main'
+            : ((bSum.sleepEval.tone === 'negative' || bSum.sleepEval.tone === 'warning')
+              ? 'bg-theme-accent-soft border-theme-accent text-theme-accent'
+              : 'subpanel-bg border-stone-300/60 dark:border-slate-700 text-stone-500 dark:text-slate-400');
 
-        // Integrar SIEMPRE los recordatorios directamente en la cuadrícula bento adaptativa
-        // rellenando de inmediato los huecos vacíos y suprimiendo la sección separada y el hairline
-        reminderCustomCards.forEach(c => todayMetricCards.push(c));
+          biometricsTodayCardHtml = `
+            <!-- Pulso Biométrico Integrado en Hoy -->
+            <div class="today-habit-card p-2.5 rounded-xl subpanel-bg border space-y-1.5 flex flex-col justify-between h-full shadow-2xs">
+              <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="app.openCompactQuickEditor('biometrics', ${dIdx}, '${dayIsoDate}', this)" title="Clic para editar peso, sueño, calidad, agua y energía">
+                <div class="flex items-center gap-2 min-w-0">
+                  <div class="vector-seal bg-theme-main text-white w-6 h-6 shadow-xs shrink-0 flex items-center justify-center">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                  </div>
+                  <span class="font-bold text-xs truncate">Biometría</span>
+                  <span class="text-[10px] font-mono font-bold text-theme-main truncate">${bLog.sleepHours !== null ? formatHoursToHMin(bLog.sleepHours) : '—'} · ${bLog.weightKg !== null ? bLog.weightKg + 'kg' : '—'}</span>
+                </div>
+                <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+                  <button type="button" onclick="app.addBiometricsWater(-0.25, '${dayIsoDate}')" class="px-1.5 py-0.5 rounded-md input-bg border text-[10px] font-mono font-bold cursor-pointer" title="Restar 250ml">-250</button>
+                  <button type="button" onclick="app.addBiometricsWater(0.25, '${dayIsoDate}')" class="px-2 py-0.5 rounded-md bg-theme-soft border border-theme text-theme-main text-[10px] font-mono font-bold cursor-pointer" title="Sumar 250ml">+250ml</button>
+                </div>
+              </div>
 
-        const gridCardsHtml = todayMetricCards.map((cHtml) => {
-          return `<div class="h-full flex flex-col">${cHtml}</div>`;
-        }).join('');
+              <div class="today-card-header flex items-center justify-between gap-2 min-w-0">
+                <div class="flex items-center gap-2 min-w-0">
+                  <div class="vector-seal bg-theme-main text-white w-6 h-6 shadow-xs shrink-0">
+                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                  </div>
+                  <div class="min-w-0">
+                    <span class="font-bold block text-xs truncate">Pulso Biométrico</span>
+                    <span class="text-[10px] text-stone-500 dark:text-slate-400 font-mono block truncate">${bSum.avgSleep7d !== null ? '7d: ' + formatHoursToHMin(bSum.avgSleep7d) : 'Sueño 7–9h'}${bSum.weightDeltaKg !== null ? ' · ' + (bSum.weightDeltaKg > 0 ? '+' : '') + bSum.weightDeltaKg + 'kg' : ''}</span>
+                  </div>
+                </div>
+                <span class="px-1.5 py-0.5 rounded-md border text-[9.5px] font-mono font-bold shrink-0 ${bSleepToneCls}">${bLog.sleepHours !== null ? formatHoursToHMin(bLog.sleepHours) : bSum.sleepEval.label}</span>
+              </div>
+
+              <div class="today-tier-2-body space-y-1.5 flex-1 min-w-0">
+                <div class="grid grid-cols-2 gap-1.5">
+                  <div class="relative flex items-center min-w-0" title="Peso corporal (kg)">
+                    <input type="text" inputmode="decimal" placeholder="Peso" value="${bLog.weightKg !== null ? bLog.weightKg : ''}" onchange="app.updateBiometricsField('weightKg', this.value, '${dayIsoDate}')" class="w-full min-w-0 input-bg border rounded-lg px-1.5 py-1 text-[11px] font-mono font-bold outline-none focus:border-theme-main pr-6" autocomplete="off" />
+                    <span class="absolute right-1.5 text-[9px] text-stone-400 font-mono pointer-events-none">kg</span>
+                  </div>
+                  <div class="relative flex items-center min-w-0" title="Horas de sueño (saludable 7–9h)">
+                    <input type="text" inputmode="decimal" placeholder="Sueño" value="${bLog.sleepHours !== null ? bLog.sleepHours : ''}" onchange="app.updateBiometricsField('sleepHours', this.value, '${dayIsoDate}')" class="w-full min-w-0 input-bg border rounded-lg px-1.5 py-1 text-[11px] font-mono font-bold outline-none focus:border-theme-main pr-5" autocomplete="off" />
+                    <span class="absolute right-1.5 text-[9px] text-stone-400 font-mono pointer-events-none">h</span>
+                  </div>
+                </div>
+                <div class="space-y-1 text-[10px]">
+                  <div class="grid grid-cols-[26px_repeat(5,minmax(0,1fr))] items-center gap-0.5" title="Calidad sueño (1–5)">
+                    <span class="text-[9px] text-stone-400 font-mono font-bold">Cal</span>
+                    ${[1,2,3,4,5].map(n => `<button type="button" onclick="app.updateBiometricsField('sleepQuality', ${n}, '${dayIsoDate}')" class="h-5 rounded text-[9px] font-mono font-bold border cursor-pointer transition ${Number(bLog.sleepQuality) === n ? 'bg-theme-main text-white border-theme-main' : 'input-bg text-stone-500 dark:text-slate-400 hover:border-theme'}">${n}</button>`).join('')}
+                  </div>
+                  <div class="grid grid-cols-[26px_repeat(5,minmax(0,1fr))] items-center gap-0.5" title="Energía (1–5)">
+                    <span class="text-[9px] text-stone-400 font-mono font-bold">En</span>
+                    ${[1,2,3,4,5].map(n => `<button type="button" onclick="app.updateBiometricsField('energy', ${n}, '${dayIsoDate}')" class="h-5 rounded text-[9px] font-mono font-bold border cursor-pointer transition ${Number(bLog.energy) === n ? 'bg-theme-main text-white border-theme-main' : 'input-bg text-stone-500 dark:text-slate-400 hover:border-theme'}">${n}</button>`).join('')}
+                  </div>
+                </div>
+              </div>
+
+              <div class="today-card-footer mt-auto pt-1 flex items-center justify-between gap-1.5 border-t border-stone-200/50 dark:border-slate-800/50 text-[10px]">
+                <span class="font-mono text-stone-500 dark:text-slate-400 truncate">Agua: <strong class="text-theme-main">${bWater.toFixed(2)}/${bSum.dailyWaterGoalL}L</strong></span>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" onclick="app.addBiometricsWater(-0.25, '${dayIsoDate}')" class="px-1.5 py-0.5 rounded-md input-bg border text-stone-600 dark:text-slate-300 font-mono font-bold text-[10px] hover:border-theme cursor-pointer" title="Restar 250 ml">-250</button>
+                  <button type="button" onclick="app.addBiometricsWater(0.25, '${dayIsoDate}')" class="px-2 py-0.5 rounded-md bg-theme-soft border border-theme text-theme-main font-mono font-bold text-[10px] hover:opacity-90 cursor-pointer" title="Sumar 250 ml">+250ml</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        // 3 BANDAS HOMOGÉNEAS ORDENADAS POR PESO VISUAL (SIMETRÍA EXACTA Y CERO HUÉRFANOS ESTIRADOS)
+        // Banda 1: Módulos Complejos (Alta Densidad) — Nutrición + Pulso Biométrico siempre 50/50
+        const complexBandCards = [];
+        if (nutriCardHtml) complexBandCards.push(nutriCardHtml);
+        if (biometricsTodayCardHtml) complexBandCards.push(biometricsTodayCardHtml);
+        const complexCols = complexBandCards.length > 1 ? 2 : 1;
+
+        // Banda 2: Módulos Base Operativos — Gym, Running, Clases, Estudio (4->2x2, 3->3x1, 2->2x1, 1->1x1)
+        const baseBandCards = [];
+        if (gymCardHtml) baseBandCards.push(gymCardHtml);
+        if (runCardHtml) baseBandCards.push(runCardHtml);
+        if (academicCardHtml) baseBandCards.push(academicCardHtml);
+        if (studyCardHtml) baseBandCards.push(studyCardHtml);
+        const baseCols = baseBandCards.length === 4 ? 2 : (baseBandCards.length === 3 ? 3 : (baseBandCards.length === 2 ? 2 : 1));
+
+        // Banda 3: Hábitos Personalizados y Recordatorios (numéricos -> checks -> recordatorios)
+        // Anti-huérfanos: 3 cols si n>=3 y n%3!==1; 2 cols en otro caso (nunca 100% ancho > Nutrición)
+        const habitsBandCards = [...numericCustomCards, ...checkCustomCards, ...reminderCustomCards];
+        const habitsN = habitsBandCards.length;
+        const habitsCols = (habitsN >= 3 && habitsN % 3 !== 1) ? 3 : 2;
+
+        const wrapBandCards = (arr) => arr.map(cHtml => `<div class="flex flex-col min-w-0 h-full">${cHtml}</div>`).join('');
+
+        const complexBandHtml = complexBandCards.length > 0
+          ? `<div class="today-band-grid today-band-complex" data-band-cols="${complexCols}" data-card-count="${complexBandCards.length}">${wrapBandCards(complexBandCards)}</div>`
+          : '';
+        const baseBandHtml = baseBandCards.length > 0
+          ? `<div class="today-band-grid today-band-base" data-band-cols="${baseCols}" data-card-count="${baseBandCards.length}">${wrapBandCards(baseBandCards)}</div>`
+          : '';
+        const habitsBandHtml = habitsBandCards.length > 0
+          ? `<div class="today-band-grid today-band-habits" data-band-cols="${habitsCols}" data-card-count="${habitsBandCards.length}">${wrapBandCards(habitsBandCards)}</div>`
+          : '';
+
+        const hasAnyTodayCard = (complexBandCards.length + baseBandCards.length + habitsBandCards.length) > 0;
 
         const progressSlot = document.getElementById('todayProgressBarSlot');
         if (progressSlot) {
@@ -1252,10 +1496,8 @@
           ${urgentHtml}
           ${!progressSlot ? prominentProgressBarHtml : ''}
 
-          <!-- CUADRÍCULA UNIFORME DE HÁBITOS Y RECORDATORIOS DE HOY (ADAPTATIVA SEGÚN ANCHO) -->
-          <div class="adaptive-internal-grid" data-card-count="${todayMetricCards.length}">
-            ${gridCardsHtml || `<div class="${emptySpanClass} p-4 rounded-xl subpanel-bg border text-center text-xs text-stone-400 italic">Sin módulos ni hábitos activos para hoy</div>`}
-          </div>
+          <!-- 3 BANDAS HOMOGÉNEAS DE HOY (COMPLEJOS · BASE OPERATIVOS · HÁBITOS Y RECORDATORIOS) -->
+          ${hasAnyTodayCard ? `<div class="today-bands-stack flex flex-col gap-2">${complexBandHtml}${baseBandHtml}${habitsBandHtml}</div>` : `<div class="${emptySpanClass} p-4 rounded-xl subpanel-bg border text-center text-xs text-stone-400 italic">Sin módulos ni hábitos activos para hoy</div>`}
         `;
 
         // Calibrar densidad útil de forma síncrona inmediatamente tras renderizar
@@ -1289,7 +1531,7 @@
         const theHeader = document.getElementById(headerId);
         if (theHeader) {
           theHeader.innerHTML = `
-            <th class="py-1 px-1 text-left w-[15%] min-w-[76px] text-stone-500 dark:text-slate-400 text-[9px] uppercase font-bold tracking-wider sticky left-0 top-0 z-30 panel-bg">Hábito</th>
+            <th class="py-1 px-1 text-left w-[17%] min-w-[88px] text-stone-500 dark:text-slate-400 text-[9px] uppercase font-bold tracking-wider sticky left-0 top-0 z-30 panel-bg">Hábito</th>
             ${DAYS.map((d, i) => {
               const isToday = i === todayDayIndex;
               const isPast = i < todayDayIndex;
@@ -1302,7 +1544,7 @@
                 </th>
               `;
             }).join('')}
-            <th class="py-1 px-1 text-center w-[11%] min-w-[48px] text-stone-500 dark:text-slate-400 text-[9px] uppercase font-bold tracking-wider sticky top-0 z-20 panel-bg">Progreso</th>
+            <th class="py-1 px-0.5 text-center w-[13%] min-w-[58px] text-stone-500 dark:text-slate-400 text-[8.5px] uppercase font-bold tracking-normal sticky top-0 z-20 panel-bg">Progreso</th>
           `;
         }
 
@@ -1310,53 +1552,75 @@
         if (!tbody) return;
         tbody.innerHTML = '';
 
+        // OLA 2B: Sistema universal de celdas adaptativas por densidad y espacio real
+        const _todayHostEl = document.getElementById('todayFocusContainer');
+        const _matrixDensity = (_todayHostEl && _todayHostEl.getAttribute('data-matrix-density')) || 'normal';
+        const _matrixWrapW = document.getElementById('weekTableContainer')?.clientWidth || 720;
+        const _isTightMatrix = (_matrixDensity === 'dense' || _matrixDensity === 'ultra' || _matrixWrapW < 640);
+
         // 1. Gym
-        let gymHtml = `<td class="py-2 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px]"><div class="flex items-center gap-1.5"><div class="vector-seal bg-theme-main text-white w-4 h-4 shadow-xs shrink-0"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5v14M18 5v14M2 9v6M22 9v6M6 12h12"/></svg></div><span class="text-[11px] truncate">Gym</span></div><div class="text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate">${w.goals.gymSessions}s</div></td>`;
+        let gymHtml = `<td class="py-1 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px]"><div class="flex items-center gap-1.5"><div class="vector-seal bg-theme-main text-white w-4 h-4 shadow-xs shrink-0"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5v14M18 5v14M2 9v6M22 9v6M6 12h12"/></svg></div><span class="text-[11px] truncate">Gym</span></div><div class="text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate">${w.goals.gymSessions}s</div></td>`;
         w.days.forEach((day, dIdx) => {
           const isToday = dIdx === todayDayIndex;
           const isPast = dIdx < todayDayIndex;
           const colClass = isToday ? 'today-col w-[10%] min-w-[34px]' : (isPast ? 'past-col w-[10%] min-w-[34px]' : 'w-[10%] min-w-[34px]');
           const s = day.gym.sessions;
+          const collapseGymCell = s >= 2 || (s >= 1 && _isTightMatrix);
+          const showMultiGymPills = s >= 2 && s <= 4 && _matrixWrapW >= 460;
 
-          gymHtml += `
-            <td class="py-1.5 px-0.5 ${colClass} align-middle">
-              <div class="space-y-0.5">
-                <div class="flex items-center gap-0.5">
-                  <button onclick="app.cycleGymSessionCount(${dIdx})" class="flex-1 py-0.5 rounded text-[9px] font-bold ${s > 0 ? 'bg-theme-main text-white' : 'subpanel-bg border text-stone-500 dark:text-slate-400'}">
-                    ${s === 0 ? '0' : (s === 1 ? '1ª' : `${s}ª`)}
-                  </button>
-                  ${s >= 2 ? `
-                    <button onclick="app.addExtraGymSession(${dIdx})" class="px-1 py-0.5 rounded text-[9px] font-bold subpanel-bg border border-theme-accent text-theme-accent hover:bg-theme-accent-soft" title="Añadir otra sesión">+</button>
+          if (showMultiGymPills) {
+            const pillsHtml = Array.from({ length: s }, (_, idx) => {
+              const sNum = idx + 1;
+              const sObj = day.gym[`s${sNum}`] || {};
+              const tShort = getShortTypeName(sObj.type || 'Gym');
+              const cls = sNum === 1 ? 'bg-theme-main text-white' : 'bg-theme-soft border border-theme text-theme-main';
+              return `<button type="button" onclick="app.openDeepWorkoutModal('gym', ${dIdx}, ${sNum})" class="w-full py-[2px] px-1 rounded ${cls} font-mono text-[8px] font-bold truncate leading-none hover:opacity-95 transition cursor-pointer" title="${sNum}ª Sesión: ${sObj.type || 'Gimnasio'}">${sNum}ª · ${tShort}</button>`;
+            }).join('');
+            gymHtml += `
+              <td class="py-0.5 px-0.5 ${colClass} align-middle">
+                <div class="flex flex-col gap-[2px]">${pillsHtml}</div>
+              </td>
+            `;
+          } else if (collapseGymCell) {
+            const shortT = getShortTypeName(day.gym.s1?.type || '');
+            const pillTxt = s >= 2 ? `${s}ª · ${shortT}` : `1ª · ${shortT}`;
+            gymHtml += `
+              <td class="py-0.5 px-0.5 ${colClass} align-middle">
+                <button type="button" onclick="app.openDeepWorkoutModal('gym', ${dIdx}, 1)" class="w-full py-0.5 px-1 rounded-lg bg-theme-main text-white font-mono text-[8.5px] font-bold truncate leading-tight shadow-2xs hover:opacity-95 transition cursor-pointer" title="${s} ses. Gimnasio (${day.gym.s1?.type || 'Sesión'}) — Clic para editar">
+                  ${pillTxt}
+                </button>
+              </td>
+            `;
+          } else {
+            gymHtml += `
+              <td class="py-0.5 px-0.5 ${colClass} align-middle">
+                <div class="flex flex-col gap-[2px]">
+                  <div class="flex items-center gap-0.5">
+                    <button type="button" onclick="app.openDeepWorkoutModal('gym', ${dIdx}, 1)" class="flex-1 py-0.5 rounded text-[9px] font-bold leading-tight cursor-pointer ${s > 0 ? 'bg-theme-main text-white' : 'subpanel-bg border text-stone-500 dark:text-slate-400 hover:border-theme'}" title="Añadir o editar sesiones de gimnasio">
+                      ${s === 0 ? '0' : '1ª'}
+                    </button>
+                  </div>
+                  ${s >= 1 ? `
+                    <select onchange="app.handleGymTypeSelection(${dIdx}, 1, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-[8.5px] outline-none truncate" title="${day.gym.s1?.type || ''}">
+                      ${GYM_TYPES.map(t => `<option value="${t}" ${(day.gym.s1?.type || '') === t ? 'selected' : ''}>${getShortTypeName(t)}</option>`).join('')}
+                    </select>
+                    ${(day.gym.s1?.type === 'Personalizado...' || (day.gym.s1?.type && day.gym.s1.type.toLowerCase().startsWith('personalizado')) || (day.gym.s1?.type && day.gym.s1.type.toLowerCase().includes('otro'))) ? `
+                      <button onclick="app.openCustomMuscleModal(${dIdx}, 1, 'gym')" class="w-full py-0.5 px-1 rounded bg-theme-soft text-theme-main border border-theme text-[8px] font-bold truncate block" title="Configurar entreno personalizado">${day.gym.s1.custom || 'Configurar'}</button>
+                    ` : ''}
                   ` : ''}
                 </div>
-                ${s >= 1 ? `
-                  <select onchange="app.handleGymTypeSelection(${dIdx}, 1, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-[8.5px] outline-none truncate" title="${day.gym.s1?.type || ''}">
-                    ${GYM_TYPES.map(t => `<option value="${t}" ${(day.gym.s1?.type || '') === t ? 'selected' : ''}>${getShortTypeName(t)}</option>`).join('')}
-                  </select>
-                  ${(day.gym.s1?.type === 'Personalizado...' || (day.gym.s1?.type && day.gym.s1.type.toLowerCase().startsWith('personalizado')) || (day.gym.s1?.type && day.gym.s1.type.toLowerCase().includes('otro'))) ? `
-                    <button onclick="app.openCustomMuscleModal(${dIdx}, 1, 'gym')" class="w-full py-0.5 px-1 rounded bg-theme-soft text-theme-main border border-theme text-[8px] font-bold truncate block" title="Configurar entreno personalizado">${day.gym.s1.custom || 'Configurar'}</button>
-                  ` : ''}
-                ` : ''}
-                ${s >= 2 ? `
-                  <select onchange="app.handleGymTypeSelection(${dIdx}, 2, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-[8.5px] text-theme-warning dark:text-theme-warning outline-none truncate" title="${day.gym.s2?.type || ''}">
-                    ${GYM_TYPES.map(t => `<option value="${t}" ${(day.gym.s2?.type || '') === t ? 'selected' : ''}>2ª: ${getShortTypeName(t)}</option>`).join('')}
-                  </select>
-                  ${(day.gym.s2?.type === 'Personalizado...' || (day.gym.s2?.type && day.gym.s2.type.toLowerCase().startsWith('personalizado')) || (day.gym.s2?.type && day.gym.s2.type.toLowerCase().includes('otro'))) ? `
-                    <button onclick="app.openCustomMuscleModal(${dIdx}, 2, 'gym')" class="w-full py-0.5 px-1 rounded bg-theme-accent-soft text-theme-accent border border-theme-accent text-[8px] font-bold truncate block" title="Configurar entreno personalizado">${day.gym.s2.custom || 'Configurar'}</button>
-                  ` : ''}
-                ` : ''}
-              </div>
-            </td>
-          `;
+              </td>
+            `;
+          }
         });
         gymHtml += `
-          <td class="py-2 px-1 text-center align-middle w-[11%] min-w-[48px]">
+          <td class="py-1 px-1 text-center align-middle w-[11%] min-w-[48px]">
             ${renderProgressCell(m.gymPct, `${m.gymReal}/${w.goals.gymSessions}s`, streaks.gym)}
           </td>
         `;
 
         // 2. Running
-        let runHtml = `<td class="py-2 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px]"><div class="flex items-center gap-1.5"><div class="vector-seal bg-theme-main text-white w-4 h-4 shadow-xs shrink-0"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path></svg></div><span class="text-[11px] truncate">Run</span></div><div class="text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate">${w.goals.runKm}k</div></td>`;
+        let runHtml = `<td class="py-1 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px]"><div class="flex items-center gap-1.5"><div class="vector-seal bg-theme-main text-white w-4 h-4 shadow-xs shrink-0"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path></svg></div><span class="text-[11px] truncate">Run</span></div><div class="text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate">${w.goals.runKm}k</div></td>`;
         w.days.forEach((day, dIdx) => {
           const isToday = dIdx === todayDayIndex;
           const isPast = dIdx < todayDayIndex;
@@ -1365,48 +1629,60 @@
           const km1 = Number(day.run.s1?.km) || 0;
           const km2 = Number(day.run.s2?.km) || 0;
           const dayKmTotal = s >= 2 ? (km1 + km2) : (km1 || Number(day.run.km) || 0);
+          const collapseRunCell = s >= 2 || (s >= 1 && _isTightMatrix);
+          const showMultiRunPills = s >= 2 && s <= 4 && _matrixWrapW >= 460;
 
-          runHtml += `
-            <td class="py-1.5 px-0.5 ${colClass} align-middle">
-              <div class="space-y-0.5">
-                <div class="flex items-center gap-0.5">
-                  <button onclick="app.cycleRunSessionCount(${dIdx})" class="flex-1 py-0.5 rounded text-[9px] font-bold ${s > 0 ? 'bg-theme-main text-white' : 'subpanel-bg border text-stone-500 dark:text-slate-400'}">
-                    ${s === 0 ? '0' : (s === 1 ? '1ª' : `${s}ª`)}
-                  </button>
-                  ${s >= 2 ? `
-                    <button onclick="app.addExtraRunSession(${dIdx})" class="px-1 py-0.5 rounded text-[9px] font-bold subpanel-bg border border-theme-accent text-theme-accent hover:bg-theme-accent-soft" title="Añadir otra sesión">+</button>
+          if (showMultiRunPills) {
+            const pillsHtml = Array.from({ length: s }, (_, idx) => {
+              const sNum = idx + 1;
+              const sObj = day.run[`s${sNum}`] || {};
+              const kVal = Number(sObj.km) || 0;
+              const kTxt = kVal > 0 ? `${Number.isInteger(kVal) ? kVal : kVal.toFixed(1)}k` : getShortTypeName(sObj.type || 'Run');
+              const cls = sNum === 1 ? 'bg-theme-main text-white' : 'bg-theme-soft border border-theme text-theme-main';
+              return `<button type="button" onclick="app.openDeepWorkoutModal('run', ${dIdx}, ${sNum})" class="w-full py-[2px] px-1 rounded ${cls} font-mono text-[8px] font-bold truncate leading-none hover:opacity-95 transition cursor-pointer" title="${sNum}ª Sesión: ${kVal} km">${sNum}ª · ${kTxt}</button>`;
+            }).join('');
+            runHtml += `
+              <td class="py-0.5 px-0.5 ${colClass} align-middle">
+                <div class="flex flex-col gap-[2px]">${pillsHtml}</div>
+              </td>
+            `;
+          } else if (collapseRunCell) {
+            const kmTxt = dayKmTotal > 0 ? `${Number.isInteger(dayKmTotal) ? dayKmTotal : dayKmTotal.toFixed(1)}k` : getShortTypeName(day.run.s1?.type || 'Run');
+            const pillTxt = s >= 2 ? `${s}ª · ${kmTxt}` : `1ª · ${kmTxt}`;
+            runHtml += `
+              <td class="py-0.5 px-0.5 ${colClass} align-middle">
+                <button type="button" onclick="app.openDeepWorkoutModal('run', ${dIdx}, 1)" class="w-full py-0.5 px-1 rounded-lg bg-theme-main text-white font-mono text-[8.5px] font-bold truncate leading-tight shadow-2xs hover:opacity-95 transition cursor-pointer" title="${s} ses. Running (${dayKmTotal.toFixed(1)} km) — Clic para editar">
+                  ${pillTxt}
+                </button>
+              </td>
+            `;
+          } else {
+            runHtml += `
+              <td class="py-0.5 px-0.5 ${colClass} align-middle">
+                <div class="flex flex-col gap-[2px]">
+                  <div class="flex items-center gap-0.5">
+                    <button type="button" onclick="app.openDeepWorkoutModal('run', ${dIdx}, 1)" class="flex-1 py-0.5 rounded text-[9px] font-bold leading-tight cursor-pointer ${s > 0 ? 'bg-theme-main text-white' : 'subpanel-bg border text-stone-500 dark:text-slate-400 hover:border-theme'}" title="Añadir o editar sesiones de running">
+                      ${s === 0 ? '0' : '1ª'}
+                    </button>
+                  </div>
+                  ${s >= 1 ? `
+                    <div class="flex flex-col gap-[2px]">
+                      <input type="number" step="0.5" placeholder="Km" value="${day.run.s1?.km !== undefined ? day.run.s1.km : (day.run.km || '')}" onchange="app.setRunSessionKm(${dIdx}, 1, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-center text-[9px] font-mono text-theme-main font-bold" title="Km 1ª sesión" />
+                      <select onchange="app.setRunType(${dIdx}, 1, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-[8.5px] outline-none truncate" title="${day.run.s1?.type || ''}">
+                        ${RUN_TYPES.map(t => `<option value="${t}" ${(day.run.s1?.type || '') === t ? 'selected' : ''}>${getShortTypeName(t)}</option>`).join('')}
+                      </select>
+                      ${(day.run.s1?.type === 'Personalizado...' || (day.run.s1?.type && day.run.s1.type.toLowerCase().startsWith('personalizado')) || (day.run.s1?.type && day.run.s1.type.toLowerCase().includes('otro'))) ? `
+                        <button onclick="app.openCustomRunModal(${dIdx}, 1)" class="w-full py-0.5 px-1 rounded bg-theme-soft text-theme-main border border-theme text-[8px] font-bold truncate block" title="Configurar running personalizado">${day.run.s1.custom || 'Configurar'}</button>
+                      ` : ''}
+                    </div>
                   ` : ''}
                 </div>
-                ${s >= 1 ? `
-                  <div class="space-y-0.5">
-                    <input type="number" step="0.5" placeholder="Km" value="${day.run.s1?.km !== undefined ? day.run.s1.km : (day.run.km || '')}" onchange="app.setRunSessionKm(${dIdx}, 1, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-center text-[9px] font-mono text-theme-positive dark:text-theme-positive font-bold" title="Km 1ª sesión" />
-                    <select onchange="app.setRunType(${dIdx}, 1, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-[8.5px] outline-none truncate" title="${day.run.s1?.type || ''}">
-                      ${RUN_TYPES.map(t => `<option value="${t}" ${(day.run.s1?.type || '') === t ? 'selected' : ''}>${getShortTypeName(t)}</option>`).join('')}
-                    </select>
-                    ${(day.run.s1?.type === 'Personalizado...' || (day.run.s1?.type && day.run.s1.type.toLowerCase().startsWith('personalizado')) || (day.run.s1?.type && day.run.s1.type.toLowerCase().includes('otro'))) ? `
-                      <button onclick="app.openCustomRunModal(${dIdx}, 1)" class="w-full py-0.5 px-1 rounded bg-theme-soft text-theme-main border border-theme text-[8px] font-bold truncate block" title="Configurar running personalizado">${day.run.s1.custom || 'Configurar'}</button>
-                    ` : ''}
-                  </div>
-                ` : ''}
-                ${s >= 2 ? `
-                  <div class="space-y-0.5 pt-0.5 border-t border-stone-200 dark:border-slate-700/60">
-                    <div class="text-[7.5px] font-bold text-theme-warning dark:text-theme-warning text-center">2ª Sesión:</div>
-                    <input type="number" step="0.5" placeholder="Km 2ª" value="${day.run.s2?.km !== undefined ? day.run.s2.km : ''}" onchange="app.setRunSessionKm(${dIdx}, 2, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-center text-[9px] font-mono text-theme-warning dark:text-theme-warning font-bold" title="Km 2ª sesión" />
-                    <select onchange="app.setRunType(${dIdx}, 2, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-[8.5px] text-theme-warning dark:text-theme-warning outline-none truncate" title="${day.run.s2?.type || ''}">
-                      ${RUN_TYPES.map(t => `<option value="${t}" ${(day.run.s2?.type || '') === t ? 'selected' : ''}>2ª: ${getShortTypeName(t)}</option>`).join('')}
-                    </select>
-                    ${(day.run.s2?.type === 'Personalizado...' || (day.run.s2?.type && day.run.s2.type.toLowerCase().startsWith('personalizado')) || (day.run.s2?.type && day.run.s2.type.toLowerCase().includes('otro'))) ? `
-                      <button onclick="app.openCustomRunModal(${dIdx}, 2)" class="w-full py-0.5 px-1 rounded bg-theme-accent-soft text-theme-accent border border-theme-accent text-[8px] font-bold truncate block" title="Configurar running personalizado">${day.run.s2.custom || 'Configurar'}</button>
-                    ` : ''}
-                    <div class="text-[8.5px] font-mono font-bold text-theme-main dark:text-theme-main text-center">∑ ${dayKmTotal.toFixed(1)}k</div>
-                  </div>
-                ` : ''}
-              </div>
-            </td>
-          `;
+              </td>
+            `;
+          }
         });
         runHtml += `
-          <td class="py-2 px-1 text-center align-middle w-[11%] min-w-[48px]">
+          <td class="py-1 px-1 text-center align-middle w-[11%] min-w-[48px]">
             ${renderProgressCell(m.runPct, `${m.runKmReal.toFixed(1)}k`, streaks.run)}
           </td>
         `;
@@ -1422,10 +1698,12 @@
               <div class="space-y-0.5">
                 <span class="text-[8.5px] text-stone-500 dark:text-slate-400 block">${Number(w.studyHoursPlan[dIdx]||0).toFixed(1)}h</span>
                 <input type="number" step="0.5" value="${Number(w.studyRealHours[dIdx])||''}" placeholder="0.0" onchange="app.setDailyStudyReal(${dIdx}, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-center font-mono font-bold text-[9px]" />
-                <div class="flex justify-center gap-0.5">
-                  <button onclick="app.addStudyToDay(${dIdx}, 0.5)" class="flex-1 py-0.5 rounded subpanel-bg text-[7.5px] font-bold hover:border-theme transition">+0.5</button>
-                  <button onclick="app.addStudyToDay(${dIdx}, 1)" class="flex-1 py-0.5 rounded subpanel-bg text-[7.5px] font-bold hover:border-theme transition">+1h</button>
-                </div>
+                ${!_isTightMatrix ? `
+                  <div class="matrix-aux-controls flex justify-center gap-0.5">
+                    <button onclick="app.addStudyToDay(${dIdx}, 0.5)" class="flex-1 py-0.5 rounded subpanel-bg text-[7.5px] font-bold hover:border-theme transition">+0.5</button>
+                    <button onclick="app.addStudyToDay(${dIdx}, 1)" class="flex-1 py-0.5 rounded subpanel-bg text-[7.5px] font-bold hover:border-theme transition">+1h</button>
+                  </div>
+                ` : ''}
               </div>
             </td>
           `;
@@ -1443,33 +1721,49 @@
           const isPast = dIdx < todayDayIndex;
           const colClass = isToday ? 'today-col w-[10%] min-w-[34px]' : (isPast ? 'past-col w-[10%] min-w-[34px]' : 'w-[10%] min-w-[34px]');
           const classes = day.attendance || [];
-          attHtml += `
-            <td class="py-1.5 px-0.5 ${colClass} align-middle">
-              <div class="space-y-0.5">
-                ${classes.length === 0 ? `<span class="text-[8.5px] text-slate-400 block py-0.5">—</span>` : ''}
-                ${classes.map((c, cIdx) => {
-                  let badge = '<span class="w-2 h-2 rounded-xs border border-stone-400 dark:border-slate-500 inline-block"></span>';
-                  let btnBg = 'subpanel-bg border';
-                  if (c.status === 'present') { 
-                     badge = '<svg class="w-2.5 h-2.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>'; 
-                     btnBg = 'bg-theme-soft border-theme text-theme-main font-bold'; 
-                  } else if (c.status === 'absent') { 
-                     badge = '<svg class="w-2.5 h-2.5 text-theme-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'; 
-                     btnBg = 'bg-theme-accent-soft border-theme-accent text-theme-accent font-bold'; 
-                  } else if (c.status === 'holiday') { 
-                     badge = '<svg class="w-2.5 h-2.5 text-theme-warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'; 
-                     btnBg = 'bg-theme-warning-soft border-theme-warning text-theme-warning font-bold'; 
-                  }
-                  return `
-                    <button onclick="app.cycleAttendance(${dIdx}, ${cIdx})" class="w-full text-left p-0.5 rounded border text-[8px] flex items-center justify-between gap-0.5 ${btnBg} truncate transition active:translate-y-0.5 hover:border-theme" title="${c.subject}">
-                      <span class="truncate">${c.subject}</span>
-                      <span class="shrink-0 flex items-center justify-center">${badge}</span>
-                    </button>
-                  `;
-                }).join('')}
-              </div>
-            </td>
-          `;
+          const collapseAttCell = classes.length >= 2 && _isTightMatrix;
+          if (collapseAttCell) {
+            const doneCnt = classes.filter(c => c && (c.status === 'present' || c.status === 'holiday')).length;
+            const hasAbs = classes.some(c => c && c.status === 'absent');
+            const pillCls = doneCnt === classes.length
+              ? 'bg-theme-soft border-theme text-theme-main'
+              : (hasAbs ? 'bg-theme-accent-soft border-theme-accent text-theme-accent' : 'subpanel-bg border text-stone-600 dark:text-slate-300');
+            attHtml += `
+              <td class="py-1.5 px-0.5 ${colClass} align-middle">
+                <button type="button" onclick="app.setSelectedDay(${dIdx})" class="w-full py-1 px-1 rounded-lg border font-mono text-[8.5px] font-bold truncate cursor-pointer ${pillCls}" title="${doneCnt}/${classes.length} clases — Clic para gestionar en Hoy">
+                  ${doneCnt}/${classes.length} cl.
+                </button>
+              </td>
+            `;
+          } else {
+            attHtml += `
+              <td class="py-1.5 px-0.5 ${colClass} align-middle">
+                <div class="space-y-0.5">
+                  ${classes.length === 0 ? `<span class="text-[8.5px] text-slate-400 block py-0.5">—</span>` : ''}
+                  ${classes.map((c, cIdx) => {
+                    let badge = '<span class="w-2 h-2 rounded-xs border border-stone-400 dark:border-slate-500 inline-block"></span>';
+                    let btnBg = 'subpanel-bg border';
+                    if (c.status === 'present') {
+                       badge = '<svg class="w-2.5 h-2.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>';
+                       btnBg = 'bg-theme-soft border-theme text-theme-main font-bold';
+                    } else if (c.status === 'absent') {
+                       badge = '<svg class="w-2.5 h-2.5 text-theme-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+                       btnBg = 'bg-theme-accent-soft border-theme-accent text-theme-accent font-bold';
+                    } else if (c.status === 'holiday') {
+                       badge = '<svg class="w-2.5 h-2.5 text-theme-warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>';
+                       btnBg = 'bg-theme-warning-soft border-theme-warning text-theme-warning font-bold';
+                    }
+                    return `
+                      <button onclick="app.cycleAttendance(${dIdx}, ${cIdx})" class="w-full text-left p-0.5 rounded border text-[8px] flex items-center justify-between gap-0.5 ${btnBg} truncate transition active:translate-y-0.5 hover:border-theme" title="${c.subject}">
+                        <span class="truncate">${c.subject}</span>
+                        <span class="shrink-0 flex items-center justify-center">${badge}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </td>
+            `;
+          }
         });
         attHtml += `
           <td class="py-2 px-1 text-center align-middle w-[11%] min-w-[48px]">
@@ -1537,12 +1831,71 @@
           </td>
         `;
 
+        let biometricsRowHtml = '';
+        if (enabled.biometrics !== false && typeof MetricsEngine !== 'undefined' && MetricsEngine.evalSleepRangeStatus && MetricsEngine.getWeekDayIsoDate) {
+          const bLogs = (state.biometrics && state.biometrics.logs) || {};
+          let bCells = `<td class="py-1.5 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px]"><div class="flex items-center gap-1.5"><div class="vector-seal bg-theme-main text-white w-4 h-4 shadow-xs shrink-0"><svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div><span class="text-[11px] truncate">Biometría</span></div><div class="text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate">Sueño 7–9h · Kg</div></td>`;
+          let sleepSum = 0, sleepCnt = 0, weekWeights = [];
+          w.days.forEach((_, dIdx) => {
+            const isToday = dIdx === todayDayIndex;
+            const isPast = dIdx < todayDayIndex;
+            const colClass = isToday ? 'today-col w-[10%] min-w-[34px]' : (isPast ? 'past-col w-[10%] min-w-[34px]' : 'w-[10%] min-w-[34px]');
+            const dIso = MetricsEngine.getWeekDayIsoDate(w.weekNum, dIdx, state);
+            const l = bLogs[dIso];
+            const sH = (l && l.sleepHours !== null && l.sleepHours !== undefined) ? Number(l.sleepHours) : null;
+            const wKg = (l && l.weightKg !== null && l.weightKg !== undefined) ? Number(l.weightKg) : null;
+            const watL = (l && l.waterL !== null && l.waterL !== undefined && Number(l.waterL) > 0) ? Number(l.waterL) : null;
+            const sQual = (l && l.sleepQuality) ? Number(l.sleepQuality) : null;
+            const enVal = (l && l.energy) ? Number(l.energy) : null;
+            if (sH !== null) { sleepSum += sH; sleepCnt++; }
+            if (wKg !== null) weekWeights.push(wKg);
+            const sEval = MetricsEngine.evalSleepRangeStatus(sH);
+            const toneCls = sEval.tone === 'positive'
+              ? 'text-theme-main'
+              : ((sEval.tone === 'negative' || sEval.tone === 'warning') ? 'text-theme-accent' : 'text-stone-400 dark:text-slate-500');
+            const extraBits = [];
+            if (watL !== null) extraBits.push(`Agua ${watL.toFixed(2)}L`);
+            if (sQual !== null) extraBits.push(`Cal ${sQual}/5`);
+            if (enVal !== null) extraBits.push(`En ${enVal}/5`);
+            const tooltipParts = [`<strong>${dIso}</strong>`];
+            if (sH !== null) tooltipParts.push(`Sueño: ${formatHoursToHMin(sH)} (${sEval.label})`);
+            if (wKg !== null) tooltipParts.push(`Peso: ${wKg} kg`);
+            if (extraBits.length > 0) tooltipParts.push(extraBits.join(' · '));
+            const safeTip = tooltipParts.join('<br/>').replace(/'/g, "\\'");
+            const line1Parts = [];
+            if (sH !== null) {
+              const sleepCls = (sEval.tone === 'negative' || sEval.tone === 'warning')
+                ? 'px-1 rounded bg-theme-accent-soft text-theme-accent font-extrabold'
+                : 'text-theme-accent font-extrabold';
+              line1Parts.push(`<span class="${sleepCls}">${formatHoursToHMin(sH)}</span>`);
+            }
+            if (wKg !== null) {
+              line1Parts.push(`<span class="text-stone-800 dark:text-slate-100 font-bold">${wKg}kg</span>`);
+            }
+            const line2Parts = [];
+            if (watL !== null) line2Parts.push(`${watL.toFixed(1)}L`);
+            if (sQual !== null) line2Parts.push(`C${sQual}`);
+            if (enVal !== null) line2Parts.push(`E${enVal}`);
+            const hasAnyBio = line1Parts.length > 0 || line2Parts.length > 0;
+            const cellLabelHtml = hasAnyBio
+              ? `${line1Parts.length > 0 ? `<span class="block leading-tight truncate">${line1Parts.join('<span class="text-stone-400 dark:text-slate-500 mx-[1px]">·</span>')}</span>` : ''}${line2Parts.length > 0 ? `<span class="block text-[7.5px] leading-none mt-0.5 truncate text-stone-500 dark:text-slate-400 font-semibold">${line2Parts.join('·')}</span>` : ''}`
+              : '<span class="text-stone-400 dark:text-slate-500">—</span>';
+            bCells += `<td class="py-1 px-0.5 ${colClass} align-middle text-center"><button type="button" data-bio-cell="${dIdx}" data-chart-tooltip="1" onclick="app.openCompactQuickEditor('biometrics', ${dIdx}, '${dIso}', this)" onmouseenter="window.AnalyticsCharts && window.AnalyticsCharts.showTooltip(event, '${safeTip}')" onmouseleave="window.AnalyticsCharts && window.AnalyticsCharts.hideTooltip()" class="w-full py-0.5 px-0.5 rounded font-mono text-[8px] leading-none hover:bg-theme-soft transition cursor-pointer">${cellLabelHtml}</button></td>`;
+          });
+          const avgSleepStr = sleepCnt > 0 ? formatHoursToHMin(sleepSum / sleepCnt) : '—';
+          const wDelta = weekWeights.length >= 2 ? Number((weekWeights[weekWeights.length - 1] - weekWeights[0]).toFixed(1)) : null;
+          const wDeltaStr = wDelta !== null ? `${wDelta > 0 ? '+' : ''}${wDelta}kg` : 'Control';
+          bCells += `<td class="py-1.5 px-1 text-center align-middle w-[11%] min-w-[48px]"><div class="font-mono font-bold text-[10px] text-theme-main leading-tight">${avgSleepStr}</div><div class="text-[8px] font-mono text-stone-400 leading-tight">${wDeltaStr}</div></td>`;
+          biometricsRowHtml = `<tr>${bCells}</tr>`;
+        }
+
         let rowsHtml = '';
         if (enabled.gym) rowsHtml += `<tr>${gymHtml}</tr>`;
         if (enabled.run) rowsHtml += `<tr>${runHtml}</tr>`;
         if (enabled.study) rowsHtml += `<tr>${studyHtml}</tr>`;
         if (enabled.academic) rowsHtml += `<tr>${attHtml}</tr>`;
         if (enabled.nutri) rowsHtml += `<tr>${nutriHtml}</tr>`;
+        if (biometricsRowHtml) rowsHtml += biometricsRowHtml;
         if (enabled.budget) rowsHtml += `<tr>${spendHtml}</tr>`;
 
         const metricHabits = activeHabits.filter(h => !h.isReminderOnly);
@@ -1550,7 +1903,7 @@
 
         function buildHabitRowHtml(h) {
           const isReminder = !!h.isReminderOnly;
-          const borderLClass = isReminder ? 'border-l-3 border-l-amber-500 pl-1.5' : 'border-l-3 border-l-theme-main pl-1.5';
+          const borderLClass = isReminder ? 'border-l-3 border-l-theme-warning pl-1.5' : 'border-l-3 border-l-theme-main pl-1.5';
           const iconColorClass = isReminder ? 'text-theme-warning' : 'text-theme-main';
 
           let hRow = `<td class="py-2 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px] ${borderLClass}">
@@ -1663,12 +2016,17 @@
           // Celda de progreso semanal
           const hPct = m.customHabitsPct ? (m.customHabitsPct[h.id] || 0) : 0;
           let summaryLabel = `${Math.round(hPct)}%`;
+          const compactUnit = (u) => {
+            const str = String(u || '').trim();
+            if (str.length <= 3) return str;
+            return str.slice(0, 2) + '.';
+          };
           if (h.type === 'max_limit') {
             const sum = rawDays.reduce((acc, v) => acc + (v !== null && !isNaN(v) ? Number(v) : 0), 0);
-            summaryLabel = `${sum.toFixed(1)}/${h.targetWeekly}${h.unit || 'h'}`;
+            summaryLabel = `${sum.toFixed(1)}/${h.targetWeekly}${compactUnit(h.unit || 'h')}`;
           } else if (h.type === 'min_accum') {
             const sum = rawDays.reduce((acc, v) => acc + (v !== null && !isNaN(v) ? Number(v) : 0), 0);
-            summaryLabel = `${sum.toFixed(1)}/${h.targetWeekly}${h.unit || ''}`;
+            summaryLabel = `${sum.toFixed(1)}/${h.targetWeekly}${compactUnit(h.unit || '')}`;
           } else if (h.type === 'binary_check') {
             const count = rawDays.reduce((acc, v, idx) => acc + getHabitDayCompletionRatio(h, v, idx), 0);
             const formattedCount = Number.isInteger(count) ? count : count.toFixed(1);
@@ -1681,16 +2039,16 @@
 
           if (isReminder) {
             hRow += `
-              <td class="py-2 px-1 text-center align-middle w-[11%] min-w-[48px]">
-                <div class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold bg-stone-200/60 dark:bg-slate-800/80 text-stone-600 dark:text-stone-300 border border-stone-300/80 dark:border-slate-700">
+              <td class="py-1.5 px-0.5 text-center align-middle w-[13%] min-w-[58px]">
+                <div class="inline-flex items-center gap-1 px-1 py-0.5 rounded text-[9px] font-mono font-bold bg-stone-200/60 dark:bg-slate-800/80 text-stone-600 dark:text-stone-300 border border-stone-300/80 dark:border-slate-700">
                   <span>${summaryLabel}</span>
                 </div>
-                <div class="text-[7.5px] text-theme-warning font-bold uppercase tracking-wider mt-0.5">Recordatorio</div>
+                <div class="text-[7px] text-theme-warning font-bold uppercase tracking-wider mt-0.5">Rec.</div>
               </td>
             `;
           } else {
             hRow += `
-              <td class="py-2 px-1 text-center align-middle w-[11%] min-w-[48px]">
+              <td class="py-1.5 px-0.5 text-center align-middle w-[13%] min-w-[58px]">
                 ${renderProgressCell(hPct, summaryLabel, null)}
               </td>
             `;
@@ -1722,6 +2080,7 @@
         }
 
         tbody.innerHTML = rowsHtml || `<tr><td colspan="9" class="py-4 text-center text-xs text-stone-400 italic">No hay módulos ni hábitos activos. Activa alguno en Metas y Horario.</td></tr>`;
+        updateTodayDensityTier();
       }
 
 
@@ -1861,12 +2220,27 @@
         const mobQuickDot = document.getElementById('mobileQuickPomoDot');
         if (mobQuickDot) mobQuickDot.classList.toggle('hidden', !p.isRunning);
 
-        const subjects = ['Estudio General', ...Object.keys(state.subjectRules)];
-        const subHtml = subjects.map(s => `<option value="${s}" ${s === p.selectedSubject ? 'selected' : ''}>${s}</option>`).join('');
+        const baseSubjects = ['Estudio General', ...Object.keys(state.subjectRules || {})];
+        const rawSelected = (typeof p.selectedSubject === 'string') ? p.selectedSubject.trim() : '';
+        const subjects = (p.linkedHabitId && rawSelected && !baseSubjects.includes(rawSelected))
+          ? [rawSelected, ...baseSubjects]
+          : baseSubjects;
+        if (!rawSelected || !subjects.includes(rawSelected)) {
+          p.selectedSubject = subjects[0] || 'Estudio General';
+        } else if (p.selectedSubject !== rawSelected) {
+          p.selectedSubject = rawSelected;
+        }
+        const subHtml = subjects.map(s => `<option value="${escapeHtml(s)}" ${s === p.selectedSubject ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('');
         const elSub = document.getElementById('pomoSubject');
-        if (elSub) elSub.innerHTML = subHtml;
+        if (elSub) {
+          if (elSub.innerHTML !== subHtml) elSub.innerHTML = subHtml;
+          elSub.value = p.selectedSubject;
+        }
         const zenSub = document.getElementById('zenSubjectSelect');
-        if (zenSub) zenSub.innerHTML = subHtml;
+        if (zenSub) {
+          if (zenSub.innerHTML !== subHtml) zenSub.innerHTML = subHtml;
+          zenSub.value = p.selectedSubject;
+        }
 
         // Sincronizar selector del dock con árbol multinivel y actualizar Escenario de Foco (memoizado)
         const dockTaskSel = document.getElementById('dockPomoTaskSelect');
@@ -1912,7 +2286,7 @@
           const ratio = Math.max(0, Math.min(1, p.timeLeft / totalSecs));
           const circ = 2 * Math.PI * 120; // 753.98
           ringEl.style.strokeDashoffset = String((circ * (1 - ratio)).toFixed(2));
-          ringEl.style.stroke = p.phase === 'work' ? 'var(--theme-main, #2563EB)' : 'var(--theme-accent, #EF4444)';
+          ringEl.style.stroke = p.phase === 'work' ? 'var(--theme-main)' : 'var(--theme-accent)';
         }
 
         const w = getActiveWeek();
@@ -1993,9 +2367,9 @@
           }
 
           const dockSub = document.getElementById('dockPomoSubject');
-          if (dockSub && dockSub.innerHTML !== subHtml) {
-            dockSub.innerHTML = subHtml;
-            dockSub.value = p.selectedSubject;
+          if (dockSub) {
+            if (dockSub.innerHTML !== subHtml) dockSub.innerHTML = subHtml;
+            if (dockSub.value !== p.selectedSubject) dockSub.value = p.selectedSubject;
           }
         }
 
@@ -2140,6 +2514,7 @@
             { key: 'study', label: 'Estudio', iconId: 'book', isBase: true },
             { key: 'academic', label: 'Asistencia Clases', iconId: 'graduation-cap', isBase: true },
             { key: 'nutri', label: 'Nutrición / Kcal', iconId: 'apple', isBase: true },
+            { key: 'biometrics', label: 'Pulso Biométrico', iconId: 'activity', isBase: true },
             { key: 'budget', label: 'Presupuesto Semanal', iconId: 'wallet', isBase: true }
           ].filter(m => !deleted.includes(m.key));
 
@@ -2381,13 +2756,13 @@
               <div class="flex items-center justify-between gap-1 pt-1.5 border-t border-stone-200/60 dark:border-slate-800/80">
                 <div class="flex items-center gap-1">
                   <button type="button" onclick="app.adjustSubjectStudyHours('${subArg}', -1.0)" class="px-1.5 py-0.5 rounded subpanel-bg border hover:border-theme-negative text-theme-negative dark:text-theme-negative font-mono font-bold text-[10px] transition" title="Restar 1 hora a esta semana">-1h</button>
-                  <button type="button" onclick="app.adjustSubjectStudyHours('${subArg}', -0.5)" class="px-1.5 py-0.5 rounded subpanel-bg border hover:border-theme-negative text-theme-negative dark:text-theme-negative font-mono font-bold text-[10px] transition" title="Restar 0.5 horas a esta semana">-0.5h</button>
+                  <button type="button" onclick="app.adjustSubjectStudyHours('${subArg}', -0.5)" class="px-1.5 py-0.5 rounded subpanel-bg border hover:border-theme-negative text-theme-negative dark:text-theme-negative font-mono font-bold text-[10px] transition" title="Restar 30 min a esta semana">-30m</button>
                 </div>
                 <button type="button" onclick="app.promptSetSubjectStudyHours('${subArg}')" class="px-1.5 py-0.5 rounded subpanel-bg border hover:border-theme text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white font-mono text-[10px] transition" title="Editar cifra exacta manualmente">
                   <svg class="w-3 h-3 inline-block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                 </button>
                 <div class="flex items-center gap-1">
-                  <button type="button" onclick="app.adjustSubjectStudyHours('${subArg}', 0.5)" class="px-1.5 py-0.5 rounded subpanel-bg border hover:border-theme-positive text-theme-positive dark:text-theme-positive font-mono font-bold text-[10px] transition" title="Sumar 0.5 horas a esta semana">+0.5h</button>
+                  <button type="button" onclick="app.adjustSubjectStudyHours('${subArg}', 0.5)" class="px-1.5 py-0.5 rounded subpanel-bg border hover:border-theme-positive text-theme-positive dark:text-theme-positive font-mono font-bold text-[10px] transition" title="Sumar 30 min a esta semana">+30m</button>
                   <button type="button" onclick="app.adjustSubjectStudyHours('${subArg}', 1.0)" class="px-1.5 py-0.5 rounded subpanel-bg border hover:border-theme-positive text-theme-positive dark:text-theme-positive font-mono font-bold text-[10px] transition" title="Sumar 1 hora a esta semana">+1h</button>
                 </div>
               </div>
@@ -2858,7 +3233,7 @@
             : `Mínimo ${cushionInfo.rule.minPercent}% asistencia`;
 
           return `
-            <div class="p-3 rounded-xl subpanel-bg border border-stone-200/80 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 shadow-xs hover:border-orange-500/50 transition">
+            <div class="p-3 rounded-xl subpanel-bg border border-stone-200/80 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 shadow-xs hover:border-theme transition">
               <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-2">
                   <span class="font-bold text-stone-900 dark:text-white text-xs truncate">${safeSub}</span>
@@ -3068,14 +3443,15 @@
               const checkRun = (sess) => {
                 if (!sess) return;
                 const type = (sess.type || '').toLowerCase();
-                if (type.includes('series') || type.includes('cross')) seriesCount++;
-                else if (type.includes('rodaje') || type.includes('recuperación')) rodajeCount++;
-                else if (type.includes('tirada')) tiradaCount++;
+                const weight = (typeof getRpeLoadFactor === 'function') ? getRpeLoadFactor(sess.rpe) : 1.0;
+                if (type.includes('series') || type.includes('cross')) seriesCount += weight;
+                else if (type.includes('rodaje') || type.includes('recuperación')) rodajeCount += weight;
+                else if (type.includes('tirada')) tiradaCount += weight;
                 else if (type.includes('otro')) {
                   const sys = sess.customSystem || 'series';
-                  if (sys === 'series') seriesCount++;
-                  else if (sys === 'rodaje') rodajeCount++;
-                  else if (sys === 'tirada') tiradaCount++;
+                  if (sys === 'series') seriesCount += weight;
+                  else if (sys === 'rodaje') rodajeCount += weight;
+                  else if (sys === 'tirada') tiradaCount += weight;
                 }
               };
               checkRun(d.run.s1);
@@ -3222,7 +3598,7 @@
                 <div class="flex items-center gap-3">
                   <span class="catalog-idx font-mono font-bold text-xs text-theme-accent">S${String(wk.weekNum).padStart(2, '0')}</span>
                   <div>
-                    <span class="font-extrabold text-slate-100 dark:text-white">Semana #${wk.weekNum}</span>
+                    <span class="font-extrabold text-stone-900 dark:text-white">Semana #${wk.weekNum}</span>
                     <span class="text-[10px] text-stone-400 dark:text-slate-400 ml-2 font-mono">Score: <strong class="text-theme-main">${m.score}/100</strong> • Gasto: ${m.spent.toFixed(1)}€</span>
                   </div>
                 </div>
@@ -3237,19 +3613,17 @@
       }
 
       
-      function updateHeaderDailyProgress() {
-        const w = getActiveWeek();
-        if (!w) return;
-        const todayIdx = (new Date().getDay() + 6) % 7;
-        const day = (w.days && w.days[todayIdx]) || {};
+      function computeDayDailyProgress(w, dIdx) {
+        if (!w) return { totalTasks: 0, doneTasks: 0, pct: 0 };
+        const day = (w.days && w.days[dIdx]) || {};
         const enabled = getWeekEnabledModules(w);
         const activeHabits = (state.customHabits || []).filter(h => h.active !== false);
         const habitsData = w.customHabitsData || {};
-        
+
         let totalTasks = 0;
         let doneTasks = 0;
 
-        // 1. Pilares base de hoy (si están habilitados)
+        // 1. Pilares base del día (si están habilitados)
         if (enabled.gym) {
           totalTasks += 1;
           if (day.gym && day.gym.sessions > 0) doneTasks += 1;
@@ -3259,38 +3633,40 @@
           if (day.run && day.run.km > 0) doneTasks += 1;
         }
         if (enabled.study) {
-          const sPlan = Number((w.studyHoursPlan && w.studyHoursPlan[todayIdx]) || 0);
-          const sReal = Number((w.studyRealHours && w.studyRealHours[todayIdx]) || 0);
+          const sPlan = Number((w.studyHoursPlan && w.studyHoursPlan[dIdx]) || 0);
+          const sReal = Number((w.studyRealHours && w.studyRealHours[dIdx]) || 0);
           if (sPlan > 0) {
             totalTasks += 1;
             if (sReal >= sPlan) doneTasks += 1;
           }
         }
         if (enabled.nutri) {
-          const nEval = evalNutritionStatus(day.nutritionKcal, w.goals?.nutri?.kcal, w.goals?.nutri?.phase);
+          const nEval = evalNutritionStatus(day.nutritionKcal, w.goals?.nutri?.kcal, w.goals?.nutri?.phase, w.goals?.nutri?.margin);
           if (nEval) {
             totalTasks += 1;
-            if (nEval.status === 'ok') doneTasks += 1;
+            if (nEval.status === 'success' || nEval.score >= 0.8) doneTasks += 1;
           }
         }
 
-        // 2. Hábitos personalizados de hoy
+        // 2. Hábitos personalizados del día (idéntico en cabecera y barra de Hoy)
         activeHabits.forEach(h => {
-          if (h.isReminderOnly) return; // Hábitos configurados como solo recordatorio no computan
-          const activeDays = Array.isArray(h.activeDays) ? h.activeDays : [0, 1, 2, 3, 4, 5, 6];
-          if (h.type === 'binary_check' && !activeDays.includes(todayIdx)) return;
-          const val = (habitsData[h.id] || [])[todayIdx];
-          const slots = Number(h.slotsCount) || 1;
-          if (h.type === 'binary_check' && slots > 1) {
-            totalTasks += slots;
+          if (h.isReminderOnly) return;
+          const daySlotsCount = (h.dailySlots && Array.isArray(h.dailySlots)) ? (Number(h.dailySlots[dIdx]) || 0) : (Number(h.slotsCount) || 1);
+          const activeDaysArr = Array.isArray(h.activeDays) ? h.activeDays : [0, 1, 2, 3, 4, 5, 6];
+          if (h.type === 'binary_check' && !h.dailySlots && !activeDaysArr.includes(dIdx)) return;
+          if (h.type === 'binary_check' && h.dailySlots && daySlotsCount === 0) return;
+
+          const val = (habitsData[h.id] || [])[dIdx];
+          if (h.type === 'binary_check' && daySlotsCount > 1) {
+            totalTasks += daySlotsCount;
             if (Array.isArray(val)) {
               doneTasks += val.filter(Boolean).length;
             } else if (val) {
-              doneTasks += slots;
+              doneTasks += daySlotsCount;
             }
           } else if (h.type === 'binary_check') {
             totalTasks += 1;
-            if (val === true || val === 1 || val === 'true') doneTasks += 1;
+            if (val === true || val === 1 || val === 'true' || (Array.isArray(val) && val[0])) doneTasks += 1;
           } else if (h.type === 'max_limit') {
             totalTasks += 1;
             if (val !== null && val !== undefined && Number(val) <= Number(h.targetDaily)) doneTasks += 1;
@@ -3305,6 +3681,14 @@
         });
 
         const pct = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
+        return { totalTasks, doneTasks, pct };
+      }
+
+      function updateHeaderDailyProgress() {
+        const w = getActiveWeek();
+        if (!w) return;
+        const todayIdx = (new Date().getDay() + 6) % 7;
+        const { totalTasks, doneTasks, pct } = computeDayDailyProgress(w, todayIdx);
         const textEl = document.getElementById('headerDailyProgressText');
         const barEl = document.getElementById('headerDailyProgressBar');
         const pillEl = document.getElementById('headerDailyProgressPill');
@@ -3352,7 +3736,7 @@
           }
           try { renderDockExpenseUI(); } catch (e) { console.error('Error in renderDockExpenseUI:', e); }
           if (
-            isWidgetMountedInUI('tab3BudgetConfigCard') ||
+            isWidgetMountedInUI('financeCashflowCard') ||
             isWidgetMountedInUI('tab3SavingsGoalsCard') ||
             isWidgetMountedInUI('tab3PiggyCard') ||
             isWidgetMountedInUI('tab3FixedExpensesCard') ||
@@ -3421,6 +3805,18 @@
         if (window.WidgetsRegistry && typeof window.WidgetsRegistry.syncAllClones === 'function') {
           try { window.WidgetsRegistry.syncAllClones(); } catch (e) {}
         }
+        if (isWidgetMountedInUI('biometricsCheckinCard')) {
+          try { app.renderBiometricsCheckinCard(); } catch (e) { console.error('Error in renderBiometricsCheckinCard:', e); }
+        }
+        if (isWidgetMountedInUI('todayTimelineCard')) {
+          try { app.renderTodayTimelineCard(); } catch (e) { console.error('Error in renderTodayTimelineCard:', e); }
+        }
+        if (isWidgetMountedInUI('focusHistoryCard')) {
+          try { app.renderFocusHistoryCard(); } catch (e) { console.error('Error in renderFocusHistoryCard:', e); }
+        }
+        if (isWidgetMountedInUI('financeCashflowCard')) {
+          try { app.renderFinanceCashflowCard(); } catch (e) { console.error('Error in renderFinanceCashflowCard:', e); }
+        }
         if (applyLayout && window.GridEngine && typeof window.GridEngine.applyGridLayout === 'function') {
           try { window.GridEngine.applyGridLayout(); } catch (e) {}
         }
@@ -3487,21 +3883,33 @@
         const typeAlias = { emerald: 'success', indigo: 'info', blue: 'info', amber: 'warning' };
         const normType = typeAlias[type] || type || 'info';
         const icons = {
-          info: '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
-          success: '<svg class="w-4 h-4 shrink-0 text-theme-positive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
-          warning: '<svg class="w-4 h-4 shrink-0 text-theme-warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+          info: '<svg class="w-4 h-4 shrink-0 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
+          success: '<svg class="w-4 h-4 shrink-0 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
+          warning: '<svg class="w-4 h-4 shrink-0 text-theme-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
           error: '<svg class="w-4 h-4 shrink-0 text-theme-negative" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>'
         };
         const borderColors = {
-          info: 'border-theme bg-theme-soft text-theme-main shadow-xl border',
-          success: 'border-theme-positive bg-theme-positive-soft text-theme-positive shadow-xl border',
-          warning: 'border-theme-warning bg-theme-warning-soft text-theme-warning shadow-xl border',
-          error: 'border-theme-negative bg-theme-negative-soft text-theme-negative shadow-xl border'
+          info: 'panel-bg border-theme text-theme-main shadow-xl border',
+          success: 'panel-bg border-theme bg-theme-soft text-theme-main shadow-xl border',
+          warning: 'panel-bg border-theme-accent bg-theme-accent-soft text-theme-accent shadow-xl border',
+          error: 'panel-bg border-theme-negative bg-theme-negative-soft text-theme-negative shadow-xl border'
         };
         const icon = icons[normType] || icons.info;
         const styleClass = borderColors[normType] || borderColors.info;
 
+        const cleanMsgText = String(message || '').replace(/<[^>]*>/g, '').trim();
+        const existingToast = Array.from(container.querySelectorAll('.toast-card')).find(el => {
+          return el && el.dataset && el.dataset.toastMsg === cleanMsgText && !el.classList.contains('opacity-0');
+        });
+        if (existingToast) {
+          if (typeof existingToast._resetToastTimer === 'function') {
+            existingToast._resetToastTimer(duration);
+          }
+          return;
+        }
+
         const toast = document.createElement('div');
+        toast.dataset.toastMsg = cleanMsgText;
         toast.className = `toast-card relative overflow-hidden p-3 pb-3.5 rounded-2xl border shadow-2xl backdrop-blur-md flex items-center gap-2.5 text-xs font-semibold transition-all duration-300 pointer-events-auto cursor-pointer transform translate-y-2 opacity-0 ${styleClass}`;
         const hasAction = options && typeof options.onAction === 'function' && options.actionLabel;
         toast.innerHTML = `<span class="shrink-0 flex items-center">${icon}</span><span class="flex-1 leading-snug">${message}</span>${hasAction ? `<button type="button" class="toast-action-btn px-2 py-0.5 rounded-lg bg-theme-main text-white text-[10px] font-bold shrink-0 hover:opacity-90 transition cursor-pointer">${escapeHtml(options.actionLabel)}</button>` : ''}<span class="toast-progress-bar" style="animation-duration: ${Math.max(500, duration)}ms;"></span>`;
@@ -3542,6 +3950,17 @@
           if (dismissTimer) clearTimeout(dismissTimer);
           toast.classList.add('opacity-0', 'translate-y-2');
           setTimeout(() => toast.remove(), 250);
+        };
+        toast._resetToastTimer = (newMs) => {
+          remainingMs = Math.max(500, newMs || duration);
+          const bar = toast.querySelector('.toast-progress-bar');
+          if (bar) {
+            bar.style.animation = 'none';
+            void bar.offsetWidth;
+            bar.style.animation = '';
+            bar.style.animationDuration = `${remainingMs}ms`;
+          }
+          scheduleDismiss(remainingMs);
         };
 
         container.appendChild(toast);
@@ -3848,13 +4267,17 @@
             this.closeMobileSheets();
             const customBox = document.getElementById('mobileQuickDockWidgetsList');
             if (customBox) {
+              const BUILTIN_QUICK_DOCK_IDS = new Set(['dockPomoPill', 'dockExpensePill', 'dockQuickTaskPill', 'dockDailyReviewPill']);
               const ws = window.WorkspacesManager ? window.WorkspacesManager.getActiveWorkspace() : null;
-              const dockIds = (ws && Array.isArray(ws.dockWidgets)) ? ws.dockWidgets : [];
-              if (dockIds.length > 0 && window.WidgetsRegistry) {
+              const wsDock = (ws && Array.isArray(ws.dockWidgets)) ? ws.dockWidgets : [];
+              const globalDock = (state?.globalDock && Array.isArray(state.globalDock.widgets)) ? state.globalDock.widgets : [];
+              const dockIds = Array.from(new Set([...wsDock, ...globalDock]))
+                .filter(id => id && !BUILTIN_QUICK_DOCK_IDS.has(id) && window.WidgetsRegistry && typeof window.WidgetsRegistry.getWidgetDef === 'function' && Boolean(window.WidgetsRegistry.getWidgetDef(id)));
+              if (dockIds.length > 0) {
                 customBox.classList.remove('hidden');
                 customBox.innerHTML = dockIds.map(id => {
-                  const def = window.WidgetsRegistry.getWidgetDef(id) || { name: id };
-                  return `<button type="button" onclick="app.toggleMobileQuickActions(false); app.openDockSidebar('${escapeHtml(id)}');" class="px-2.5 py-2 rounded-xl subpanel-bg border border-theme/30 text-[11px] font-bold text-stone-800 dark:text-slate-100 flex items-center gap-1.5 cursor-pointer">${def.iconSvg || ''}<span>${escapeHtml(def.name || id)}</span></button>`;
+                  const def = window.WidgetsRegistry.getWidgetDef(id);
+                  return `<button type="button" onclick="app.toggleMobileQuickActions(false); app.openDockSidebar('${escapeHtml(id)}');" class="px-2.5 py-2 rounded-xl subpanel-bg border border-theme/30 text-[11px] font-bold text-stone-800 dark:text-slate-100 flex items-center gap-1.5 cursor-pointer">${def.iconSvg || ''}<span>${escapeHtml(def.name)}</span></button>`;
                 }).join('');
               } else {
                 customBox.classList.add('hidden');
@@ -3862,16 +4285,15 @@
               }
             }
             if (typeof renderPomodoroUI === 'function') renderPomodoroUI();
-            sheet.classList.remove('hidden');
+            SheetHost.open('mobileQuickActionsSheet');
           } else {
-            sheet.classList.add('hidden');
+            SheetHost.close('mobileQuickActionsSheet');
           }
           this.updateMobileSheetBackdrop();
         },
 
         closeMobileSheets() {
-          const sheet = document.getElementById('mobileQuickActionsSheet');
-          if (sheet) sheet.classList.add('hidden');
+          SheetHost.close('mobileQuickActionsSheet');
           if (this.toggleSidebar) this.toggleSidebar(false);
           if (this.closeDockSidebar) this.closeDockSidebar();
           if (window.GridEngine && window.GridEngine.closeWidgetsDrawer) {
@@ -3885,23 +4307,32 @@
           const ws = window.WorkspacesManager ? window.WorkspacesManager.getActiveWorkspace() : null;
           if (!ws || !ws.grid || !ws.grid[id]) return;
           const grid = ws.grid;
-          const cards = Object.keys(grid).map(k => ({ id: k, row: grid[k].row || 1 })).sort((a, b) => a.row - b.row);
-          const curIdx = cards.findIndex(c => c.id === id);
+          const allIds = Object.keys(grid);
+          let orderedIds = Array.isArray(ws.mobileOrder) && ws.mobileOrder.length > 0
+            ? ws.mobileOrder.filter(k => grid[k])
+            : [];
+          const missing = allIds
+            .filter(k => !orderedIds.includes(k))
+            .sort((a, b) => ((grid[a].row || 1) - (grid[b].row || 1)) || ((grid[a].col || 1) - (grid[b].col || 1)));
+          orderedIds = [...orderedIds, ...missing];
+
+          const curIdx = orderedIds.indexOf(id);
           if (curIdx === -1) return;
           const targetIdx = curIdx + delta;
-          if (targetIdx < 0 || targetIdx >= cards.length) return;
+          if (targetIdx < 0 || targetIdx >= orderedIds.length) return;
 
-          const targetId = cards[targetIdx].id;
+          const targetId = orderedIds[targetIdx];
+          orderedIds[curIdx] = targetId;
+          orderedIds[targetIdx] = id;
+          ws.mobileOrder = orderedIds;
+
+          // Sincronizar también filas en grid para mantener coherencia
           const tempRow = grid[id].row;
           grid[id].row = grid[targetId].row;
           grid[targetId].row = tempRow;
-
           if (grid[id].row === grid[targetId].row) {
-            if (delta > 0) {
-              grid[id].row += (grid[targetId].rowSpan || 6);
-            } else {
-              grid[targetId].row += (grid[id].rowSpan || 6);
-            }
+            if (delta > 0) grid[id].row += (grid[targetId].rowSpan || 6);
+            else grid[targetId].row += (grid[id].rowSpan || 6);
           }
 
           if (window.GridEngine) {
@@ -4045,7 +4476,7 @@
 
         closeTopOverlay() {
           // 1. Popovers y menús contextuales abiertos
-          const openPopover = ['#boardCardMenuPopover', '#viewSwitcherPopover', '#palettePopover', '#headerUtilitiesPopover', '#listActionMenuPopover', '#expenseActionMenuPopover', '#habitActionMenuPopover', '#classActionMenuPopover', '#subjectActionMenuPopover', '#workspaceTabActionMenuPopover', '#baseModuleActionMenuPopover']
+          const openPopover = ['#boardCardMenuPopover', '#viewSwitcherPopover', '#palettePopover', '#headerUtilitiesPopover', '#listActionMenuPopover', '#expenseActionMenuPopover', '#habitActionMenuPopover', '#classActionMenuPopover', '#subjectActionMenuPopover', '#workspaceTabActionMenuPopover', '#baseModuleActionMenuPopover', '#ccCompactQuickEditorPopover', '#ccBiometricsCalPopover']
             .map(sel => document.querySelector(sel))
             .find(el => el && !el.classList.contains('hidden'));
           if (openPopover) {
@@ -4053,6 +4484,8 @@
             this.closePalettePicker();
             this.closeViewSwitcherPopover();
             this.closeHeaderUtilitiesPopover();
+            if (typeof this.closeCompactQuickEditor === 'function') this.closeCompactQuickEditor();
+            if (typeof this.closeBiometricsCalendarPopover === 'function') this.closeBiometricsCalendarPopover();
             return true;
           }
 
@@ -4066,7 +4499,7 @@
             return true;
           }
 
-          // 3. Hoja rápida móvil y Panel lateral del Dock
+          // 3. Hoja rápida móvil, Panel lateral móvil y Panel lateral del Dock
           const mobSheet = document.getElementById('mobileQuickActionsSheet');
           if (mobSheet && !mobSheet.classList.contains('hidden')) {
             this.toggleMobileQuickActions(false);
@@ -4077,6 +4510,13 @@
             this.closeDockSidebar();
             return true;
           }
+          if (window.innerWidth < 1024) {
+            const sb = document.getElementById('workspaceSidebar');
+            if (sb && !sb.classList.contains('hidden') && !sb.classList.contains('sidebar-collapsed') && this.toggleSidebar) {
+              this.toggleSidebar(false);
+              return true;
+            }
+          }
 
           // 4. Cajón de módulos o Modo Diseño
           const drawer = document.getElementById('widgetsDrawer');
@@ -4084,8 +4524,60 @@
             this.closeWidgetsDrawer();
             return true;
           }
-          if (state.ui && state.ui.isBoardEditMode && this.toggleBoardEdit) {
-            this.toggleBoardEdit();
+          if (state.ui && state.ui.isBoardEditMode) {
+            if (typeof this.cancelBoardDesign === 'function') this.cancelBoardDesign();
+            else if (this.toggleBoardEdit) this.toggleBoardEdit();
+            return true;
+          }
+          return false;
+        },
+
+        _lastBackPressAt: 0,
+        handleNativeBackButton() {
+          if (this.closeTopOverlay()) return;
+          const workspaces = (window.WorkspacesManager && typeof window.WorkspacesManager.getWorkspaces === 'function')
+            ? window.WorkspacesManager.getWorkspaces()
+            : [];
+          const firstWsId = workspaces.length > 0 ? workspaces[0].id : 1;
+          if (String(state.activeTab) !== String(firstWsId) && typeof this.switchTab === 'function') {
+            this.switchTab(firstWsId);
+            return;
+          }
+          const now = Date.now();
+          if (now - (this._lastBackPressAt || 0) < 2000) {
+            if (window.PlatformBridge && typeof window.PlatformBridge.exitApp === 'function') {
+              window.PlatformBridge.exitApp();
+            }
+            return;
+          }
+          this._lastBackPressAt = now;
+          this.showToast('Pulsa atrás de nuevo para salir', 'info', 2000);
+        },
+
+        handleDeepLink(urlStr, parsedLink = null) {
+          const parsed = parsedLink || (window.PlatformBridge && typeof window.PlatformBridge.parseDeepLink === 'function'
+            ? window.PlatformBridge.parseDeepLink(urlStr)
+            : null);
+          if (!parsed || !parsed.type) return false;
+          if (parsed.type === 'open_zen') {
+            this.toggleZen(true);
+            return true;
+          }
+          if (parsed.type === 'daily_review') {
+            this.openDailyReviewModal();
+            return true;
+          }
+          if (parsed.type === 'quick_expense') {
+            this.toggleDockExpense(true);
+            return true;
+          }
+          if (parsed.type === 'toggle_habit' && parsed.id) {
+            const habit = Array.isArray(state.customHabits) ? state.customHabits.find(h => h && String(h.id) === String(parsed.id)) : null;
+            if (!habit) return false;
+            const todayIdx = (new Date().getDay() + 6) % 7;
+            this.toggleHabitSlotCheck(todayIdx, habit.id, 0);
+            if (typeof triggerHaptic === 'function') triggerHaptic('success');
+            this.showToast(`Hábito actualizado: ${habit.name || habit.title || 'Hábito'}`, 'success', 2000);
             return true;
           }
           return false;
@@ -4111,7 +4603,7 @@
             sidebar.classList.remove('sidebar-open');
             sidebar.classList.add('hidden', 'sidebar-collapsed');
             document.body.classList.remove('sidebar-view-open');
-            if (pullTab) pullTab.style.display = 'flex';
+            if (pullTab) pullTab.style.display = '';
           }
 
           if (state && state.globalSidebar) {
@@ -4367,6 +4859,7 @@
           const cols = parseInt(todayBox.getAttribute('data-cols') || '12', 10);
           const boxWidth = todayBox.offsetWidth || 0;
           const isNarrow = (cols <= 8) || (window.innerWidth < 1024) || (boxWidth > 0 && boxWidth < 960);
+          todayBox.classList.toggle('is-compound-narrow', isNarrow);
           const isCollapsed = state.ui.weekTableCollapsed !== false;
           const currentSubView = state.ui.habitsSubView || 'today';
           const rawSplit = (state.ui && state.ui.habitsSplitPercent) || (state.uiPreferences && state.uiPreferences.habitsSplitPercent) || 42;
@@ -4437,14 +4930,15 @@
               moveEvt.stopPropagation();
             }
             const currentX = moveEvt.type && moveEvt.type.startsWith('touch') ? moveEvt.touches[0].clientX : moveEvt.clientX;
-            const bodyWidth = compoundBody.offsetWidth;
+            const liveRect = compoundBody.getBoundingClientRect();
+            const bodyWidth = liveRect.width || compoundBody.offsetWidth;
             if (bodyWidth <= 0) return;
-            if (bodyWidth < 960) {
-              // Menor a 960px: forzar modo pestañas para prevenir cortes
+            if (todayBox.classList.contains('is-compound-narrow') || todayBox.offsetWidth < 900) {
+              // Menor al umbral paralelo: usar pestañas para prevenir cortes
               app.syncHabitsCompoundLayout();
               return;
             }
-            const offsetX = currentX - rect.left;
+            const offsetX = currentX - liveRect.left;
             let pct = Math.round((offsetX / bodyWidth) * 100);
 
             // Rango ampliado entre 32% (mínimo para Hoy) y 62% (máximo para Hoy)
@@ -4532,12 +5026,22 @@
             return;
           }
           state.isReadOnlyLocked = !state.isReadOnlyLocked;
-          renderApp();
-          saveState();
-          if (state.isReadOnlyLocked) {
-            this.showToast('Semana protegida en modo solo lectura.', 'amber');
+          if (state.isReadOnlyLocked && typeof recalculateCascadeFromWeek === 'function') {
+            const casc = recalculateCascadeFromWeek(state.viewingWeek, state);
+            renderApp();
+            saveState();
+            const deltaMsg = casc && casc.totalPiggyDelta !== 0
+              ? ` · Cascada aplicada (Hucha ${casc.totalPiggyDelta > 0 ? '+' : ''}${casc.totalPiggyDelta.toFixed(2)} €).`
+              : ' · Saldos y rachas sincronizados.';
+            this.showToast(`Semana protegida en modo solo lectura${deltaMsg}`, 'amber', 3200);
           } else {
-            this.showToast('Modo edición histórica habilitado.', 'emerald');
+            renderApp();
+            saveState();
+            if (state.isReadOnlyLocked) {
+              this.showToast('Semana protegida en modo solo lectura.', 'amber');
+            } else {
+              this.showToast('Modo edición histórica habilitado.', 'emerald');
+            }
           }
         },
 
@@ -4645,9 +5149,19 @@
           saveState();
         },
 
-        setRunSessionKm(dayIdx, sessionNum, val) {
+        setRunSessionKm(dayIdx, sessionNum, val, commit = true) {
           this.ensureEditableWeek();
-          pushUndo('Modificar Km de running');
+          this._typingUndoPushed = this._typingUndoPushed || {};
+          const uKey = `run_${dayIdx}_${sessionNum}`;
+          if (!commit) {
+            if (!this._typingUndoPushed[uKey]) {
+              pushUndo('Modificar Km de running');
+              this._typingUndoPushed[uKey] = true;
+            }
+          } else {
+            if (!this._typingUndoPushed[uKey]) pushUndo('Modificar Km de running');
+            delete this._typingUndoPushed[uKey];
+          }
           const day = getActiveWeek().days[dayIdx];
           const kmVal = parseFloat(String(val ?? '').replace(',', '.')) || 0;
           if (!day.run[`s${sessionNum}`]) day.run[`s${sessionNum}`] = { type: 'Rodaje', km: 0, custom: '' };
@@ -4662,9 +5176,9 @@
             totalKm += Number(day.run[`s${i}`]?.km) || 0;
           }
           day.run.km = parseFloat(totalKm.toFixed(2));
-          renderDailyHabits();
+          if (commit) renderDailyHabits();
           renderHeaderAndKPIs();
-          saveState();
+          saveState(!commit);
         },
 
         setRunType(dayIdx, sIdx, val) {
@@ -4714,7 +5228,7 @@
           const sys = session.customSystem || 'series';
           const r = document.querySelector(`input[name="customRunSystem"][value="${sys}"]`);
           if (r) r.checked = true;
-          document.getElementById('modalCustomRun').classList.remove('hidden');
+          ModalHost.open('modalCustomRun');
           setTimeout(() => document.getElementById('customRunName').focus(), 50);
         },
 
@@ -4769,7 +5283,7 @@
           if (cardioRadio) cardioRadio.checked = true;
           document.getElementById('customGymCardioKm').value = cardio.km || '';
 
-          document.getElementById('customMuscleModal').classList.remove('hidden');
+          ModalHost.open('customMuscleModal');
         },
 
         saveCustomWorkoutMuscles() {
@@ -4854,7 +5368,7 @@
           `).join('');
 
           document.getElementById('inspectorSuggestedExercises').textContent = muscleObj.desc;
-          document.getElementById('modalMuscleInspector').classList.remove('hidden');
+          ModalHost.open('modalMuscleInspector');
 
           // Refrescar mapa para resaltar bilateralmente
           document.getElementById('anatomySvgContainer').innerHTML = renderSvgAnatomy();
@@ -4909,7 +5423,7 @@
           const w = getActiveWeek();
           if (!w) return;
           const cur = Number(w.studyRealHours[dayIdx]) || 0;
-          w.studyRealHours[dayIdx] = parseFloat((cur + hrs).toFixed(1));
+          w.studyRealHours[dayIdx] = Math.max(0, parseFloat((cur + hrs).toFixed(1)));
           if (!w.studyBySubject) w.studyBySubject = {};
           let sub = optionalSubject || state.pomo?.subjectId || state.pomo?.selectedSubject;
           const subjectKeys = Object.keys(w.studyBySubject);
@@ -5369,7 +5883,7 @@
           const exclChk = document.getElementById('editExpenseExcludeWeekly');
           if (exclChk) exclChk.checked = Boolean(exp.excludeFromWeeklyLimit);
 
-          document.getElementById('modalEditExpense').classList.remove('hidden');
+          ModalHost.open('modalEditExpense');
         },
 
         saveEditedExpense() {
@@ -5462,6 +5976,7 @@
             if (iconEl) iconEl.innerHTML = `<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
             const pill = document.getElementById('dockPomoPill');
             if (pill) pill.classList.add('dock-pill-active');
+            if (typeof renderPomodoroUI === 'function') renderPomodoroUI();
           } else if (mode === 'expense') {
             if (expWin) expWin.classList.remove('hidden');
             if (titleEl) titleEl.textContent = 'Registro de Gasto Rápido';
@@ -5490,7 +6005,11 @@
                 }
                 if (mountedEl) {
                   mountedEl.setAttribute('data-cols', '3');
-                  mountedEl.classList.add('card-mode-compact');
+                  if (!['biometricsCheckinCard', 'todayTimelineCard', 'focusHistoryCard'].includes(mode)) {
+                    mountedEl.classList.add('card-mode-compact');
+                  } else {
+                    mountedEl.classList.remove('card-mode-compact');
+                  }
                   mountedEl.style.gridColumn = '';
                   mountedEl.style.gridRow = '';
                   mountedEl.style.width = '100%';
@@ -5500,6 +6019,12 @@
                   mountedEl.style.flex = '0 0 auto';
                   if (mode === 'interactiveListsPanel' && typeof renderListsTree === 'function') {
                     renderListsTree();
+                  } else if (mode === 'biometricsCheckinCard') {
+                    this.renderBiometricsCheckinCard();
+                  } else if (mode === 'todayTimelineCard') {
+                    this.renderTodayTimelineCard();
+                  } else if (mode === 'focusHistoryCard') {
+                    this.renderFocusHistoryCard();
                   }
                 }
               }
@@ -5931,6 +6456,28 @@
           } else if (forceOpen === true || (forceOpen === null && (!isVisible || this.activeDockTool !== 'expense'))) {
             this.openDockSidebar('expense');
           }
+        },
+
+        openQuickExpensePrefilled(concept = '', preferredCategory = 'Compras') {
+          this.openDockSidebar('expense');
+          setTimeout(() => {
+            const conceptInp = document.getElementById('dockExpenseConcept');
+            const catSelect = document.getElementById('dockExpenseCategory');
+            const amtInp = document.getElementById('dockExpenseAmount');
+            if (conceptInp && concept) conceptInp.value = String(concept).trim();
+            if (catSelect && preferredCategory) {
+              const normTarget = String(preferredCategory).toLowerCase();
+              const matched = Array.from(catSelect.options || []).find(opt => {
+                const clean = (typeof stripCategoryEmoji === 'function' ? stripCategoryEmoji(opt.value) : opt.value).toLowerCase();
+                return clean === normTarget || clean.includes(normTarget);
+              });
+              if (matched) catSelect.value = matched.value;
+            }
+            if (amtInp) {
+              amtInp.value = '';
+              amtInp.focus();
+            }
+          }, 60);
         },
 
         onDockExpenseDayChange(val) {
@@ -6444,6 +6991,22 @@
           }
         },
 
+        syncNativePomodoroAlarm() {
+          if (!window.PlatformBridge) return;
+          const p = state && state.pomo;
+          if (p && p.isRunning && p.targetEndTime && p.targetEndTime > Date.now() + 1500) {
+            if (typeof window.PlatformBridge.schedulePomodoroAlarm === 'function') {
+              window.PlatformBridge.schedulePomodoroAlarm({
+                targetEndTime: p.targetEndTime,
+                phase: p.phase,
+                subject: p.selectedSubject
+              });
+            }
+          } else if (typeof window.PlatformBridge.cancelPomodoroAlarm === 'function') {
+            window.PlatformBridge.cancelPomodoroAlarm();
+          }
+        },
+
         resetOrSwitchPomoPhase(action = 'reset') {
           const p = state.pomo;
           if (!p) return;
@@ -6457,6 +7020,7 @@
             p.targetEndTime = Date.now() + (p.timeLeft * 1000);
             p.lastTick = Date.now();
           }
+          this.syncNativePomodoroAlarm();
           renderPomodoroUI();
           if (typeof window.syncPomoImmediate === 'function') window.syncPomoImmediate();
           else saveState();
@@ -6468,6 +7032,7 @@
           if (typeof triggerHaptic === 'function') triggerHaptic(p.isRunning ? 'medium' : 'light');
           if (p.isRunning) {
             p.lastTick = Date.now();
+            if (p.phase === 'work' && !p.startedAt) p.startedAt = p.lastTick;
             p.targetEndTime = Date.now() + (p.timeLeft * 1000);
             requestPomoWakeLock();
             if (typeof startPomoKeepAlive === 'function') startPomoKeepAlive();
@@ -6485,6 +7050,7 @@
             if (typeof stopPomoKeepAlive === 'function') stopPomoKeepAlive();
             releasePomoWakeLock();
           }
+          this.syncNativePomodoroAlarm();
           renderPomodoroUI();
           if (typeof window.syncPomoImmediate === 'function') window.syncPomoImmediate();
           else saveState();
@@ -6512,11 +7078,19 @@
             p.restMin = 5;
             p.phase = 'work';
             p.timeLeft = p.studyMin * 60;
+            if (p.isRunning) {
+              p.targetEndTime = Date.now() + p.timeLeft * 1000;
+              p.lastTick = Date.now();
+            }
           } else if (val === '50-10') {
             p.studyMin = 50;
             p.restMin = 10;
             p.phase = 'work';
             p.timeLeft = p.studyMin * 60;
+            if (p.isRunning) {
+              p.targetEndTime = Date.now() + p.timeLeft * 1000;
+              p.lastTick = Date.now();
+            }
           } else if (val === 'free') {
             p.studyMin = p.studyMin || 25;
             p.restMin = p.restMin || 5;
@@ -6524,6 +7098,7 @@
               p.timeLeft = (p.phase === 'work' ? p.studyMin : p.restMin) * 60;
             }
           }
+          this.syncNativePomodoroAlarm();
           renderPomodoroUI();
           saveState();
         },
@@ -6537,6 +7112,7 @@
             if (!p.isRunning && p.phase === 'work') {
               p.timeLeft = mins * 60;
             }
+            this.syncNativePomodoroAlarm();
             renderPomodoroUI();
             saveState();
           }
@@ -6551,6 +7127,7 @@
             if (!p.isRunning && p.phase === 'rest') {
               p.timeLeft = mins * 60;
             }
+            this.syncNativePomodoroAlarm();
             renderPomodoroUI();
             saveState();
           }
@@ -7206,7 +7783,15 @@
           if (typeof renderPomodoroUI === 'function') renderPomodoroUI();
           saveState();
           if (newDone) {
-            this.showToast(`Completada: "${node.title}"`, 'success', 2800, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
+            if (actualCat === 'compras') {
+              const itemTitle = node.title || 'Compra';
+              this.showToast(`Comprado: "${itemTitle}". ¿Registrar gasto?`, 'success', 5500, {
+                actionLabel: 'Registrar',
+                onAction: () => app.openQuickExpensePrefilled(itemTitle, 'Compras')
+              });
+            } else {
+              this.showToast(`Completada: "${node.title}"`, 'success', 2800, { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() });
+            }
           }
         },
         deleteListItem(cat, id) {
@@ -7230,20 +7815,62 @@
             saveState();
           }
         },
-        addNewListItem() {
-          const cat = state.ui.listTab || 'entregas';
-          const titleInput = document.getElementById('newListItemInput');
-          const title = titleInput.value.trim();
-          if (!title) return;
-          const date = document.getElementById('newListItemDate').value;
-          const time = (document.getElementById('newListItemTime')?.value || '').trim();
-          const note = (document.getElementById('newListItemNote')?.value || '').trim();
-          const isPinned = !!document.getElementById('newListItemPinned')?.checked;
-          const isContainer = !!document.getElementById('newListItemIsContainer')?.checked;
+        addNewListItem(triggerEl = null) {
+          const cat = (state.ui && state.ui.listTab) ? state.ui.listTab : 'entregas';
+          const isElVisible = (el) => {
+            if (!el) return false;
+            if (typeof el.getClientRects === 'function') {
+              const rects = el.getClientRects();
+              if (rects && rects.length > 0) {
+                if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+                  const cs = window.getComputedStyle(el);
+                  return cs.display !== 'none' && cs.visibility !== 'hidden';
+                }
+                return true;
+              }
+            }
+            return el.offsetParent !== null;
+          };
 
-          pushUndo('Añadir elemento');
+          // Resolver el panel de Listas activo/visible (tablero principal, Barra Lateral o Dock)
+          let rootScope = (triggerEl && typeof triggerEl.closest === 'function')
+            ? triggerEl.closest('#interactiveListsPanel, [data-widget-id="interactiveListsPanel"], #dockRightSidebar')
+            : null;
+          if (!rootScope && typeof document !== 'undefined' && document.activeElement && typeof document.activeElement.closest === 'function') {
+            rootScope = document.activeElement.closest('#interactiveListsPanel, [data-widget-id="interactiveListsPanel"], #dockRightSidebar');
+          }
+          const allTitleInputs = (typeof document !== 'undefined') ? Array.from(document.querySelectorAll('#newListItemInput')) : [];
+          let titleInput = (triggerEl && triggerEl.id === 'newListItemInput') ? triggerEl : (rootScope ? rootScope.querySelector('#newListItemInput') : null);
+          if (!titleInput || !String(titleInput.value || '').trim()) {
+            const visibleWithText = allTitleInputs.find(el => isElVisible(el) && String(el.value || '').trim());
+            const anyWithText = allTitleInputs.find(el => String(el.value || '').trim());
+            const visibleAny = allTitleInputs.find(el => isElVisible(el));
+            titleInput = visibleWithText || anyWithText || titleInput || visibleAny || allTitleInputs[0] || (typeof document !== 'undefined' ? document.getElementById('newListItemInput') : null);
+          }
+          if (!titleInput) return false;
+          const activeContainer = (typeof titleInput.closest === 'function' && titleInput.closest('#interactiveListsPanel, [data-widget-id="interactiveListsPanel"], #dockRightSidebar')) || document;
+          const q = (sel) => (activeContainer && activeContainer.querySelector ? activeContainer.querySelector(sel) : null) || (typeof document !== 'undefined' ? document.querySelector(sel) : null);
+
+          const title = String(titleInput.value || '').trim();
+          if (!title) return false;
+          const dateEl = q('#newListItemDate');
+          const timeEl = q('#newListItemTime');
+          const noteEl = q('#newListItemNote');
+          const pinEl = q('#newListItemPinned');
+          const contEl = q('#newListItemIsContainer');
+
+          const date = dateEl ? dateEl.value : '';
+          const time = (timeEl?.value || '').trim();
+          const note = (noteEl?.value || '').trim();
+          const isPinned = !!pinEl?.checked;
+          const isContainer = !!contEl?.checked;
+
+          if (!state.lists || typeof state.lists !== 'object') state.lists = { entregas: [], notas: [], compras: [], objetivos: [] };
+          if (!Array.isArray(state.lists[cat])) state.lists[cat] = [];
+
+          if (typeof pushUndo === 'function') pushUndo('Añadir elemento');
           state.lists[cat].push({
-            id: 'it_' + Date.now(),
+            id: 'it_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
             title,
             note: note || '',
             date: date || null,
@@ -7251,16 +7878,26 @@
             pinned: isPinned,
             isContainer: isContainer,
             status: 'pending',
+            done: false,
             children: []
           });
 
+          allTitleInputs.forEach(inp => { inp.value = ''; });
           titleInput.value = '';
-          if (document.getElementById('newListItemTime')) document.getElementById('newListItemTime').value = '';
-          if (document.getElementById('newListItemNote')) document.getElementById('newListItemNote').value = '';
-          if (document.getElementById('newListItemPinned')) document.getElementById('newListItemPinned').checked = false;
-          if (document.getElementById('newListItemIsContainer')) document.getElementById('newListItemIsContainer').checked = false;
-          renderListsTree();
-          saveState();
+          if (timeEl) timeEl.value = '';
+          if (noteEl) noteEl.value = '';
+          if (pinEl) pinEl.checked = false;
+          if (contEl) contEl.checked = false;
+          if (typeof renderListsTree === 'function') renderListsTree();
+          if (window.WidgetsRegistry) {
+            if (typeof window.WidgetsRegistry.syncWidgetClones === 'function') {
+              try { window.WidgetsRegistry.syncWidgetClones('interactiveListsPanel'); } catch (_) {}
+            } else if (typeof window.WidgetsRegistry.syncAllClones === 'function') {
+              try { window.WidgetsRegistry.syncAllClones(); } catch (_) {}
+            }
+          }
+          if (typeof saveState === 'function') saveState();
+          return true;
         },
 
         togglePinListItem(cat, id) {
@@ -7296,7 +7933,7 @@
             document.getElementById('editListItemIsContainer').checked = !!it.isContainer;
           }
 
-          document.getElementById('modalEditListItem').classList.remove('hidden');
+          ModalHost.open('modalEditListItem');
         },
 
         saveEditedListItem() {
@@ -7344,7 +7981,7 @@
           document.getElementById('modalSubtaskInput').value = '';
           document.getElementById('modalSubtaskDate').value = '';
           if (document.getElementById('modalSubtaskTime')) document.getElementById('modalSubtaskTime').value = '';
-          document.getElementById('modalSubtaskPrompt').classList.remove('hidden');
+          ModalHost.open('modalSubtaskPrompt');
           setTimeout(() => document.getElementById('modalSubtaskInput').focus(), 50);
         },
 
@@ -7413,7 +8050,7 @@
           }
 
           this.updateSubtaskSeriesPreview();
-          document.getElementById('modalSubtaskSeriesPrompt').classList.remove('hidden');
+          ModalHost.open('modalSubtaskSeriesPrompt');
           setTimeout(() => {
             const patternInput = document.getElementById('seriesPatternInput');
             if (patternInput) {
@@ -7857,7 +8494,7 @@
           document.getElementById('smartDupCustomDaysBox')?.classList.add('hidden');
 
           this.updateSmartDuplicatePreview();
-          document.getElementById('modalSmartDuplicate')?.classList.remove('hidden');
+          ModalHost.open('modalSmartDuplicate');
           setTimeout(() => titleEl && titleEl.focus(), 60);
         },
 
@@ -8025,7 +8662,7 @@
           if (titleEl) titleEl.textContent = found.node.title;
 
           this.renderMoveDestinationsList();
-          document.getElementById('modalMoveItem').classList.remove('hidden');
+          ModalHost.open('modalMoveItem');
         },
 
         toggleMoveDestFolder(nodeId) {
@@ -8760,7 +9397,12 @@
 
         selectFocusDay(dIdx) {
           state.ui.selectedFocusDay = dIdx;
+          const w = (typeof getActiveWeek === 'function') ? getActiveWeek() : null;
+          if (w && typeof MetricsEngine !== 'undefined' && MetricsEngine.getWeekDayIsoDate) {
+            state.ui.biometricsEditDate = MetricsEngine.getWeekDayIsoDate(w.weekNum, dIdx, state);
+          }
           renderDailyHabits();
+          if (typeof this.renderBiometricsCheckinCard === 'function') this.renderBiometricsCheckinCard();
         },
 
         // DRAG AND DROP PARA REUBICAR NOTAS ENTRE SÍ O EN RAÍZ
@@ -9216,7 +9858,7 @@
           datePickerState.year = initDate.getFullYear();
           datePickerState.month = initDate.getMonth();
           app.renderCustomDatePicker();
-          document.getElementById('customDatePickerModal').classList.remove('hidden');
+          ModalHost.open('customDatePickerModal');
         },
 
         renderCustomDatePicker() {
@@ -9315,7 +9957,7 @@
           datePickerState.activeInput = null;
         },
 
-        openCalendarImportModal() { document.getElementById('calendarImportModal').classList.remove('hidden'); },
+        openCalendarImportModal() { ModalHost.open('calendarImportModal'); },
         handleIcsFileUpload(event) {
           const file = event.target.files[0];
           if (!file) return;
@@ -9466,7 +10108,7 @@
 
           const submitBtn = document.getElementById('modalAddClassSubmitBtn');
           if (submitBtn) submitBtn.textContent = 'Añadir al Horario';
-          document.getElementById('modalAddClassSchedule').classList.remove('hidden');
+          ModalHost.open('modalAddClassSchedule');
         },
 
         openEditClassScheduleModal(dayIdx, classIdx) {
@@ -9485,7 +10127,7 @@
 
           const submitBtn = document.getElementById('modalAddClassSubmitBtn');
           if (submitBtn) submitBtn.textContent = 'Guardar Cambios';
-          document.getElementById('modalAddClassSchedule').classList.remove('hidden');
+          ModalHost.open('modalAddClassSchedule');
         },
 
         fillNewClassSubject(sub) {
@@ -9568,7 +10210,7 @@
           document.getElementById('modalSubjectPromptLabel').textContent = 'Nombre de la nueva asignatura a registrar:';
           const inp = document.getElementById('modalSubjectPromptInput');
           inp.value = '';
-          document.getElementById('modalSubjectPrompt').classList.remove('hidden');
+          ModalHost.open('modalSubjectPrompt');
           setTimeout(() => inp.focus(), 50);
         },
 
@@ -9578,7 +10220,7 @@
           document.getElementById('modalSubjectPromptLabel').textContent = `Renombrar "${oldName}" a:`;
           const inp = document.getElementById('modalSubjectPromptInput');
           inp.value = oldName;
-          document.getElementById('modalSubjectPrompt').classList.remove('hidden');
+          ModalHost.open('modalSubjectPrompt');
           setTimeout(() => { inp.focus(); inp.select(); }, 50);
         },
 
@@ -9723,7 +10365,15 @@
           if (s.mode !== 'auto' && manEl && manEl.value !== '') {
             s.manualBudget = Math.max(0, parseFloat(manEl.value) || 0);
           }
-          if (incEl && incEl.value !== '') s.monthlyIncome = Math.max(0, parseFloat(incEl.value) || 0);
+          if (incEl && incEl.value !== '') {
+            const nextBase = Number(Math.max(0, parseFloat(incEl.value) || 0).toFixed(2));
+            const now = new Date();
+            const curMk = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            if (!state.monthlyIncomes || typeof state.monthlyIncomes !== 'object') state.monthlyIncomes = {};
+            if (!state.monthlyIncomes[curMk]) state.monthlyIncomes[curMk] = { base: nextBase, extras: [] };
+            else state.monthlyIncomes[curMk].base = nextBase;
+            s.monthlyIncome = nextBase;
+          }
           if (savEl && savEl.value !== '') s.monthlySavingsGoal = Math.max(0, parseFloat(savEl.value) || 0);
           if (antEl && antEl.value !== '') s.antThreshold = Math.max(0, parseFloat(antEl.value) || 0);
 
@@ -9747,7 +10397,16 @@
           pushUndo('Guardar parámetros financieros');
           const s = state.financeSettings;
           s.manualBudget = parseFloat(document.getElementById('tab3ManualBudgetInput').value) || 60;
-          s.monthlyIncome = parseFloat(document.getElementById('tab3MonthlyIncome').value) || 0;
+          const incEl = document.getElementById('tab3MonthlyIncome') || document.getElementById('cashflowBaseIncomeInput');
+          if (incEl && incEl.value !== '') {
+            const nextBase = Number(Math.max(0, parseFloat(incEl.value) || 0).toFixed(2));
+            const now = new Date();
+            const curMk = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            if (!state.monthlyIncomes || typeof state.monthlyIncomes !== 'object') state.monthlyIncomes = {};
+            if (!state.monthlyIncomes[curMk]) state.monthlyIncomes[curMk] = { base: nextBase, extras: [] };
+            else state.monthlyIncomes[curMk].base = nextBase;
+            s.monthlyIncome = nextBase;
+          }
           s.monthlySavingsGoal = parseFloat(document.getElementById('tab3MonthlySavings').value) || 0;
           s.antThreshold = parseFloat(document.getElementById('tab3AntThreshold').value) || 5.0;
           getActiveWeek().budgetLimit = s.mode === 'auto' ? calculateAutoWeeklyBudget() : s.manualBudget;
@@ -9903,7 +10562,7 @@
           app.cancelCategoryEdit();
           app.renderCategoryQuickIcons();
           app.renderCategoriesManagerList();
-          document.getElementById('modalManageCategories').classList.remove('hidden');
+          ModalHost.open('modalManageCategories');
         },
 
         renderCategoriesManagerList() {
@@ -10199,7 +10858,7 @@
           if (expWrap) expWrap.classList.toggle('hidden', isDeposit);
           if (expChk) expChk.checked = false;
 
-          document.getElementById('modalPiggyAction').classList.remove('hidden');
+          ModalHost.open('modalPiggyAction');
           setTimeout(() => calcInput.focus(), 50);
         },
 
@@ -10383,7 +11042,7 @@
           document.getElementById('newFixedItemStartMonth').value = String(item ? (item.startMonth || (new Date().getMonth() + 1)) : (new Date().getMonth() + 1));
           document.getElementById('newFixedStartMonthWrap')?.classList.toggle('hidden', freq === 'monthly');
           document.getElementById('newFixedItemAutoCharge').checked = !!(item && item.autoCharge);
-          document.getElementById('modalAddFixedItem').classList.remove('hidden');
+          ModalHost.open('modalAddFixedItem');
           setTimeout(() => document.getElementById('newFixedItemName').focus(), 50);
         },
 
@@ -10505,7 +11164,7 @@
           document.getElementById('plannedGoalSelectWrap')?.classList.toggle('hidden', src !== 'goal');
           document.getElementById('plannedCategorySelect').value = item ? ((typeof stripCategoryEmoji === 'function' ? stripCategoryEmoji(item.category) : item.category) || 'Otros') : 'Otros';
           document.getElementById('plannedNoteInput').value = item ? (item.note || '') : '';
-          document.getElementById('modalAddPlannedExpense').classList.remove('hidden');
+          ModalHost.open('modalAddPlannedExpense');
           setTimeout(() => document.getElementById('plannedTitleInput').focus(), 50);
         },
 
@@ -10659,9 +11318,11 @@
           Object.values(state.weeks || {}).forEach(wk => {
             if (!wk || !Array.isArray(wk.expenses)) return;
             wk.expenses.forEach(e => {
-              if (!e || !e.timestamp) return;
-              const ed = new Date(e.timestamp);
-              if (ed.getFullYear() === yr && ed.getMonth() === mo) varExpenses.push(e);
+              if (!e) return;
+              const ed = (typeof resolveExpenseDate === 'function')
+                ? resolveExpenseDate(e, wk, state)
+                : (e.timestamp ? new Date(e.timestamp) : null);
+              if (ed && ed.getFullYear() === yr && ed.getMonth() === mo) varExpenses.push(e);
             });
           });
           const varTotal = Number(varExpenses.reduce((s, e) => s + (Number(e.amount) || 0), 0).toFixed(2));
@@ -10735,22 +11396,28 @@
           `;
         },
 
-        exportMonthlyFinanceCSV() {
+        async exportMonthlyFinanceCSV() {
           const data = this._getMonthlySummarySnapshot(this._monthlySummaryOffset || 0);
           const rows = [['Tipo', 'Fecha', 'Concepto', 'Categoría', 'Importe (€)']];
           data.histFixed.forEach(h => rows.push(['Fijo', (h.chargedAt || data.moStr).slice(0, 10), h.name || 'Fijo', h.category || 'Fijos', Number(h.amount || 0).toFixed(2)]));
           data.varExpenses.forEach(e => rows.push(['Variable', e.timestamp ? new Date(e.timestamp).toISOString().slice(0, 10) : data.moStr, e.concept || 'Gasto', e.category || 'Otros', Number(e.amount || 0).toFixed(2)]));
           const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n');
-          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `CentroControl_Finanzas_${data.moStr}.csv`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          URL.revokeObjectURL(url);
-          this.showToast(`CSV exportado: CentroControl_Finanzas_${data.moStr}.csv`, 'success');
+          const filename = `CentroControl_Finanzas_${data.moStr}.csv`;
+          if (window.PlatformBridge && typeof window.PlatformBridge.exportTextFile === 'function') {
+            const res = await window.PlatformBridge.exportTextFile({ filename, content: csv, mimeType: 'text/csv;charset=utf-8;', title: 'Exportar Finanzas CSV' });
+            if (res && !res.ok) return this.showToast(res.error || 'No se pudo exportar el CSV.', 'error');
+          } else {
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+          }
+          this.showToast(`CSV exportado: ${filename}`, 'success');
         },
 
         // ASISTENTE DÍA DE COBRO / INICIO DE MES
@@ -11047,10 +11714,12 @@
           const antTh = Number(state.financeSettings.antThreshold) || 5.0;
 
           weeksToExport.forEach(w => {
-            const dateRange = getWeekDateRange(w.weekNum);
             (w.expenses || []).forEach(e => {
               const dIdx = Number(e.dayIndex) || 0;
-              const dateStr = dateRange.daysDates[dIdx] ? `${dateRange.start.getFullYear()}-${String(dateRange.start.getMonth()+1).padStart(2,'0')}-${String(dateRange.daysDates[dIdx]).padStart(2,'0')}` : '';
+              const ed = (typeof resolveExpenseDate === 'function') ? resolveExpenseDate(e, w, state) : null;
+              const dateStr = ed
+                ? `${ed.getFullYear()}-${String(ed.getMonth() + 1).padStart(2, '0')}-${String(ed.getDate()).padStart(2, '0')}`
+                : '';
               const isAnt = Number(e.amount) <= antTh ? 'SI' : 'NO';
               const cleanConcept = (e.concept || '').replace(/;/g, ',');
               const cleanCat = (e.category || '').replace(/;/g, ',');
@@ -11060,13 +11729,19 @@
           });
 
           const csvContent = '\uFEFF' + csvRows.join('\r\n');
-          const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = choice ? 'Base_Datos_Gastos_CentroControl_Completo.csv' : `Gastos_CentroControl_S${getActiveWeek().weekNum}.csv`;
-          a.click();
-          URL.revokeObjectURL(url);
+          const filename = choice ? 'Base_Datos_Gastos_CentroControl_Completo.csv' : `Gastos_CentroControl_S${getActiveWeek().weekNum}.csv`;
+          if (window.PlatformBridge && typeof window.PlatformBridge.exportTextFile === 'function') {
+            const res = await window.PlatformBridge.exportTextFile({ filename, content: csvContent, mimeType: 'text/csv;charset=utf-8;', title: 'Exportar Gastos CSV' });
+            if (res && !res.ok) return this.showToast(res.error || 'No se pudo exportar el CSV.', 'error');
+          } else {
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+          }
           this.showToast(choice ? 'Base de datos completa exportada a CSV.' : `Gastos de Semana #${getActiveWeek().weekNum} exportados a CSV.`, 'success');
         },
 
@@ -11115,7 +11790,7 @@
             if (rounded === 0) return `<span class="text-[10px] font-mono text-stone-400 ml-1">(=)</span>`;
             const isPos = rounded > 0;
             const good = invertGood ? !isPos : isPos;
-            const cls = good ? 'text-theme-positive' : 'text-theme-negative';
+            const cls = good ? 'text-theme-main' : 'text-theme-accent';
             return `<span class="text-[10px] font-mono font-bold ${cls} ml-1">(${isPos ? '+' : ''}${rounded}${suffix})</span>`;
           };
 
@@ -11141,25 +11816,100 @@
           const subEl = document.getElementById('closeWeekModalSubtitle');
           if (subEl) subEl.textContent = `Período: ${dateRange.label}${pm ? ` · vs Semana #${w.weekNum - 1}` : ''}`;
 
+          const studyDeltaHtml = (() => {
+            if (!pm) return '';
+            const sd = m.studyReal - pm.studyReal;
+            if (Math.abs(sd) < 0.05) return '';
+            const sign = sd > 0 ? '+' : '-';
+            const cls = sd > 0 ? 'text-theme-main' : 'text-theme-accent';
+            return ` <span class="text-[10px] font-mono ${cls} font-bold ml-1">(${sign}${formatHoursToHMin(Math.abs(sd))})</span>`;
+          })();
+
           document.getElementById('closeWeekSummary').innerHTML = `
             <div class="flex justify-between items-center py-1 text-stone-600 dark:text-slate-300"><span class="font-medium">Score Global:</span><strong class="text-stone-900 dark:text-white font-mono text-sm">${m.score} / 100${fmtDelta(m.score - (pm ? pm.score : 0))}</strong></div>
             <div class="flex justify-between items-center py-1 text-stone-600 dark:text-slate-300"><span class="font-medium">Gimnasio:</span><strong class="text-stone-900 dark:text-white font-mono">${m.gymReal} / ${w.goals.gymSessions} ses. (${Math.round(m.gymPct)}%)${fmtDelta(m.gymPct - (pm ? pm.gymPct : 0), '%')}</strong></div>
             <div class="flex justify-between items-center py-1 text-stone-600 dark:text-slate-300"><span class="font-medium">Running:</span><strong class="text-stone-900 dark:text-white font-mono">${m.runKmReal.toFixed(1)} / ${w.goals.runKm} km (${Math.round(m.runPct)}%)${fmtDelta(m.runKmReal - (pm ? pm.runKmReal : 0), 'k')}</strong></div>
-            <div class="flex justify-between items-center py-1 text-stone-600 dark:text-slate-300"><span class="font-medium">Estudio:</span><strong class="text-stone-900 dark:text-white font-mono">${formatHoursToHMin(m.studyReal)} / ${formatHoursToHMin(m.studyGoal)} (${Math.round(m.studyPct)}%)${fmtDelta(m.studyReal - (pm ? pm.studyReal : 0), 'h')}</strong></div>
+            <div class="flex justify-between items-center py-1 text-stone-600 dark:text-slate-300"><span class="font-medium">Estudio:</span><strong class="text-stone-900 dark:text-white font-mono">${formatHoursToHMin(m.studyReal)} / ${formatHoursToHMin(m.studyGoal)} (${Math.round(m.studyPct)}%)${studyDeltaHtml}</strong></div>
             <div class="flex justify-between items-center py-1.5 text-stone-700 dark:text-slate-200"><span class="font-bold">Presupuesto Restante:</span><strong class="text-theme-main font-mono text-sm">${surplus.toFixed(2)} €${fmtDelta(m.spent - (pm ? pm.spent : 0), '€ gasto', true)}</strong></div>
             ${(strongest || bottleneck || unloggedDays > 0) ? `
               <div class="mt-2 pt-2 border-t border-theme/25 space-y-1 text-[11px]">
-                ${strongest ? `<div class="flex justify-between"><span class="text-stone-500 dark:text-slate-400">Punto fuerte:</span><strong class="text-theme-positive font-mono">${strongest.name} (${strongest.pct}%)</strong></div>` : ''}
-                ${bottleneck ? `<div class="flex justify-between"><span class="text-stone-500 dark:text-slate-400">Cuello de botella:</span><strong class="text-theme-warning font-mono">${bottleneck.name} (${bottleneck.pct}%)</strong></div>` : ''}
-                ${unloggedDays > 0 ? `<div class="text-[10px] text-theme-warning font-semibold pt-0.5">Aviso: ${unloggedDays} ${unloggedDays === 1 ? 'día sin actividad registrada' : 'días sin actividad registrada'} en esta semana.</div>` : ''}
+                ${strongest ? `<div class="flex justify-between"><span class="text-stone-500 dark:text-slate-400">Punto fuerte:</span><strong class="text-theme-main font-mono">${strongest.name} (${strongest.pct}%)</strong></div>` : ''}
+                ${bottleneck ? `<div class="flex justify-between"><span class="text-stone-500 dark:text-slate-400">Cuello de botella:</span><strong class="text-theme-accent font-mono">${bottleneck.name} (${bottleneck.pct}%)</strong></div>` : ''}
+                ${unloggedDays > 0 ? `<div class="text-[10px] text-theme-accent font-semibold pt-0.5">Aviso: ${unloggedDays} ${unloggedDays === 1 ? 'día sin actividad registrada' : 'días sin actividad registrada'} en esta semana.</div>` : ''}
               </div>
             ` : ''}
           `;
 
           document.getElementById('closeWeekSurplusBadge').textContent = `${surplus.toFixed(2)} €`;
           app.updateSurplusSlider();
+          app.setCloseWeekScope(this._closeWeekScope || 'weekly');
           app.switchCloseWeekTab('summary');
-          document.getElementById('closeWeekModal').classList.remove('hidden');
+          ModalHost.open('closeWeekModal');
+        },
+
+        _closeWeekScope: 'weekly',
+
+        openExecutiveCloseModal(scope = 'monthly') {
+          this._closeWeekScope = scope === 'monthly' ? 'monthly' : 'weekly';
+          this.openCloseWeekModal();
+        },
+
+        setCloseWeekScope(scope = 'weekly') {
+          this._closeWeekScope = scope === 'monthly' ? 'monthly' : 'weekly';
+          const isMonthly = this._closeWeekScope === 'monthly';
+          const btnW = document.getElementById('closeScopeWeeklyBtn');
+          const btnM = document.getElementById('closeScopeMonthlyBtn');
+          if (btnW) btnW.className = !isMonthly ? 'px-2.5 py-1 rounded-md bg-theme-main text-white transition cursor-pointer' : 'px-2.5 py-1 rounded-md text-stone-500 dark:text-slate-400 transition cursor-pointer';
+          if (btnM) btnM.className = isMonthly ? 'px-2.5 py-1 rounded-md bg-theme-main text-white transition cursor-pointer' : 'px-2.5 py-1 rounded-md text-stone-500 dark:text-slate-400 transition cursor-pointer';
+
+          const sliderBox = document.getElementById('closeWeekSliderBox');
+          const summaryBox = document.getElementById('closeWeekSummary');
+          if (sliderBox) sliderBox.classList.toggle('hidden', isMonthly);
+          if (summaryBox) summaryBox.classList.toggle('hidden', isMonthly);
+
+          const execBox = document.getElementById('closeWeekExecutiveBox');
+          if (!execBox || typeof computeExecutiveSummary !== 'function') return;
+          const ex = computeExecutiveSummary(state, this._closeWeekScope, new Date());
+          const sleepTxt = ex.avgSleepHours !== null ? formatHoursToHMin(ex.avgSleepHours) : '—';
+          const sleepCls = (ex.sleepStatus === 'optimal' || ex.sleepStatus === 'positive') ? 'text-theme-main' : ((ex.sleepStatus === 'warning' || ex.sleepStatus === 'negative') ? 'text-theme-accent' : 'text-stone-400');
+          const weightTxt = ex.weightEnd !== null
+            ? `${ex.weightEnd.toFixed(1)} kg${ex.weightDeltaKg !== null ? ` (${ex.weightDeltaKg > 0 ? '+' : ''}${ex.weightDeltaKg.toFixed(1)})` : ''}`
+            : '—';
+          const netCls = ex.netBalance >= 0 ? 'text-theme-main' : 'text-theme-accent';
+
+          execBox.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-mono font-bold uppercase tracking-wider text-theme-main">Diagnóstico Ejecutivo · ${escapeHtml(ex.periodLabel)}</span>
+              <span class="px-2 py-0.5 rounded-full bg-theme-soft border border-theme font-mono font-bold text-[10.5px] text-theme-main">Score ${ex.avgScore}/100</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center font-mono">
+              <div class="p-2 rounded-xl panel-bg border border-stone-200/70 dark:border-slate-800">
+                <div class="text-[9.5px] uppercase text-stone-500 dark:text-slate-400">Estudio</div>
+                <div class="font-bold text-xs text-theme-main">${formatHoursToHMin(ex.studyHours)}</div>
+              </div>
+              <div class="p-2 rounded-xl panel-bg border border-stone-200/70 dark:border-slate-800">
+                <div class="text-[9.5px] uppercase text-stone-500 dark:text-slate-400">Enfoque</div>
+                <div class="font-bold text-xs">${formatHoursToHMin(ex.focusHours, true)} (${ex.focusSessionsCount})</div>
+              </div>
+              <div class="p-2 rounded-xl panel-bg border border-stone-200/70 dark:border-slate-800">
+                <div class="text-[9.5px] uppercase text-stone-500 dark:text-slate-400">Sueño (7–9h)</div>
+                <div class="font-bold text-xs ${sleepCls}">${sleepTxt}</div>
+              </div>
+              <div class="p-2 rounded-xl panel-bg border border-stone-200/70 dark:border-slate-800">
+                <div class="text-[9.5px] uppercase text-stone-500 dark:text-slate-400">Flujo Neto</div>
+                <div class="font-bold text-xs ${netCls}">${ex.netBalance >= 0 ? '+' : ''}${ex.netBalance.toFixed(0)} €</div>
+              </div>
+              <div class="p-2 rounded-xl panel-bg border border-stone-200/70 dark:border-slate-800 col-span-2 sm:col-span-1">
+                <div class="text-[9.5px] uppercase text-stone-500 dark:text-slate-400">Peso</div>
+                <div class="font-bold text-xs">${weightTxt}</div>
+              </div>
+            </div>
+            ${ex.insights.length > 0 ? `
+              <ul class="space-y-1 text-[11px] text-stone-700 dark:text-slate-300 pt-1 border-t border-stone-200/60 dark:border-slate-800">
+                ${ex.insights.map(line => `<li class="flex items-start gap-1.5"><span class="text-theme-main font-bold">·</span><span>${escapeHtml(line)}</span></li>`).join('')}
+              </ul>
+            ` : ''}
+          `;
         },
 
         updateSurplusSlider() {
@@ -11212,7 +11962,7 @@
 
           state.piggyBank.balance += piggyAmt;
           if (piggyAmt > 0) {
-            state.piggyBank.history.push({ id: 'pig_' + Date.now(), date: new Date().toISOString(), amount: piggyAmt, note: `Sobrante Semana #${curWk.weekNum}` });
+            state.piggyBank.history.push({ id: 'pig_' + Date.now(), date: new Date().toISOString(), amount: piggyAmt, note: `Sobrante Semana #${curWk.weekNum}`, source: 'close_week', weekNum: curWk.weekNum });
           }
 
           const nextNum = state.currentWeek + 1;
@@ -11220,6 +11970,7 @@
           state.viewingWeek = nextNum;
           state.isReadOnlyLocked = false;
           state.weeks[nextNum] = createEmptyWeek(nextNum, state.goalsTemplate, state.scheduleTemplate);
+          state.weeks[nextNum].carriedOverAmount = carryAmt;
           state.weeks[nextNum].budgetLimit += carryAmt;
 
           app.closeModal('closeWeekModal');
@@ -11252,7 +12003,7 @@
             tab: 1,
             targetId: 'mainAppHeader',
             title: '1. Cabecera, Semanas y Sincronización',
-            description: 'Desde aquí cambias de semana (◀ / ▶), activas el <strong>Candado de Solo Lectura</strong> para evitar toques accidentales, cambias la paleta bicolor y pulsas <strong>Sincronizar</strong> para actualizar Drive y la app en tu iPad.'
+            description: 'Desde aquí cambias de semana (◀ / ▶), activas el <strong>Candado de Solo Lectura</strong> para evitar toques accidentales, cambias la paleta bicolor y pulsas <strong>Sincronizar</strong> para actualizar Drive y la app en tu tableta.'
           },
           {
             tab: 1,
@@ -11294,7 +12045,7 @@
             tab: 1,
             targetId: 'dockPomoPill',
             title: '8. Modo Zen & Temporizador Pomodoro',
-            description: 'Inicia sesiones de estudio profundo desde la pastilla flotante o pulsando <kbd class="px-1 py-0.5 rounded border text-[9px] font-mono">Z</kbd>. En iPad la pantalla no se apaga y el reloj nunca se congela.'
+            description: 'Inicia sesiones de estudio profundo desde la pastilla flotante o pulsando <kbd class="px-1 py-0.5 rounded border text-[9px] font-mono">Z</kbd>. En tableta la pantalla no se apaga y el reloj nunca se congela.'
           }
         ],
 
@@ -11559,9 +12310,9 @@
 
           if (badge) badge.textContent = `${doneCount}/${steps.length}`;
           grid.innerHTML = steps.map(stItem => `
-            <button type="button" onclick="${stItem.onClick}" class="px-2.5 py-2 rounded-xl border text-left transition cursor-pointer flex items-center justify-between gap-2 ${stItem.done ? 'bg-theme-positive-soft border-theme-positive/40 text-theme-positive' : 'subpanel-bg border-theme/20 hover:border-theme-main text-stone-700 dark:text-slate-200'}">
+            <button type="button" onclick="${stItem.onClick}" class="px-2.5 py-2 rounded-xl border text-left transition cursor-pointer flex items-center justify-between gap-2 ${stItem.done ? 'bg-theme-soft border-theme-main/40 text-theme-main' : 'subpanel-bg border-theme/20 hover:border-theme-main text-stone-700 dark:text-slate-200'}">
               <span class="font-semibold text-[11px] truncate">${escapeHtml(stItem.label)}</span>
-              <span class="w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${stItem.done ? 'bg-theme-positive text-white' : 'border border-stone-400/50 text-transparent'}">
+              <span class="w-4 h-4 rounded-full flex items-center justify-center shrink-0 ${stItem.done ? 'bg-theme-main text-white' : 'border border-stone-400/50 text-transparent'}">
                 <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
               </span>
             </button>
@@ -11767,7 +12518,69 @@
 
         openBackupModal() {
           updateGdriveUI();
-          document.getElementById('backupModal').classList.remove('hidden');
+          const clientInp = document.getElementById('androidOAuthClientIdInput');
+          const curClientId = (state && state.mobileSettings && state.mobileSettings.androidOAuthClientId) ? state.mobileSettings.androidOAuthClientId : '';
+          if (clientInp) clientInp.value = curClientId;
+          this.updateAndroidOAuthSchemePreview(curClientId);
+          this.refreshMirrorStatusUI();
+          ModalHost.open('backupModal');
+        },
+        updateAndroidOAuthSchemePreview(val) {
+          const prevEl = document.getElementById('androidOAuthSchemePreview');
+          if (!prevEl) return;
+          const clean = String(val || '').trim();
+          const pb = window.PlatformBridge;
+          const defaultUri = (pb && pb.DEFAULT_ANDROID_OAUTH_REDIRECT_URI)
+            ? pb.DEFAULT_ANDROID_OAUTH_REDIRECT_URI
+            : 'com.googleusercontent.apps.476175954573-5u8sott6sk1uqu6sra55qnnr823vuijd:/oauth2redirect';
+          if (!clean) {
+            prevEl.textContent = `${defaultUri} (preconfigurado de serie)`;
+            return;
+          }
+          const uri = (pb && typeof pb.buildGoogleRedirectUri === 'function')
+            ? pb.buildGoogleRedirectUri(clean)
+            : '';
+          prevEl.textContent = uri || defaultUri;
+        },
+        saveAndroidOAuthClientId() {
+          const clientInp = document.getElementById('androidOAuthClientIdInput');
+          const rawVal = (clientInp ? clientInp.value : '').trim();
+          if (!state.mobileSettings || typeof state.mobileSettings !== 'object') {
+            state.mobileSettings = { dailyReviewReminderEnabled: false, dailyReviewReminderTime: '21:30', androidOAuthClientId: '' };
+          }
+          state.mobileSettings.androidOAuthClientId = rawVal;
+          this.updateAndroidOAuthSchemePreview(rawVal);
+          saveState();
+          this.showToast(rawVal ? 'Client ID Android OAuth guardado.' : 'Client ID Android OAuth limpiado.', 'success');
+        },
+        async refreshMirrorStatusUI() {
+          const el = document.getElementById('nativeMirrorStatusText');
+          if (!el) return;
+          const isNat = window.PlatformBridge && typeof window.PlatformBridge.isNative === 'function' && window.PlatformBridge.isNative();
+          if (!isNat) {
+            el.textContent = 'Espejo privado activo únicamente en la app móvil instalada.';
+            return;
+          }
+          try {
+            const st = await window.PlatformBridge.getMirrorStatus();
+            if (st && st.hasMirror && st.savedAt) {
+              const d = new Date(st.savedAt);
+              el.textContent = `Espejo guardado: ${d.toLocaleDateString()} ${d.toLocaleTimeString()}`;
+            } else {
+              el.textContent = 'Sin copia espejo guardada todavía.';
+            }
+          } catch (_) {
+            el.textContent = 'Espejo privado disponible en almacenamiento interno.';
+          }
+        },
+        async triggerManualMirrorBackup() {
+          if (!window.PlatformBridge || typeof window.PlatformBridge.isNative !== 'function' || !window.PlatformBridge.isNative()) {
+            return this.showToast('En navegador web utiliza Descargar JSON o Google Drive.', 'info');
+          }
+          const ok = await window.PlatformBridge.writeMirrorBackup(state, true);
+          await this.refreshMirrorStatusUI();
+          if (ok) this.showToast('Espejo privado actualizado en almacenamiento interno.', 'success');
+          else this.showToast('No se pudo actualizar el espejo interno.', 'warning');
         },
         openUserGuideModal() {
           const el = document.getElementById('userGuideModal');
@@ -11791,7 +12604,8 @@
         },
         async connectGoogleDrive(forceSelectAccount = false) {
           if (window.resetGdriveSyncLock) window.resetGdriveSyncLock();
-          if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
+          const isNativeCap = window.PlatformBridge && typeof window.PlatformBridge.isNative === 'function' && window.PlatformBridge.isNative();
+          if (!isNativeCap && (!window.google || !window.google.accounts || !window.google.accounts.oauth2)) {
             return this.showToast('Cargando servicios de Google... Revisa tu conexión a internet.', 'warning');
           }
           const tokenFn = window.ensureGdriveToken || (typeof ensureGdriveToken === 'function' ? ensureGdriveToken : null);
@@ -11809,7 +12623,7 @@
           if (!gdriveUserEmail) {
             const connect = await this.showConfirm({
               title: 'Conectar con Google Drive',
-              message: 'Para sincronizar tu móvil, iPad y tu PC automáticamente, necesitas vincular tu cuenta de Google una vez.\n\n¿Deseas iniciar sesión con Google ahora?',
+              message: 'Para sincronizar tu teléfono móvil, tableta y ordenador automáticamente, necesitas vincular tu cuenta de Google una vez.\n\n¿Deseas iniciar sesión con Google ahora?',
               confirmText: 'Iniciar Sesión',
               cancelText: 'Cancelar',
               isDanger: false
@@ -11899,6 +12713,9 @@
           localStorage.removeItem('gdrive_token_expiry');
           localStorage.removeItem('gdrive_user_email');
           localStorage.removeItem('gdrive_file_id');
+          if (window.PlatformBridge && typeof window.PlatformBridge.clearNativeGoogleSession === 'function') {
+            window.PlatformBridge.clearNativeGoogleSession();
+          }
           updateGdriveUI();
           this.showToast('Sesión de Google Drive cerrada.', 'info');
         },
@@ -12003,13 +12820,11 @@
             window.location.reload(true);
           }
         },
-        openModal(id) {
-          const el = document.getElementById(id);
-          if (el) el.classList.remove('hidden');
+        openModal(id, opts) {
+          return ModalHost.open(id, opts);
         },
         closeModal(id) {
-          const el = document.getElementById(id);
-          if (el) el.classList.add('hidden');
+          ModalHost.close(id);
           if (id === 'modalMuscleInspector') {
             state.ui.selectedMuscle = null;
             const container = document.getElementById('anatomySvgContainer');
@@ -12168,7 +12983,7 @@
             if (fileHandle) {
               const change = await this.showConfirm({
                 title: 'Autoguardado en disco / Drive',
-                message: 'El autoguardado ya está configurado en tu PC.\n\n¿Deseas vincular otro archivo o desactivarlo?',
+                message: 'El autoguardado ya está configurado en tu ordenador.\n\n¿Deseas vincular otro archivo o desactivarlo?',
                 confirmText: 'Cambiar archivo',
                 cancelText: 'Desactivar',
                 isDanger: false
@@ -12222,7 +13037,7 @@
               await storeFileHandleInDB(fileHandle);
               await syncDiskFile();
               updateAutoSaveUI(true);
-              this.showToast('¡Autoguardado continuo en PC / Drive activado y guardado!', 'success');
+              this.showToast('¡Autoguardado continuo en ordenador / Drive activado y guardado!', 'success');
             }
           } catch (err) {
             if (err && err.name !== 'AbortError') {
@@ -12307,8 +13122,7 @@
           this.showToast('Archivo local desvinculado con éxito.', 'info');
         },
         openShortcutsModal() {
-          const m = document.getElementById('modalShortcuts');
-          if (m) m.classList.remove('hidden');
+          ModalHost.open('modalShortcuts');
           const wsList = document.getElementById('modalShortcutsWorkspacesList');
           if (wsList && window.WorkspacesManager) {
             const workspaces = window.WorkspacesManager.getWorkspaces();
@@ -12323,12 +13137,20 @@
             `).join('');
           }
         },
-        downloadBackupJson() {
-          const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        async downloadBackupJson() {
+          const content = JSON.stringify(state, null, 2);
+          const filename = `centro_control_backup_S${state.currentWeek}.json`;
+          if (window.PlatformBridge && typeof window.PlatformBridge.exportTextFile === 'function') {
+            const res = await window.PlatformBridge.exportTextFile({ filename, content, mimeType: 'application/json', title: 'Respaldo Centro de Control' });
+            if (res && !res.ok) return this.showToast(res.error || 'No se pudo exportar la copia de seguridad.', 'error');
+            this.showToast(res && res.mode === 'native_share' ? 'Copia JSON lista para guardar o compartir.' : 'Copia de seguridad JSON descargada.', 'success');
+            return;
+          }
+          const blob = new Blob([content], { type: 'application/json' });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = `centro_control_backup_S${state.currentWeek}.json`;
+          a.download = filename;
           a.click();
           URL.revokeObjectURL(url);
           this.showToast('Copia de seguridad JSON descargada.', 'success');
@@ -12404,7 +13226,13 @@
           if (confirm2 !== 'BORRAR') return this.showToast('Reinicio cancelado.', 'info');
 
           pushUndo('Reinicio a estado de fábrica');
+          if (typeof idbDelete === 'function') {
+            idbDelete('root_state');
+            idbDelete('pre_sync_backup');
+            idbDelete('gdrive_last_synced_snapshot');
+          }
           localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem('cc_boot_prefs');
           localStorage.removeItem('centro_onboarding_shown');
           state = sanitizeState({});
           if (window.WorkspacesManager && typeof window.WorkspacesManager.ensureViews === 'function') {
@@ -12603,9 +13431,9 @@
             }
 
             pushUndo('Combinar cambios con Drive');
-            try {
-              localStorage.setItem('centro_control_pre_sync_backup', JSON.stringify(state));
-            } catch (_) {}
+            if (typeof idbSet === 'function') {
+              idbSet('pre_sync_backup', state);
+            }
 
             const nextState = window.applyMergeDecisions
               ? window.applyMergeDecisions(mergeRes, this._syncConflictChoices)
@@ -13255,7 +14083,7 @@
           const modal = document.getElementById('modalCommandPalette');
           const inp = document.getElementById('commandPaletteInput');
           if (!modal) return;
-          modal.classList.remove('hidden');
+          ModalHost.open('modalCommandPalette', { initialFocus: '#commandPaletteInput' });
           this.renderCommandPaletteResults('');
           if (inp) {
             inp.value = '';
@@ -13268,6 +14096,9 @@
             { id: 'act_expense', title: 'Registrar gasto rápido', meta: 'Atajo N · Dock', action: () => this.toggleDockExpense(true) },
             { id: 'act_quick_task', title: 'Añadir tarea rápida', meta: 'Atajo Q · Dock', action: () => this.toggleDockQuickTask(true) },
             { id: 'act_review', title: 'Cierre del Día Pro', meta: 'Atajo D · Score en vivo', action: () => this.openDailyReviewModal() },
+            { id: 'act_exec_monthly', title: 'Cierre Ejecutivo Mensual', meta: 'Estudio × Sueño × Flujo', action: () => this.openExecutiveCloseModal('monthly') },
+            { id: 'act_deep_gym', title: 'Entrenamiento Profundo: Gimnasio Hoy', meta: 'Series, cargas, RPE y PRs', action: () => this.openDeepWorkoutModal('gym') },
+            { id: 'act_deep_run', title: 'Entrenamiento Profundo: Running Hoy', meta: 'Ritmo min/km y RPE', action: () => this.openDeepWorkoutModal('run') },
             { id: 'act_view_gallery', title: 'Galería Visual de Vistas', meta: 'Atajo V', action: () => this.openViewGalleryModal() },
             { id: 'act_design', title: 'Activar / Salir de Modo Diseño', meta: 'Atajo E', action: () => this.toggleBoardEdit() },
             { id: 'act_pomo', title: 'Escenario de Foco Pomodoro', meta: 'Atajo Z', action: () => this.openFocusStage() },
@@ -13305,6 +14136,82 @@
               });
             }
           }
+
+          // OLA 2B: Búsqueda Universal en Listas/Notas, Hábitos Personalizados y Movimientos Financieros
+          const listCats = [
+            { key: 'entregas', label: 'Entregas' },
+            { key: 'notas', label: 'Notas' },
+            { key: 'compras', label: 'Compras' },
+            { key: 'objetivos', label: 'Objetivos' }
+          ];
+          const walkList = (nodes, catKey, catLabel) => {
+            if (!Array.isArray(nodes)) return;
+            nodes.forEach(n => {
+              if (!n) return;
+              if (n.title) {
+                items.push({
+                  id: `list_${catKey}_${n.id}`,
+                  title: n.title,
+                  meta: `${catLabel}${n.dueDate ? ' · ' + n.dueDate : ''}${n.done || n.status === 'done' ? ' · Hecha' : ''}`,
+                  action: () => {
+                    if (!state.ui) state.ui = {};
+                    state.ui.listTab = catKey;
+                    if (typeof renderListsTree === 'function') renderListsTree();
+                    const panel = document.getElementById('interactiveListsPanel');
+                    if (panel && panel.offsetParent !== null) {
+                      panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    } else {
+                      this.openDockSidebar('interactiveListsPanel');
+                    }
+                  }
+                });
+              }
+              if (Array.isArray(n.children) && n.children.length > 0) walkList(n.children, catKey, catLabel);
+            });
+          };
+          listCats.forEach(c => walkList(state.lists?.[c.key], c.key, c.label));
+
+          (state.customHabits || []).forEach(h => {
+            if (!h || !h.name) return;
+            items.push({
+              id: `hab_${h.id}`,
+              title: `Hábito: ${h.name}`,
+              meta: h.habitIsReminderOnly ? 'Recordatorio' : 'Hábito personalizado',
+              action: () => {
+                this.switchTab(1);
+                const el = document.getElementById('todayFocusContainer');
+                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }
+            });
+          });
+
+          const expSeen = new Set();
+          const weeksArr = Object.values(state.weeks || {}).filter(Boolean).sort((a, b) => b.weekNum - a.weekNum);
+          weeksArr.forEach(wk => {
+            (wk.expenses || []).forEach(e => {
+              if (!e || !e.concept || expSeen.size >= 40) return;
+              const k = `${wk.weekNum}_${e.id || e.concept}_${e.amount}`;
+              if (expSeen.has(k)) return;
+              expSeen.add(k);
+              items.push({
+                id: `exp_${k}`,
+                title: `Gasto: ${e.concept} (${(Number(e.amount) || 0).toFixed(2)} €)`,
+                meta: `Sem #${wk.weekNum} · ${(typeof stripCategoryEmoji === 'function' ? stripCategoryEmoji(e.category) : e.category) || 'Otros'}`,
+                action: () => this.switchTab(3)
+              });
+            });
+          });
+
+          (state.monthlyFixedItems || []).forEach(f => {
+            if (!f || !f.name) return;
+            items.push({
+              id: `fix_${f.id}`,
+              title: `Fijo: ${f.name} (${(Number(f.amount) || 0).toFixed(2)} €)`,
+              meta: `Suscripción / Fijo · Día ${f.dueDay || 1}`,
+              action: () => this.switchTab(3)
+            });
+          });
+
           return items;
         },
 
@@ -13370,10 +14277,11 @@
         renderCommandPaletteResults(query = '') {
           const box = document.getElementById('commandPaletteResults');
           if (!box) return;
-          const q = (query || '').trim().toLowerCase();
+          const normStr = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+          const q = normStr((query || '').trim());
           const all = this._buildCommandPaletteCatalog();
           const matched = q
-            ? all.filter(it => (it.title + ' ' + it.meta).toLowerCase().includes(q))
+            ? all.filter(it => normStr(it.title + ' ' + it.meta).includes(q)).slice(0, 18)
             : all.slice(0, 12);
 
           const parsedNatural = this.parseCommandNaturalInput(query);
@@ -13534,6 +14442,19 @@
           const expr = String(valStr ?? '').trim().replace(',', '.');
           const parsed = expr === '' ? 0 : ((typeof parseNumericExpression === 'function') ? parseNumericExpression(expr) : parseFloat(expr));
           if (isNaN(parsed) || parsed < 0) return;
+
+          this._typingUndoPushed = this._typingUndoPushed || {};
+          const uKey = `dr_run_${dIdx}`;
+          if (!shouldRefresh) {
+            if (!this._typingUndoPushed[uKey]) {
+              pushUndo('Modificar Km de running');
+              this._typingUndoPushed[uKey] = true;
+            }
+          } else {
+            if (!this._typingUndoPushed[uKey]) pushUndo('Modificar Km de running');
+            delete this._typingUndoPushed[uKey];
+          }
+
           const kmVal = parseFloat(parsed.toFixed(2));
           if (!day.run.s1) day.run.s1 = { type: 'Rodaje', km: 0, custom: '' };
           day.run.s1.km = kmVal;
@@ -13545,7 +14466,6 @@
           this.updateDailyReviewScorePill();
           saveState(!shouldRefresh);
           if (shouldRefresh) {
-            pushUndo('Modificar Km de running');
             renderDailyHabits();
             renderHeaderAndKPIs();
             this.openDailyReviewModal();
@@ -13595,20 +14515,32 @@
           this.ensureEditableWeek();
           const w = getActiveWeek();
           if (!w) return;
-          if (!w.customHabitsData) w.customHabitsData = {};
-          if (!Array.isArray(w.customHabitsData[habitId])) w.customHabitsData[habitId] = [null, null, null, null, null, null, null];
           const trimmed = String(valStr ?? '').trim().replace(',', '.');
-          if (trimmed === '') {
-            w.customHabitsData[habitId][dIdx] = null;
-          } else {
+          let nextVal = null;
+          if (trimmed !== '') {
             const parsed = (typeof parseNumericExpression === 'function') ? parseNumericExpression(trimmed) : parseFloat(trimmed);
             if (isNaN(parsed) || parsed < 0) return;
-            w.customHabitsData[habitId][dIdx] = parseFloat(parsed.toFixed(2));
+            nextVal = parseFloat(parsed.toFixed(2));
           }
+
+          this._typingUndoPushed = this._typingUndoPushed || {};
+          const uKey = `dr_hab_${habitId}_${dIdx}`;
+          if (!shouldRefresh) {
+            if (!this._typingUndoPushed[uKey]) {
+              pushUndo('Actualizar hábito');
+              this._typingUndoPushed[uKey] = true;
+            }
+          } else {
+            if (!this._typingUndoPushed[uKey]) pushUndo('Actualizar hábito');
+            delete this._typingUndoPushed[uKey];
+          }
+
+          if (!w.customHabitsData) w.customHabitsData = {};
+          if (!Array.isArray(w.customHabitsData[habitId])) w.customHabitsData[habitId] = [null, null, null, null, null, null, null];
+          w.customHabitsData[habitId][dIdx] = nextVal;
           this.updateDailyReviewScorePill();
           saveState(!shouldRefresh);
           if (shouldRefresh) {
-            pushUndo('Actualizar hábito');
             renderDailyHabits();
             renderHeaderAndKPIs();
             this.openDailyReviewModal();
@@ -13817,10 +14749,10 @@
           const upcomingPlanned = (state.plannedExpenses || []).filter(pl => pl && (!pl.status || pl.status === 'planned') && pl.dueDate && pl.dueDate <= in3DaysIso);
           if (upcomingFixed.length > 0 || upcomingPlanned.length > 0) {
             const payRows = [
-              ...upcomingFixed.map(fx => `<div class="p-2 rounded-xl bg-theme-warning-soft border border-theme-warning/40 flex items-center justify-between gap-2"><span class="truncate font-semibold text-[11px] text-stone-800 dark:text-slate-100">Fijo · ${escapeHtml(fx.name)} (Día ${fx.dueDay || 1}) · ${Number(fx.amount).toFixed(2)} €</span><button type="button" onclick="app.toggleFixedPaid('${escapeHtml(fx.id)}'); app.openDailyReviewModal();" class="px-2 py-0.5 rounded-lg bg-theme-main text-white text-[10.5px] font-bold shrink-0 cursor-pointer">✓ Cargar</button></div>`),
-              ...upcomingPlanned.map(pl => `<div class="p-2 rounded-xl bg-theme-warning-soft border border-theme-warning/40 flex items-center justify-between gap-2"><span class="truncate font-semibold text-[11px] text-stone-800 dark:text-slate-100">Futuro · ${escapeHtml(pl.title)} · ${Number(pl.amount).toFixed(2)} €</span><button type="button" onclick="app.executePlannedExpense('${escapeHtml(pl.id)}'); app.openDailyReviewModal();" class="px-2 py-0.5 rounded-lg bg-theme-main text-white text-[10.5px] font-bold shrink-0 cursor-pointer">✓ Pagar</button></div>`)
+              ...upcomingFixed.map(fx => `<div class="p-2 rounded-xl bg-theme-accent-soft border border-theme-accent/35 flex items-center justify-between gap-2"><span class="truncate font-semibold text-[11px] text-stone-800 dark:text-slate-100">Fijo · ${escapeHtml(fx.name)} (Día ${fx.dueDay || 1}) · ${Number(fx.amount).toFixed(2)} €</span><button type="button" onclick="app.toggleFixedPaid('${escapeHtml(fx.id)}'); app.openDailyReviewModal();" class="px-2 py-0.5 rounded-lg bg-theme-main text-white text-[10.5px] font-bold shrink-0 cursor-pointer">✓ Cargar</button></div>`),
+              ...upcomingPlanned.map(pl => `<div class="p-2 rounded-xl bg-theme-accent-soft border border-theme-accent/35 flex items-center justify-between gap-2"><span class="truncate font-semibold text-[11px] text-stone-800 dark:text-slate-100">Futuro · ${escapeHtml(pl.title)} · ${Number(pl.amount).toFixed(2)} €</span><button type="button" onclick="app.executePlannedExpense('${escapeHtml(pl.id)}'); app.openDailyReviewModal();" class="px-2 py-0.5 rounded-lg bg-theme-main text-white text-[10.5px] font-bold shrink-0 cursor-pointer">✓ Pagar</button></div>`)
             ];
-            pendingBlocks.push(`<div class="space-y-1.5 pt-0.5"><span class="text-[10px] font-bold uppercase tracking-wider text-theme-warning block">Pagos próximos (≤ 3 días)</span>${payRows.slice(0, 4).join('')}</div>`);
+            pendingBlocks.push(`<div class="space-y-1.5 pt-0.5"><span class="text-[10px] font-bold uppercase tracking-wider text-theme-accent block">Pagos próximos (≤ 3 días)</span>${payRows.slice(0, 4).join('')}</div>`);
           }
 
           let htmlOut = '';
@@ -13833,7 +14765,335 @@
           bodyEl.innerHTML = htmlOut || '<div class="p-4 text-center text-stone-400">No hay áreas activas hoy. Activa alguna en Áreas Activas.</div>';
 
           this.updateDailyReviewScorePill();
+          this.syncDailyReviewReminderUI();
           this.openModal('modalDailyReview');
+        },
+
+        syncDailyReviewReminderUI() {
+          const ms = (state && state.mobileSettings) ? state.mobileSettings : { dailyReviewReminderEnabled: false, dailyReviewReminderTime: '21:30' };
+          const chk = document.getElementById('dailyReviewReminderToggle');
+          const timeInp = document.getElementById('dailyReviewReminderTimeInput');
+          if (chk) chk.checked = Boolean(ms.dailyReviewReminderEnabled);
+          if (timeInp) {
+            timeInp.value = ms.dailyReviewReminderTime || '21:30';
+            timeInp.disabled = !ms.dailyReviewReminderEnabled;
+          }
+        },
+
+        async toggleDailyReviewReminder(enabled) {
+          if (!state.mobileSettings || typeof state.mobileSettings !== 'object') {
+            state.mobileSettings = { dailyReviewReminderEnabled: false, dailyReviewReminderTime: '21:30', androidOAuthClientId: '' };
+          }
+          state.mobileSettings.dailyReviewReminderEnabled = Boolean(enabled);
+          this.syncDailyReviewReminderUI();
+          saveState();
+          if (window.PlatformBridge && typeof window.PlatformBridge.syncDailyReviewReminder === 'function') {
+            const ok = await window.PlatformBridge.syncDailyReviewReminder({
+              enabled: state.mobileSettings.dailyReviewReminderEnabled,
+              timeStr: state.mobileSettings.dailyReviewReminderTime
+            });
+            if (enabled && !ok && window.PlatformBridge.isNative && window.PlatformBridge.isNative()) {
+              this.showToast('Permiso de notificaciones requerido para activar el recordatorio.', 'warning');
+            }
+          }
+          this.showToast(
+            state.mobileSettings.dailyReviewReminderEnabled
+              ? `Recordatorio diario programado a las ${state.mobileSettings.dailyReviewReminderTime}.`
+              : 'Recordatorio diario desactivado.',
+            'info',
+            2200
+          );
+        },
+
+        async updateDailyReviewReminderTime(timeStr) {
+          const clean = /^([01]?\d|2[0-3]):[0-5]\d$/.test(String(timeStr || '').trim()) ? String(timeStr).trim().padStart(5, '0') : '21:30';
+          if (!state.mobileSettings || typeof state.mobileSettings !== 'object') {
+            state.mobileSettings = { dailyReviewReminderEnabled: false, dailyReviewReminderTime: '21:30', androidOAuthClientId: '' };
+          }
+          state.mobileSettings.dailyReviewReminderTime = clean;
+          saveState();
+          if (state.mobileSettings.dailyReviewReminderEnabled && window.PlatformBridge && typeof window.PlatformBridge.syncDailyReviewReminder === 'function') {
+            await window.PlatformBridge.syncDailyReviewReminder({ enabled: true, timeStr: clean });
+          }
+        },
+
+        initMobileGestures() {
+          if (this._mobileGesturesBound || typeof document === 'undefined') return;
+          this._mobileGesturesBound = true;
+
+          const getMainScrollTop = () => {
+            const vp = document.getElementById('appMainViewport');
+            const se = document.scrollingElement || document.documentElement;
+            return Math.max(
+              window.scrollY || 0,
+              se ? se.scrollTop : 0,
+              document.body ? document.body.scrollTop : 0,
+              vp ? vp.scrollTop : 0
+            );
+          };
+
+          const getSheetScrollTop = (sheetEl, targetNode) => {
+            let maxTop = sheetEl ? (sheetEl.scrollTop || 0) : 0;
+            let cur = targetNode;
+            while (cur && cur !== sheetEl && cur !== document.body) {
+              if (cur.scrollTop && cur.scrollTop > 0) {
+                maxTop = Math.max(maxTop, cur.scrollTop);
+              }
+              cur = cur.parentElement;
+            }
+            return maxTop;
+          };
+
+          // 1. Swipe-down para cerrar Bottom Sheets (< 1024px, Scroll-First)
+          const attachSwipeDismiss = (elId, closeFn) => {
+            const el = document.getElementById(elId);
+            if (!el) return;
+            let startX = 0;
+            let startY = 0;
+            let active = false;
+            let dragging = false;
+            let lastDy = 0;
+            let startedOnHeaderOrGrabber = false;
+
+            el.addEventListener('touchstart', (e) => {
+              if (window.innerWidth >= 1024 || !e.touches || e.touches.length !== 1) return;
+              if (el.classList.contains('hidden')) return;
+              const targetTag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+              if (['INPUT', 'TEXTAREA', 'SELECT'].includes(targetTag)) return;
+
+              const rect = el.getBoundingClientRect();
+              const touchY = e.touches[0].clientY;
+              const onGrabber = Boolean(e.target && e.target.closest && e.target.closest('.mobile-sheet-grabber'));
+              startedOnHeaderOrGrabber = onGrabber || (touchY <= rect.top + 64);
+
+              if (!startedOnHeaderOrGrabber && getSheetScrollTop(el, e.target) > 2) return;
+
+              startX = e.touches[0].clientX;
+              startY = touchY;
+              active = true;
+              dragging = false;
+              lastDy = 0;
+            }, { passive: true });
+
+            el.addEventListener('touchmove', (e) => {
+              if (!active || !e.touches || e.touches.length !== 1) return;
+              const dx = e.touches[0].clientX - startX;
+              const dy = e.touches[0].clientY - startY;
+              if (!dragging) {
+                if (dy <= 12) return;
+                if (dy <= Math.abs(dx) || (!startedOnHeaderOrGrabber && getSheetScrollTop(el, e.target) > 2)) {
+                  active = false;
+                  return;
+                }
+                dragging = true;
+                el.style.transition = 'none';
+              }
+              lastDy = Math.max(0, dy);
+              el.style.transform = `translateY(${Math.round(lastDy)}px)`;
+              if (e.cancelable) e.preventDefault();
+            }, { passive: false });
+
+            const finishSwipe = () => {
+              if (!active) return;
+              active = false;
+              el.style.transition = 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1)';
+              if (dragging && lastDy >= 70) {
+                el.style.transform = '';
+                el.style.transition = '';
+                if (typeof triggerHaptic === 'function') triggerHaptic('light');
+                closeFn();
+              } else {
+                el.style.transform = '';
+                setTimeout(() => { el.style.transition = ''; }, 220);
+              }
+              dragging = false;
+              lastDy = 0;
+            };
+            el.addEventListener('touchend', finishSwipe, { passive: true });
+            el.addEventListener('touchcancel', finishSwipe, { passive: true });
+          };
+
+          attachSwipeDismiss('mobileQuickActionsSheet', () => this.toggleMobileQuickActions(false));
+          attachSwipeDismiss('workspaceSidebar', () => this.toggleSidebar(false));
+          attachSwipeDismiss('widgetsDrawer', () => {
+            if (window.GridEngine && typeof window.GridEngine.closeWidgetsDrawer === 'function') {
+              window.GridEngine.closeWidgetsDrawer();
+            }
+          });
+
+          // 2. Pull-to-refresh flotante tipo nativo para Google Drive (< 1024px, Scroll-First, cero reflow)
+          const ptrEl = document.getElementById('mobilePullToRefreshIndicator');
+          const ptrTextEl = document.getElementById('mobilePullToRefreshText');
+          const ptrIconEl = ptrEl ? ptrEl.querySelector('svg') : null;
+          const viewport = document.getElementById('appMainViewport');
+          if (ptrEl && viewport) {
+            const PTR_DEADZONE = 18;
+            const PTR_THRESHOLD = 62;
+            const PTR_MAX = 96;
+            const PTR_RELEASE_TRANSITION = 'transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease';
+            let pStartX = 0;
+            let pStartY = 0;
+            let pTracking = false;
+            let pPulling = false;
+            let pDist = 0;
+            let pIsRefreshing = false;
+            let pGestureTriggered = false;
+            let pHideTimer = null;
+
+            const hasAnyOpenModalOrSheet = () => Boolean(document.querySelector(
+              '.fixed[id^="modal"]:not(.hidden), #zenModal:not(.hidden), #backupModal:not(.hidden), #closeWeekModal:not(.hidden), #customMuscleModal:not(.hidden), #calendarImportModal:not(.hidden), #mobileQuickActionsSheet:not(.hidden), #dockRightSidebar:not(.hidden), #workspaceSidebar.sidebar-open, #widgetsDrawer.drawer-open'
+            ));
+
+            const collapsePtr = (delayMs = 0) => {
+              if (pHideTimer) clearTimeout(pHideTimer);
+              const doCollapse = () => {
+                ptrEl.style.transition = PTR_RELEASE_TRANSITION;
+                ptrEl.style.transform = 'translate(-50%, -140%)';
+                ptrEl.style.opacity = '0';
+                if (ptrIconEl) {
+                  ptrIconEl.classList.remove('animate-spin');
+                  ptrIconEl.style.transition = 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)';
+                  ptrIconEl.style.transform = 'rotate(0deg)';
+                }
+                pHideTimer = setTimeout(() => {
+                  ptrEl.classList.add('hidden');
+                  pHideTimer = null;
+                }, 320);
+              };
+              if (delayMs > 0) pHideTimer = setTimeout(doCollapse, delayMs);
+              else doCollapse();
+            };
+
+            document.addEventListener('touchstart', (e) => {
+              if (pIsRefreshing || pGestureTriggered) return;
+              if (window.innerWidth >= 1024 || getMainScrollTop() !== 0) return;
+              if (!e.touches || e.touches.length !== 1) return;
+              if (!viewport.contains(e.target)) return;
+              if (state && state.ui && state.ui.isBoardEditMode) return;
+              if (hasAnyOpenModalOrSheet()) return;
+              const tTag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+              if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(tTag)) return;
+              pStartX = e.touches[0].clientX;
+              pStartY = e.touches[0].clientY;
+              pTracking = true;
+              pPulling = false;
+              pDist = 0;
+            }, { passive: true });
+
+            document.addEventListener('touchmove', (e) => {
+              if (!pTracking || pIsRefreshing || !e.touches || e.touches.length !== 1) return;
+              if (getMainScrollTop() > 0 || hasAnyOpenModalOrSheet()) {
+                pTracking = false;
+                if (pPulling) {
+                  pPulling = false;
+                  collapsePtr(0);
+                }
+                return;
+              }
+              const dx = e.touches[0].clientX - pStartX;
+              const dy = e.touches[0].clientY - pStartY;
+              if (!pPulling) {
+                if (dy <= PTR_DEADZONE) return;
+                if (dy <= Math.abs(dx) * 1.25) {
+                  pTracking = false;
+                  return;
+                }
+                pPulling = true;
+                if (pHideTimer) { clearTimeout(pHideTimer); pHideTimer = null; }
+                ptrEl.classList.remove('hidden');
+                ptrEl.style.transition = 'none';
+                if (ptrIconEl) {
+                  ptrIconEl.classList.remove('animate-spin');
+                  ptrIconEl.style.transition = 'none';
+                }
+              }
+              const effDy = Math.max(0, dy - PTR_DEADZONE);
+              pDist = Math.min(PTR_MAX, Math.round((effDy * 0.42) / (1 + effDy / 420)));
+              const progress = Math.max(0, Math.min(1, pDist / PTR_THRESHOLD));
+              ptrEl.style.transform = `translate(-50%, ${Math.round(pDist - 36)}px)`;
+              ptrEl.style.opacity = (0.15 + 0.85 * progress).toFixed(3);
+              if (ptrIconEl) {
+                ptrIconEl.style.transform = `rotate(${Math.round(progress * 180)}deg)`;
+              }
+              const isReady = pDist >= PTR_THRESHOLD;
+              ptrEl.classList.toggle('ptr-ready', isReady);
+              if (ptrTextEl) {
+                ptrTextEl.textContent = isReady ? 'Suelta para sincronizar Drive' : 'Desliza para sincronizar Drive';
+              }
+              if (e.cancelable) e.preventDefault();
+            }, { passive: false });
+
+            const finishPtr = () => {
+              if (!pTracking) return;
+              const shouldSync = pPulling && pDist >= PTR_THRESHOLD && !pIsRefreshing && !pGestureTriggered;
+              pTracking = false;
+              pPulling = false;
+              pDist = 0;
+              ptrEl.classList.remove('ptr-ready');
+              if (shouldSync) {
+                pGestureTriggered = true;
+                pIsRefreshing = true;
+                if (typeof triggerHaptic === 'function') triggerHaptic('medium');
+                const hasDrive = (typeof gdriveUserEmail !== 'undefined' && Boolean(gdriveUserEmail));
+                if (!hasDrive) {
+                  collapsePtr(0);
+                  this.showToast('Conecta Google Drive en Copias de Seguridad para sincronizar.', 'info', 2600);
+                  setTimeout(() => {
+                    pIsRefreshing = false;
+                    pGestureTriggered = false;
+                  }, 350);
+                  return;
+                }
+                ptrEl.style.transition = PTR_RELEASE_TRANSITION;
+                if (ptrTextEl) ptrTextEl.textContent = 'Sincronizando con Drive...';
+                ptrEl.style.transform = 'translate(-50%, 10px)';
+                ptrEl.style.opacity = '1';
+                if (ptrIconEl) ptrIconEl.classList.add('animate-spin');
+                const syncFn = window.syncGdriveCloud || (typeof syncGdriveCloud === 'function' ? syncGdriveCloud : null);
+                Promise.resolve(syncFn ? syncFn(true, false, false, false) : null).finally(() => {
+                  collapsePtr(380);
+                  setTimeout(() => {
+                    pIsRefreshing = false;
+                    pGestureTriggered = false;
+                  }, 420);
+                });
+              } else {
+                collapsePtr(0);
+              }
+            };
+            document.addEventListener('touchend', finishPtr, { passive: true });
+            document.addEventListener('touchcancel', finishPtr, { passive: true });
+          }
+        },
+
+        initFocusedInputVisibilityHelper() {
+          if (this._vvAdapterBound || typeof window === 'undefined') return;
+          this._vvAdapterBound = true;
+
+          let focusAdjustTimer = null;
+          document.addEventListener('focusin', (e) => {
+            const el = e.target;
+            const tag = (el && el.tagName) ? el.tagName.toUpperCase() : '';
+            if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
+            if (focusAdjustTimer) clearTimeout(focusAdjustTimer);
+            focusAdjustTimer = setTimeout(() => {
+              focusAdjustTimer = null;
+              if (!el || !el.isConnected) return;
+              try {
+                const rect = el.getBoundingClientRect();
+                const visibleH = window.innerHeight || document.documentElement.clientHeight;
+                if (rect.top < 12 || rect.bottom > visibleH - 12) {
+                  el.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+                }
+              } catch (_) {}
+            }, 220);
+          }, { passive: true });
+          document.addEventListener('focusout', () => {
+            if (focusAdjustTimer) {
+              clearTimeout(focusAdjustTimer);
+              focusAdjustTimer = null;
+            }
+          }, { passive: true });
         },
 
         addQuickExpenseFromDailyReview(dIdx) {
@@ -13847,6 +15107,7 @@
           }
           const w = getActiveWeek();
           if (!w) return;
+          pushUndo('Añadir gasto desde Cierre Diario');
           if (!Array.isArray(w.expenses)) w.expenses = [];
           const rawCat = (typeof inferExpenseCategory === 'function') ? inferExpenseCategory(concept) : 'Otros';
           const cleanCat = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(rawCat) : rawCat;
@@ -13869,6 +15130,7 @@
           const arr = state.lists && state.lists.entregas;
           const item = Array.isArray(arr) ? arr.find(e => e && e.id === itemId) : null;
           if (!item) return;
+          pushUndo('Completar entrega desde Cierre Diario');
           item.status = 'completed';
           item.completedAt = Date.now();
           saveState();
@@ -14416,21 +15678,32 @@
         },
 
         // --- REGISTRO DE DATOS DE HÁBITOS PERSONALIZADOS EN EL DÍA ---
-        setHabitDayValue(dayIdx, habitId, val) {
+        setHabitDayValue(dayIdx, habitId, val, commit = true) {
           this.ensureEditableWeek();
           const w = getActiveWeek();
           if (!w) return;
+          this._typingUndoPushed = this._typingUndoPushed || {};
+          const uKey = `hab_${dayIdx}_${habitId}`;
+          if (!commit) {
+            if (!this._typingUndoPushed[uKey]) {
+              pushUndo('Actualizar hábito');
+              this._typingUndoPushed[uKey] = true;
+            }
+          } else {
+            if (!this._typingUndoPushed[uKey]) pushUndo('Actualizar hábito');
+            delete this._typingUndoPushed[uKey];
+          }
           if (!w.customHabitsData) w.customHabitsData = {};
           if (!Array.isArray(w.customHabitsData[habitId])) {
             w.customHabitsData[habitId] = [null, null, null, null, null, null, null];
           }
           w.customHabitsData[habitId][dayIdx] = val === '' ? null : (isNaN(val) ? val : parseFloat(val));
-          renderDailyHabits();
+          if (commit) renderDailyHabits();
           renderHeaderAndKPIs();
-          if (window.WidgetsRegistry && typeof window.WidgetsRegistry.syncAllClones === 'function') {
+          if (commit && window.WidgetsRegistry && typeof window.WidgetsRegistry.syncAllClones === 'function') {
             window.WidgetsRegistry.syncAllClones();
           }
-          saveState();
+          saveState(!commit);
         },
 
         toggleHabitDayCheck(dayIdx, habitId) {
@@ -14550,6 +15823,2205 @@
         },
         deleteDeviceProfile(profileId) {
           if (window.GridEngine && window.GridEngine.deleteDeviceProfile) return window.GridEngine.deleteDeviceProfile(profileId);
+        },
+
+        // ========================================================
+        // OLA 2A · 1) PULSO BIOMÉTRICO (SIN READINESS ARTIFICIAL)
+        // ========================================================
+        renderBiometricsCheckinCard() {
+          const card = document.getElementById('biometricsCheckinCard');
+          const body = document.getElementById('biometricsCheckinBody');
+          const badge = document.getElementById('biometricsSleepRangeBadge');
+          const sub = document.getElementById('biometricsPhaseSub');
+          if (!card || !body || typeof MetricsEngine === 'undefined' || !MetricsEngine.computeBiometricsSummary) return;
+
+          // Sincronización bidireccional con el día L-D seleccionado en Hoy o fecha elegida manualmente
+          const w = (typeof getActiveWeek === 'function') ? getActiveWeek() : null;
+          const activeDayIdx = (state.ui && typeof state.ui.selectedFocusDay === 'number')
+            ? state.ui.selectedFocusDay
+            : ((new Date().getDay() + 6) % 7);
+          const fallbackIso = (w && typeof MetricsEngine.getWeekDayIsoDate === 'function')
+            ? MetricsEngine.getWeekDayIsoDate(w.weekNum, activeDayIdx, state)
+            : toLocalYMD(new Date());
+          const chosenIso = (state.ui && typeof state.ui.biometricsEditDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(state.ui.biometricsEditDate))
+            ? state.ui.biometricsEditDate
+            : fallbackIso;
+          const sum = MetricsEngine.computeBiometricsSummary(state, chosenIso);
+          const editDateStr = sum.todayStr;
+          const tier = card.getAttribute('data-card-width-tier') || 'wide';
+          const isCompact = card.classList.contains('card-mode-compact');
+
+          if (badge) {
+            const toneClass = sum.sleepEval.tone === 'positive'
+              ? 'bg-theme-positive-soft border-theme-positive text-theme-positive'
+              : (sum.sleepEval.tone === 'negative'
+                ? 'bg-theme-negative-soft border-theme-negative text-theme-negative'
+                : (sum.sleepEval.tone === 'warning'
+                  ? 'bg-theme-warning-soft border-theme-warning text-theme-warning'
+                  : 'subpanel-bg border-theme/30 text-stone-600 dark:text-slate-300'));
+            badge.className = `font-mono font-bold text-[11px] px-2 py-0.5 rounded-lg border shrink-0 ${toneClass}`;
+            badge.textContent = sum.todayLog.sleepHours !== null
+              ? `${formatHoursToHMin(sum.todayLog.sleepHours)} · ${sum.sleepEval.label}`
+              : 'Sueño 7–9h';
+          }
+          if (sub) {
+            sub.textContent = `Fase ${sum.phaseLabel} · ${sum.todayStr}`;
+          }
+
+          const log = sum.todayLog;
+          const waterVal = log.waterL !== null ? Number(log.waterL) : 0;
+          const waterPct = Math.min(100, Math.round((waterVal / sum.dailyWaterGoalL) * 100));
+
+          const synergyClass = sum.weightSynergyTone === 'positive'
+            ? 'bg-theme-soft border-theme text-theme-main'
+            : ((sum.weightSynergyTone === 'warning' || sum.weightSynergyTone === 'negative')
+              ? 'bg-theme-accent-soft border-theme-accent text-theme-accent'
+              : 'subpanel-bg border-theme/30 text-stone-600 dark:text-slate-300');
+
+          // OLA 2B: Gráfica multipropósito de 14 días (Peso | Sueño | Agua | Energía)
+          const chartMetric = (state.ui && ['weight', 'sleep', 'water', 'energy'].includes(state.ui.biometricsChartMetric))
+            ? state.ui.biometricsChartMetric
+            : 'weight';
+          const metricDefs = {
+            weight: { label: 'Peso', field: 'weightKg', unit: 'kg', empty: 'Registra 2 días de peso para ver tendencia', fmt: (v) => `${Number(v).toFixed(1)} kg`, minPad: 0.5, maxPad: 0.5 },
+            sleep: { label: 'Sueño', field: 'sleepHours', unit: 'h', empty: 'Registra 2 días de sueño para ver tendencia', fmt: (v) => formatHoursToHMin(v), minPad: 0.5, maxPad: 0.5, refBand: [7, 9] },
+            water: { label: 'Agua', field: 'waterL', unit: 'L', empty: 'Registra 2 días de hidratación para ver tendencia', fmt: (v) => `${Number(v).toFixed(2)} L`, minPad: 0.25, maxPad: 0.25 },
+            energy: { label: 'Energía', field: 'energy', unit: '/5', empty: 'Registra 2 días de energía para ver tendencia', fmt: (v) => `${v}/5`, fixedMin: 1, fixedMax: 5 }
+          };
+          const mDef = metricDefs[chartMetric];
+          const chartPts = sum.series14d.map((pt, i) => ({ i, ds: pt.dateStr, v: pt[mDef.field] })).filter(x => x.v !== null && x.v !== undefined);
+          let sparkSvg = `<div class="text-[10px] font-mono text-stone-400 dark:text-slate-500 text-center py-2">${mDef.empty}</div>`;
+          if (chartPts.length >= 2) {
+            const vals = chartPts.map(p => p.v);
+            const minV = mDef.fixedMin !== undefined ? mDef.fixedMin : (Math.min(...vals) - (mDef.minPad || 0.5));
+            const maxV = mDef.fixedMax !== undefined ? mDef.fixedMax : (Math.max(...vals) + (mDef.maxPad || 0.5));
+            const span = Math.max(0.5, maxV - minV);
+            const toY = (v) => 34 - ((v - minV) / span) * 24;
+            const ptsStr = chartPts.map(p => `${((p.i / 13) * 180 + 10).toFixed(1)},${toY(p.v).toFixed(1)}`).join(' ');
+            const bandRect = mDef.refBand
+              ? (() => {
+                  const yTop = Math.max(4, Math.min(36, toY(mDef.refBand[1])));
+                  const yBot = Math.max(4, Math.min(36, toY(mDef.refBand[0])));
+                  return `<rect x="8" y="${Math.min(yTop, yBot).toFixed(1)}" width="184" height="${Math.max(2, Math.abs(yBot - yTop)).toFixed(1)}" fill="var(--theme-positive)" opacity="0.12" rx="2"/>`;
+                })()
+              : '';
+            const circles = chartPts.map((p, idx) => {
+              const cx = ((p.i / 13) * 180 + 10).toFixed(1);
+              const cy = toY(p.v).toFixed(1);
+              const isLast = idx === chartPts.length - 1;
+              return `<circle data-chart-tooltip="1" cx="${cx}" cy="${cy}" r="${isLast ? 3.5 : 2.2}" fill="${isLast ? 'var(--theme-accent)' : 'var(--theme-main)'}" class="cursor-pointer" onmouseenter="window.AnalyticsCharts.showTooltip(event, '<strong>${p.ds}</strong> · ${mDef.label}: ${mDef.fmt(p.v)}')" onmouseleave="window.AnalyticsCharts.hideTooltip()"/>`;
+            }).join('');
+            sparkSvg = `
+              <svg viewBox="0 0 200 40" class="w-full h-10 overflow-visible" onmouseleave="window.AnalyticsCharts.hideTooltip()">
+                ${bandRect}
+                <polyline fill="none" stroke="var(--theme-main)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${ptsStr}"/>
+                ${circles}
+              </svg>
+            `;
+          }
+
+          if (isCompact) {
+            body.innerHTML = `
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex flex-wrap items-center gap-1.5 font-mono">
+                  <input type="text" inputmode="decimal" value="${log.weightKg !== null ? log.weightKg : ''}" placeholder="Peso kg" onchange="app.updateBiometricsField('weightKg', this.value, '${editDateStr}')" class="w-20 input-bg border rounded-lg px-2 py-1 text-[11px] font-mono font-bold outline-none" />
+                  <input type="text" inputmode="decimal" value="${log.sleepHours !== null ? log.sleepHours : ''}" placeholder="Sueño h" onchange="app.updateBiometricsField('sleepHours', this.value, '${editDateStr}')" class="w-20 input-bg border rounded-lg px-2 py-1 text-[11px] font-mono font-bold outline-none" />
+                  <span class="px-2 py-1 rounded-lg subpanel-bg border">${waterVal.toFixed(2)}/${sum.dailyWaterGoalL}L</span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button type="button" onclick="app.addBiometricsWater(-0.25, '${editDateStr}')" class="px-2 py-1 rounded-lg input-bg border font-mono font-bold text-[11px] cursor-pointer">-250</button>
+                  <button type="button" onclick="app.addBiometricsWater(0.25, '${editDateStr}')" class="px-2.5 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main font-mono font-bold text-[11px] cursor-pointer">+250ml</button>
+                </div>
+              </div>
+            `;
+            return;
+          }
+
+          const gridLayout = tier === 'wide' ? 'grid-cols-1 md:grid-cols-12 gap-3' : 'grid-cols-1 gap-2.5';
+          const leftColCls = tier === 'wide' ? 'md:col-span-7' : '';
+          const rightColCls = tier === 'wide' ? 'md:col-span-5' : '';
+          const inputsGrid = tier === 'narrow' ? 'grid-cols-1 gap-2' : 'grid-cols-2 gap-2';
+
+          const todayRealIso = toLocalYMD(new Date());
+          const formattedDateDisp = editDateStr.split('-').reverse().join('/');
+          const dateSwitcherHtml = `
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-stone-200/60 dark:border-slate-800/80 text-[11px] font-mono">
+              <span class="text-[10px] uppercase font-bold tracking-wider text-stone-500 dark:text-slate-400">Día editado</span>
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="app.shiftBiometricsDate(-1)" class="w-6 h-6 rounded-lg subpanel-bg border hover:border-theme font-bold flex items-center justify-center cursor-pointer" title="Día anterior">‹</button>
+                <button type="button" id="biometricsDateBtn" onclick="app.openBiometricsCalendarPopover(this, '${editDateStr}')" class="relative px-2 py-0.5 rounded-lg input-bg border border-theme/35 hover:border-theme text-[10.5px] font-mono font-bold cursor-pointer inline-flex items-center gap-1" title="Elegir fecha en calendario">
+                  <svg class="w-3 h-3 text-theme-main shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                  <span>${formattedDateDisp}</span>
+                </button>
+                <button type="button" onclick="app.shiftBiometricsDate(1)" class="w-6 h-6 rounded-lg subpanel-bg border hover:border-theme font-bold flex items-center justify-center cursor-pointer" title="Día siguiente">›</button>
+                ${editDateStr !== todayRealIso ? `<button type="button" onclick="app.setBiometricsEditDate('${todayRealIso}')" class="px-2 py-0.5 rounded-lg bg-theme-soft border border-theme text-theme-main text-[10px] font-bold cursor-pointer">Hoy</button>` : ''}
+              </div>
+            </div>
+          `;
+
+          body.innerHTML = `
+            ${dateSwitcherHtml}
+            <div class="grid ${gridLayout} items-stretch">
+              <div class="grid ${inputsGrid} ${leftColCls}">
+                <div class="p-2.5 rounded-xl subpanel-bg border space-y-1.5 flex flex-col justify-between">
+                  <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
+                    <span>Peso (kg)</span>
+                    ${sum.targetWeightKg ? `<span class="font-mono text-theme-main">Meta ${sum.targetWeightKg}</span>` : `<span class="font-mono">${editDateStr.slice(5)}</span>`}
+                  </div>
+                  <div class="flex items-center gap-1">
+                    <button type="button" onclick="app.updateBiometricsField('weightKg', ${log.weightKg !== null ? (Number(log.weightKg) - 0.1).toFixed(1) : 70}, '${editDateStr}')" class="w-6 h-7 rounded-lg input-bg border text-xs font-mono font-bold cursor-pointer">-</button>
+                    <input type="text" inputmode="decimal" value="${log.weightKg !== null ? log.weightKg : ''}" placeholder="Ej: 74.5" onchange="app.updateBiometricsField('weightKg', this.value, '${editDateStr}')" class="flex-1 min-w-0 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center focus:border-theme-main outline-none" />
+                    <button type="button" onclick="app.updateBiometricsField('weightKg', ${log.weightKg !== null ? (Number(log.weightKg) + 0.1).toFixed(1) : 70}, '${editDateStr}')" class="w-6 h-7 rounded-lg input-bg border text-xs font-mono font-bold cursor-pointer">+</button>
+                  </div>
+                </div>
+
+                <div class="p-2.5 rounded-xl subpanel-bg border space-y-1.5 flex flex-col justify-between">
+                  <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
+                    <span>Sueño (7–9h)</span>
+                    <span class="font-mono">${sum.avgSleep7d !== null ? '7d: ' + formatHoursToHMin(sum.avgSleep7d) : 'Meta ' + formatHoursToHMin(sum.dailySleepGoalH)}</span>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <input type="text" inputmode="decimal" value="${log.sleepHours !== null ? log.sleepHours : ''}" placeholder="7.5h" onchange="app.updateBiometricsField('sleepHours', this.value, '${editDateStr}')" class="w-14 input-bg border rounded-lg px-1.5 py-1 text-xs font-mono font-bold text-center focus:border-theme-main outline-none" />
+                    <div class="flex items-center gap-0.5 flex-1 justify-end">
+                      ${[1,2,3,4,5].map(n => `<button type="button" onclick="app.updateBiometricsField('sleepQuality', ${n}, '${editDateStr}')" class="w-5 h-7 rounded-md text-[10px] font-mono font-bold border transition cursor-pointer ${Number(log.sleepQuality) === n ? 'bg-theme-main text-white border-theme-main' : 'input-bg text-stone-500 dark:text-slate-400'}" title="Calidad sueño ${n}/5">${n}</button>`).join('')}
+                    </div>
+                  </div>
+                </div>
+
+                <div class="p-2.5 rounded-xl subpanel-bg border space-y-1.5 flex flex-col justify-between">
+                  <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
+                    <span>Hidratación</span>
+                    <span class="font-mono font-bold text-theme-main">${waterVal.toFixed(2)} / ${sum.dailyWaterGoalL}L</span>
+                  </div>
+                  <div class="w-full h-1.5 rounded-full bg-stone-200 dark:bg-slate-800 overflow-hidden">
+                    <div class="h-full bg-theme-main transition-all" style="width:${waterPct}%"></div>
+                  </div>
+                  <div class="flex items-center justify-between gap-1">
+                    <button type="button" onclick="app.addBiometricsWater(-0.25, '${editDateStr}')" class="px-2 py-0.5 rounded-md input-bg border text-[10px] font-mono font-bold cursor-pointer">-250</button>
+                    <button type="button" onclick="app.addBiometricsWater(0.25, '${editDateStr}')" class="flex-1 py-0.5 rounded-md bg-theme-soft border border-theme text-theme-main text-[10.5px] font-mono font-bold cursor-pointer">+250 ml</button>
+                    <button type="button" onclick="app.addBiometricsWater(0.5, '${editDateStr}')" class="px-2 py-0.5 rounded-md bg-theme-soft border border-theme text-theme-main text-[10px] font-mono font-bold cursor-pointer">+0.5L</button>
+                  </div>
+                </div>
+
+                <div class="p-2.5 rounded-xl subpanel-bg border space-y-1.5 flex flex-col justify-between">
+                  <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
+                    <span>Energía / Fatiga</span>
+                    <span class="font-mono">${log.energy ? log.energy + '/5' : '1=Baja · 5=Tope'}</span>
+                  </div>
+                  <div class="grid grid-cols-5 gap-1">
+                    ${[1,2,3,4,5].map(n => `<button type="button" onclick="app.updateBiometricsField('energy', ${n}, '${editDateStr}')" class="py-1 rounded-lg text-[11px] font-mono font-bold border transition cursor-pointer ${Number(log.energy) === n ? 'bg-theme-main text-white border-theme-main' : 'input-bg text-stone-600 dark:text-slate-300 hover:border-theme'}">${n}</button>`).join('')}
+                  </div>
+                </div>
+              </div>
+
+              <div class="p-3 rounded-xl subpanel-bg border flex flex-col justify-between gap-2 ${rightColCls}">
+                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                  <div class="inline-flex items-center rounded-lg p-0.5 border border-theme/35 panel-bg text-[9.5px] font-mono font-bold">
+                    ${[
+                      { id: 'volumen', lbl: 'Volumen' },
+                      { id: 'definicion', lbl: 'Definición' },
+                      { id: 'mantenimiento', lbl: 'Mant.' }
+                    ].map(ph => {
+                      const active = (state.goalsTemplate?.nutri?.phase || 'mantenimiento') === ph.id;
+                      return `<button type="button" onclick="app.setBiometricsNutriPhase('${ph.id}')" class="px-1.5 py-0.5 rounded transition cursor-pointer ${active ? 'bg-theme-main text-white' : 'text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white'}">${ph.lbl}</button>`;
+                    }).join('')}
+                  </div>
+                  <span class="font-mono text-[10.5px] font-bold text-theme-main">${sum.latestWeightKg !== null ? sum.latestWeightKg + ' kg' : 'Sin peso'}</span>
+                </div>
+                <div class="px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold ${synergyClass}">${escapeHtml(sum.weightSynergyText)}</div>
+                <div class="flex items-center justify-between gap-1 text-[9.5px] font-mono">
+                  <span class="text-stone-500 dark:text-slate-400 font-bold uppercase">14d</span>
+                  <div class="inline-flex items-center rounded-lg p-0.5 border border-theme/30 panel-bg">
+                    ${[
+                      { id: 'weight', lbl: 'Peso' },
+                      { id: 'sleep', lbl: 'Sueño' },
+                      { id: 'water', lbl: 'Agua' },
+                      { id: 'energy', lbl: 'Energía' }
+                    ].map(mt => `<button type="button" onclick="app.setBiometricsChartMetric('${mt.id}')" class="px-1.5 py-0.5 rounded font-bold transition cursor-pointer ${chartMetric === mt.id ? 'bg-theme-main text-white' : 'text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white'}">${mt.lbl}</button>`).join('')}
+                  </div>
+                </div>
+                <div class="blueprint-grid rounded-lg border border-stone-300/40 dark:border-slate-800/80 px-2 py-1">
+                  ${sparkSvg}
+                </div>
+                <div class="grid grid-cols-3 gap-1.5 text-[10px] font-mono text-center">
+                  <div class="px-1.5 py-1 rounded-lg input-bg border" title="Media de sueño en últimos 7 días con registro">
+                    <div class="text-stone-400">Media 7d</div>
+                    <div class="font-bold">${sum.avgSleep7d !== null ? formatHoursToHMin(sum.avgSleep7d) : '—'}</div>
+                  </div>
+                  <div class="px-1.5 py-1 rounded-lg input-bg border" title="Calidad media de sueño (1–5)">
+                    <div class="text-stone-400">Calidad</div>
+                    <div class="font-bold">${sum.avgQuality7d !== null ? sum.avgQuality7d + '/5' : '—'}</div>
+                  </div>
+                  <div class="px-1.5 py-1 rounded-lg input-bg border" title="Días con sueño registrado en los últimos 7 días">
+                    <div class="text-stone-400">Registros</div>
+                    <div class="font-bold">${sum.sleepDaysCount7d}/7d</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        },
+
+        updateBiometricsField(field, rawValue, dateStrOverride = null) {
+          if (!state.biometrics || typeof state.biometrics !== 'object') {
+            state.biometrics = { targetWeightKg: null, dailyWaterGoalL: 2.5, dailySleepGoalH: 8.0, logs: {} };
+          }
+          if (!state.biometrics.logs) state.biometrics.logs = {};
+          const targetDateStr = dateStrOverride || (typeof getLocalDateStr === 'function' ? getLocalDateStr(new Date()) : new Date().toISOString().split('T')[0]);
+          if (!state.biometrics.logs[targetDateStr]) {
+            state.biometrics.logs[targetDateStr] = { date: targetDateStr, weightKg: null, sleepHours: null, sleepQuality: null, waterL: null, energy: null, note: '', updatedAt: Date.now() };
+          }
+          const log = state.biometrics.logs[targetDateStr];
+          if (typeof pushUndo === 'function') pushUndo('Actualizar biometría');
+
+          let val = null;
+          if (rawValue !== '' && rawValue !== null && rawValue !== undefined) {
+            const parsed = (typeof MetricsEngine !== 'undefined' && MetricsEngine.parseNumericExpression)
+              ? MetricsEngine.parseNumericExpression(String(rawValue))
+              : parseFloat(String(rawValue).replace(',', '.'));
+            if (Number.isFinite(parsed)) val = parsed;
+          }
+          if (field === 'weightKg') log.weightKg = (val !== null && val > 0) ? Number(val.toFixed(2)) : null;
+          else if (field === 'sleepHours') log.sleepHours = (val !== null && val >= 0 && val <= 24) ? Number(val.toFixed(2)) : null;
+          else if (field === 'sleepQuality') log.sleepQuality = val !== null ? Math.max(1, Math.min(5, Math.round(val))) : null;
+          else if (field === 'waterL') log.waterL = val !== null ? Math.max(0, Number(val.toFixed(2))) : null;
+          else if (field === 'energy') log.energy = val !== null ? Math.max(1, Math.min(5, Math.round(val))) : null;
+
+          log.updatedAt = Date.now();
+          if (typeof triggerHaptic === 'function') triggerHaptic('light');
+          this.renderBiometricsCheckinCard();
+          renderDomains(['habits', 'analytics', 'kpis'], { immediate: true });
+          saveState();
+        },
+
+        setBiometricsEditDate(isoStr) {
+          if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return;
+          if (!state.ui) state.ui = {};
+          state.ui.biometricsEditDate = isoStr;
+          // Si la fecha cae en la semana activa, sincronizar también selectedFocusDay
+          const w = (typeof getActiveWeek === 'function') ? getActiveWeek() : null;
+          if (w && typeof MetricsEngine !== 'undefined' && MetricsEngine.getWeekDayIsoDate) {
+            for (let i = 0; i < 7; i++) {
+              if (MetricsEngine.getWeekDayIsoDate(w.weekNum, i, state) === isoStr) {
+                state.ui.selectedFocusDay = i;
+                break;
+              }
+            }
+          }
+          this.renderBiometricsCheckinCard();
+          if (typeof renderDailyHabits === 'function') renderDailyHabits();
+        },
+
+        shiftBiometricsDate(deltaDays) {
+          const baseIso = (state.ui && typeof state.ui.biometricsEditDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(state.ui.biometricsEditDate))
+            ? state.ui.biometricsEditDate
+            : toLocalYMD(new Date());
+          const dt = new Date(baseIso + 'T12:00:00');
+          dt.setDate(dt.getDate() + (Number(deltaDays) || 0));
+          this.setBiometricsEditDate(toLocalYMD(dt));
+        },
+
+        // ========================================================
+        // MINI-CALENDARIO TEMATIZADO EDITORIAL & BLUEPRINT (BIOMETRÍA)
+        // ========================================================
+        _bioCalOutsideHandler: null,
+        _bioCalKeyHandler: null,
+        _bioCalAnchorRect: null,
+        _bioCalViewYear: null,
+        _bioCalViewMonth: null,
+        _bioCalSelectedIso: null,
+
+        closeBiometricsCalendarPopover() {
+          const pop = document.getElementById('ccBiometricsCalPopover');
+          if (pop) pop.remove();
+          if (this._bioCalOutsideHandler) {
+            document.removeEventListener('pointerdown', this._bioCalOutsideHandler, true);
+            this._bioCalOutsideHandler = null;
+          }
+          if (this._bioCalKeyHandler) {
+            document.removeEventListener('keydown', this._bioCalKeyHandler, true);
+            this._bioCalKeyHandler = null;
+          }
+        },
+
+        openBiometricsCalendarPopover(anchorEl = null, isoStr = null, viewYear = null, viewMonth = null) {
+          if (typeof window !== 'undefined' && window.AnalyticsCharts && typeof window.AnalyticsCharts.hideTooltip === 'function') {
+            window.AnalyticsCharts.hideTooltip();
+          }
+          let resolvedRect = null;
+          if (anchorEl && anchorEl.isConnected && typeof anchorEl.getBoundingClientRect === 'function') {
+            const r = anchorEl.getBoundingClientRect();
+            if (r.width > 0 || r.height > 0) resolvedRect = { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+          }
+          if (resolvedRect) this._bioCalAnchorRect = resolvedRect;
+          else resolvedRect = this._bioCalAnchorRect;
+
+          this.closeBiometricsCalendarPopover();
+
+          const todayIso = toLocalYMD(new Date());
+          const selectedIso = (isoStr && /^\d{4}-\d{2}-\d{2}$/.test(isoStr))
+            ? isoStr
+            : ((state.ui && /^\d{4}-\d{2}-\d{2}$/.test(state.ui.biometricsEditDate || '')) ? state.ui.biometricsEditDate : todayIso);
+          this._bioCalSelectedIso = selectedIso;
+
+          const baseDt = new Date(selectedIso + 'T12:00:00');
+          const y = Number.isInteger(viewYear) ? viewYear : baseDt.getFullYear();
+          const m = Number.isInteger(viewMonth) ? viewMonth : baseDt.getMonth();
+          this._bioCalViewYear = y;
+          this._bioCalViewMonth = m;
+
+          const MONTHS_ES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+          const firstDay = new Date(y, m, 1);
+          const daysInMonth = new Date(y, m + 1, 0).getDate();
+          const startDow = (firstDay.getDay() + 6) % 7; // L=0 .. D=6
+          const bioLogs = (state.biometrics && state.biometrics.logs) || {};
+
+          const cells = [];
+          for (let i = 0; i < startDow; i++) {
+            cells.push('<div></div>');
+          }
+          for (let d = 1; d <= daysInMonth; d++) {
+            const dayIso = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+            const isSelected = dayIso === selectedIso;
+            const isToday = dayIso === todayIso;
+            const bLog = bioLogs[dayIso];
+            const hasData = !!(bLog && (bLog.weightKg !== null || bLog.sleepHours !== null || bLog.waterL !== null || bLog.energy !== null || bLog.sleepQuality !== null));
+            const cls = isSelected
+              ? 'bg-theme-main text-white border-theme-main font-extrabold'
+              : (isToday
+                ? 'bg-theme-soft border-theme-accent text-theme-main font-extrabold'
+                : 'input-bg border-transparent hover:border-theme text-stone-700 dark:text-slate-200');
+            cells.push(`
+              <button type="button" onclick="app.selectBiometricsCalDate('${dayIso}')" class="relative h-7 rounded-lg border text-[11px] font-mono flex flex-col items-center justify-center transition cursor-pointer ${cls}">
+                <span>${d}</span>
+                ${hasData ? `<span class="w-1 h-1 rounded-full ${isSelected ? 'bg-white' : 'bg-theme-main'} absolute bottom-0.5"></span>` : ''}
+              </button>
+            `);
+          }
+
+          const pop = document.createElement('div');
+          pop.id = 'ccBiometricsCalPopover';
+          pop.setAttribute('role', 'dialog');
+          pop.setAttribute('aria-label', 'Calendario de Pulso Biométrico');
+          pop.className = 'fixed z-[115] w-64 max-w-[92vw] panel-bg border border-theme/50 rounded-2xl p-3 shadow-2xl space-y-2';
+          pop.innerHTML = `
+            <div class="flex items-center justify-between gap-1 border-b border-stone-200/70 dark:border-slate-800 pb-1.5">
+              <button type="button" onclick="app.shiftBiometricsCalMonth(-1)" class="w-6 h-6 rounded-lg subpanel-bg border hover:border-theme font-mono font-bold text-xs flex items-center justify-center cursor-pointer" title="Mes anterior">‹</button>
+              <span class="font-serif font-bold text-xs tracking-tight">${MONTHS_ES[m]} <span class="font-mono font-semibold text-theme-main">${y}</span></span>
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="app.shiftBiometricsCalMonth(1)" class="w-6 h-6 rounded-lg subpanel-bg border hover:border-theme font-mono font-bold text-xs flex items-center justify-center cursor-pointer" title="Mes siguiente">›</button>
+                <button type="button" onclick="app.closeBiometricsCalendarPopover()" class="w-6 h-6 rounded-lg hover:bg-stone-200 dark:hover:bg-slate-800 text-stone-400 text-xs flex items-center justify-center cursor-pointer" title="Cerrar">✕</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-7 gap-1 text-center text-[9.5px] font-mono font-bold text-stone-400">
+              <span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span>
+            </div>
+            <div class="grid grid-cols-7 gap-1">
+              ${cells.join('')}
+            </div>
+            <div class="flex items-center justify-between pt-1.5 border-t border-stone-200/70 dark:border-slate-800 text-[10px] font-mono">
+              <span class="text-stone-400 inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-theme-main inline-block"></span>Con datos</span>
+              <button type="button" onclick="app.selectBiometricsCalDate('${todayIso}')" class="px-2 py-0.5 rounded-lg bg-theme-soft border border-theme text-theme-main font-bold cursor-pointer">Hoy</button>
+            </div>
+          `;
+          document.body.appendChild(pop);
+
+          const popRect = pop.getBoundingClientRect();
+          let left = Math.round((window.innerWidth - popRect.width) / 2);
+          let top = Math.round((window.innerHeight - popRect.height) / 2);
+          if (resolvedRect) {
+            const centerX = resolvedRect.left + (resolvedRect.width / 2) - (popRect.width / 2);
+            left = Math.max(8, Math.min(window.innerWidth - popRect.width - 8, Math.round(centerX)));
+            top = (resolvedRect.bottom + popRect.height + 10 <= window.innerHeight)
+              ? Math.round(resolvedRect.bottom + 6)
+              : Math.max(8, Math.round(resolvedRect.top - popRect.height - 6));
+          }
+          pop.style.left = `${left}px`;
+          pop.style.top = `${top}px`;
+
+          this._bioCalOutsideHandler = (ev) => {
+            if (!pop.contains(ev.target)) this.closeBiometricsCalendarPopover();
+          };
+          this._bioCalKeyHandler = (ev) => {
+            if (ev.key === 'Escape') this.closeBiometricsCalendarPopover();
+          };
+          setTimeout(() => {
+            document.addEventListener('pointerdown', this._bioCalOutsideHandler, true);
+            document.addEventListener('keydown', this._bioCalKeyHandler, true);
+          }, 0);
+        },
+
+        shiftBiometricsCalMonth(delta) {
+          const y = Number.isInteger(this._bioCalViewYear) ? this._bioCalViewYear : new Date().getFullYear();
+          const m = Number.isInteger(this._bioCalViewMonth) ? this._bioCalViewMonth : new Date().getMonth();
+          const dt = new Date(y, m + (Number(delta) || 0), 1);
+          this.openBiometricsCalendarPopover(null, this._bioCalSelectedIso, dt.getFullYear(), dt.getMonth());
+        },
+
+        selectBiometricsCalDate(isoStr) {
+          this.closeBiometricsCalendarPopover();
+          this.setBiometricsEditDate(isoStr);
+        },
+
+        addBiometricsWater(deltaL, dateStrOverride = null) {
+          const targetDateStr = dateStrOverride || (typeof getLocalDateStr === 'function' ? getLocalDateStr(new Date()) : new Date().toISOString().split('T')[0]);
+          const cur = Number(state.biometrics?.logs?.[targetDateStr]?.waterL) || 0;
+          const next = Math.max(0, Number((cur + Number(deltaL || 0)).toFixed(2)));
+          this.updateBiometricsField('waterL', next, targetDateStr);
+        },
+
+        setBiometricsNutriPhase(phase) {
+          const valid = ['volumen', 'definicion', 'mantenimiento'].includes(phase) ? phase : 'mantenimiento';
+          pushUndo('Cambiar fase nutricional');
+          if (!state.goalsTemplate) state.goalsTemplate = {};
+          if (!state.goalsTemplate.nutri) state.goalsTemplate.nutri = { kcal: 2400, margin: 150, minDays: 6, phase: valid };
+          state.goalsTemplate.nutri.phase = valid;
+          const w = getActiveWeek();
+          if (w && w.goals && w.goals.nutri) w.goals.nutri.phase = valid;
+          saveState();
+          renderDomains(['habits', 'goals', 'kpis'], { immediate: true });
+          this.renderBiometricsCheckinCard();
+        },
+
+        setBiometricsChartMetric(metric) {
+          if (!state.ui) state.ui = {};
+          state.ui.biometricsChartMetric = ['weight', 'sleep', 'water', 'energy'].includes(metric) ? metric : 'weight';
+          this.renderBiometricsCheckinCard();
+          saveState(true);
+        },
+
+        // ========================================================
+        // POPOVER CONTEXTUAL REUTILIZABLE PARA MODO COMPACTO (TIER-3) Y MATRIZ
+        // ========================================================
+        _compactEditorOutsideHandler: null,
+        _compactEditorKeyHandler: null,
+        _compactEditorLastRect: null,
+
+        closeCompactQuickEditor() {
+          const pop = document.getElementById('ccCompactQuickEditorPopover');
+          if (pop) pop.remove();
+          if (this._compactEditorOutsideHandler) {
+            document.removeEventListener('pointerdown', this._compactEditorOutsideHandler, true);
+            this._compactEditorOutsideHandler = null;
+          }
+          if (this._compactEditorKeyHandler) {
+            document.removeEventListener('keydown', this._compactEditorKeyHandler, true);
+            this._compactEditorKeyHandler = null;
+          }
+        },
+
+        openCompactQuickEditor(kind, dIdx, extraId = null, anchorEl = null) {
+          if (typeof checkReadOnly === 'function' && !checkReadOnly()) return;
+          if (typeof window !== 'undefined' && window.AnalyticsCharts && typeof window.AnalyticsCharts.hideTooltip === 'function') {
+            window.AnalyticsCharts.hideTooltip();
+          }
+          // Capturar rect real del elemento pulsado antes de cualquier posible re-render
+          let resolvedRect = null;
+          if (anchorEl && anchorEl.isConnected && typeof anchorEl.getBoundingClientRect === 'function') {
+            const r = anchorEl.getBoundingClientRect();
+            if (r.width > 0 || r.height > 0) resolvedRect = { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+          }
+          if (!resolvedRect && kind === 'biometrics') {
+            const cell = document.querySelector(`[data-bio-cell="${dIdx}"]`);
+            if (cell) {
+              const r = cell.getBoundingClientRect();
+              if (r.width > 0 || r.height > 0) resolvedRect = { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+            }
+          }
+          if (resolvedRect) this._compactEditorLastRect = resolvedRect;
+          else resolvedRect = this._compactEditorLastRect;
+
+          this.closeCompactQuickEditor();
+          const w = getActiveWeek();
+          const day = w && w.days && w.days[dIdx];
+          if (!day) return;
+
+          const dayName = (typeof DAY_FULL !== 'undefined' && DAY_FULL[dIdx]) ? DAY_FULL[dIdx] : `Día ${dIdx + 1}`;
+          let title = '';
+          let innerHtml = '';
+
+          if (kind === 'study') {
+            const curH = Number(w.studyRealHours?.[dIdx]) || 0;
+            title = `Estudio · ${dayName}`;
+            innerHtml = `
+              <div class="space-y-2">
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="app.addStudyToDay(${dIdx}, -0.5); app.openCompactQuickEditor('study', ${dIdx}, null, null);" class="px-2 py-1.5 rounded-lg input-bg border font-mono font-bold text-xs cursor-pointer">-30m</button>
+                  <input id="cqeStudyHours" type="number" step="0.25" min="0" value="${curH}" onkeydown="if(event.key==='Enter'){app.setDailyStudyReal(${dIdx}, this.value); app.closeCompactQuickEditor();}" class="flex-1 min-w-0 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none focus:border-theme" />
+                  <button type="button" onclick="app.addStudyToDay(${dIdx}, 0.5); app.openCompactQuickEditor('study', ${dIdx}, null, null);" class="px-2 py-1.5 rounded-lg input-bg border font-mono font-bold text-xs cursor-pointer">+30m</button>
+                </div>
+                <div class="flex items-center justify-end">
+                  <button type="button" onclick="app.setDailyStudyReal(${dIdx}, document.getElementById('cqeStudyHours')?.value || '0'); app.closeCompactQuickEditor();" class="w-full py-1 rounded-lg bg-theme-main text-white text-[11px] font-bold cursor-pointer">Guardar (${formatHoursToHMin(curH)})</button>
+                </div>
+              </div>
+            `;
+          } else if (kind === 'nutri') {
+            title = `Nutrición · ${dayName}`;
+            const curKcal = day.nutritionKcal || '';
+            const curProt = (day.nutritionProt !== null && day.nutritionProt !== undefined) ? day.nutritionProt : '';
+            innerHtml = `
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[9.5px] font-mono font-bold text-stone-500 block mb-0.5">Calorías (kcal)</label>
+                  <input id="cqeNutriKcal" type="text" inputmode="decimal" value="${curKcal}" placeholder="ej. 2400" onkeydown="if(event.key==='Enter'){app.commitDayKcal(${dIdx}, this.value); app.closeCompactQuickEditor();}" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none focus:border-theme" />
+                </div>
+                <div>
+                  <label class="text-[9.5px] font-mono font-bold text-stone-500 block mb-0.5">Proteína (g)</label>
+                  <input id="cqeNutriProt" type="text" inputmode="decimal" value="${curProt}" placeholder="ej. 160" onkeydown="if(event.key==='Enter'){app.commitDayProt(${dIdx}, this.value); app.closeCompactQuickEditor();}" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none focus:border-theme" />
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-1.5 pt-1">
+                <button type="button" onclick="app.commitDayKcal(${dIdx}, String((Number(document.getElementById('cqeNutriKcal')?.value)||0)+250)); app.openCompactQuickEditor('nutri', ${dIdx}, null, null);" class="px-2 py-1 rounded-lg subpanel-bg border text-[10px] font-mono font-bold hover:border-theme cursor-pointer">+250 kcal</button>
+                <button type="button" onclick="app.commitDayKcal(${dIdx}, document.getElementById('cqeNutriKcal')?.value || ''); app.commitDayProt(${dIdx}, document.getElementById('cqeNutriProt')?.value || ''); app.closeCompactQuickEditor();" class="px-3 py-1 rounded-lg bg-theme-main text-white text-[11px] font-bold cursor-pointer">Guardar</button>
+              </div>
+            `;
+          } else if (kind === 'biometrics') {
+            const iso = extraId || ((typeof MetricsEngine !== 'undefined' && MetricsEngine.getWeekDayIsoDate) ? MetricsEngine.getWeekDayIsoDate(w.weekNum, dIdx, state) : toLocalYMD(new Date()));
+            const bLog = (state.biometrics && state.biometrics.logs && state.biometrics.logs[iso]) || { weightKg: null, sleepHours: null, sleepQuality: null, waterL: null, energy: null };
+            const wat = bLog.waterL !== null ? Number(bLog.waterL) : 0;
+            title = `Biometría · ${dayName} (${iso.slice(5)})`;
+            innerHtml = `
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[9.5px] font-mono font-bold text-stone-500 block mb-0.5">Peso (kg)</label>
+                  <input id="cqeBioWeight" type="text" inputmode="decimal" value="${bLog.weightKg ?? ''}" placeholder="74.5" onchange="app.updateBiometricsField('weightKg', this.value, '${iso}')" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none focus:border-theme" />
+                </div>
+                <div>
+                  <label class="text-[9.5px] font-mono font-bold text-stone-500 block mb-0.5">Sueño (h)</label>
+                  <input id="cqeBioSleep" type="text" inputmode="decimal" value="${bLog.sleepHours ?? ''}" placeholder="7.5" onchange="app.updateBiometricsField('sleepHours', this.value, '${iso}')" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none focus:border-theme" />
+                </div>
+              </div>
+              <div class="space-y-1 pt-0.5">
+                <div class="grid grid-cols-[26px_repeat(5,minmax(0,1fr))] items-center gap-1">
+                  <span class="text-[9.5px] font-mono font-bold text-stone-500">Cal</span>
+                  ${[1,2,3,4,5].map(n => `<button type="button" onclick="app.updateBiometricsField('sleepQuality', ${n}, '${iso}'); app.openCompactQuickEditor('biometrics', ${dIdx}, '${iso}');" class="h-6 rounded text-[10px] font-mono font-bold border cursor-pointer ${Number(bLog.sleepQuality) === n ? 'bg-theme-main text-white border-theme-main' : 'input-bg text-stone-500 dark:text-slate-400'}">${n}</button>`).join('')}
+                </div>
+                <div class="grid grid-cols-[26px_repeat(5,minmax(0,1fr))] items-center gap-1">
+                  <span class="text-[9.5px] font-mono font-bold text-stone-500">En</span>
+                  ${[1,2,3,4,5].map(n => `<button type="button" onclick="app.updateBiometricsField('energy', ${n}, '${iso}'); app.openCompactQuickEditor('biometrics', ${dIdx}, '${iso}');" class="h-6 rounded text-[10px] font-mono font-bold border cursor-pointer ${Number(bLog.energy) === n ? 'bg-theme-main text-white border-theme-main' : 'input-bg text-stone-500 dark:text-slate-400'}">${n}</button>`).join('')}
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-2 pt-1 border-t border-stone-200/70 dark:border-slate-800 text-[11px] font-mono">
+                <span>Agua: <strong class="text-theme-main">${wat.toFixed(2)} L</strong></span>
+                <div class="flex items-center gap-1">
+                  <button type="button" onclick="app.addBiometricsWater(-0.25, '${iso}'); app.openCompactQuickEditor('biometrics', ${dIdx}, '${iso}');" class="px-2 py-0.5 rounded input-bg border font-bold cursor-pointer">-250</button>
+                  <button type="button" onclick="app.addBiometricsWater(0.25, '${iso}'); app.openCompactQuickEditor('biometrics', ${dIdx}, '${iso}');" class="px-2 py-0.5 rounded bg-theme-soft border border-theme text-theme-main font-bold cursor-pointer">+250ml</button>
+                </div>
+              </div>
+            `;
+          } else if (kind === 'academic') {
+            const attList = day.attendance || [];
+            title = `Clases · ${dayName}`;
+            innerHtml = attList.length === 0
+              ? `<div class="text-xs text-stone-400 italic py-2 text-center">Sin clases programadas para este día</div>`
+              : `<div class="space-y-1.5">${attList.map((c, cIdx) => {
+                  const stLbl = c.status === 'present' ? 'Asistida' : (c.status === 'absent' ? 'Falta' : (c.status === 'holiday' ? 'Festivo' : 'Pendiente'));
+                  const stCls = c.status === 'present'
+                    ? 'bg-theme-soft border-theme text-theme-main font-bold'
+                    : (c.status === 'absent' ? 'bg-theme-negative-soft border-theme-negative text-theme-negative font-bold' : 'subpanel-bg border');
+                  return `
+                    <button type="button" onclick="app.cycleAttendance(${dIdx}, ${cIdx}); app.openCompactQuickEditor('academic', ${dIdx}, null, null);" class="w-full px-2.5 py-1.5 rounded-xl ${stCls} flex items-center justify-between text-xs cursor-pointer hover:border-theme transition">
+                      <span class="truncate font-semibold">${escapeHtml(c.subject)}</span>
+                      <span class="font-mono text-[10px] shrink-0">${stLbl}</span>
+                    </button>
+                  `;
+                }).join('')}</div>`;
+          } else if (kind === 'habit') {
+            const h = (state.customHabits || []).find(x => x && x.id === extraId);
+            if (!h) return;
+            const curVal = (w.customHabitsData && w.customHabitsData[h.id]) ? w.customHabitsData[h.id][dIdx] : null;
+            const unitTxt = h.unit ? ` (${h.unit})` : '';
+            title = `${h.name}${unitTxt} · ${dayName}`;
+            innerHtml = `
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="const inp=document.getElementById('cqeHabitVal'); const n=Math.max(0,(parseFloat(inp.value)||0)-1); inp.value=n; app.setHabitDayValue(${dIdx}, '${h.id}', n);" class="w-7 h-7 rounded-lg input-bg border font-mono font-bold text-xs cursor-pointer">-</button>
+                <input id="cqeHabitVal" type="number" step="any" value="${curVal !== null && curVal !== undefined ? curVal : ''}" placeholder="0" onkeydown="if(event.key==='Enter'){app.setHabitDayValue(${dIdx}, '${h.id}', this.value); app.closeCompactQuickEditor();}" class="flex-1 min-w-0 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none focus:border-theme" />
+                <button type="button" onclick="const inp=document.getElementById('cqeHabitVal'); const n=(parseFloat(inp.value)||0)+1; inp.value=n; app.setHabitDayValue(${dIdx}, '${h.id}', n);" class="w-7 h-7 rounded-lg input-bg border font-mono font-bold text-xs cursor-pointer">+</button>
+                <button type="button" onclick="app.setHabitDayValue(${dIdx}, '${h.id}', document.getElementById('cqeHabitVal')?.value); app.closeCompactQuickEditor();" class="px-2.5 py-1 rounded-lg bg-theme-main text-white text-xs font-bold cursor-pointer">OK</button>
+              </div>
+            `;
+          } else {
+            return;
+          }
+
+          const pop = document.createElement('div');
+          pop.id = 'ccCompactQuickEditorPopover';
+          pop.setAttribute('role', 'dialog');
+          pop.className = 'fixed z-[110] w-72 max-w-[92vw] panel-bg border border-theme/50 rounded-2xl p-3 shadow-2xl space-y-2.5';
+          pop.innerHTML = `
+            <div class="flex items-center justify-between gap-2 border-b border-stone-200/70 dark:border-slate-800 pb-1.5">
+              <span class="font-serif font-bold text-xs truncate">${escapeHtml(title)}</span>
+              <button type="button" onclick="app.closeCompactQuickEditor()" class="w-5 h-5 rounded hover:bg-stone-200 dark:hover:bg-slate-800 text-stone-400 text-xs cursor-pointer">✕</button>
+            </div>
+            ${innerHtml}
+          `;
+          document.body.appendChild(pop);
+
+          const popRect = pop.getBoundingClientRect();
+          let left = Math.round((window.innerWidth - popRect.width) / 2);
+          let top = Math.round((window.innerHeight - popRect.height) / 2);
+          if (resolvedRect) {
+            const centerX = resolvedRect.left + (resolvedRect.width / 2) - (popRect.width / 2);
+            left = Math.max(8, Math.min(window.innerWidth - popRect.width - 8, Math.round(centerX)));
+            top = (resolvedRect.bottom + popRect.height + 10 <= window.innerHeight)
+              ? Math.round(resolvedRect.bottom + 6)
+              : Math.max(8, Math.round(resolvedRect.top - popRect.height - 6));
+          }
+          pop.style.left = `${left}px`;
+          pop.style.top = `${top}px`;
+
+          const firstInp = pop.querySelector('input');
+          if (firstInp) setTimeout(() => { firstInp.focus(); firstInp.select(); }, 20);
+
+          this._compactEditorOutsideHandler = (ev) => {
+            if (!pop.contains(ev.target)) this.closeCompactQuickEditor();
+          };
+          this._compactEditorKeyHandler = (ev) => {
+            if (ev.key === 'Escape') this.closeCompactQuickEditor();
+          };
+          setTimeout(() => {
+            document.addEventListener('pointerdown', this._compactEditorOutsideHandler, true);
+            document.addEventListener('keydown', this._compactEditorKeyHandler, true);
+          }, 0);
+        },
+
+        openBiometricsGoalsModal() {
+          if (typeof checkReadOnly === 'function' && !checkReadOnly()) return;
+          if (!state.biometrics || typeof state.biometrics !== 'object') {
+            state.biometrics = { targetWeightKg: null, dailyWaterGoalL: 2.5, dailySleepGoalH: 8.0, logs: {} };
+          }
+          const wInp = document.getElementById('bioGoalWeightInput');
+          const sInp = document.getElementById('bioGoalSleepInput');
+          const watInp = document.getElementById('bioGoalWaterInput');
+          const curPhase = state.goalsTemplate?.nutri?.phase || 'mantenimiento';
+          if (wInp) wInp.value = state.biometrics.targetWeightKg !== null && state.biometrics.targetWeightKg !== undefined ? String(state.biometrics.targetWeightKg) : '';
+          if (sInp) sInp.value = String(state.biometrics.dailySleepGoalH || 8.0);
+          if (watInp) watInp.value = String(state.biometrics.dailyWaterGoalL || 2.5);
+          this.selectBiometricsGoalPhase(curPhase);
+          if (window.ModalHost && typeof window.ModalHost.open === 'function') {
+            window.ModalHost.open('modalBiometricsGoals');
+          } else {
+            const modal = document.getElementById('modalBiometricsGoals');
+            if (modal) modal.classList.remove('hidden');
+          }
+        },
+
+        selectBiometricsGoalPhase(phase) {
+          const valid = ['volumen', 'definicion', 'mantenimiento'].includes(phase) ? phase : 'mantenimiento';
+          const hid = document.getElementById('bioGoalPhaseInput');
+          if (hid) hid.value = valid;
+          const group = document.getElementById('bioGoalPhaseGroup');
+          if (group) {
+            group.querySelectorAll('[data-bio-phase]').forEach(btn => {
+              const active = btn.getAttribute('data-bio-phase') === valid;
+              btn.className = `py-2 rounded-xl border text-xs font-mono font-bold transition cursor-pointer ${active ? 'bg-theme-main text-white border-theme-main shadow-xs' : 'subpanel-bg text-stone-600 dark:text-slate-300 hover:border-theme'}`;
+            });
+          }
+        },
+
+        saveBiometricsGoalsModal() {
+          if (typeof checkReadOnly === 'function' && !checkReadOnly()) return;
+          if (typeof pushUndo === 'function') pushUndo('Configurar metas biométricas');
+          if (!state.biometrics || typeof state.biometrics !== 'object') {
+            state.biometrics = { targetWeightKg: null, dailyWaterGoalL: 2.5, dailySleepGoalH: 8.0, logs: {} };
+          }
+          const rawW = (document.getElementById('bioGoalWeightInput')?.value || '').trim();
+          const rawS = (document.getElementById('bioGoalSleepInput')?.value || '').trim();
+          const rawWat = (document.getElementById('bioGoalWaterInput')?.value || '').trim();
+          const phase = document.getElementById('bioGoalPhaseInput')?.value || 'mantenimiento';
+
+          if (!rawW) {
+            state.biometrics.targetWeightKg = null;
+          } else {
+            const parsedW = parseFloat(rawW.replace(',', '.'));
+            if (Number.isFinite(parsedW) && parsedW > 0) state.biometrics.targetWeightKg = Number(parsedW.toFixed(1));
+          }
+          const parsedS = parseFloat(rawS.replace(',', '.'));
+          if (Number.isFinite(parsedS) && parsedS >= 3 && parsedS <= 14) {
+            state.biometrics.dailySleepGoalH = Number(parsedS.toFixed(1));
+          }
+          const parsedWat = parseFloat(rawWat.replace(',', '.'));
+          if (Number.isFinite(parsedWat) && parsedWat >= 0.5 && parsedWat <= 8) {
+            state.biometrics.dailyWaterGoalL = Number(parsedWat.toFixed(2));
+          }
+
+          const validPhase = ['volumen', 'definicion', 'mantenimiento'].includes(phase) ? phase : 'mantenimiento';
+          if (!state.goalsTemplate) state.goalsTemplate = {};
+          if (!state.goalsTemplate.nutri) state.goalsTemplate.nutri = { kcal: 2400, margin: 150, minDays: 6, phase: validPhase };
+          state.goalsTemplate.nutri.phase = validPhase;
+          const w = getActiveWeek();
+          if (w && w.goals && w.goals.nutri) w.goals.nutri.phase = validPhase;
+
+          this.closeModal('modalBiometricsGoals');
+          this.renderBiometricsCheckinCard();
+          renderDomains(['habits', 'goals', 'kpis'], { immediate: true });
+          saveState();
+          this.showToast('Metas de Pulso Biométrico guardadas.', 'success');
+        },
+
+        // ========================================================
+        // OLA 2A · 2) AGENDA CRONOLÓGICA DE HOY
+        // ========================================================
+        renderTodayTimelineCard() {
+          const card = document.getElementById('todayTimelineCard');
+          const body = document.getElementById('todayTimelineBody');
+          const sub = document.getElementById('todayTimelineDateSub');
+          const badge = document.getElementById('todayTimelineSummaryBadge');
+          if (!card || !body || typeof MetricsEngine === 'undefined' || !MetricsEngine.buildTodayTimeline) return;
+
+          const tl = MetricsEngine.buildTodayTimeline(state, new Date());
+          const isCompact = card.classList.contains('card-mode-compact');
+          const tier = card.getAttribute('data-card-width-tier') || 'wide';
+
+          if (sub) sub.textContent = `${tl.dateStr} · Proyección en vivo`;
+          if (badge) badge.textContent = `${tl.timedItems.length} eventos · ${tl.freeGaps.length} huecos`;
+
+          if (isCompact) {
+            const nextItem = tl.timedItems.find(it => !it.done && it.endMin >= tl.nowMin) || tl.timedItems[0];
+            const nextGap = tl.freeGaps.find(g => g.endMin > tl.nowMin) || tl.freeGaps[0];
+            body.innerHTML = `
+              <div class="space-y-1.5 text-xs">
+                ${nextItem ? `<div class="p-2 rounded-xl subpanel-bg border flex items-center justify-between gap-2"><span class="font-mono text-[11px] text-theme-main font-bold">${escapeHtml(nextItem.timeLabel)}</span><span class="truncate font-semibold flex-1">${escapeHtml(nextItem.title)}</span></div>` : '<div class="text-[11px] text-stone-400">Sin bloques con hora hoy.</div>'}
+                ${nextGap ? `<div class="p-2 rounded-xl border border-dashed border-theme/50 flex items-center justify-between gap-2"><span class="font-mono text-[10.5px] text-stone-500">${escapeHtml(nextGap.timeLabel)}</span><button type="button" onclick="app.launchPomodoroFromTimeline(${nextGap.durationMin}, '')" class="px-2 py-0.5 rounded-lg bg-theme-accent text-white text-[10.5px] font-bold cursor-pointer">Lanzar Pomodoro</button></div>` : ''}
+              </div>
+            `;
+            return;
+          }
+
+          let html = '';
+          if (tl.allDayItems.length > 0) {
+            html += `
+              <div class="flex flex-wrap gap-1.5 pb-1.5 border-b border-stone-200/60 dark:border-slate-800 shrink-0">
+                ${tl.allDayItems.map(it => {
+                  const chipTone = it.kind === 'payment' ? 'bg-theme-warning-soft border-theme-warning text-theme-warning' : 'bg-theme-soft border-theme text-theme-main';
+                  return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10.5px] font-semibold ${chipTone}">${escapeHtml(it.title)}</span>`;
+                }).join('')}
+              </div>
+            `;
+          }
+
+          if (tl.timedItems.length === 0) {
+            html += `
+              <div class="p-3 rounded-xl subpanel-bg border border-dashed border-theme/40 space-y-2">
+                <div class="text-xs font-semibold text-stone-700 dark:text-slate-200">Sin bloques con hora fija para hoy</div>
+                <p class="text-[11px] text-stone-500 dark:text-slate-400 leading-snug">Aquí se proyectan tus clases del horario, hábitos con hora, tareas con fecha de hoy y vencimientos sin duplicar datos.</p>
+                <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                  <button type="button" onclick="app.launchPomodoroFromTimeline(25, '')" class="px-2.5 py-1.5 rounded-lg bg-theme-accent text-white text-[11px] font-bold shadow-xs hover:opacity-90 cursor-pointer">Iniciar Pomodoro (25m)</button>
+                  <button type="button" onclick="app.toggleDockQuickTask()" class="px-2.5 py-1.5 rounded-lg bg-theme-soft border border-theme text-theme-main text-[11px] font-bold hover:opacity-90 cursor-pointer">+ Añadir tarea / cita</button>
+                </div>
+              </div>
+            `;
+          }
+
+          if (tl.timelineRows.length > 0 && tl.timedItems.length > 0) {
+            html += `<div class="space-y-1.5 ${tier === 'wide' ? 'pr-1' : ''}">`;
+            tl.timelineRows.forEach(row => {
+              if (row.isGap) {
+                const gapHrsLabel = formatHoursToHMin(row.durationMin / 60);
+                html += `
+                  <div class="flex items-center gap-2 pl-1">
+                    <span class="w-20 shrink-0 font-mono text-[10px] text-stone-400 dark:text-slate-500">${escapeHtml(row.timeLabel)}</span>
+                    <div class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-dashed border-theme/40 flex items-center justify-between gap-2">
+                      <span class="text-[11px] text-stone-500 dark:text-slate-400 font-medium truncate">Hueco libre · ${gapHrsLabel}</span>
+                      <button type="button" onclick="app.launchPomodoroFromTimeline(${row.durationMin}, '')" class="px-2 py-0.5 rounded-lg bg-theme-accent text-white font-bold text-[10px] shrink-0 hover:opacity-90 cursor-pointer">Pomodoro</button>
+                    </div>
+                  </div>
+                `;
+              } else {
+                const isNow = tl.nowMin >= row.startMin && tl.nowMin <= row.endMin;
+                const dotCls = row.done ? 'bg-theme-positive' : (isNow ? 'bg-theme-accent' : 'bg-theme-main');
+                const boxCls = row.done ? 'opacity-65 subpanel-bg border-stone-200 dark:border-slate-800' : (isNow ? 'bg-theme-soft border-theme' : 'subpanel-bg border');
+                let actionBtn = '';
+                if (row.kind === 'habit' && row.habitId) {
+                  actionBtn = `<button type="button" onclick="app.toggleTimelineHabit('${row.habitId}')" class="px-2 py-0.5 rounded-md border text-[10px] font-bold cursor-pointer ${row.done ? 'bg-theme-positive-soft border-theme-positive text-theme-positive' : 'input-bg text-stone-600 dark:text-slate-300'}">${row.done ? 'Hecho' : 'Marcar'}</button>`;
+                } else if (row.kind === 'task' && row.taskId && row.listCat) {
+                  actionBtn = `<button type="button" onclick="app.toggleTimelineTask('${row.listCat}', '${row.taskId}')" class="px-2 py-0.5 rounded-md border text-[10px] font-bold cursor-pointer ${row.done ? 'bg-theme-positive-soft border-theme-positive text-theme-positive' : 'input-bg text-stone-600 dark:text-slate-300'}">${row.done ? 'Lista' : 'Completar'}</button>`;
+                }
+                html += `
+                  <div class="flex items-center gap-2 pl-1">
+                    <span class="w-20 shrink-0 font-mono text-[10.5px] font-bold ${isNow ? 'text-theme-accent' : 'text-stone-500 dark:text-slate-400'}">${escapeHtml(row.timeLabel)}</span>
+                    <div class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border flex items-center justify-between gap-2 ${boxCls}">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-2 h-2 rounded-full shrink-0 ${dotCls}"></span>
+                        <div class="min-w-0">
+                          <div class="text-xs font-bold truncate ${row.done ? 'line-through' : ''}">${escapeHtml(row.title)}</div>
+                          <div class="text-[10px] text-stone-500 dark:text-slate-400 truncate">${escapeHtml(row.subtitle)}</div>
+                        </div>
+                      </div>
+                      ${actionBtn}
+                    </div>
+                  </div>
+                `;
+              }
+            });
+            html += '</div>';
+          }
+
+          body.innerHTML = html;
+        },
+
+        launchPomodoroFromTimeline(gapMins = 25, suggestedSubject = '') {
+          const p = state.pomo;
+          if (!p) return;
+          const use50 = Number(gapMins) >= 55;
+          p.preset = use50 ? '50-10' : '25-5';
+          p.studyMin = use50 ? 50 : 25;
+          p.restMin = use50 ? 10 : 5;
+          p.phase = 'work';
+          p.timeLeft = p.studyMin * 60;
+          if (suggestedSubject) p.selectedSubject = suggestedSubject;
+          if (!p.isRunning) {
+            this.togglePomo();
+          } else {
+            p.targetEndTime = Date.now() + p.timeLeft * 1000;
+            p.startedAt = Date.now();
+            renderPomodoroUI();
+            saveState();
+          }
+          if (typeof this.openFocusStage === 'function') {
+            this.openFocusStage();
+          }
+          this.showToast(`Bloque Pomodoro de ${p.studyMin}m iniciado desde tu agenda.`, 'success');
+        },
+
+        toggleTimelineHabit(habitId) {
+          const todayIdx = (new Date().getDay() + 6) % 7;
+          this.toggleCustomHabitCheck(habitId, todayIdx, 0);
+          this.renderTodayTimelineCard();
+        },
+
+        toggleTimelineTask(cat, taskId) {
+          if (typeof this.toggleListItem === 'function') {
+            this.toggleListItem(cat, taskId);
+            this.renderTodayTimelineCard();
+          }
+        },
+
+        // ========================================================
+        // OLA 2A · 3) DIARIO DE ENFOQUE Y DEEP WORK
+        // ========================================================
+        setFocusHistoryRange(range) {
+          if (!state.ui) state.ui = {};
+          state.ui.focusHistoryRange = ['today', 'week', 'all'].includes(range) ? range : 'today';
+          this.renderFocusHistoryCard();
+          saveState();
+        },
+
+        renderFocusHistoryCard() {
+          const card = document.getElementById('focusHistoryCard');
+          const body = document.getElementById('focusHistoryBody');
+          const sub = document.getElementById('focusHistoryStreakSub');
+          if (!card || !body || typeof MetricsEngine === 'undefined' || !MetricsEngine.computeFocusStats) return;
+
+          const range = state.ui?.focusHistoryRange || 'today';
+          const stats = MetricsEngine.computeFocusStats(state, range, new Date());
+          const isCompact = card.classList.contains('card-mode-compact');
+          const tier = card.getAttribute('data-card-width-tier') || 'wide';
+
+          card.querySelectorAll('.focus-range-btn').forEach(btn => {
+            const active = btn.getAttribute('data-focus-range') === range;
+            btn.className = `focus-range-btn px-2 py-0.5 rounded transition cursor-pointer ${active ? 'bg-theme-accent text-white' : 'text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white'}`;
+          });
+
+          if (sub) {
+            sub.textContent = `Racha: ${stats.focusStreakDays}d · Pico: ${stats.peakHourRange}`;
+          }
+
+          const totalStr = formatHoursToHMin(stats.totalHours, true);
+
+          if (isCompact) {
+            body.innerHTML = `
+              <div class="flex items-center justify-between gap-2 text-xs font-mono">
+                <span class="px-2 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main font-bold">${totalStr}</span>
+                <span class="px-2 py-1 rounded-lg subpanel-bg border">${stats.sessionCount} sesiones</span>
+                <span class="px-2 py-1 rounded-lg subpanel-bg border">Racha ${stats.focusStreakDays}d</span>
+              </div>
+            `;
+            return;
+          }
+
+          // Gráfico de barras SVG 24h completas (00h - 23h, incluye sesiones nocturnas)
+          const all24Hrs = stats.hourlyMinutes;
+          const maxMin = Math.max(15, ...all24Hrs);
+          const barsSvg = `
+            <svg viewBox="0 0 240 46" class="w-full h-12">
+              ${all24Hrs.map((mins, hr) => {
+                const h = mins > 0 ? Math.max(4, Math.round((mins / maxMin) * 30)) : 2;
+                const x = hr * 10 + 1;
+                const y = 34 - h;
+                const fill = (hr === stats.peakHourStart && mins > 0) ? 'var(--theme-accent)' : (mins > 0 ? 'var(--theme-main)' : 'var(--color-border)');
+                return `<rect x="${x}" y="${y}" width="7.5" height="${h}" rx="1.5" fill="${fill}" opacity="${mins > 0 ? '0.92' : '0.3'}"><title>${String(hr).padStart(2,'0')}:00 · ${mins}m</title></rect>`;
+              }).join('')}
+              <text x="1" y="44" font-size="6.5" fill="currentColor" opacity="0.55" class="font-mono">00h</text>
+              <text x="61" y="44" font-size="6.5" fill="currentColor" opacity="0.55" class="font-mono">06h</text>
+              <text x="121" y="44" font-size="6.5" fill="currentColor" opacity="0.55" class="font-mono">12h</text>
+              <text x="181" y="44" font-size="6.5" fill="currentColor" opacity="0.55" class="font-mono">18h</text>
+              <text x="224" y="44" font-size="6.5" fill="currentColor" opacity="0.55" class="font-mono">23h</text>
+            </svg>
+          `;
+
+          const sessionsHtml = stats.sessions.length === 0
+            ? `<div class="p-3 rounded-xl subpanel-bg border border-dashed border-theme/40 flex flex-col items-center justify-center text-center gap-2 h-full min-h-[100px]">
+                <div class="text-xs font-semibold text-stone-600 dark:text-slate-300">Sin bloques en este rango</div>
+                <p class="text-[10.5px] text-stone-500 dark:text-slate-400">Cada bloque Pomodoro completado se registra aquí automáticamente.</p>
+                <button type="button" onclick="app.launchPomodoroFromTimeline(25, '')" class="px-3 py-1.5 rounded-lg bg-theme-accent text-white text-[11px] font-bold shadow-xs hover:opacity-90 cursor-pointer">Iniciar Pomodoro</button>
+              </div>`
+            : `<div class="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+                ${stats.sessions.slice(0, 12).map(s => {
+                  const stD = new Date(s.startedAt);
+                  const enD = new Date(s.endedAt);
+                  const timeWin = `${String(stD.getHours()).padStart(2,'0')}:${String(stD.getMinutes()).padStart(2,'0')}–${String(enD.getHours()).padStart(2,'0')}:${String(enD.getMinutes()).padStart(2,'0')}`;
+                  const durTxt = formatHoursToHMin((Number(s.durationSec) || 0) / 3600, true);
+                  const linkedLabel = s.linkedHabitTitle || s.linkedTaskTitle || '';
+                  return `
+                    <div class="px-2.5 py-1.5 rounded-xl subpanel-bg border flex items-center justify-between gap-2 text-xs">
+                      <div class="min-w-0">
+                        <div class="font-bold truncate">${escapeHtml(s.subject || 'Estudio General')}</div>
+                        <div class="text-[10px] text-stone-500 dark:text-slate-400 font-mono truncate">${timeWin}${linkedLabel ? ' · ' + escapeHtml(linkedLabel) : ''}</div>
+                      </div>
+                      <span class="font-mono font-bold text-[11px] px-2 py-0.5 rounded-lg bg-theme-soft border border-theme text-theme-main shrink-0">${durTxt}</span>
+                    </div>
+                  `;
+                }).join('')}
+              </div>`;
+
+          const layoutCls = tier === 'wide' ? 'grid-cols-1 md:grid-cols-2 gap-3' : 'grid-cols-1 gap-2.5';
+          body.innerHTML = `
+            <div class="grid ${layoutCls}">
+              <div class="space-y-2">
+                <div class="grid grid-cols-3 gap-1.5 text-center">
+                  <div class="p-2 rounded-xl subpanel-bg border">
+                    <div class="text-[10px] text-stone-500 dark:text-slate-400 uppercase font-bold">Total</div>
+                    <div class="font-mono font-bold text-xs text-theme-main">${totalStr}</div>
+                  </div>
+                  <div class="p-2 rounded-xl subpanel-bg border">
+                    <div class="text-[10px] text-stone-500 dark:text-slate-400 uppercase font-bold">Bloques</div>
+                    <div class="font-mono font-bold text-xs">${stats.sessionCount}</div>
+                  </div>
+                  <div class="p-2 rounded-xl subpanel-bg border">
+                    <div class="text-[10px] text-stone-500 dark:text-slate-400 uppercase font-bold">Racha</div>
+                    <div class="font-mono font-extrabold text-xs text-theme-accent">${stats.focusStreakDays}d</div>
+                  </div>
+                </div>
+                <div class="p-2.5 rounded-xl subpanel-bg border space-y-1">
+                  <div class="flex items-center justify-between text-[10px] font-mono text-stone-500 dark:text-slate-400">
+                    <span>Distribución 00h–23h</span>
+                    <span class="font-bold text-theme-accent">Pico ${stats.peakHourRange}</span>
+                  </div>
+                  ${barsSvg}
+                </div>
+                ${stats.sessions.length > 0 ? `<button type="button" onclick="app.launchPomodoroFromTimeline(25, '')" class="w-full py-1.5 rounded-xl bg-theme-accent text-white text-xs font-bold shadow-xs hover:opacity-90 cursor-pointer">Iniciar nuevo Pomodoro</button>` : ''}
+              </div>
+              <div>${sessionsHtml}</div>
+            </div>
+          `;
+        },
+
+        // ========================================================
+        // OLA 2B: FLUJO DE CAJA, INGRESOS DEL MES, TOPES Y AUDITORÍA ANUAL
+        // ========================================================
+        setMonthBaseIncome(monthKey, rawVal) {
+          const val = parseNumericExpression(rawVal);
+          if (isNaN(val) || val < 0) {
+            this.showToast('Introduce un importe válido para el ingreso base del mes.', 'error');
+            return;
+          }
+          const now = new Date();
+          const mk = (typeof monthKey === 'string' && /^\d{4}-\d{2}$/.test(monthKey))
+            ? monthKey
+            : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+          pushUndo(`Ingreso base ${mk}`);
+          if (!state.monthlyIncomes || typeof state.monthlyIncomes !== 'object') state.monthlyIncomes = {};
+          if (!state.monthlyIncomes[mk]) state.monthlyIncomes[mk] = { base: Number(val.toFixed(2)), extras: [] };
+          else state.monthlyIncomes[mk].base = Number(val.toFixed(2));
+          const curMkNow = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+          if (mk === curMkNow && state.financeSettings) {
+            state.financeSettings.monthlyIncome = Number(val.toFixed(2));
+          }
+          saveState();
+          renderDomains(['finance', 'kpis'], { immediate: true });
+          this.showToast(`Ingreso base de ${mk} fijado en ${val.toFixed(2)} € (sin alterar meses pasados).`, 'success', 2600);
+        },
+
+        _editingBudgetCat: null,
+
+        setFinanceCashflowTab(tab = 'flow') {
+          if (!state.ui) state.ui = {};
+          const mode = tab === 'budget' ? 'budget' : 'flow';
+          state.ui.financeCashflowTab = mode;
+          const isBudget = mode === 'budget';
+          const flowBody = document.getElementById('financeCashflowBody');
+          const budgetPane = document.getElementById('financeCashflowBudgetPane');
+          const flowBtn = document.getElementById('cashflowTabFlowBtn');
+          const budgetBtn = document.getElementById('cashflowTabBudgetBtn');
+          if (flowBody) flowBody.classList.toggle('hidden', isBudget);
+          if (budgetPane) budgetPane.classList.toggle('hidden', !isBudget);
+          if (flowBtn) flowBtn.className = !isBudget ? 'px-2 py-1 rounded-md bg-theme-main text-white transition cursor-pointer' : 'px-2 py-1 rounded-md text-stone-500 dark:text-slate-400 transition cursor-pointer';
+          if (budgetBtn) budgetBtn.className = isBudget ? 'px-2 py-1 rounded-md bg-theme-main text-white transition cursor-pointer' : 'px-2 py-1 rounded-md text-stone-500 dark:text-slate-400 transition cursor-pointer';
+          if (isBudget && typeof renderBudgetConfigVisuals === 'function') {
+            renderBudgetConfigVisuals(getActiveWeek(), state.financeSettings);
+          }
+          saveState(true);
+        },
+
+        focusCashflowExtraIncome() {
+          const el = document.getElementById('cashflowExtraConcept');
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            el.focus();
+            el.select();
+          } else {
+            this.openAddExtraIncomePrompt();
+          }
+        },
+
+        submitInlineExtraIncome(monthKey) {
+          const conceptEl = document.getElementById('cashflowExtraConcept');
+          const amtEl = document.getElementById('cashflowExtraAmount');
+          const concept = (conceptEl ? conceptEl.value : '').trim() || 'Ingreso extra';
+          const amount = parseNumericExpression(amtEl ? amtEl.value : '');
+          if (isNaN(amount) || amount <= 0) {
+            this.showToast('Introduce un importe válido para el ingreso extra.', 'error');
+            if (amtEl) amtEl.focus();
+            return;
+          }
+          const now = new Date();
+          const mk = (typeof monthKey === 'string' && /^\d{4}-\d{2}$/.test(monthKey))
+            ? monthKey
+            : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+          pushUndo('Añadir ingreso extra');
+          if (!state.monthlyIncomes || typeof state.monthlyIncomes !== 'object') state.monthlyIncomes = {};
+          if (!state.monthlyIncomes[mk]) {
+            state.monthlyIncomes[mk] = {
+              base: Number(state.financeSettings?.monthlyIncome) || 0,
+              extras: []
+            };
+          }
+          if (!Array.isArray(state.monthlyIncomes[mk].extras)) state.monthlyIncomes[mk].extras = [];
+          state.monthlyIncomes[mk].extras.push({
+            id: `inc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            concept,
+            amount: Number(amount.toFixed(2)),
+            date: toLocalYMD(new Date())
+          });
+          if (conceptEl) conceptEl.value = '';
+          if (amtEl) amtEl.value = '';
+          saveState();
+          renderDomains(['finance', 'kpis'], { immediate: true });
+          this.showToast(`Ingreso extra añadido (+${amount.toFixed(2)} €) en ${mk}.`, 'success', 2600);
+        },
+
+        openInlineCategoryBudget(catName) {
+          const cleanCat = (typeof stripCategoryEmoji === 'function' ? stripCategoryEmoji(catName) : String(catName || '')).trim() || 'Otros';
+          this._editingBudgetCat = (this._editingBudgetCat === cleanCat) ? null : cleanCat;
+          this.renderFinanceCashflowCard();
+          if (this._editingBudgetCat) {
+            setTimeout(() => {
+              const inp = document.getElementById('cashflowInlineCatBudgetInput');
+              if (inp) { inp.focus(); inp.select(); }
+            }, 25);
+          }
+        },
+
+        saveInlineCategoryBudget(catName, rawVal) {
+          const cleanCat = (typeof stripCategoryEmoji === 'function' ? stripCategoryEmoji(catName) : String(catName || '')).trim() || 'Otros';
+          const num = parseNumericExpression(rawVal);
+          if (isNaN(num) || num < 0) {
+            this.showToast('Introduce un importe numérico válido (0 para quitar).', 'error');
+            return;
+          }
+          pushUndo(`Tope categoría ${cleanCat}`);
+          if (!state.categoryBudgets || typeof state.categoryBudgets !== 'object') state.categoryBudgets = {};
+          if (num === 0) delete state.categoryBudgets[cleanCat];
+          else state.categoryBudgets[cleanCat] = Number(num.toFixed(2));
+          this._editingBudgetCat = null;
+          saveState();
+          renderDomains(['finance'], { immediate: true });
+          this.showToast(num === 0 ? `Tope eliminado para ${cleanCat}.` : `Tope de ${cleanCat}: ${num.toFixed(2)} €/mes.`, 'success', 2400);
+        },
+
+        submitQuickCategoryBudget() {
+          const sel = document.getElementById('cashflowQuickBudgetCat');
+          const inp = document.getElementById('cashflowQuickBudgetVal');
+          if (!sel || !inp) return;
+          this.saveInlineCategoryBudget(sel.value, inp.value);
+        },
+
+        async openAddExtraIncomePrompt(monthKey) {
+          const now = new Date();
+          const mk = (typeof monthKey === 'string' && /^\d{4}-\d{2}$/.test(monthKey))
+            ? monthKey
+            : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+          const raw = await this.showPrompt({
+            title: `Nuevo ingreso extra (${mk})`,
+            message: 'Escribe concepto e importe separados por coma (ej: Clase particular, 45):',
+            defaultValue: '',
+            placeholder: 'Clase extra, 45',
+            confirmText: 'Añadir'
+          });
+          if (!raw || !raw.trim()) return;
+          const parts = raw.split(',');
+          let concept = 'Ingreso extra';
+          let amountRaw = raw.trim();
+          if (parts.length >= 2) {
+            amountRaw = parts.pop().trim();
+            concept = parts.join(',').trim() || 'Ingreso extra';
+          }
+          const amount = parseNumericExpression(amountRaw);
+          if (isNaN(amount) || amount <= 0) {
+            this.showToast('Formato inválido. Ejemplo: Venta libro, 25', 'error');
+            return;
+          }
+          pushUndo('Añadir ingreso extra');
+          if (!state.monthlyIncomes || typeof state.monthlyIncomes !== 'object') state.monthlyIncomes = {};
+          if (!state.monthlyIncomes[mk]) {
+            state.monthlyIncomes[mk] = {
+              base: Number(state.financeSettings?.monthlyIncome) || 0,
+              extras: []
+            };
+          }
+          if (!Array.isArray(state.monthlyIncomes[mk].extras)) state.monthlyIncomes[mk].extras = [];
+          state.monthlyIncomes[mk].extras.push({
+            id: `inc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            concept,
+            amount: Number(amount.toFixed(2)),
+            date: toLocalYMD(new Date())
+          });
+          saveState();
+          renderDomains(['finance', 'kpis'], { immediate: true });
+          this.showToast(`Ingreso extra añadido (+${amount.toFixed(2)} €) en ${mk}.`, 'success', 2600);
+        },
+
+        deleteMonthExtraIncome(monthKey, extraId) {
+          const entry = state.monthlyIncomes && state.monthlyIncomes[monthKey];
+          if (!entry || !Array.isArray(entry.extras)) return;
+          pushUndo('Eliminar ingreso extra');
+          entry.extras = entry.extras.filter(x => x && x.id !== extraId);
+          saveState();
+          renderDomains(['finance', 'kpis'], { immediate: true });
+        },
+
+        async openSetCategoryBudgetPrompt(catName) {
+          const cleanCat = (typeof stripCategoryEmoji === 'function' ? stripCategoryEmoji(catName) : String(catName || '')).trim() || 'Otros';
+          const curVal = (state.categoryBudgets && state.categoryBudgets[cleanCat]) ? String(state.categoryBudgets[cleanCat]) : '';
+          const raw = await this.showPrompt({
+            title: `Tope mensual · ${cleanCat}`,
+            message: 'Importe máximo mensual en € (escribe 0 para quitar el tope):',
+            defaultValue: curVal,
+            placeholder: 'ej. 120',
+            confirmText: 'Guardar tope'
+          });
+          if (raw === null || raw === undefined) return;
+          const num = parseNumericExpression(raw);
+          if (isNaN(num) || num < 0) {
+            this.showToast('Introduce un importe numérico válido.', 'error');
+            return;
+          }
+          pushUndo(`Tope categoría ${cleanCat}`);
+          if (!state.categoryBudgets || typeof state.categoryBudgets !== 'object') state.categoryBudgets = {};
+          if (num === 0) delete state.categoryBudgets[cleanCat];
+          else state.categoryBudgets[cleanCat] = Number(num.toFixed(2));
+          saveState();
+          renderDomains(['finance'], { immediate: true });
+          this.showToast(num === 0 ? `Tope eliminado para ${cleanCat}.` : `Tope de ${cleanCat}: ${num.toFixed(2)} €/mes.`, 'success', 2400);
+        },
+
+        renderFinanceCashflowCard() {
+          const card = document.getElementById('financeCashflowCard');
+          const body = document.getElementById('financeCashflowBody');
+          const sub = document.getElementById('financeCashflowSubtitle');
+          if (!card || !body || typeof FinanceModule === 'undefined' || !FinanceModule.getMonthIncomeBreakdown) return;
+
+          const now = new Date();
+          const curMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+          const inc = FinanceModule.getMonthIncomeBreakdown(state, curMonthKey);
+          const pace = FinanceModule.computeCategoryBudgetsPace(state, curMonthKey, now);
+          const audit = FinanceModule.computeFixedAnnualAudit(state, now);
+          const fin = FinanceModule.computeFinancialSummary(state, getActiveWeek(), now);
+
+          const isCompact = card.classList.contains('card-mode-compact');
+          const tier = card.getAttribute('data-card-width-tier') || 'wide';
+          const activeTab = (state.ui && state.ui.financeCashflowTab === 'budget') ? 'budget' : 'flow';
+          const budgetPane = document.getElementById('financeCashflowBudgetPane');
+          const flowBtn = document.getElementById('cashflowTabFlowBtn');
+          const budgetBtn = document.getElementById('cashflowTabBudgetBtn');
+          if (budgetPane) budgetPane.classList.toggle('hidden', isCompact || activeTab !== 'budget');
+          body.classList.toggle('hidden', !isCompact && activeTab === 'budget');
+          if (flowBtn) flowBtn.className = activeTab !== 'budget' ? 'px-2 py-1 rounded-md bg-theme-main text-white transition cursor-pointer' : 'px-2 py-1 rounded-md text-stone-500 dark:text-slate-400 transition cursor-pointer';
+          if (budgetBtn) budgetBtn.className = activeTab === 'budget' ? 'px-2 py-1 rounded-md bg-theme-main text-white transition cursor-pointer' : 'px-2 py-1 rounded-md text-stone-500 dark:text-slate-400 transition cursor-pointer';
+
+          if (sub) {
+            sub.textContent = `${curMonthKey} · Ingresos ${inc.total.toFixed(0)}€ · Fijos ${audit.annualTotal.toFixed(0)}€/año · Mes ${pace.monthElapsedPct}%`;
+          }
+
+          if (isCompact) {
+            const availTxt = fin.monthAvailable !== null ? `${fin.monthAvailable.toFixed(0)} €` : '—';
+            const availCls = fin.monthAvailable !== null && fin.monthAvailable < 0 ? 'text-theme-accent' : 'text-theme-main';
+            body.innerHTML = `
+              <div class="grid grid-cols-3 gap-2 text-center font-mono text-xs">
+                <div class="p-2 rounded-xl subpanel-bg border"><div class="text-[9.5px] uppercase text-stone-500 dark:text-slate-400">Ingresos</div><div class="font-bold text-theme-main">${inc.total.toFixed(0)} €</div></div>
+                <div class="p-2 rounded-xl subpanel-bg border"><div class="text-[9.5px] uppercase text-stone-500 dark:text-slate-400">Disponible</div><div class="font-bold ${availCls}">${availTxt}</div></div>
+                <div class="p-2 rounded-xl subpanel-bg border"><div class="text-[9.5px] uppercase text-stone-500 dark:text-slate-400">Fijos/Año</div><div class="font-bold">${audit.annualTotal.toFixed(0)} €</div></div>
+              </div>
+            `;
+            return;
+          }
+
+          // Categorías sugeridas para fijar tope si no hay ninguno
+          const defaultCats = Array.isArray(state.expenseCategories) && state.expenseCategories.length > 0
+            ? state.expenseCategories.slice(0, 6).map(c => (typeof stripCategoryEmoji === 'function' ? stripCategoryEmoji(typeof c === 'string' ? c : (c.name || c.label)) : String(c))).filter(Boolean)
+            : ['Comida', 'Ocio', 'Transporte', 'Compras'];
+
+          const paceRowsHtml = pace.items.length === 0
+            ? `<div class="space-y-2 py-1">
+                <p class="text-[11px] text-stone-500 dark:text-slate-400">Sin topes ni gastos en ${curMonthKey}. Fija un límite mensual rápido:</p>
+              </div>`
+            : `<div class="space-y-2 max-h-40 overflow-y-auto pr-0.5">
+                ${pace.items.slice(0, 8).map(it => {
+                  const barCls = (it.status === 'negative' || it.status === 'warning') ? 'bg-theme-accent' : 'bg-theme-main';
+                  const txtCls = 'text-theme-accent font-extrabold';
+                  const widthPct = it.limit > 0 ? Math.min(100, it.spentPct) : 0;
+                  const safeCat = it.category.replace(/'/g, "\\'");
+                  const isEditingThis = this._editingBudgetCat === it.category;
+                  return `
+                    <div class="p-2 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 space-y-1">
+                      <div class="flex items-center justify-between gap-2 text-[11px]">
+                        <span class="font-bold truncate">${escapeHtml(it.category)}</span>
+                        <div class="flex items-center gap-1.5 shrink-0 font-mono">
+                          <span class="font-bold ${it.limit > 0 ? txtCls : 'text-theme-main'}">${it.spent.toFixed(0)}€${it.limit > 0 ? ` / ${it.limit.toFixed(0)}€` : ''}</span>
+                          <button type="button" onclick="app.openInlineCategoryBudget('${safeCat}')" class="px-1.5 py-0.5 rounded border border-theme/40 text-[9.5px] text-theme-main hover:bg-theme-soft cursor-pointer" title="Configurar tope mensual">${it.limit > 0 ? `${it.spentPct}%` : 'Tope'}</button>
+                        </div>
+                      </div>
+                      ${isEditingThis ? `
+                        <div class="flex items-center gap-1 pt-1">
+                          <input id="cashflowInlineCatBudgetInput" type="text" inputmode="decimal" value="${it.limit > 0 ? it.limit : ''}" placeholder="€/mes (0 quitar)" onkeydown="if(event.key==='Enter'){event.preventDefault();app.saveInlineCategoryBudget('${safeCat}', this.value);}else if(event.key==='Escape'){app.openInlineCategoryBudget('${safeCat}');}" class="flex-1 min-w-0 px-2 py-0.5 rounded-lg panel-bg border border-theme font-mono text-[11px] font-bold outline-none" />
+                          <button type="button" onclick="app.saveInlineCategoryBudget('${safeCat}', document.getElementById('cashflowInlineCatBudgetInput')?.value)" class="px-2 py-0.5 rounded-lg bg-theme-main text-white text-[10px] font-bold cursor-pointer">OK</button>
+                          <button type="button" onclick="app.openInlineCategoryBudget('${safeCat}')" class="px-1.5 py-0.5 rounded-lg border text-[10px] text-stone-400 hover:text-stone-700 cursor-pointer">✕</button>
+                        </div>
+                      ` : ''}
+                      ${it.limit > 0 ? `
+                        <div class="relative w-full h-1.5 rounded-full bg-stone-200 dark:bg-slate-800 overflow-hidden">
+                          <div class="h-full ${barCls} rounded-full transition-all" style="width:${widthPct}%"></div>
+                          <div class="absolute top-0 bottom-0 w-0.5 bg-stone-900/50 dark:bg-white/60" style="left:${Math.min(100, pace.monthElapsedPct)}%" title="Ritmo del mes: ${pace.monthElapsedPct}%"></div>
+                        </div>
+                      ` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>`;
+
+          const quickBudgetBarHtml = `
+            <div class="flex items-center gap-1 pt-1.5 border-t border-stone-200/60 dark:border-slate-800">
+              <select id="cashflowQuickBudgetCat" class="flex-1 min-w-0 px-1.5 py-1 rounded-lg panel-bg border border-theme/35 text-[10.5px] font-semibold outline-none">
+                ${defaultCats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}
+              </select>
+              <input id="cashflowQuickBudgetVal" type="text" inputmode="decimal" placeholder="Tope €" onkeydown="if(event.key==='Enter'){event.preventDefault();app.submitQuickCategoryBudget();}" class="w-16 px-1.5 py-1 rounded-lg panel-bg border border-theme/35 font-mono text-[10.5px] font-bold text-right outline-none" />
+              <button type="button" onclick="app.submitQuickCategoryBudget()" class="px-2 py-1 rounded-lg bg-theme-main text-white text-[10px] font-mono font-bold hover:opacity-95 cursor-pointer shrink-0">Fijar</button>
+            </div>
+          `;
+
+          const extrasHtml = inc.extras.length === 0
+            ? `<div class="text-[10.5px] text-stone-500 dark:text-slate-400 italic">Sin ingresos variables este mes.</div>`
+            : `<div class="space-y-1 max-h-24 overflow-y-auto pr-0.5">
+                ${inc.extras.map(ex => `
+                  <div class="flex items-center justify-between gap-2 text-[11px] px-2 py-1 rounded-lg subpanel-bg border border-stone-200/60 dark:border-slate-800">
+                    <span class="truncate font-medium">${escapeHtml(ex.concept || 'Extra')}</span>
+                    <div class="flex items-center gap-1.5 shrink-0 font-mono">
+                      <span class="px-1.5 py-0.2 rounded bg-theme-accent-soft text-theme-accent font-extrabold">+${(Number(ex.amount) || 0).toFixed(2)} €</span>
+                      <button type="button" onclick="app.deleteMonthExtraIncome('${curMonthKey}', '${ex.id}')" class="text-stone-400 hover:text-theme-negative cursor-pointer" title="Eliminar">✕</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>`;
+
+          const renewalsHtml = audit.upcomingRenewals.length === 0
+            ? `<div class="text-[10.5px] text-stone-500 dark:text-slate-400">Sin renovaciones fijas en los próximos 14 días.</div>`
+            : `<div class="space-y-1">
+                ${audit.upcomingRenewals.slice(0, 4).map(r => `
+                  <div class="flex items-center justify-between gap-2 text-[11px] px-2 py-1 rounded-lg bg-theme-accent-soft border border-theme-accent/40">
+                    <span class="truncate font-semibold">${escapeHtml(r.name)}</span>
+                    <span class="font-mono font-bold text-theme-accent shrink-0">${r.daysUntil === 0 ? 'Hoy' : `en ${r.daysUntil}d`} · ${r.amount.toFixed(0)}€</span>
+                  </div>
+                `).join('')}
+              </div>`;
+
+          const topAnnualHtml = audit.items.length === 0
+            ? `<div class="text-[10.5px] text-stone-500 dark:text-slate-400 italic">Sin gastos fijos activos.</div>`
+            : `<div class="space-y-1 max-h-28 overflow-y-auto pr-0.5">
+                ${audit.items.slice(0, 4).map(it => `
+                  <div class="flex items-center justify-between gap-2 text-[11px]">
+                    <span class="truncate text-stone-700 dark:text-slate-200">${escapeHtml(it.name)}</span>
+                    <span class="font-mono font-bold shrink-0">${it.annualCost.toFixed(0)} €/año</span>
+                  </div>
+                `).join('')}
+              </div>`;
+
+          const gridCls = tier === 'wide' ? 'grid-cols-1 lg:grid-cols-3 gap-3' : (tier === 'medium' ? 'grid-cols-1 md:grid-cols-2 gap-3' : 'grid-cols-1 gap-2.5');
+          const availVal = fin.monthAvailable !== null ? `${fin.monthAvailable.toFixed(2)} €` : '—';
+          const availCls = fin.monthAvailable !== null && fin.monthAvailable < 0 ? 'text-theme-accent' : 'text-theme-main';
+
+          body.innerHTML = `
+            <div class="grid ${gridCls}">
+              <!-- Bloque 1: Ingresos del mes (sin reescribir histórico) -->
+              <div class="p-3 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 space-y-2.5 flex flex-col justify-between">
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[10.5px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Ingresos · ${curMonthKey}</span>
+                    <span class="font-mono font-black text-sm text-theme-main">${inc.total.toFixed(2)} €</span>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <label for="cashflowBaseIncomeInput" class="text-[11px] text-stone-500 dark:text-slate-400 shrink-0">Base mes:</label>
+                    <input id="cashflowBaseIncomeInput" type="text" inputmode="decimal" value="${inc.base}" onchange="app.setMonthBaseIncome('${curMonthKey}', this.value)" class="w-full px-2 py-1 rounded-lg panel-bg border border-theme/40 font-mono text-xs font-bold text-right focus:outline-none focus:border-theme" />
+                    <span class="font-mono text-xs text-stone-500">€</span>
+                  </div>
+                  <div class="flex items-center gap-1">
+                    <input id="cashflowExtraConcept" type="text" placeholder="Concepto extra..." onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('cashflowExtraAmount')?.focus();}" class="flex-1 min-w-0 px-2 py-1 rounded-lg panel-bg border border-theme/35 text-[11px] outline-none focus:border-theme" />
+                    <input id="cashflowExtraAmount" type="text" inputmode="decimal" placeholder="€" onkeydown="if(event.key==='Enter'){event.preventDefault();app.submitInlineExtraIncome('${curMonthKey}');}" class="w-16 px-1.5 py-1 rounded-lg panel-bg border border-theme/35 font-mono text-[11px] font-bold text-right outline-none focus:border-theme" />
+                    <button type="button" onclick="app.submitInlineExtraIncome('${curMonthKey}')" class="px-2 py-1 rounded-lg bg-theme-main text-white text-[11px] font-mono font-bold hover:opacity-95 cursor-pointer shrink-0" title="Añadir ingreso extra">+</button>
+                  </div>
+                  ${extrasHtml}
+                </div>
+                <div class="pt-2 border-t border-stone-200/70 dark:border-slate-800 flex items-center justify-between text-[11px] font-mono">
+                  <span class="text-stone-500 dark:text-slate-400">Disponible real:</span>
+                  <span class="px-2 py-0.5 rounded-lg bg-theme-accent-soft border border-theme-accent/40 text-theme-accent font-black">${availVal}</span>
+                </div>
+              </div>
+
+              <!-- Bloque 2: Topes por categoría con ritmo de gasto -->
+              <div class="p-3 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 space-y-2 flex flex-col justify-between">
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[10.5px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Topes por categoría</span>
+                    <span class="text-[10px] font-mono text-stone-500 dark:text-slate-400">Mes ${pace.monthElapsedPct}%</span>
+                  </div>
+                  ${paceRowsHtml}
+                </div>
+                ${quickBudgetBarHtml}
+              </div>
+
+              <!-- Bloque 3: Auditoría anual de fijos + Radar 14 días -->
+              <div class="p-3 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 space-y-2.5 flex flex-col justify-between">
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[10.5px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Auditoría Anual Fijos</span>
+                    <span class="font-mono font-black text-sm text-theme-main">${audit.annualTotal.toFixed(0)} €/año</span>
+                  </div>
+                  <div class="text-[10.5px] font-mono text-stone-500 dark:text-slate-400">
+                    Eq. mensual: <strong>${audit.monthlyEquivalent.toFixed(2)} €</strong> · ${audit.activeCount} activos${audit.pausedCount > 0 ? ` · ${audit.pausedCount} en pausa (-${audit.pausedAnnualSavings.toFixed(0)}€/año)` : ''}
+                  </div>
+                  ${topAnnualHtml}
+                </div>
+                <div class="pt-2 border-t border-stone-200/70 dark:border-slate-800 space-y-1.5">
+                  <div class="text-[10px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Renovaciones (14d)</div>
+                  ${renewalsHtml}
+                </div>
+              </div>
+            </div>
+          `;
+        },
+
+        // ========================================================
+        // OLA 2B: ENTRENAMIENTO PROFUNDO (GIMNASIO PRs/MÚSCULOS/CATÁLOGO + RUNNING RITMO/BPM + RPE)
+        // ========================================================
+        _deepWorkoutDraft: null,
+        _deepWorkoutCreatedSessions: [],
+        _deepWorkoutShowCatalog: false,
+        _deepWorkoutEditCatId: null,
+        _deepWorkoutCatDraftName: '',
+        _deepWorkoutCatDraftPr: '',
+        _deepWorkoutCatDraftPrimary: [],
+        _deepWorkoutCatDraftSecondary: [],
+        _deepWorkoutExpandedExIdx: null,
+
+        _cycleMusclePrimarySecondary(primaryArr, secondaryArr, mId) {
+          const pIdx = primaryArr.indexOf(mId);
+          const sIdx = secondaryArr.indexOf(mId);
+          if (pIdx === -1 && sIdx === -1) {
+            primaryArr.push(mId); // 1er clic: Principal (1.0x)
+          } else if (pIdx >= 0) {
+            primaryArr.splice(pIdx, 1);
+            secondaryArr.push(mId); // 2º clic: Secundario (0.5x)
+          } else {
+            secondaryArr.splice(sIdx, 1); // 3er clic: Ninguno
+          }
+        },
+
+        _getShortMuscleLabel(mId) {
+          const map = {
+            chest: 'Pecho', delts: 'Hombros', biceps: 'Bíceps', triceps: 'Tríceps',
+            forearms: 'Antebrazos', abs: 'Core', obliques: 'Oblicuos', lats: 'Dorsal',
+            traps: 'Trapecio', lower_back: 'Lumbar', glutes: 'Glúteos', quads: 'Cuádriceps',
+            hams: 'Isquios', calves: 'Gemelos'
+          };
+          if (map[mId]) return map[mId];
+          const found = (typeof ALL_MUSCLE_GROUPS !== 'undefined') ? ALL_MUSCLE_GROUPS.find(m => m.id === mId) : null;
+          return found ? found.label.split('/')[0].trim() : mId;
+        },
+
+        openDeepWorkoutModal(kind = 'gym', dIdx = null, sessionIdx = 1, _isInternalSwitch = false) {
+          if (typeof checkReadOnly === 'function' && !checkReadOnly()) return;
+          const w = getActiveWeek();
+          if (!w || !Array.isArray(w.days)) return;
+          const targetDay = (dIdx !== null && dIdx !== undefined) ? Number(dIdx) : (state.ui?.selectedFocusDay ?? ((new Date().getDay() + 6) % 7));
+          const day = w.days[targetDay];
+          if (!day) return;
+          if (!_isInternalSwitch) this._deepWorkoutCreatedSessions = [];
+
+          const isGym = kind === 'gym';
+          const bucket = isGym ? day.gym : day.run;
+          const totalSessions = Math.max(1, Number(bucket?.sessions) || 0, Number(sessionIdx) || 1);
+          const sIdx = Math.max(1, Number(sessionIdx) || 1);
+          const sKey = `s${sIdx}`;
+          const sess = (bucket && bucket[sKey]) ? bucket[sKey] : {};
+          const catalog = Array.isArray(state.workoutCatalog) ? state.workoutCatalog : [];
+
+          const exercises = isGym
+            ? (Array.isArray(sess.exercises) ? sess.exercises.map(ex => {
+                const catMatch = catalog.find(c => c && c.name && c.name.toLowerCase() === String(ex.name || '').toLowerCase());
+                const primArr = Array.isArray(ex.primaryMuscles) && ex.primaryMuscles.length > 0
+                  ? [...ex.primaryMuscles]
+                  : (Array.isArray(ex.muscles) && ex.muscles.length > 0
+                    ? [...ex.muscles]
+                    : (catMatch && Array.isArray(catMatch.primaryMuscles || catMatch.muscles) ? [...(catMatch.primaryMuscles || catMatch.muscles)] : []));
+                const secArr = Array.isArray(ex.secondaryMuscles) && ex.secondaryMuscles.length > 0
+                  ? [...ex.secondaryMuscles]
+                  : (catMatch && Array.isArray(catMatch.secondaryMuscles) ? [...catMatch.secondaryMuscles] : []);
+                return {
+                  name: String(ex.name || ''),
+                  sets: Number(ex.sets) || 3,
+                  reps: Number(ex.reps) || 8,
+                  weightKg: Number(ex.weightKg) || 0,
+                  rpe: ex.rpe !== undefined && ex.rpe !== null && ex.rpe !== '' ? Number(ex.rpe) : '',
+                  primaryMuscles: primArr,
+                  secondaryMuscles: secArr,
+                  muscles: [...primArr]
+                };
+              }) : [])
+            : [];
+
+          this._deepWorkoutShowCatalog = false;
+          this._deepWorkoutEditCatId = null;
+          this._deepWorkoutCatDraftName = '';
+          this._deepWorkoutCatDraftPr = '';
+          this._deepWorkoutCatDraftPrimary = [];
+          this._deepWorkoutCatDraftSecondary = [];
+          this._deepWorkoutExpandedExIdx = null;
+          this._deepWorkoutDraft = {
+            kind: isGym ? 'gym' : 'run',
+            dIdx: targetDay,
+            sessionIdx: sIdx,
+            rpe: (sess.rpe !== undefined && sess.rpe !== null && sess.rpe !== '') ? Number(sess.rpe) : '',
+            notes: String(sess.notes || ''),
+            exercises,
+            km: !isGym ? (Number(sess.km !== undefined ? sess.km : (sIdx === 1 ? day.run.km : 0)) || 0) : 0,
+            durationMin: !isGym ? (Number(sess.durationMin) || 0) : 0,
+            avgBpm: !isGym ? (Number(sess.avgBpm) || 0) : 0
+          };
+
+          this._renderDeepWorkoutModalBody();
+          this.openModal('modalDeepWorkout');
+        },
+
+        deleteWorkoutSession(dIdx, kind, sIdx) {
+          if (typeof checkReadOnly === 'function' && !checkReadOnly()) return;
+          const w = getActiveWeek();
+          const day = w && w.days && w.days[dIdx];
+          if (!day) return;
+          const isGym = kind === 'gym';
+          const bucket = isGym ? day.gym : day.run;
+          const curTotal = Math.max(0, Number(bucket.sessions) || 0);
+          if (curTotal === 0 || sIdx < 1 || sIdx > curTotal) return;
+          pushUndo(`Eliminar ${sIdx}ª sesión (${kind})`);
+          for (let i = sIdx; i < curTotal; i++) {
+            bucket[`s${i}`] = bucket[`s${i + 1}`];
+          }
+          delete bucket[`s${curTotal}`];
+          bucket.sessions = Math.max(0, curTotal - 1);
+          if (!isGym) {
+            let sumKm = 0;
+            for (let i = 1; i <= bucket.sessions; i++) sumKm += Number(bucket[`s${i}`]?.km) || 0;
+            bucket.km = Number(sumKm.toFixed(2));
+          }
+          saveState();
+          renderDomains(['habits', 'analytics', 'kpis'], { immediate: true });
+        },
+
+        _isDeepSessionEmpty(kind, sObj) {
+          if (!sObj) return true;
+          if (kind === 'gym') {
+            const hasEx = Array.isArray(sObj.exercises) && sObj.exercises.some(e => e && e.name);
+            const hasRpe = sObj.rpe !== undefined && sObj.rpe !== null && sObj.rpe !== '';
+            const hasNotes = Boolean(sObj.notes && String(sObj.notes).trim());
+            return !hasEx && !hasRpe && !hasNotes;
+          }
+          const km = Number(sObj.km) || 0;
+          const dur = Number(sObj.durationMin) || 0;
+          const bpm = Number(sObj.avgBpm) || 0;
+          const hasRpe = sObj.rpe !== undefined && sObj.rpe !== null && sObj.rpe !== '';
+          const hasNotes = Boolean(sObj.notes && String(sObj.notes).trim());
+          return km <= 0 && dur <= 0 && bpm <= 0 && !hasRpe && !hasNotes;
+        },
+
+        _commitDeepWorkoutDraftToState(silent = true) {
+          this._syncDeepWorkoutDraftFromDom();
+          const d = this._deepWorkoutDraft;
+          if (!d) return [];
+          const w = getActiveWeek();
+          const day = w && w.days && w.days[d.dIdx];
+          if (!day) return [];
+          const sKey = `s${d.sessionIdx}`;
+          const newPrs = [];
+
+          if (d.kind === 'gym') {
+            const validEx = d.exercises.filter(ex => ex.name);
+            const hasData = validEx.length > 0 || d.rpe !== '' || Boolean(d.notes);
+            if (!hasData && day.gym.sessions < d.sessionIdx) return [];
+            if (!day.gym[sKey]) day.gym[sKey] = { type: 'Torso', custom: '' };
+            day.gym[sKey].exercises = validEx;
+            day.gym[sKey].rpe = d.rpe === '' ? null : Number(d.rpe);
+            day.gym[sKey].notes = d.notes || '';
+            if (hasData && day.gym.sessions < d.sessionIdx) day.gym.sessions = d.sessionIdx;
+
+            if (!Array.isArray(state.workoutCatalog)) state.workoutCatalog = [];
+            validEx.forEach(ex => {
+              const est1RM = (typeof computeExerciseEpley1RM === 'function') ? computeExerciseEpley1RM(ex.weightKg, ex.reps) : ex.weightKg;
+              let cat = state.workoutCatalog.find(c => c && c.name && c.name.toLowerCase() === ex.name.toLowerCase());
+              const exPrim = Array.isArray(ex.primaryMuscles) && ex.primaryMuscles.length > 0 ? [...ex.primaryMuscles] : (Array.isArray(ex.muscles) ? [...ex.muscles] : []);
+              const exSec = Array.isArray(ex.secondaryMuscles) ? [...ex.secondaryMuscles] : [];
+              if (!cat) {
+                cat = { id: `ex_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: ex.name, primaryMuscles: exPrim, secondaryMuscles: exSec, muscles: exPrim, prWeightKg: ex.weightKg, pr1RM: est1RM, updatedAt: toLocalYMD(new Date()) };
+                state.workoutCatalog.push(cat);
+                if (ex.weightKg > 0) newPrs.push(`${ex.name} (${ex.weightKg}kg)`);
+              } else {
+                if (exPrim.length > 0 || exSec.length > 0) {
+                  cat.primaryMuscles = exPrim; cat.secondaryMuscles = exSec; cat.muscles = exPrim;
+                }
+                const prevKg = Number(cat.prWeightKg) || 0;
+                const prev1RM = Number(cat.pr1RM) || 0;
+                if (ex.weightKg > prevKg || est1RM > prev1RM) {
+                  cat.prWeightKg = Math.max(prevKg, ex.weightKg);
+                  cat.pr1RM = Math.max(prev1RM, est1RM);
+                  cat.updatedAt = toLocalYMD(new Date());
+                  newPrs.push(`${ex.name} (${ex.weightKg}kg · 1RM ${est1RM}kg)`);
+                }
+              }
+            });
+          } else {
+            const hasData = d.km > 0 || d.durationMin > 0 || d.avgBpm > 0 || d.rpe !== '' || Boolean(d.notes);
+            if (!hasData && day.run.sessions < d.sessionIdx) return [];
+            if (!day.run[sKey]) day.run[sKey] = { type: 'Rodaje', km: 0, custom: '' };
+            day.run[sKey].km = Number(d.km) || 0;
+            day.run[sKey].durationMin = Number(d.durationMin) || 0;
+            day.run[sKey].avgBpm = d.avgBpm > 0 ? Math.round(d.avgBpm) : null;
+            day.run[sKey].rpe = d.rpe === '' ? null : Number(d.rpe);
+            day.run[sKey].notes = d.notes || '';
+            if (hasData && day.run.sessions < d.sessionIdx) day.run.sessions = d.sessionIdx;
+            let sumKm = 0;
+            for (let i = 1; i <= day.run.sessions; i++) sumKm += Number(day.run[`s${i}`]?.km) || 0;
+            day.run.km = Number(sumKm.toFixed(2));
+          }
+          saveState(silent);
+          return newPrs;
+        },
+
+        _pruneEmptyCreatedSessions() {
+          const d = this._deepWorkoutDraft;
+          if (!d || !Array.isArray(this._deepWorkoutCreatedSessions) || this._deepWorkoutCreatedSessions.length === 0) return;
+          const w = getActiveWeek();
+          const day = w && w.days && w.days[d.dIdx];
+          if (!day) return;
+          const isGym = d.kind === 'gym';
+          const bucket = isGym ? day.gym : day.run;
+          const toCheck = [...this._deepWorkoutCreatedSessions].sort((a, b) => b - a);
+          toCheck.forEach(sIdx => {
+            const curTotal = Number(bucket.sessions) || 0;
+            if (sIdx >= 1 && sIdx <= curTotal && this._isDeepSessionEmpty(d.kind, bucket[`s${sIdx}`])) {
+              for (let i = sIdx; i < curTotal; i++) bucket[`s${i}`] = bucket[`s${i + 1}`];
+              delete bucket[`s${curTotal}`];
+              bucket.sessions = Math.max(0, curTotal - 1);
+            }
+          });
+          if (!isGym) {
+            let sumKm = 0;
+            for (let i = 1; i <= bucket.sessions; i++) sumKm += Number(bucket[`s${i}`]?.km) || 0;
+            bucket.km = Number(sumKm.toFixed(2));
+          }
+          this._deepWorkoutCreatedSessions = [];
+        },
+
+        closeDeepWorkoutModal() {
+          this._commitDeepWorkoutDraftToState(true);
+          this._pruneEmptyCreatedSessions();
+          saveState();
+          this.closeModal('modalDeepWorkout');
+          renderDomains(['habits', 'analytics', 'kpis'], { immediate: true });
+        },
+
+        switchDeepWorkoutSession(newSessionIdx) {
+          if (!this._deepWorkoutDraft) return;
+          this._commitDeepWorkoutDraftToState(true);
+          this.openDeepWorkoutModal(this._deepWorkoutDraft.kind, this._deepWorkoutDraft.dIdx, newSessionIdx, true);
+        },
+
+        addDeepWorkoutSession() {
+          if (!this._deepWorkoutDraft) return;
+          this._commitDeepWorkoutDraftToState(true);
+          const d = this._deepWorkoutDraft;
+          const w = getActiveWeek();
+          const day = w && w.days && w.days[d.dIdx];
+          if (!day) return;
+          const isGym = d.kind === 'gym';
+          const bucket = isGym ? day.gym : day.run;
+          const nextIdx = Math.max(1, Number(bucket.sessions) || 0) + 1;
+          pushUndo(`Añadir ${nextIdx}ª sesión (${d.kind})`);
+          bucket.sessions = nextIdx;
+          if (!bucket[`s${nextIdx}`]) {
+            bucket[`s${nextIdx}`] = isGym
+              ? { type: 'Core/Movilidad', custom: '' }
+              : { type: 'Rodaje', km: 0, custom: '' };
+          }
+          if (!Array.isArray(this._deepWorkoutCreatedSessions)) this._deepWorkoutCreatedSessions = [];
+          this._deepWorkoutCreatedSessions.push(nextIdx);
+          saveState(true);
+          renderDomains(['habits', 'analytics', 'kpis'], { immediate: true });
+          this.openDeepWorkoutModal(d.kind, d.dIdx, nextIdx, true);
+        },
+
+        deleteDeepWorkoutSession() {
+          if (!this._deepWorkoutDraft) return;
+          const d = this._deepWorkoutDraft;
+          const w = getActiveWeek();
+          const day = w && w.days && w.days[d.dIdx];
+          if (!day) return;
+          const isGym = d.kind === 'gym';
+          const bucket = isGym ? day.gym : day.run;
+          const curTotal = Math.max(0, Number(bucket.sessions) || 0);
+          if (curTotal === 0) {
+            this.closeModal('modalDeepWorkout');
+            return;
+          }
+          pushUndo(`Eliminar ${d.sessionIdx}ª sesión (${d.kind})`);
+          // Compactar s1..sN eliminando d.sessionIdx
+          for (let i = d.sessionIdx; i < curTotal; i++) {
+            bucket[`s${i}`] = bucket[`s${i + 1}`];
+          }
+          delete bucket[`s${curTotal}`];
+          bucket.sessions = Math.max(0, curTotal - 1);
+          if (!isGym) {
+            let sumKm = 0;
+            for (let i = 1; i <= bucket.sessions; i++) {
+              sumKm += Number(bucket[`s${i}`]?.km) || 0;
+            }
+            bucket.km = Number(sumKm.toFixed(2));
+          }
+          saveState();
+          renderDomains(['habits', 'analytics', 'kpis'], { immediate: true });
+          if (bucket.sessions === 0) {
+            this.closeModal('modalDeepWorkout');
+            this.showToast('Sesión eliminada.', 'info', 2000);
+          } else {
+            const nextOpenIdx = Math.min(d.sessionIdx, bucket.sessions);
+            this.openDeepWorkoutModal(d.kind, d.dIdx, nextOpenIdx);
+            this.showToast('Sesión eliminada y reordenada.', 'info', 2000);
+          }
+        },
+
+        _syncDeepWorkoutDraftFromDom() {
+          const d = this._deepWorkoutDraft;
+          if (!d) return;
+          const rpeEl = document.getElementById('deepWorkoutRpeInput');
+          const notesEl = document.getElementById('deepWorkoutNotesInput');
+          if (rpeEl) d.rpe = rpeEl.value === '' ? '' : Number(rpeEl.value);
+          if (notesEl) d.notes = notesEl.value.trim();
+          if (d.kind === 'gym') {
+            const catNameEl = document.getElementById('dwCatalogNameInput');
+            const catPrEl = document.getElementById('dwCatalogPrInput');
+            if (catNameEl) this._deepWorkoutCatDraftName = catNameEl.value;
+            if (catPrEl) this._deepWorkoutCatDraftPr = catPrEl.value;
+            const rows = document.querySelectorAll('#deepWorkoutExercisesList [data-ex-idx]');
+            if (rows.length > 0) {
+              d.exercises = Array.from(rows).map((row, idx) => {
+                const prev = d.exercises[idx] || {};
+                const pArr = Array.isArray(prev.primaryMuscles) ? [...prev.primaryMuscles] : (Array.isArray(prev.muscles) ? [...prev.muscles] : []);
+                const sArr = Array.isArray(prev.secondaryMuscles) ? [...prev.secondaryMuscles] : [];
+                return {
+                  name: (row.querySelector('.dw-ex-name')?.value || '').trim(),
+                  sets: Math.max(1, parseInt(row.querySelector('.dw-ex-sets')?.value || '3', 10) || 3),
+                  reps: Math.max(1, parseInt(row.querySelector('.dw-ex-reps')?.value || '8', 10) || 8),
+                  weightKg: Math.max(0, parseFloat(String(row.querySelector('.dw-ex-kg')?.value || '0').replace(',', '.')) || 0),
+                  rpe: row.querySelector('.dw-ex-rpe')?.value ? Number(row.querySelector('.dw-ex-rpe').value) : '',
+                  primaryMuscles: pArr,
+                  secondaryMuscles: sArr,
+                  muscles: [...pArr]
+                };
+              });
+            }
+          } else {
+            const kmEl = document.getElementById('deepWorkoutRunKm');
+            const durEl = document.getElementById('deepWorkoutRunDur');
+            const bpmEl = document.getElementById('deepWorkoutRunBpm');
+            if (kmEl) d.km = Math.max(0, parseFloat(String(kmEl.value || '0').replace(',', '.')) || 0);
+            if (durEl) d.durationMin = Math.max(0, parseFloat(String(durEl.value || '0').replace(',', '.')) || 0);
+            if (bpmEl) d.avgBpm = Math.max(0, parseInt(String(bpmEl.value || '0'), 10) || 0);
+          }
+        },
+
+        addDeepWorkoutExerciseRow(presetName = '', presetPrimary = null, presetSecondary = null) {
+          this._syncDeepWorkoutDraftFromDom();
+          if (!this._deepWorkoutDraft || this._deepWorkoutDraft.kind !== 'gym') return;
+          let primaryMuscles = Array.isArray(presetPrimary) ? [...presetPrimary] : [];
+          let secondaryMuscles = Array.isArray(presetSecondary) ? [...presetSecondary] : [];
+          if (primaryMuscles.length === 0 && secondaryMuscles.length === 0 && presetName && Array.isArray(state.workoutCatalog)) {
+            const cat = state.workoutCatalog.find(c => c && c.name && c.name.toLowerCase() === String(presetName).toLowerCase());
+            if (cat) {
+              primaryMuscles = Array.isArray(cat.primaryMuscles) && cat.primaryMuscles.length > 0 ? [...cat.primaryMuscles] : (Array.isArray(cat.muscles) ? [...cat.muscles] : []);
+              secondaryMuscles = Array.isArray(cat.secondaryMuscles) ? [...cat.secondaryMuscles] : [];
+            }
+          }
+          this._deepWorkoutDraft.exercises.push({ name: presetName, sets: 3, reps: 8, weightKg: 0, rpe: '', primaryMuscles, secondaryMuscles, muscles: [...primaryMuscles] });
+          this._deepWorkoutExpandedExIdx = this._deepWorkoutDraft.exercises.length - 1;
+          this._renderDeepWorkoutModalBody();
+        },
+
+        toggleDeepWorkoutExMusclesPanel(idx) {
+          this._syncDeepWorkoutDraftFromDom();
+          this._deepWorkoutExpandedExIdx = (this._deepWorkoutExpandedExIdx === idx) ? null : idx;
+          this._renderDeepWorkoutModalBody();
+        },
+
+        toggleDeepWorkoutExMuscle(idx, mId) {
+          this._syncDeepWorkoutDraftFromDom();
+          const ex = this._deepWorkoutDraft?.exercises?.[idx];
+          if (!ex) return;
+          if (!Array.isArray(ex.primaryMuscles)) ex.primaryMuscles = Array.isArray(ex.muscles) ? [...ex.muscles] : [];
+          if (!Array.isArray(ex.secondaryMuscles)) ex.secondaryMuscles = [];
+          this._cycleMusclePrimarySecondary(ex.primaryMuscles, ex.secondaryMuscles, mId);
+          ex.muscles = [...ex.primaryMuscles];
+          this._renderDeepWorkoutModalBody();
+        },
+
+        toggleDeepWorkoutCatalogPanel() {
+          this._syncDeepWorkoutDraftFromDom();
+          this._deepWorkoutShowCatalog = !this._deepWorkoutShowCatalog;
+          this._deepWorkoutEditCatId = null;
+          this._deepWorkoutCatDraftName = '';
+          this._deepWorkoutCatDraftPr = '';
+          this._deepWorkoutCatDraftPrimary = [];
+          this._deepWorkoutCatDraftSecondary = [];
+          this._renderDeepWorkoutModalBody();
+        },
+
+        toggleCatalogDraftMuscle(mId) {
+          this._syncDeepWorkoutDraftFromDom();
+          this._cycleMusclePrimarySecondary(this._deepWorkoutCatDraftPrimary, this._deepWorkoutCatDraftSecondary, mId);
+          this._renderDeepWorkoutModalBody();
+        },
+
+        startEditCatalogExercise(catId) {
+          this._syncDeepWorkoutDraftFromDom();
+          const cat = (state.workoutCatalog || []).find(c => c && c.id === catId);
+          if (!cat) return;
+          this._deepWorkoutShowCatalog = true;
+          this._deepWorkoutEditCatId = cat.id;
+          this._deepWorkoutCatDraftName = cat.name || '';
+          this._deepWorkoutCatDraftPr = cat.prWeightKg ? String(cat.prWeightKg) : '';
+          this._deepWorkoutCatDraftPrimary = Array.isArray(cat.primaryMuscles) && cat.primaryMuscles.length > 0 ? [...cat.primaryMuscles] : (Array.isArray(cat.muscles) ? [...cat.muscles] : []);
+          this._deepWorkoutCatDraftSecondary = Array.isArray(cat.secondaryMuscles) ? [...cat.secondaryMuscles] : [];
+          this._renderDeepWorkoutModalBody();
+          setTimeout(() => {
+            const nameEl = document.getElementById('dwCatalogNameInput');
+            if (nameEl) nameEl.focus();
+          }, 20);
+        },
+
+        saveCatalogExercise() {
+          this._syncDeepWorkoutDraftFromDom();
+          const name = String(this._deepWorkoutCatDraftName || '').trim();
+          if (!name) {
+            this.showToast('Escribe un nombre para el ejercicio del catálogo.', 'error');
+            return;
+          }
+          const prKg = Math.max(0, parseFloat(String(this._deepWorkoutCatDraftPr || '0').replace(',', '.')) || 0);
+          if (!Array.isArray(state.workoutCatalog)) state.workoutCatalog = [];
+          pushUndo('Guardar ejercicio en catálogo');
+
+          if (this._deepWorkoutEditCatId) {
+            const target = state.workoutCatalog.find(c => c && c.id === this._deepWorkoutEditCatId);
+            if (target) {
+              target.name = name;
+              target.primaryMuscles = [...this._deepWorkoutCatDraftPrimary];
+              target.secondaryMuscles = [...this._deepWorkoutCatDraftSecondary];
+              target.muscles = [...this._deepWorkoutCatDraftPrimary];
+              if (prKg > 0) target.prWeightKg = prKg;
+              target.updatedAt = toLocalYMD(new Date());
+            }
+          } else {
+            const existing = state.workoutCatalog.find(c => c && c.name && c.name.toLowerCase() === name.toLowerCase());
+            if (existing) {
+              existing.primaryMuscles = [...this._deepWorkoutCatDraftPrimary];
+              existing.secondaryMuscles = [...this._deepWorkoutCatDraftSecondary];
+              existing.muscles = [...this._deepWorkoutCatDraftPrimary];
+              if (prKg > 0) existing.prWeightKg = Math.max(Number(existing.prWeightKg) || 0, prKg);
+              existing.updatedAt = toLocalYMD(new Date());
+            } else {
+              state.workoutCatalog.push({
+                id: `ex_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                name,
+                primaryMuscles: [...this._deepWorkoutCatDraftPrimary],
+                secondaryMuscles: [...this._deepWorkoutCatDraftSecondary],
+                muscles: [...this._deepWorkoutCatDraftPrimary],
+                prWeightKg: prKg,
+                pr1RM: prKg,
+                updatedAt: toLocalYMD(new Date())
+              });
+            }
+          }
+          this._deepWorkoutEditCatId = null;
+          this._deepWorkoutCatDraftName = '';
+          this._deepWorkoutCatDraftPr = '';
+          this._deepWorkoutCatDraftPrimary = [];
+          this._deepWorkoutCatDraftSecondary = [];
+          saveState();
+          this._renderDeepWorkoutModalBody();
+          this.showToast(`Ejercicio "${name}" guardado en el repositorio.`, 'success', 2200);
+        },
+
+        deleteCatalogExercise(catId) {
+          this._syncDeepWorkoutDraftFromDom();
+          if (!Array.isArray(state.workoutCatalog)) return;
+          pushUndo('Eliminar ejercicio del catálogo');
+          state.workoutCatalog = state.workoutCatalog.filter(c => c && c.id !== catId);
+          if (this._deepWorkoutEditCatId === catId) {
+            this._deepWorkoutEditCatId = null;
+            this._deepWorkoutCatDraftName = '';
+            this._deepWorkoutCatDraftPr = '';
+            this._deepWorkoutCatDraftPrimary = [];
+            this._deepWorkoutCatDraftSecondary = [];
+          }
+          saveState();
+          this._renderDeepWorkoutModalBody();
+        },
+
+        addExerciseFromCatalog(catId) {
+          const cat = (state.workoutCatalog || []).find(c => c && c.id === catId);
+          if (!cat) return;
+          const prim = Array.isArray(cat.primaryMuscles) && cat.primaryMuscles.length > 0 ? cat.primaryMuscles : (Array.isArray(cat.muscles) ? cat.muscles : []);
+          const sec = Array.isArray(cat.secondaryMuscles) ? cat.secondaryMuscles : [];
+          this.addDeepWorkoutExerciseRow(cat.name, prim, sec);
+        },
+
+        removeDeepWorkoutExerciseRow(idx) {
+          this._syncDeepWorkoutDraftFromDom();
+          if (!this._deepWorkoutDraft || this._deepWorkoutDraft.kind !== 'gym') return;
+          this._deepWorkoutDraft.exercises.splice(idx, 1);
+          if (this._deepWorkoutExpandedExIdx === idx) this._deepWorkoutExpandedExIdx = null;
+          this._renderDeepWorkoutModalBody();
+        },
+
+        updateDeepWorkoutLivePreview() {
+          this._syncDeepWorkoutDraftFromDom();
+          const d = this._deepWorkoutDraft;
+          const badge = document.getElementById('deepWorkoutLiveBadge');
+          const paceEl = document.getElementById('deepWorkoutPaceVal');
+          if (!d) return;
+          const factor = (typeof getRpeLoadFactor === 'function') ? getRpeLoadFactor(d.rpe) : 1.0;
+          if (d.kind === 'run') {
+            const paceStr = (typeof formatRunningPace === 'function') ? formatRunningPace(d.km, d.durationMin) : '—';
+            if (paceEl) paceEl.textContent = paceStr;
+            const bpmPart = d.avgBpm > 0 ? ` · ${d.avgBpm} bpm` : '';
+            if (badge) badge.textContent = `Ritmo: ${paceStr}${bpmPart} · Carga: ${factor}×`;
+          } else {
+            const totalVol = d.exercises.reduce((acc, ex) => acc + (ex.sets * ex.reps * ex.weightKg), 0);
+            if (badge) badge.textContent = `${d.exercises.length} ejercicios · Vol: ${Math.round(totalVol)} kg · Carga: ${factor}×`;
+          }
+        },
+
+        _renderDeepWorkoutModalBody() {
+          const d = this._deepWorkoutDraft;
+          const titleEl = document.getElementById('deepWorkoutModalTitle');
+          const subEl = document.getElementById('deepWorkoutModalSubtitle');
+          const bodyEl = document.getElementById('deepWorkoutModalBody');
+          if (!d || !bodyEl) return;
+
+          const dayName = (typeof DAY_FULL !== 'undefined' && DAY_FULL[d.dIdx]) ? DAY_FULL[d.dIdx] : `Día ${d.dIdx + 1}`;
+          if (titleEl) {
+            titleEl.innerHTML = d.kind === 'gym'
+              ? `Gimnasio <span class="italic font-normal">Profundo</span>`
+              : `Running <span class="italic font-normal">Profundo</span>`;
+          }
+          if (subEl) {
+            subEl.textContent = `${dayName} · ${d.sessionIdx}ª Sesión · Opcional`;
+          }
+
+          const rpeOptions = ['', 5, 6, 7, 8, 9, 10].map(v => {
+            const label = v === '' ? 'Sin RPE (1.0×)' : `RPE ${v} (${(typeof getRpeLoadFactor === 'function' ? getRpeLoadFactor(v) : 1.0)}×)`;
+            return `<option value="${v}" ${String(d.rpe) === String(v) ? 'selected' : ''}>${label}</option>`;
+          }).join('');
+
+          const curW = getActiveWeek();
+          const curBucket = curW?.days?.[d.dIdx]?.[d.kind === 'gym' ? 'gym' : 'run'];
+          const sessionCount = Math.max(1, Number(curBucket?.sessions) || 0, d.sessionIdx);
+          const sessionBtnsHtml = Array.from({ length: sessionCount }, (_, idx) => {
+            const num = idx + 1;
+            return `<button type="button" onclick="app.switchDeepWorkoutSession(${num})" class="px-2 py-1 rounded-md transition cursor-pointer ${d.sessionIdx === num ? 'bg-theme-main text-white' : 'text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white'}">${num}ª</button>`;
+          }).join('');
+
+          const sessionSwitcher = `
+            <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <div class="inline-flex items-center gap-0.5 p-0.5 rounded-lg panel-bg border border-theme/40 text-[11px] font-mono font-bold">
+                  ${sessionBtnsHtml}
+                </div>
+                <button type="button" onclick="app.addDeepWorkoutSession()" class="px-2 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main text-[10.5px] font-mono font-bold hover:opacity-90 cursor-pointer" title="Añadir nueva sesión hoy">+ Sesión</button>
+                ${(Number(curBucket?.sessions) || 0) > 0 ? `<button type="button" onclick="app.deleteDeepWorkoutSession()" class="px-2 py-1 rounded-lg subpanel-bg border border-theme-negative/40 text-theme-negative text-[10.5px] font-mono font-bold hover:bg-theme-negative-soft cursor-pointer" title="Eliminar esta sesión">Eliminar</button>` : ''}
+              </div>
+              <div class="flex items-center gap-2 text-xs">
+                <label for="deepWorkoutRpeInput" class="font-mono font-bold text-stone-500 dark:text-slate-400">Esfuerzo:</label>
+                <select id="deepWorkoutRpeInput" onchange="app.updateDeepWorkoutLivePreview()" class="input-bg border border-theme/40 rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none">${rpeOptions}</select>
+              </div>
+            </div>
+          `;
+
+          if (d.kind === 'gym') {
+            const catalog = Array.isArray(state.workoutCatalog) ? state.workoutCatalog : [];
+            const catalogMap = {};
+            catalog.forEach(item => { if (item && item.name) catalogMap[item.name.toLowerCase()] = item; });
+            const datalistHtml = `<datalist id="deepWorkoutCatalogDatalist">${catalog.map(c => `<option value="${escapeHtml(c.name)}"></option>`).join('')}</datalist>`;
+            const allMuscles = (typeof ALL_MUSCLE_GROUPS !== 'undefined') ? ALL_MUSCLE_GROUPS : [];
+
+            const catalogPanelHtml = this._deepWorkoutShowCatalog ? `
+              <div class="p-3 rounded-xl panel-bg border border-theme/40 space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[10.5px] font-mono font-bold uppercase tracking-wider text-theme-main">Repositorio de Ejercicios (${catalog.length})</span>
+                  <button type="button" onclick="app.toggleDeepWorkoutCatalogPanel()" class="text-[10.5px] font-mono text-stone-400 hover:text-stone-700 dark:hover:text-white cursor-pointer">Cerrar</button>
+                </div>
+                ${catalog.length === 0
+                  ? `<p class="text-[11px] text-stone-500 dark:text-slate-400 italic">Aún no hay ejercicios guardados. Crea uno abajo o guarda tu sesión.</p>`
+                  : `<div class="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
+                      ${catalog.map(c => {
+                        const mChips = (Array.isArray(c.muscles) ? c.muscles : []).map(mId => `<span class="px-1.5 py-0.2 rounded bg-theme-soft text-theme-main font-mono text-[9px] font-bold">${escapeHtml(this._getShortMuscleLabel(mId))}</span>`).join('');
+                        return `
+                          <div class="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg subpanel-bg border border-stone-200/70 dark:border-slate-800 text-xs">
+                            <div class="min-w-0 flex-1">
+                              <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="font-bold truncate">${escapeHtml(c.name)}</span>
+                                ${c.prWeightKg ? `<span class="font-mono text-[9.5px] text-theme-positive font-bold">PR ${c.prWeightKg}kg</span>` : ''}
+                                ${mChips}
+                              </div>
+                            </div>
+                            <div class="flex items-center gap-1 shrink-0">
+                              <button type="button" onclick="app.addExerciseFromCatalog('${c.id}')" class="px-2 py-0.5 rounded bg-theme-main text-white text-[10px] font-bold cursor-pointer">+ Usar</button>
+                              <button type="button" onclick="app.startEditCatalogExercise('${c.id}')" class="px-1.5 py-0.5 rounded border border-theme/40 text-theme-main text-[10px] cursor-pointer" title="Editar">✎</button>
+                              <button type="button" onclick="app.deleteCatalogExercise('${c.id}')" class="px-1.5 py-0.5 rounded text-stone-400 hover:text-theme-negative text-[10px] cursor-pointer" title="Eliminar">✕</button>
+                            </div>
+                          </div>
+                        `;
+                      }).join('')}
+                    </div>`}
+                <div class="pt-2 border-t border-stone-200/70 dark:border-slate-800 space-y-2">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <input id="dwCatalogNameInput" type="text" value="${escapeHtml(this._deepWorkoutCatDraftName || '')}" placeholder="${this._deepWorkoutEditCatId ? 'Editar nombre...' : 'Nuevo ejercicio en repositorio...'}" class="flex-1 min-w-[140px] input-bg border rounded-lg px-2 py-1 text-xs outline-none" />
+                    <input id="dwCatalogPrInput" type="number" step="0.5" min="0" value="${escapeHtml(this._deepWorkoutCatDraftPr || '')}" placeholder="PR kg" class="w-20 input-bg border rounded-lg px-2 py-1 text-xs font-mono text-center outline-none" />
+                    <button type="button" onclick="app.saveCatalogExercise()" class="px-2.5 py-1 rounded-lg bg-theme-main text-white text-[11px] font-bold cursor-pointer">${this._deepWorkoutEditCatId ? 'Actualizar' : '+ Guardar'}</button>
+                  </div>
+                  <div class="flex items-center justify-between text-[9.5px] font-mono text-stone-500 dark:text-slate-400">
+                    <span>Clic en silueta: <strong class="text-theme-main">1× Principal (1.0×)</strong> · <strong class="opacity-70">2× Secundario (0.5×)</strong> · 3× Quitar</span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2">
+                    ${typeof renderSvgAnatomy === 'function' ? renderSvgAnatomy({ mode: 'picker', primaryMuscles: this._deepWorkoutCatDraftPrimary, secondaryMuscles: this._deepWorkoutCatDraftSecondary, onClickExpr: "app.toggleCatalogDraftMuscle('__MUSCLE__')" }) : ''}
+                  </div>
+                </div>
+              </div>
+            ` : '';
+
+            const exRowsHtml = d.exercises.length === 0
+              ? `<div class="p-4 rounded-xl subpanel-bg border border-dashed border-theme/40 text-center space-y-2">
+                  <p class="text-xs text-stone-500 dark:text-slate-400">Sin ejercicios detallados todavía. Elige desde el repositorio o añade uno nuevo.</p>
+                  <div class="flex items-center justify-center gap-2">
+                    <button type="button" onclick="app.addDeepWorkoutExerciseRow('')" class="px-3 py-1.5 rounded-lg bg-theme-main text-white text-xs font-bold cursor-pointer">+ Añadir ejercicio</button>
+                    <button type="button" onclick="app.toggleDeepWorkoutCatalogPanel()" class="px-3 py-1.5 rounded-lg subpanel-bg border border-theme text-theme-main text-xs font-bold cursor-pointer">Repositorio (${catalog.length})</button>
+                  </div>
+                </div>`
+              : `<div id="deepWorkoutExercisesList" class="space-y-2">
+                  ${d.exercises.map((ex, idx) => {
+                    const catItem = catalogMap[(ex.name || '').toLowerCase()];
+                    const prTxt = catItem && catItem.prWeightKg ? `PR: ${catItem.prWeightKg}kg` : '';
+                    const exPrim = Array.isArray(ex.primaryMuscles) && ex.primaryMuscles.length > 0 ? ex.primaryMuscles : (Array.isArray(ex.muscles) ? ex.muscles : []);
+                    const exSec = Array.isArray(ex.secondaryMuscles) ? ex.secondaryMuscles : [];
+                    const isExpanded = this._deepWorkoutExpandedExIdx === idx;
+                    const summaryParts = [];
+                    if (exPrim.length > 0) summaryParts.push(`P: ${exPrim.map(m => this._getShortMuscleLabel(m)).join(', ')}`);
+                    if (exSec.length > 0) summaryParts.push(`S: ${exSec.map(m => this._getShortMuscleLabel(m)).join(', ')}`);
+                    return `
+                      <div data-ex-idx="${idx}" class="p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 space-y-2">
+                        <div class="grid grid-cols-12 gap-2 items-center">
+                          <div class="col-span-12 sm:col-span-5">
+                            <input type="text" list="deepWorkoutCatalogDatalist" value="${escapeHtml(ex.name)}" placeholder="Ejercicio (ej: Press Banca)" oninput="app.updateDeepWorkoutLivePreview()" class="dw-ex-name w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs font-semibold outline-none" />
+                            <div class="flex items-center gap-1.5 flex-wrap mt-0.5">
+                              ${prTxt ? `<span class="text-[9.5px] font-mono text-theme-positive font-bold">${prTxt}</span>` : ''}
+                              <button type="button" onclick="app.toggleDeepWorkoutExMusclesPanel(${idx})" class="text-[9.5px] font-mono font-bold text-theme-main hover:underline cursor-pointer">
+                                ${summaryParts.length > 0 ? summaryParts.join(' · ') : '+ Mapa muscular'}
+                              </button>
+                            </div>
+                          </div>
+                          <div class="col-span-3 sm:col-span-2">
+                            <label class="text-[9px] font-mono text-stone-500 block">Series</label>
+                            <input type="number" min="1" max="20" value="${ex.sets}" oninput="app.updateDeepWorkoutLivePreview()" class="dw-ex-sets w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center" />
+                          </div>
+                          <div class="col-span-3 sm:col-span-2">
+                            <label class="text-[9px] font-mono text-stone-500 block">Reps</label>
+                            <input type="number" min="1" max="100" value="${ex.reps}" oninput="app.updateDeepWorkoutLivePreview()" class="dw-ex-reps w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center" />
+                          </div>
+                          <div class="col-span-4 sm:col-span-2">
+                            <label class="text-[9px] font-mono text-stone-500 block">Kg</label>
+                            <input type="number" step="0.5" min="0" value="${ex.weightKg}" oninput="app.updateDeepWorkoutLivePreview()" class="dw-ex-kg w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center" />
+                          </div>
+                          <div class="col-span-2 sm:col-span-1 flex justify-end pt-3">
+                            <button type="button" onclick="app.removeDeepWorkoutExerciseRow(${idx})" class="w-7 h-7 rounded-lg hover:bg-theme-negative-soft text-stone-400 hover:text-theme-negative transition cursor-pointer" title="Quitar ejercicio">✕</button>
+                          </div>
+                        </div>
+                        ${isExpanded ? `
+                          <div class="pt-1.5 border-t border-stone-200/60 dark:border-slate-800 space-y-1.5">
+                            <div class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400">
+                              Clic en silueta: <strong class="text-theme-main">1× Principal (1.0×)</strong> · <strong class="opacity-70">2× Secundario (0.5×)</strong> · 3× Quitar
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                              ${typeof renderSvgAnatomy === 'function' ? renderSvgAnatomy({ mode: 'picker', primaryMuscles: exPrim, secondaryMuscles: exSec, onClickExpr: `app.toggleDeepWorkoutExMuscle(${idx}, '__MUSCLE__')` }) : ''}
+                            </div>
+                          </div>
+                        ` : ''}
+                      </div>
+                    `;
+                  }).join('')}
+                </div>`;
+
+            bodyEl.innerHTML = `
+              ${datalistHtml}
+              ${sessionSwitcher}
+              ${catalogPanelHtml}
+              <div class="space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 font-mono">Ejercicios, Series y Músculos</span>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="app.toggleDeepWorkoutCatalogPanel()" class="px-2.5 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-theme-main text-[11px] font-mono font-bold cursor-pointer">Repositorio (${catalog.length})</button>
+                    <button type="button" onclick="app.addDeepWorkoutExerciseRow('')" class="px-2.5 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main text-[11px] font-bold cursor-pointer hover:opacity-90">+ Ejercicio</button>
+                  </div>
+                </div>
+                ${exRowsHtml}
+              </div>
+              <div class="space-y-1">
+                <label for="deepWorkoutNotesInput" class="text-[11px] font-mono font-bold text-stone-500 dark:text-slate-400">Notas técnicas (opcional)</label>
+                <input id="deepWorkoutNotesInput" type="text" value="${escapeHtml(d.notes)}" placeholder="Sensaciones, técnica, fatiga..." class="w-full input-bg border rounded-xl px-3 py-1.5 text-xs outline-none" />
+              </div>
+            `;
+          } else {
+            const paceStr = (typeof formatRunningPace === 'function') ? formatRunningPace(d.km, d.durationMin) : '—';
+            bodyEl.innerHTML = `
+              ${sessionSwitcher}
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div class="p-2.5 rounded-xl subpanel-bg border space-y-1">
+                  <label for="deepWorkoutRunKm" class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Distancia (km)</label>
+                  <input id="deepWorkoutRunKm" type="number" step="0.1" min="0" value="${d.km || ''}" placeholder="ej. 10.0" oninput="app.updateDeepWorkoutLivePreview()" class="w-full input-bg border rounded-lg px-2 py-1.5 text-sm font-mono font-bold text-theme-main" />
+                </div>
+                <div class="p-2.5 rounded-xl subpanel-bg border space-y-1">
+                  <label for="deepWorkoutRunDur" class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Duración (min)</label>
+                  <input id="deepWorkoutRunDur" type="number" step="0.5" min="0" value="${d.durationMin || ''}" placeholder="ej. 48" oninput="app.updateDeepWorkoutLivePreview()" class="w-full input-bg border rounded-lg px-2 py-1.5 text-sm font-mono font-bold" />
+                </div>
+                <div class="p-2.5 rounded-xl subpanel-bg border space-y-1">
+                  <label for="deepWorkoutRunBpm" class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Pulso Medio (BPM)</label>
+                  <input id="deepWorkoutRunBpm" type="number" step="1" min="40" max="230" value="${d.avgBpm || ''}" placeholder="ej. 152" oninput="app.updateDeepWorkoutLivePreview()" class="w-full input-bg border rounded-lg px-2 py-1.5 text-sm font-mono font-bold text-theme-accent" />
+                </div>
+                <div class="p-2.5 rounded-xl bg-theme-soft border border-theme flex flex-col justify-center items-center text-center">
+                  <span class="text-[10px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400">Ritmo Medio</span>
+                  <span id="deepWorkoutPaceVal" class="font-mono font-black text-sm text-theme-main">${paceStr}</span>
+                </div>
+              </div>
+              <div class="space-y-1">
+                <label for="deepWorkoutNotesInput" class="text-[11px] font-mono font-bold text-stone-500 dark:text-slate-400">Notas de carrera (opcional)</label>
+                <input id="deepWorkoutNotesInput" type="text" value="${escapeHtml(d.notes)}" placeholder="Terreno, parciales, sensaciones..." class="w-full input-bg border rounded-xl px-3 py-1.5 text-xs outline-none" />
+              </div>
+            `;
+          }
+
+          this.updateDeepWorkoutLivePreview();
+        },
+
+        saveDeepWorkoutSession() {
+          const d = this._deepWorkoutDraft;
+          if (!d) return;
+          pushUndo(`Entrenamiento profundo (${d.kind})`);
+          const newPrs = this._commitDeepWorkoutDraftToState(false);
+          this._pruneEmptyCreatedSessions();
+          saveState();
+          this.closeModal('modalDeepWorkout');
+          renderDomains(['habits', 'analytics', 'kpis'], { immediate: true });
+          if (d.kind === 'gym') {
+            if (newPrs.length > 0) this.showToast(`¡Nuevo PR registrado: ${newPrs.join(', ')}!`, 'success', 3800);
+            else this.showToast('Sesión profunda de gimnasio guardada.', 'success', 2200);
+          } else {
+            const paceStr = (typeof formatRunningPace === 'function') ? formatRunningPace(d.km, d.durationMin) : '';
+            const bpmPart = d.avgBpm > 0 ? ` · ${Math.round(d.avgBpm)} bpm` : '';
+            this.showToast(`Sesión de running guardada${paceStr && paceStr !== '—' ? ` (${paceStr}${bpmPart})` : (bpmPart ? ` (${Math.round(d.avgBpm)} bpm)` : '')}.`, 'success', 2400);
+          }
+        },
+
+        setWorkoutInlineRpe(kind, dIdx, sessionIdx, rawVal, commit = false) {
+          if (typeof checkReadOnly === 'function' && !checkReadOnly()) return;
+          const w = getActiveWeek();
+          const day = w && w.days && w.days[dIdx];
+          if (!day) return;
+          const bucket = kind === 'gym' ? day.gym : day.run;
+          const sKey = `s${sessionIdx}`;
+          if (!bucket[sKey]) bucket[sKey] = kind === 'gym' ? { type: 'Torso', custom: '' } : { type: 'Rodaje', km: 0, custom: '' };
+          const str = String(rawVal ?? '').trim();
+          if (str === '') {
+            bucket[sKey].rpe = null;
+          } else {
+            const num = parseInt(str, 10);
+            if (!isNaN(num)) bucket[sKey].rpe = Math.max(1, Math.min(10, num));
+          }
+          saveState(true);
+          if (commit) {
+            renderDomains(['habits', 'analytics', 'kpis']);
+          }
+        },
+
+        setRunInlineDuration(dIdx, sessionIdx, rawVal, commit = false) {
+          if (typeof checkReadOnly === 'function' && !checkReadOnly()) return;
+          const w = getActiveWeek();
+          const day = w && w.days && w.days[dIdx];
+          if (!day) return;
+          const sKey = `s${sessionIdx}`;
+          if (!day.run[sKey]) day.run[sKey] = { type: 'Rodaje', km: 0, custom: '' };
+          const num = parseFloat(String(rawVal ?? '').replace(',', '.'));
+          day.run[sKey].durationMin = (!isNaN(num) && num > 0) ? Number(num.toFixed(1)) : 0;
+          saveState(true);
+          if (commit) {
+            renderDomains(['habits', 'analytics', 'kpis']);
+          }
+        },
+
+        startZenFocusForHabit(habitId) {
+          const habit = Array.isArray(state.customHabits) ? state.customHabits.find(h => h && h.id === habitId) : null;
+          if (!habit || !state.pomo) return;
+          const p = state.pomo;
+          p.linkedHabitId = habit.id;
+          p.linkedTaskId = null;
+          p.linkedTaskList = null;
+          p.selectedSubject = habit.name || 'Hábito';
+          p.phase = 'work';
+          p.timeLeft = (p.studyMin || 25) * 60;
+          if (!p.isRunning) {
+            this.togglePomo();
+          } else {
+            p.startedAt = Date.now();
+            p.targetEndTime = Date.now() + p.timeLeft * 1000;
+            renderPomodoroUI();
+            saveState();
+          }
+          if (typeof this.openFocusStage === 'function') this.openFocusStage();
+          else this.toggleZen(true);
+          this.showToast(`Zen Focus vinculado a "${habit.name}". Se autocompletará al terminar el bloque.`, 'info', 4000);
         }
       };
 
@@ -14635,7 +18107,7 @@
               app.submitTab3InlineExpense();
             } else if (id === 'newListItemInput' || id === 'newListItemNote') {
               e.preventDefault();
-              app.addNewListItem();
+              app.addNewListItem(e.target);
             } else if (id.startsWith('editExpense')) {
               e.preventDefault();
               app.saveEditedExpense();
@@ -14862,8 +18334,12 @@
         window.app = app;
       }
 
-      function boot() {
-        loadState();
+      async function boot() {
+        if (typeof loadStateAsync === 'function') {
+          await loadStateAsync();
+        } else {
+          loadState();
+        }
         if (typeof processMonthlyFixedCycle === 'function') {
           const cycleRes = processMonthlyFixedCycle(state, new Date());
           if (cycleRes && cycleRes.autoChargedCount > 0) {
@@ -14898,6 +18374,9 @@
         app.applyUiPreferences();
         updateHeaderDailyProgress();
         initAutoSaveDrive();
+        if (typeof hydrateNativeGoogleSession === 'function') {
+          await hydrateNativeGoogleSession();
+        }
         updateGdriveUI();
         if (typeof updateHeaderPendingSyncBadge === 'function') updateHeaderPendingSyncBadge();
         if (gdriveUserEmail) {
@@ -14914,6 +18393,55 @@
         }
         registerServiceWorker();
         checkWeekRollover();
+
+        if (window.PlatformBridge && typeof window.PlatformBridge.initLifecycle === 'function') {
+          window.PlatformBridge.initLifecycle({
+            onResume: () => {
+              if (state && state.pomo && state.pomo.isRunning) {
+                syncPomoTime();
+                requestPomoWakeLock();
+              }
+              checkWeekRollover();
+              renderHeaderAndKPIs();
+              if (gdriveUserEmail && !(typeof hasLocalPendingSync === 'function' && hasLocalPendingSync())) {
+                syncGdriveCloud(true, false, false, true);
+              }
+            },
+            onPause: () => {
+              if (window.PlatformBridge && typeof window.PlatformBridge.writeMirrorBackup === 'function') {
+                window.PlatformBridge.writeMirrorBackup(state, true);
+              }
+            },
+            onBackButton: () => {
+              if (typeof app !== 'undefined' && typeof app.handleNativeBackButton === 'function') {
+                app.handleNativeBackButton();
+              }
+            },
+            onDeepLink: (urlStr, parsedLink) => {
+              if (typeof app !== 'undefined' && typeof app.handleDeepLink === 'function') {
+                app.handleDeepLink(urlStr, parsedLink);
+              }
+            }
+          });
+          if (state && state.mobileSettings && state.mobileSettings.dailyReviewReminderEnabled && typeof window.PlatformBridge.syncDailyReviewReminder === 'function') {
+            window.PlatformBridge.syncDailyReviewReminder({
+              enabled: true,
+              timeStr: state.mobileSettings.dailyReviewReminderTime || '21:30'
+            });
+          }
+        }
+        if (window.__ccRecoveredFromMirror) {
+          window.__ccRecoveredFromMirror = false;
+          setTimeout(() => {
+            app.showToast('Datos restaurados automáticamente desde la copia local privada.', 'info', 4000);
+          }, 500);
+        }
+        if (typeof app.initMobileGestures === 'function') {
+          app.initMobileGestures();
+        }
+        if (typeof app.initFocusedInputVisibilityHelper === 'function') {
+          app.initFocusedInputVisibilityHelper();
+        }
 
         // Mostrar introducción interactiva / onboarding si es un usuario o dispositivo nuevo
         const onboardingShown = localStorage.getItem('centro_onboarding_shown');
@@ -14973,6 +18501,9 @@
 
       let swRegistration = null;
       function registerServiceWorker() {
+        if (window.PlatformBridge && typeof window.PlatformBridge.isNative === 'function' && window.PlatformBridge.isNative()) {
+          return;
+        }
         if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
           navigator.serviceWorker.register('./sw.js').then((reg) => {
             swRegistration = reg;

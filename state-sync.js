@@ -14,6 +14,115 @@
       }
 
       const STORAGE_KEY = 'CENTRO_CONTROL_STATE';
+      const CC_BOOT_PREFS_KEY = 'cc_boot_prefs';
+      const CC_IDB_NAME = 'CentroControlDB';
+      const CC_IDB_VERSION = 1;
+      const CC_IDB_STORE = 'app_state';
+      let _ccDbPromise = null;
+      let _ccDbInstance = null;
+      let _lastSyncSnapshotCache = null;
+
+      function openCCDatabase() {
+        if (_ccDbInstance) return Promise.resolve(_ccDbInstance);
+        if (_ccDbPromise) return _ccDbPromise;
+        _ccDbPromise = new Promise((resolve, reject) => {
+          if (typeof window === 'undefined' || !('indexedDB' in window)) {
+            _ccDbPromise = null;
+            return reject(new Error('IndexedDB no soportado'));
+          }
+          const req = window.indexedDB.open(CC_IDB_NAME, CC_IDB_VERSION);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains(CC_IDB_STORE)) {
+              db.createObjectStore(CC_IDB_STORE);
+            }
+          };
+          req.onsuccess = () => {
+            const db = req.result;
+            _ccDbInstance = db;
+            db.onclose = () => { _ccDbInstance = null; _ccDbPromise = null; };
+            db.onversionchange = () => {
+              try { db.close(); } catch (_) {}
+              _ccDbInstance = null;
+              _ccDbPromise = null;
+            };
+            resolve(db);
+          };
+          req.onerror = () => {
+            _ccDbPromise = null;
+            reject(req.error);
+          };
+        });
+        return _ccDbPromise;
+      }
+
+      async function idbGet(key) {
+        try {
+          const db = await openCCDatabase();
+          return new Promise((resolve, reject) => {
+            const tx = db.transaction(CC_IDB_STORE, 'readonly');
+            const store = tx.objectStore(CC_IDB_STORE);
+            const req = store.get(key);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+          });
+        } catch (_) {
+          return null;
+        }
+      }
+
+      async function idbSet(key, value) {
+        try {
+          const db = await openCCDatabase();
+          return new Promise((resolve, reject) => {
+            const tx = db.transaction(CC_IDB_STORE, 'readwrite');
+            const store = tx.objectStore(CC_IDB_STORE);
+            const req = store.put(value, key);
+            req.onsuccess = () => resolve(true);
+            req.onerror = () => reject(req.error);
+          });
+        } catch (_) {
+          return false;
+        }
+      }
+
+      async function idbDelete(key) {
+        try {
+          const db = await openCCDatabase();
+          return new Promise((resolve, reject) => {
+            const tx = db.transaction(CC_IDB_STORE, 'readwrite');
+            const store = tx.objectStore(CC_IDB_STORE);
+            const req = store.delete(key);
+            req.onsuccess = () => resolve(true);
+            req.onerror = () => reject(req.error);
+          });
+        } catch (_) {
+          return false;
+        }
+      }
+
+      function saveBootPreferences(st) {
+        try {
+          if (typeof localStorage === 'undefined' || !st) return;
+          const prefs = {
+            theme: st.theme || 'dark',
+            themePalette: st.themePalette || 'blue_red',
+            activeTab: st.activeTab || 1,
+            updatedAt: st.updatedAt || Date.now()
+          };
+          localStorage.setItem(CC_BOOT_PREFS_KEY, JSON.stringify(prefs));
+        } catch (_) {}
+      }
+
+      function loadBootPreferences() {
+        try {
+          if (typeof localStorage === 'undefined') return null;
+          const raw = localStorage.getItem(CC_BOOT_PREFS_KEY);
+          return raw ? JSON.parse(raw) : null;
+        } catch (_) {
+          return null;
+        }
+      }
       const DAYS = ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'];
       const DAY_FULL = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
       const GYM_TYPES = ['Pierna', 'Torso', 'Empuje', 'Tirón', 'Fullbody', 'Core/Movilidad', 'Personalizado...'];
@@ -670,6 +779,14 @@
         if (dot2) dot2.style.backgroundColor = isDark ? pal.dark.accent : pal.light.accent;
         if (nameEl) nameEl.textContent = pal.name.split(' ')[0];
 
+        if (typeof document !== 'undefined') {
+          const metaTheme = document.querySelector('meta[name="theme-color"]');
+          if (metaTheme && colors.bg) metaTheme.content = colors.bg;
+        }
+        if (typeof window !== 'undefined' && window.PlatformBridge && typeof window.PlatformBridge.syncStatusBar === 'function') {
+          window.PlatformBridge.syncStatusBar(isDark ? 'dark' : 'light', colors.bg);
+        }
+
         // Asegurar contraste óptimo de texto según la luminosidad del color de acento
         const closeWeekBtn = document.getElementById('headerCloseWeekBtn');
         if (closeWeekBtn) {
@@ -750,7 +867,7 @@
         'run': { name: 'Running / Carrera', cat: 'fitness', tags: 'correr run running cardio trotar sprint zapatilla km maraton', svg: '<circle cx="17" cy="4" r="2"/><path d="M15 8h-3l-2.5 4.5 3 2.5v5"/><path d="m9 13.5-3 3.5v4"/><path d="M11 8 8 5 4 7"/>' },
         'bike': { name: 'Bicicleta / Ciclo', cat: 'fitness', tags: 'bici bicicleta ciclismo spinning cardio ruta paseo', svg: '<circle cx="5.5" cy="17.5" r="3.5"/><circle cx="18.5" cy="17.5" r="3.5"/><path d="M15 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm-3 11.5L9 11l3-5 4 4h3M5.5 17.5l4-6.5"/>' },
         'waves': { name: 'Natación / Surf', cat: 'fitness', tags: 'nadar natacion olas mar piscina surf agua', svg: '<path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/>' },
-        'shield': { name: 'Escudo / Disciplina', cat: 'fitness', tags: 'escudo defensa artes marciales seguridad proteccion disciplina', svg: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>' },
+        'shield': { name: 'Escudo / Disciplina', cat: 'fitness', tags: 'escudo defensa artes marciales seguridad proteccion disciplina constancia autocontrol', svg: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>' },
         'medal': { name: 'Medalla / Logro', cat: 'fitness', tags: 'medalla premio victoria podio honor merito record', svg: '<path d="M7.21 15 2.66 7.14a2 2 0 0 1 .13-2.2L4.4 2.8A2 2 0 0 1 6 2h12a2 2 0 0 1 1.6.8l1.6 2.14a2 2 0 0 1 .14 2.2L16.79 15"/><circle cx="12" cy="17" r="5"/>' },
         'flame': { name: 'Fuego / Calorías', cat: 'fitness', tags: 'fuego calorias quema energia intensidad racha', svg: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>' },
         'heart': { name: 'Corazón / Cardio', cat: 'fitness', tags: 'corazon cardio salud pulso vida esfuerzo', svg: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>' },
@@ -790,11 +907,11 @@
         'trending-up': { name: 'Inversión / Subida', cat: 'finance', tags: 'inversion bolsa finanzas grafico subida mejora rendimiento rentabilidad', svg: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>' },
         'brain': { name: 'Cerebro / Mente', cat: 'health', tags: 'cerebro mente foco mental meditacion memoria concentracion salud', svg: '<path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-5.04zM14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-5.04z"/>' },
         'bed': { name: 'Cama / Sueño', cat: 'health', tags: 'cama dormir siesta descanso noche hotel relajacion 8h', svg: '<path d="M2 4v16M2 8h18a2 2 0 0 1 2 2v10M2 17h20M6 8v9"/>' },
-        'smile': { name: 'Sonrisa / Ánimo', cat: 'health', tags: 'sonrisa animo humor felicidad psicologia positivo bienestar', svg: '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/>' },
-        'sparkles': { name: 'Brillo / Rutina', cat: 'lifestyle', tags: 'brillo magia habitos rutina exito inspiracion estrellas', svg: '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>' },
+        'smile': { name: 'Sonrisa / Ánimo', cat: 'health', tags: 'sonrisa animo humor felicidad psicologia positivo bienestar positividad', svg: '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/>' },
+        'sparkles': { name: 'Brillo / Rutina', cat: 'lifestyle', tags: 'brillo magia habitos rutina exito inspiracion estrellas chispas evolucion transformar', svg: '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>' },
         'calendar': { name: 'Calendario / Agenda', cat: 'study', tags: 'calendario fecha dia evento plan organizacion agenda', svg: '<rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/>' },
         'bookmark': { name: 'Marcador / Lectura', cat: 'study', tags: 'marcador guardar pagina libro capitulo lectura', svg: '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>' },
-        'headphones': { name: 'Auriculares / Audio', cat: 'lifestyle', tags: 'auriculares musica podcast audio concentracion estudio canciones sonido', svg: '<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>' },
+        'headphones': { name: 'Auriculares / Audio', cat: 'lifestyle', tags: 'auriculares cascos musica podcast spotify audio concentracion estudio canciones sonido', svg: '<path d="M3 18v-6a9 9 0 0 1 18 0v6M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>' },
         'camera': { name: 'Cámara / Fotos', cat: 'lifestyle', tags: 'camara fotos recuerdos fotografia contenido video redes', svg: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>' },
         'users': { name: 'Gente / Social', cat: 'lifestyle', tags: 'amigos familia grupo personas comunidad reunion social amigos', svg: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>' },
         'credit-card': { name: 'Tarjeta / Banco', cat: 'finance', tags: 'tarjeta credito debito banco cuenta visa mastercard pago', svg: '<rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/>' },
@@ -811,13 +928,9 @@
         'smartphone': { name: 'Móvil / Pantalla', cat: 'lifestyle', tags: 'movil telefono redes instagram tiktok pantalla limite tiempo', svg: '<rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/>' },
         'monitor': { name: 'Ordenador / Setup', cat: 'lifestyle', tags: 'pantalla monitor pc gaming tecnologia ordenador escritorio', svg: '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>' },
         'gamepad': { name: 'Videojuegos / Ocio', cat: 'lifestyle', tags: 'videojuegos play xbox switch jugar ocio diversion relax', svg: '<line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="15" y1="13" x2="15.01" y2="13"/><line x1="18" y1="11" x2="18.01" y2="11"/><rect width="20" height="12" x="2" y="6" rx="6"/>' },
-        'headphones': { name: 'Música / Podcast', cat: 'lifestyle', tags: 'musica auriculares cascos podcast spotify concentracion audio', svg: '<path d="M3 18v-6a9 9 0 0 1 18 0v6M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/>' },
         'film': { name: 'Cine / Películas', cat: 'lifestyle', tags: 'cine pelicula serie netflix cine filmin ver entretenimiento', svg: '<rect width="20" height="20" x="2" y="2" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/>' },
         'plane': { name: 'Viajes / Vacaciones', cat: 'lifestyle', tags: 'avion viaje viajar vacaciones vuelo escapada turismo', svg: '<path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>' },
-        'smile': { name: 'Sonrisa / Ánimo', cat: 'lifestyle', tags: 'sonrisa animo humor felicidad positividad bienestar', svg: '<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/>' },
-        'star': { name: 'Estrella / Prioridad', cat: 'lifestyle', tags: 'estrella favorito importante destacada clave exito', svg: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>' },
-        'shield': { name: 'Escudo / Disciplina', cat: 'lifestyle', tags: 'escudo proteccion disciplina seguridad constancia autocontrol', svg: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>' },
-        'sparkles': { name: 'Chispas / Hábitos', cat: 'lifestyle', tags: 'chispas magia brillo evolucion transformar nuevo', svg: '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/><path d="m5 3 1 2 2 1-2 1-1 2-1-2-2-1 2-1Z"/>' }
+        'star': { name: 'Estrella / Prioridad', cat: 'lifestyle', tags: 'estrella favorito importante destacada clave exito', svg: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>' }
       };
 
       // Helper universal para renderizar el icono vectorial SVG o emoji según corresponda
@@ -915,7 +1028,18 @@
             }
           }
         },
-        version: 4,
+        version: 5,
+        schemaVersion: 5,
+        biometrics: {
+          targetWeightKg: null,
+          dailyWaterGoalL: 2.5,
+          dailySleepGoalH: 8.0,
+          logs: {}
+        },
+        focusSessions: [],
+        monthlyIncomes: {},
+        categoryBudgets: {},
+        workoutCatalog: [],
         theme: 'dark',
         themePalette: 'blue_red',
         currentWeek: 1,
@@ -924,8 +1048,8 @@
         activeTab: 1,
         activeWorkspaceId: 'ws-1',
         workspaces: [],
-        globalSidebar: { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: [] },
-        globalDock: { widgets: ['dockPomoPill', 'dockExpensePill'] },
+        globalSidebar: { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: ['todayTimelineCard', 'interactiveListsPanel'] },
+        globalDock: { widgets: ['dockPomoPill', 'dockExpensePill', 'interactiveListsPanel'] },
         startDate: new Date().toISOString().split('T')[0],
         piggyBank: { balance: 0.00, history: [] },
         savingsGoals: [],
@@ -937,6 +1061,7 @@
           study: true,
           academic: true,
           nutri: true,
+          biometrics: true,
           budget: true
         },
         customHabits: [],
@@ -1016,12 +1141,20 @@
           selectedSubject: 'Estudio General',
           linkedTaskId: null,
           linkedTaskList: null,
+          linkedHabitId: null,
+          autoCompleteLinkedHabit: true,
+          startedAt: null,
           focusModeActive: false,
           sound: 'bowl',
           volume: 80
         },
         dictionary: {
           frequentConcepts: ['Mercadona', 'Café', 'Comedor', 'Metro', 'Copistería']
+        },
+        mobileSettings: {
+          dailyReviewReminderEnabled: false,
+          dailyReviewReminderTime: '21:30',
+          androidOAuthClientId: ''
         },
         ui: {
           dailyViewMode: 'today', // 'week' | 'today'
@@ -1035,7 +1168,9 @@
           evolMetric: 'score',
           selectedMuscle: null,
           financeHorizon: 'week',
-          financePeriodOffset: 0
+          financePeriodOffset: 0,
+          biometricsWeightPeriod: '14d',
+          focusHistoryRange: 'today'
         }
       };
 
@@ -1149,6 +1284,10 @@
       }
 
       function triggerHaptic(type = 'light') {
+        if (typeof window !== 'undefined' && window.PlatformBridge && typeof window.PlatformBridge.haptic === 'function') {
+          window.PlatformBridge.haptic(type);
+          return;
+        }
         if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
           try {
             if (type === 'light') navigator.vibrate(10);
@@ -1273,7 +1412,7 @@
 
       function syncPomoImmediate() {
         saveState();
-        if (typeof syncGdriveCloud === 'function' && typeof isGdriveConnected === 'function' && isGdriveConnected()) {
+        if (typeof syncGdriveCloud === 'function' && typeof canAutoSyncGdrive === 'function' && canAutoSyncGdrive()) {
           syncGdriveCloud(false, true); // forzar subida inmediata
         }
       }
@@ -1282,7 +1421,7 @@
       // Polling liviano cada 60 segundos en primer plano (bloqueado si hay edición local pendiente de subir)
       if (typeof window !== 'undefined') {
         setInterval(() => {
-          if (document.visibilityState === 'visible' && typeof isGdriveConnected === 'function' && isGdriveConnected() && !isGdriveSyncing) {
+          if (document.visibilityState === 'visible' && typeof canAutoSyncGdrive === 'function' && canAutoSyncGdrive() && !isGdriveSyncing) {
             if (typeof hasLocalPendingSync === 'function' && hasLocalPendingSync()) {
               return; // Dejar que la subida debounced local termine primero sin competir con descargas
             }
@@ -1353,14 +1492,33 @@
           }
         }, 500);
 
-        // 4. Notificación de escritorio si está en segundo plano
-        if ('Notification' in window && Notification.permission === 'granted') {
-          try {
-            new Notification('Centro de Control - Pomodoro', {
-              body: phase === 'work' ? '¡Bloque de enfoque completado! Tómate un respiro merecido.' : '¡Descanso terminado! Volvamos al bloque de enfoque.',
-              icon: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"%3E%3Ccircle cx="12" cy="12" r="10" fill="%231D4ED8"/%3E%3C/svg%3E'
+        // 4. Notificación de escritorio/sistema si está en segundo plano (o nativa visible en Android 13-15)
+        if (typeof window !== 'undefined' && window.PlatformBridge && typeof window.PlatformBridge.isNative === 'function' && window.PlatformBridge.isNative()) {
+          window.PlatformBridge.haptic('success');
+          if (typeof window.PlatformBridge.showImmediatePomodoroNotification === 'function') {
+            window.PlatformBridge.showImmediatePomodoroNotification({
+              phase,
+              subject: state?.pomo?.selectedSubject
             });
-          } catch (_) {}
+          }
+        } else if ('Notification' in window && Notification.permission === 'granted') {
+          const notifTitle = 'Centro de Control - Pomodoro';
+          const notifOpts = {
+            body: phase === 'work' ? '¡Bloque de enfoque completado! Tómate un respiro merecido.' : '¡Descanso terminado! Volvamos al bloque de enfoque.',
+            icon: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"%3E%3Ccircle cx="12" cy="12" r="10" fill="%231D4ED8"/%3E%3C/svg%3E'
+          };
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistration().then(reg => {
+              if (reg && typeof reg.showNotification === 'function') {
+                return reg.showNotification(notifTitle, notifOpts);
+              }
+              new Notification(notifTitle, notifOpts);
+            }).catch(() => {
+              try { new Notification(notifTitle, notifOpts); } catch (_) {}
+            });
+          } else {
+            try { new Notification(notifTitle, notifOpts); } catch (_) {}
+          }
         }
       }
 
@@ -1390,6 +1548,142 @@
         }
       }
 
+      function getLocalDateStr(d = new Date()) {
+        const dt = d instanceof Date ? d : new Date(d);
+        const y = dt.getFullYear();
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        const day = String(dt.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+      window.getLocalDateStr = getLocalDateStr;
+
+      function recordFocusSession(durationSec, opts = {}) {
+        if (!state || !Number.isFinite(durationSec) || durationSec < 60) return null;
+        if (!Array.isArray(state.focusSessions)) state.focusSessions = [];
+        const p = state.pomo || {};
+        const endedAt = opts.endedAt || Date.now();
+        const startedAt = opts.startedAt || p.startedAt || (endedAt - durationSec * 1000);
+        const endDate = new Date(endedAt);
+
+        let linkedTaskTitle = opts.linkedTaskTitle || null;
+        const taskId = opts.linkedTaskId !== undefined ? opts.linkedTaskId : (p.linkedTaskId || null);
+        const taskList = opts.linkedTaskList !== undefined ? opts.linkedTaskList : (p.linkedTaskList || null);
+        if (!linkedTaskTitle && taskId && taskList && state.lists && Array.isArray(state.lists[taskList]) && typeof findNodeAndParentInTree === 'function') {
+          const foundTask = findNodeAndParentInTree(state.lists[taskList], taskId);
+          if (foundTask && foundTask.node) linkedTaskTitle = foundTask.node.title || null;
+        }
+
+        let linkedHabitTitle = opts.linkedHabitTitle || null;
+        const habitId = opts.linkedHabitId !== undefined ? opts.linkedHabitId : (p.linkedHabitId || null);
+        if (!linkedHabitTitle && habitId && Array.isArray(state.customHabits)) {
+          const h = state.customHabits.find(x => x && x.id === habitId);
+          if (h) linkedHabitTitle = h.name || null;
+        }
+
+        const session = {
+          id: 'fs_' + endedAt + '_' + Math.random().toString(36).slice(2, 6),
+          startedAt,
+          endedAt,
+          durationSec: Math.round(durationSec),
+          subject: opts.subject || p.selectedSubject || 'Estudio General',
+          linkedTaskId: taskId,
+          linkedTaskList: taskList,
+          linkedTaskTitle,
+          linkedHabitId: habitId,
+          linkedHabitTitle,
+          completedHabit: Boolean(opts.completedHabit),
+          dateStr: getLocalDateStr(endDate),
+          hourOfDay: new Date(startedAt).getHours()
+        };
+        state.focusSessions.unshift(session);
+        if (state.focusSessions.length > 500) state.focusSessions = state.focusSessions.slice(0, 500);
+        return session;
+      }
+      window.recordFocusSession = recordFocusSession;
+
+      function completeLinkedPomoHabitIfAny() {
+        const p = state?.pomo;
+        if (!p || !p.linkedHabitId || p.autoCompleteLinkedHabit === false) return null;
+        const habit = Array.isArray(state.customHabits) ? state.customHabits.find(h => h && h.id === p.linkedHabitId) : null;
+        if (!habit) {
+          p.linkedHabitId = null;
+          return null;
+        }
+        const activeWk = (typeof MetricsEngine !== 'undefined' && typeof MetricsEngine.getActiveWeek === 'function')
+          ? MetricsEngine.getActiveWeek()
+          : (state.weeks && state.weeks[state.currentWeek]);
+        if (!activeWk) return null;
+        const todayIdx = (new Date().getDay() + 6) % 7;
+        if (!activeWk.customHabitsData) activeWk.customHabitsData = {};
+        if (!Array.isArray(activeWk.customHabitsData[habit.id])) {
+          activeWk.customHabitsData[habit.id] = [null, null, null, null, null, null, null];
+        }
+        const curVal = activeWk.customHabitsData[habit.id][todayIdx];
+        if (habit.blocksPerDay && habit.blocksPerDay > 1) {
+          const arr = Array.isArray(curVal) ? curVal.slice() : Array(habit.blocksPerDay).fill(false);
+          const nextIdx = arr.findIndex(v => !v);
+          if (nextIdx !== -1) arr[nextIdx] = true;
+          else arr[0] = true;
+          activeWk.customHabitsData[habit.id][todayIdx] = arr;
+        } else {
+          activeWk.customHabitsData[habit.id][todayIdx] = true;
+        }
+        const completedName = habit.name || 'Hábito';
+        p.linkedHabitId = null;
+        return completedName;
+      }
+
+      function handlePomoPhaseExpired(expiredPhase, now = Date.now(), skipToast = false) {
+        const p = state?.pomo;
+        if (!p) return;
+        p.isRunning = false;
+        p.targetEndTime = null;
+        p.lastTick = null;
+        if (pomoTimerInterval) {
+          clearInterval(pomoTimerInterval);
+          pomoTimerInterval = null;
+        }
+        stopPomoKeepAlive();
+        releasePomoWakeLock();
+        if (typeof window !== 'undefined' && window.PlatformBridge && typeof window.PlatformBridge.cancelPomodoroAlarm === 'function') {
+          window.PlatformBridge.cancelPomodoroAlarm();
+        }
+        triggerPomoAlert(expiredPhase, p.sound);
+
+        let completedHabitName = null;
+        if (expiredPhase === 'work') {
+          const durSec = Math.max(60, Math.round((p.studyMin || 25) * 60));
+          completedHabitName = completeLinkedPomoHabitIfAny();
+          recordFocusSession(durSec, {
+            endedAt: now,
+            startedAt: p.startedAt || (now - durSec * 1000),
+            completedHabit: Boolean(completedHabitName)
+          });
+          p.startedAt = null;
+        }
+
+        // Avanzar a la siguiente fase
+        p.phase = expiredPhase === 'work' ? 'rest' : 'work';
+        p.timeLeft = (p.phase === 'work' ? p.studyMin : p.restMin) * 60;
+        renderPomodoroUI();
+
+        if (!skipToast && typeof app !== 'undefined' && app.showToast) {
+          if (completedHabitName) {
+            app.showToast(`Bloque completado y hábito "${completedHabitName}" marcado hoy.`, 'success', 4500);
+          } else {
+            app.showToast(`¡Tiempo de ${p.phase === 'work' ? 'Enfoque' : 'Descanso'}!`, 'info', 5000);
+          }
+        }
+        if (typeof app !== 'undefined' && typeof app.renderFocusHistoryCard === 'function') {
+          try { app.renderFocusHistoryCard(); } catch (_) {}
+        }
+        if (completedHabitName && typeof renderApp === 'function') {
+          try { renderApp('habits'); } catch (_) {}
+        }
+        if (typeof syncPomoImmediate === 'function') syncPomoImmediate();
+        else saveState();
+      }
+
       // Sincronización precisa de Pomodoro contra el reloj de la vida real (Date.now)
       // Resuelve la congelación del temporizador al apagarse o bloquearse la pantalla en iPad / iOS / Android
       function syncPomoTime(now = Date.now()) {
@@ -1408,31 +1702,10 @@
             renderPomodoroUI();
             return;
           } else {
-            // El tiempo objetivo se ha cumplido
             if (p.phase === 'work') {
               p.effectiveSeconds = (p.effectiveSeconds || 0) + p.timeLeft;
             }
-            const expiredPhase = p.phase;
-            p.isRunning = false;
-            p.targetEndTime = null;
-            p.lastTick = null;
-            if (pomoTimerInterval) {
-              clearInterval(pomoTimerInterval);
-              pomoTimerInterval = null;
-            }
-            stopPomoKeepAlive();
-            releasePomoWakeLock();
-            playPomoAlarmAudio(p.sound);
-            triggerPomoAlert(expiredPhase, p.sound);
-
-            // Avanzar a la siguiente fase
-            p.phase = expiredPhase === 'work' ? 'rest' : 'work';
-            p.timeLeft = (p.phase === 'work' ? p.studyMin : p.restMin) * 60;
-            renderPomodoroUI();
-            if (typeof app !== 'undefined' && app.showToast) {
-              app.showToast(`¡Tiempo de ${p.phase === 'work' ? 'Enfoque' : 'Descanso'}!`, 'info', 5000);
-            }
-            saveState();
+            handlePomoPhaseExpired(p.phase, now, false);
             return;
           }
         }
@@ -1450,32 +1723,11 @@
           }
           renderPomodoroUI();
         } else {
-          // El bloque actual ha expirado mientras la pantalla estaba bloqueada o en reposo
           const remainingInCurrent = p.timeLeft;
           if (p.phase === 'work') {
             p.effectiveSeconds = (p.effectiveSeconds || 0) + remainingInCurrent;
           }
-          const expiredPhase = p.phase;
-          p.isRunning = false;
-          p.targetEndTime = null;
-          p.lastTick = null;
-          if (pomoTimerInterval) {
-            clearInterval(pomoTimerInterval);
-            pomoTimerInterval = null;
-          }
-          stopPomoKeepAlive();
-          releasePomoWakeLock();
-          playPomoAlarmAudio(p.sound);
-          triggerPomoAlert(expiredPhase, p.sound);
-
-          // Avanzar a la siguiente fase
-          p.phase = expiredPhase === 'work' ? 'rest' : 'work';
-          p.timeLeft = (p.phase === 'work' ? p.studyMin : p.restMin) * 60;
-          renderPomodoroUI();
-          if (typeof app !== 'undefined' && app.showToast) {
-            app.showToast(`¡Tiempo de ${p.phase === 'work' ? 'Enfoque' : 'Descanso'}!`, 'info', 5000);
-          }
-          saveState();
+          handlePomoPhaseExpired(p.phase, now, false);
         }
       }
 
@@ -1486,6 +1738,10 @@
           const now = Date.now();
           if (p.targetEndTime > now) {
             const remaining = Math.max(0, Math.round((p.targetEndTime - now) / 1000));
+            const elapsedSec = Math.max(0, (Number(p.timeLeft) || 0) - remaining);
+            if (elapsedSec > 0 && p.phase === 'work') {
+              p.effectiveSeconds = (p.effectiveSeconds || 0) + elapsedSec;
+            }
             p.timeLeft = remaining;
             p.lastTick = now;
             if (pomoTimerInterval) clearInterval(pomoTimerInterval);
@@ -1493,17 +1749,18 @@
             pomoTimerInterval = setInterval(() => {
               syncPomoTime();
             }, 1000);
-          } else {
-            p.timeLeft = 0;
-            p.isRunning = false;
-            p.targetEndTime = null;
-            p.lastTick = null;
-            if (pomoTimerInterval) {
-              clearInterval(pomoTimerInterval);
-              pomoTimerInterval = null;
+            if (typeof window !== 'undefined' && window.PlatformBridge && typeof window.PlatformBridge.schedulePomodoroAlarm === 'function') {
+              window.PlatformBridge.schedulePomodoroAlarm({
+                targetEndTime: p.targetEndTime,
+                phase: p.phase,
+                subject: p.selectedSubject
+              });
             }
-            releasePomoWakeLock();
-            triggerPomoAlert(p.phase, p.sound);
+          } else {
+            if (p.phase === 'work' && (Number(p.timeLeft) || 0) > 0) {
+              p.effectiveSeconds = (p.effectiveSeconds || 0) + Number(p.timeLeft);
+            }
+            handlePomoPhaseExpired(p.phase, now, true);
           }
           renderPomodoroUI();
         }
@@ -1645,6 +1902,84 @@ var isGdriveSyncing = false;
 var isDriveRequestActive = false;
 var lastDriveSyncTimestamp = 0;
 var gdriveDebounceTimer = null;
+var lastDriveHttpWas401 = false;
+
+      function isNativeGoogleAuthPlatform() {
+        return Boolean(
+          typeof window !== 'undefined' &&
+          window.PlatformBridge &&
+          typeof window.PlatformBridge.isNative === 'function' &&
+          window.PlatformBridge.isNative()
+        );
+      }
+
+      function getAndroidOAuthClientId() {
+        const customId = String((typeof state !== 'undefined' && state && state.mobileSettings && state.mobileSettings.androidOAuthClientId) ? state.mobileSettings.androidOAuthClientId : '').trim();
+        if (customId) return customId;
+        if (typeof window !== 'undefined' && window.PlatformBridge && window.PlatformBridge.DEFAULT_ANDROID_OAUTH_CLIENT_ID) {
+          return window.PlatformBridge.DEFAULT_ANDROID_OAUTH_CLIENT_ID;
+        }
+        return '476175954573-5u8sott6sk1uqu6sra55qnnr823vuijd.apps.googleusercontent.com';
+      }
+
+      function canAutoSyncGdrive() {
+        if (isGdriveConnected()) return true;
+        return Boolean(gdriveUserEmail && isNativeGoogleAuthPlatform());
+      }
+
+      async function fetchGdriveUserEmail(accessToken) {
+        if (!accessToken) return gdriveUserEmail || 'Conectado';
+        try {
+          const aboutRes = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)', {
+            cache: 'no-store',
+            headers: { Authorization: `Bearer ${accessToken}` }
+          });
+          if (aboutRes.ok) {
+            const aboutData = await aboutRes.json();
+            const email = aboutData && aboutData.user && aboutData.user.emailAddress;
+            if (email) return email;
+          }
+        } catch (_) {}
+        try {
+          const userRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+            cache: 'no-store',
+            headers: { Authorization: `Bearer ${accessToken}` }
+          });
+          if (userRes.ok) {
+            const uData = await userRes.json();
+            if (uData && uData.email) return uData.email;
+          }
+        } catch (_) {}
+        return gdriveUserEmail || 'Cuenta de Google';
+      }
+
+      async function hydrateNativeGoogleSession() {
+        if (!isNativeGoogleAuthPlatform()) return false;
+        if (!window.PlatformBridge || typeof window.PlatformBridge.restoreNativeGoogleSession !== 'function') return false;
+        try {
+          const restored = await window.PlatformBridge.restoreNativeGoogleSession();
+          if (!restored) return false;
+          if (!gdriveAccessToken && restored.accessToken) {
+            gdriveAccessToken = restored.accessToken;
+            localStorage.setItem('gdrive_access_token', gdriveAccessToken);
+          }
+          if ((!gdriveTokenExpiry || isNaN(gdriveTokenExpiry)) && restored.expiryMs) {
+            gdriveTokenExpiry = restored.expiryMs;
+            localStorage.setItem('gdrive_token_expiry', String(gdriveTokenExpiry));
+          }
+          if (!gdriveUserEmail && restored.userEmail) {
+            gdriveUserEmail = restored.userEmail;
+            localStorage.setItem('gdrive_user_email', gdriveUserEmail);
+          }
+          if (restored.hasRefreshToken && !isGdriveConnected()) {
+            await ensureGdriveToken(false, false);
+          }
+          updateGdriveUI();
+          return Boolean(gdriveAccessToken || restored.hasRefreshToken);
+        } catch (_) {
+          return false;
+        }
+      }
 
       function logDriveDebug(message, isError = false) {
         const box = document.getElementById('driveLiveDebugBox');
@@ -1671,12 +2006,14 @@ var gdriveDebounceTimer = null;
       };
 
       let last401ToastTime = 0;
-      function handleDrive401() {
+      function handleDrive401(silent = false) {
+        lastDriveHttpWas401 = true;
         gdriveAccessToken = null;
         gdriveTokenExpiry = 0;
         localStorage.removeItem('gdrive_access_token');
         localStorage.removeItem('gdrive_token_expiry');
         try { localStorage.setItem('cc_pending_cloud_sync', '1'); } catch (_) {}
+        if (silent) return;
         updateGdriveUI('RENOVAR SESIÓN', 'bg-theme-warning-soft text-theme-warning border border-theme-warning/40');
         updateHeaderPendingSyncBadge();
         logDriveDebug('Error 401: Sesión de Google Drive expirada.', true);
@@ -1836,6 +2173,76 @@ var gdriveDebounceTimer = null;
 
       async function ensureGdriveToken(interactive = false, forceSelectAccount = false) {
         if (!forceSelectAccount && isGdriveConnected()) return gdriveAccessToken;
+
+        // Rama Nativa Capacitor (Android/iOS): OAuth 2.0 PKCE con refresh_token cifrado
+        if (isNativeGoogleAuthPlatform()) {
+          const androidClientId = getAndroidOAuthClientId();
+          if (!forceSelectAccount && androidClientId) {
+            try {
+              const refreshed = await window.PlatformBridge.refreshNativeGoogleToken({ clientId: androidClientId });
+              if (refreshed && refreshed.accessToken) {
+                gdriveAccessToken = refreshed.accessToken;
+                gdriveTokenExpiry = refreshed.expiryMs || (Date.now() + 3000000);
+                localStorage.setItem('gdrive_access_token', gdriveAccessToken);
+                localStorage.setItem('gdrive_token_expiry', String(gdriveTokenExpiry));
+                if (!gdriveUserEmail) {
+                  gdriveUserEmail = await fetchGdriveUserEmail(gdriveAccessToken);
+                  if (gdriveUserEmail) {
+                    localStorage.setItem('gdrive_user_email', gdriveUserEmail);
+                    if (typeof window.PlatformBridge.setSecureItem === 'function') {
+                      await window.PlatformBridge.setSecureItem('gdrive_user_email', gdriveUserEmail);
+                    }
+                  }
+                }
+                logDriveDebug('Token renovado silenciosamente vía PKCE refresh_token.');
+                updateGdriveUI();
+                return gdriveAccessToken;
+              }
+            } catch (_) {}
+          }
+
+          if (!interactive) {
+            updateGdriveUI();
+            return null;
+          }
+
+          try {
+            logDriveDebug('Abriendo navegador seguro para OAuth 2.0 PKCE...');
+            const authRes = await window.PlatformBridge.startNativeGooglePkceAuth({
+              clientId: androidClientId,
+              scope: GOOGLE_DRIVE_SCOPE,
+              forceSelectAccount,
+              loginHint: gdriveUserEmail
+            });
+            if (authRes && authRes.accessToken) {
+              gdriveAccessToken = authRes.accessToken;
+              gdriveTokenExpiry = authRes.expiryMs || (Date.now() + 3000000);
+              localStorage.setItem('gdrive_access_token', gdriveAccessToken);
+              localStorage.setItem('gdrive_token_expiry', String(gdriveTokenExpiry));
+
+              gdriveUserEmail = await fetchGdriveUserEmail(gdriveAccessToken);
+              if (gdriveUserEmail) {
+                localStorage.setItem('gdrive_user_email', gdriveUserEmail);
+                if (typeof window.PlatformBridge.setSecureItem === 'function') {
+                  await window.PlatformBridge.setSecureItem('gdrive_user_email', gdriveUserEmail);
+                }
+              }
+
+              logDriveDebug('Sesión OAuth PKCE concedida para ' + (gdriveUserEmail || 'usuario'));
+              updateGdriveUI();
+              if (window.renderSystemToast) {
+                window.renderSystemToast('¡Conectado a Google Drive (PKCE)!', 'success', 2500);
+              }
+              return gdriveAccessToken;
+            }
+          } catch (pkceErr) {
+            logDriveDebug('Error OAuth PKCE: ' + (pkceErr ? pkceErr.message : 'desconocido'), true);
+            updateGdriveUI('ERROR', 'bg-theme-negative-soft text-theme-negative border border-theme-negative/40');
+          }
+          return null;
+        }
+
+        // Rama Web PWA: Google Identity Services (GIS)
         if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
           logDriveDebug('Google Identity Services no está listo.', true);
           return null;
@@ -1918,7 +2325,7 @@ var gdriveDebounceTimer = null;
         });
       }
 
-      async function findGdriveFileId(token, forceRefresh = false) {
+      async function findGdriveFileId(token, forceRefresh = false, silent401 = false) {
         if (gdriveFileId && !forceRefresh) return gdriveFileId;
         logDriveDebug('Buscando archivo ' + GOOGLE_DRIVE_FILENAME + ' en Drive...');
         const q = encodeURIComponent(`name = '${GOOGLE_DRIVE_FILENAME}' and trashed = false`);
@@ -1929,7 +2336,7 @@ var gdriveDebounceTimer = null;
           });
           if (!res.ok) {
             if (res.status === 401) {
-              handleDrive401();
+              handleDrive401(silent401);
             } else {
               logDriveDebug(`Fallo búsqueda Drive HTTP ${res.status}`, true);
             }
@@ -2036,21 +2443,24 @@ let lastLocalEditAt = 0;
             baseState: buildCompactSyncBase(st),
             savedAt: Date.now()
           };
-          try {
-            localStorage.setItem('gdrive_last_synced_snapshot', JSON.stringify(payload));
-          } catch (_) {
-            // Respaldo ligero si la cuota de localStorage estuviera justa
-            delete payload.baseState;
-            localStorage.setItem('gdrive_last_synced_snapshot', JSON.stringify(payload));
+          _lastSyncSnapshotCache = payload;
+          idbSet('gdrive_last_synced_snapshot', payload);
+          if (typeof localStorage !== 'undefined') {
+            try { localStorage.removeItem('gdrive_last_synced_snapshot'); } catch (_) {}
           }
         } catch (_) {}
       }
 
       function getLastSyncSnapshot() {
+        if (_lastSyncSnapshotCache) return _lastSyncSnapshotCache;
         try {
           if (typeof localStorage === 'undefined') return null;
           const raw = localStorage.getItem('gdrive_last_synced_snapshot');
-          return raw ? JSON.parse(raw) : null;
+          if (raw) {
+            _lastSyncSnapshotCache = JSON.parse(raw);
+            return _lastSyncSnapshotCache;
+          }
+          return null;
         } catch (_) {
           return null;
         }
@@ -2085,9 +2495,7 @@ let lastLocalEditAt = 0;
 
       function applyCloudDownload(cloudJson, cloudTimestamp, myDeviceId, isSilentBackground = false, preserveLocalLayout = false) {
         logDriveDebug('Aplicando descarga de la nube...');
-        try {
-          localStorage.setItem('centro_control_pre_sync_backup', JSON.stringify(state));
-        } catch (_) {}
+        idbSet('pre_sync_backup', state);
 
         try {
           const conflictModal = document.getElementById('modalSyncConflict');
@@ -2129,19 +2537,10 @@ let lastLocalEditAt = 0;
           }
         }
 
-        try {
-          const devLayoutKey = (typeof window !== 'undefined' && window.innerWidth < 1024) ? 'CC_LOCAL_DEVICE_LAYOUT_MOBILE' : 'CC_LOCAL_DEVICE_LAYOUT_DESKTOP';
-          localStorage.setItem(devLayoutKey, JSON.stringify({
-            views: state.views,
-            workspaces: state.workspaces,
-            gridLayouts: state.uiPreferences?.gridLayouts,
-            globalSidebar: state.globalSidebar
-          }));
-        } catch (_) {}
-
         checkAndResumePomo();
         localStorage.setItem('gdrive_last_synced_time', String(cloudTimestamp));
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        idbSet('root_state', state);
+        saveBootPreferences(state);
         saveLastSyncSnapshot(state);
         pendingCloudConflictJson = null;
         pendingCloudMergeResult = null;
@@ -2172,18 +2571,20 @@ let lastLocalEditAt = 0;
         return { success: true, action: 'downloaded', timestamp: cloudTimestamp };
       }
 
-      async function syncGdriveCloud(allowPull = false, forceUpload = false, forceDownload = false, isSilentBackground = false) {
+      async function _syncGdriveCloudCore(allowPull = false, forceUpload = false, forceDownload = false, isSilentBackground = false, isRetryAfterRefresh = false) {
         if (isGdriveSyncing || isDriveRequestActive) {
           logDriveDebug('Sincronización rechazada: ya hay una petición en curso.');
           return { success: false, reason: 'already_syncing' };
         }
 
-        // Throttling en segundo plano: no más de 1 petición cada 5 segundos
+        // Throttling en segundo plano: no más de 1 petición cada 5 segundos (omitido en reintento tras refresh)
         const now = Date.now();
-        if (!forceDownload && !forceUpload && (now - lastDriveSyncTimestamp < 5000)) {
+        if (!isRetryAfterRefresh && !forceDownload && !forceUpload && (now - lastDriveSyncTimestamp < 5000)) {
           return { success: false, reason: 'throttled' };
         }
 
+        const silent401OnFirstTry = isNativeGoogleAuthPlatform() && !isRetryAfterRefresh;
+        lastDriveHttpWas401 = false;
         isGdriveSyncing = true;
         isDriveRequestActive = true;
         lastDriveSyncTimestamp = now;
@@ -2191,7 +2592,7 @@ let lastLocalEditAt = 0;
         updateGdriveUI('SINCRONIZANDO...', 'bg-theme-soft text-theme-main border border-theme/40 animate-pulse');
 
         try {
-          const isInteractive = forceDownload || forceUpload || allowPull;
+          const isInteractive = !isSilentBackground && (forceDownload || forceUpload || allowPull);
           const token = isGdriveConnected() ? gdriveAccessToken : await ensureGdriveToken(isInteractive);
           if (!token) {
             updateGdriveUI();
@@ -2206,7 +2607,10 @@ let lastLocalEditAt = 0;
           // ========================
           if (forceDownload) {
             logDriveDebug('Ejecutando forzar bajada desde Drive...');
-            const fileId = await findGdriveFileId(token, true);
+            const fileId = await findGdriveFileId(token, true, silent401OnFirstTry);
+            if (lastDriveHttpWas401) {
+              return { success: false, reason: 'token_expired' };
+            }
             if (!fileId) {
               logDriveDebug('Forzar bajada falló: no existe archivo en Drive.', true);
               updateGdriveUI();
@@ -2220,7 +2624,7 @@ let lastLocalEditAt = 0;
               headers: { Authorization: `Bearer ${token}` }
             });
             if (dlRes.status === 401) {
-              handleDrive401();
+              handleDrive401(silent401OnFirstTry);
               return { success: false, reason: 'token_expired' };
             }
             if (!dlRes.ok) {
@@ -2238,7 +2642,10 @@ let lastLocalEditAt = 0;
           // ========================
           if (forceUpload) {
             logDriveDebug('Ejecutando forzar subida a Drive...');
-            let fileId = await findGdriveFileId(token, true);
+            let fileId = await findGdriveFileId(token, true, silent401OnFirstTry);
+            if (lastDriveHttpWas401) {
+              return { success: false, reason: 'token_expired' };
+            }
             const uploadTs = Date.now();
             state.updatedAt = uploadTs;
             state.lastSyncedCloudUpdatedAt = uploadTs;
@@ -2259,7 +2666,7 @@ let lastLocalEditAt = 0;
                 uploadSuccess = true;
                 logDriveDebug(`Archivo ${fileId.substr(0, 8)}... actualizado en Drive.`);
               } else if (patchRes.status === 401) {
-                handleDrive401();
+                handleDrive401(silent401OnFirstTry);
                 return { success: false, reason: 'token_expired' };
               } else if (patchRes.status === 404) {
                 fileId = null;
@@ -2290,7 +2697,7 @@ let lastLocalEditAt = 0;
                 uploadSuccess = true;
                 logDriveDebug('Nuevo archivo creado con ID: ' + gdriveFileId.substr(0, 8) + '...');
               } else if (createRes.status === 401) {
-                handleDrive401();
+                handleDrive401(silent401OnFirstTry);
                 return { success: false, reason: 'token_expired' };
               }
             }
@@ -2301,7 +2708,8 @@ let lastLocalEditAt = 0;
                 localStorage.removeItem('cc_pending_cloud_sync');
               }
               localStorage.removeItem('cc_pending_offline_sync');
-              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+              idbSet('root_state', state);
+              saveBootPreferences(state);
               saveLastSyncSnapshot(state);
               pendingCloudConflictJson = null;
               pendingCloudMergeResult = null;
@@ -2322,7 +2730,12 @@ let lastLocalEditAt = 0;
           // ========================
           // CASO 3: SINCRONIZACIÓN INTELIGENTE POR CAMPO (Auto o Manual)
           // ========================
-          let fileId = (allowPull) ? await findGdriveFileId(token, true) : await findGdriveFileId(token);
+          let fileId = (allowPull)
+            ? await findGdriveFileId(token, true, silent401OnFirstTry)
+            : await findGdriveFileId(token, false, silent401OnFirstTry);
+          if (lastDriveHttpWas401) {
+            return { success: false, reason: 'token_expired' };
+          }
 
           if (fileId) {
             try {
@@ -2331,11 +2744,14 @@ let lastLocalEditAt = 0;
                 headers: { Authorization: `Bearer ${token}` }
               });
               if (dlRes.status === 401) {
-                handleDrive401();
+                handleDrive401(silent401OnFirstTry);
                 return { success: false, reason: 'token_expired' };
               }
               if (dlRes.status === 404) {
-                fileId = await findGdriveFileId(token, true);
+                fileId = await findGdriveFileId(token, true, silent401OnFirstTry);
+                if (lastDriveHttpWas401) {
+                  return { success: false, reason: 'token_expired' };
+                }
               } else if (dlRes.ok) {
                 const cloudJson = await dlRes.json();
                 if (cloudJson && (cloudJson.weeks || cloudJson.history)) {
@@ -2401,13 +2817,12 @@ let lastLocalEditAt = 0;
 
                     if (mergeRes.autoFilledCount > 0 && mergeRes.localContributedCount > 0) {
                       logDriveDebug(`Fusión bidireccional automática: +${mergeRes.autoFilledCount} desde nube, +${mergeRes.localContributedCount} locales.`);
-                      try {
-                        localStorage.setItem('centro_control_pre_sync_backup', JSON.stringify(state));
-                      } catch (_) {}
+                      idbSet('pre_sync_backup', state);
                       state = sanitizeState(mergeRes.mergedState);
                       state.deviceId = myDeviceId;
                       state.updatedAt = Date.now();
-                      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+                      idbSet('root_state', state);
+                      saveBootPreferences(state);
                       if (window.WorkspacesManager) {
                         try {
                           if (window.WorkspacesManager.ensureViews) window.WorkspacesManager.ensureViews();
@@ -2467,7 +2882,7 @@ let lastLocalEditAt = 0;
               uploadSuccess = true;
               logDriveDebug('Estado local sincronizado con Drive.');
             } else if (updateRes.status === 401) {
-              handleDrive401();
+              handleDrive401(silent401OnFirstTry);
               return { success: false, reason: 'token_expired' };
             } else if (updateRes.status === 404) {
               fileId = null;
@@ -2497,7 +2912,7 @@ let lastLocalEditAt = 0;
               uploadSuccess = true;
               logDriveDebug('Archivo inicial creado y subido.');
             } else if (createRes.status === 401) {
-              handleDrive401();
+              handleDrive401(silent401OnFirstTry);
               return { success: false, reason: 'token_expired' };
             }
           }
@@ -2508,7 +2923,8 @@ let lastLocalEditAt = 0;
               localStorage.removeItem('cc_pending_cloud_sync');
             }
             localStorage.removeItem('cc_pending_offline_sync');
-            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+            idbSet('root_state', state);
+            saveBootPreferences(state);
             saveLastSyncSnapshot(state);
             pendingCloudConflictJson = null;
             pendingCloudMergeResult = null;
@@ -2531,8 +2947,20 @@ let lastLocalEditAt = 0;
         }
       }
 
+      async function syncGdriveCloud(allowPull = false, forceUpload = false, forceDownload = false, isSilentBackground = false) {
+        const res = await _syncGdriveCloudCore(allowPull, forceUpload, forceDownload, isSilentBackground, false);
+        if (res && res.reason === 'token_expired' && isNativeGoogleAuthPlatform()) {
+          const refreshed = await ensureGdriveToken(false, false);
+          if (refreshed) {
+            return _syncGdriveCloudCore(allowPull, forceUpload, forceDownload, isSilentBackground, true);
+          }
+          handleDrive401(false);
+        }
+        return res;
+      }
+
       function scheduleGdriveAutoSync() {
-        if (!gdriveUserEmail || !isGdriveConnected()) return;
+        if (!gdriveUserEmail || !canAutoSyncGdrive()) return;
         if (gdriveDebounceTimer) clearTimeout(gdriveDebounceTimer);
         gdriveDebounceTimer = setTimeout(() => {
           syncGdriveCloud(false);
@@ -2607,6 +3035,7 @@ let lastLocalEditAt = 0;
             study: true,
             academic: true,
             nutri: true,
+            biometrics: true,
             budget: true
           }, state?.enabledModules || {}),
           studyHoursPlan: [...templateGoals.studyHoursDaily],
@@ -2624,14 +3053,99 @@ let lastLocalEditAt = 0;
         };
       }
 
+      const CURRENT_SCHEMA_VERSION = 5;
+
+      const STATE_MIGRATORS = {
+        // Migrador v4 (o v2.9.x sin schemaVersion) -> v5 (Ola 2A)
+        4: (draft) => {
+          if (!draft.biometrics || typeof draft.biometrics !== 'object') {
+            draft.biometrics = {
+              targetWeightKg: null,
+              dailyWaterGoalL: 2.5,
+              dailySleepGoalH: 8.0,
+              logs: {}
+            };
+          } else {
+            if (!draft.biometrics.logs || typeof draft.biometrics.logs !== 'object') draft.biometrics.logs = {};
+            if (draft.biometrics.dailyWaterGoalL === undefined) draft.biometrics.dailyWaterGoalL = 2.5;
+            if (draft.biometrics.dailySleepGoalH === undefined) draft.biometrics.dailySleepGoalH = 8.0;
+            if (draft.biometrics.targetWeightKg === undefined) draft.biometrics.targetWeightKg = null;
+          }
+          if (!Array.isArray(draft.focusSessions)) draft.focusSessions = [];
+          if (!draft.monthlyIncomes || typeof draft.monthlyIncomes !== 'object') draft.monthlyIncomes = {};
+          if (!draft.categoryBudgets || typeof draft.categoryBudgets !== 'object') draft.categoryBudgets = {};
+          if (!Array.isArray(draft.workoutCatalog)) draft.workoutCatalog = [];
+
+          // Extensiones opcionales retrocompatibles en sesiones de gimnasio/carrera
+          if (draft.weeks && typeof draft.weeks === 'object') {
+            Object.values(draft.weeks).forEach(wk => {
+              if (!wk || !Array.isArray(wk.days)) return;
+              wk.days.forEach(d => {
+                if (!d || typeof d !== 'object') return;
+                if (d.gym && typeof d.gym === 'object') {
+                  if (d.gym.exercises !== undefined && !Array.isArray(d.gym.exercises)) d.gym.exercises = [];
+                  if (d.gym.rpe !== undefined && d.gym.rpe !== null) {
+                    const r = Number(d.gym.rpe);
+                    d.gym.rpe = Number.isFinite(r) ? Math.max(1, Math.min(10, r)) : null;
+                  }
+                }
+                if (d.run && typeof d.run === 'object') {
+                  if (d.run.durationMin !== undefined && d.run.durationMin !== null) {
+                    const dur = Number(d.run.durationMin);
+                    d.run.durationMin = Number.isFinite(dur) && dur >= 0 ? dur : null;
+                  }
+                  if (d.run.rpe !== undefined && d.run.rpe !== null) {
+                    const r = Number(d.run.rpe);
+                    d.run.rpe = Number.isFinite(r) ? Math.max(1, Math.min(10, r)) : null;
+                  }
+                }
+              });
+            });
+          }
+
+          draft.schemaVersion = 5;
+          draft.version = 5;
+          return draft;
+        }
+      };
+
+      function migrateState(loaded) {
+        if (!loaded || typeof loaded !== 'object') {
+          return { schemaVersion: CURRENT_SCHEMA_VERSION, version: CURRENT_SCHEMA_VERSION };
+        }
+        let draft;
+        try {
+          draft = JSON.parse(JSON.stringify(loaded));
+        } catch (_) {
+          draft = Object.assign({}, loaded);
+        }
+        const rawVer = Number(draft.schemaVersion || draft.version || 4);
+        let ver = Number.isFinite(rawVer) && rawVer >= 1 ? Math.floor(rawVer) : 4;
+        if (ver < 4) ver = 4; // Cualquier esquema v1-v3 heredado entra al pipeline en v4 -> v5 sin pérdida
+        while (ver < CURRENT_SCHEMA_VERSION) {
+          const migrator = STATE_MIGRATORS[ver];
+          if (typeof migrator === 'function') {
+            draft = migrator(draft) || draft;
+          }
+          ver++;
+        }
+        draft.schemaVersion = CURRENT_SCHEMA_VERSION;
+        draft.version = CURRENT_SCHEMA_VERSION;
+        return draft;
+      }
+
       function sanitizeState(loaded) {
-        const s = Object.assign({}, DEFAULT_STATE, loaded);
+        const migrated = migrateState(loaded);
+        const s = Object.assign({}, DEFAULT_STATE, migrated);
+        s.schemaVersion = CURRENT_SCHEMA_VERSION;
+        s.version = CURRENT_SCHEMA_VERSION;
         s.enabledModules = Object.assign({
           gym: true,
           run: true,
           study: true,
           academic: true,
           nutri: true,
+          biometrics: true,
           budget: true
         }, s.enabledModules);
         if (!Array.isArray(s.deletedBaseModules)) s.deletedBaseModules = [];
@@ -2730,13 +3244,71 @@ let lastLocalEditAt = 0;
         if (!Array.isArray(s.savingsGoals)) s.savingsGoals = [];
         s.lists = Object.assign({}, DEFAULT_STATE.lists, s.lists);
         s.pomo = Object.assign({}, DEFAULT_STATE.pomo, s.pomo);
+        if (!s.pomo.selectedSubject || typeof s.pomo.selectedSubject !== 'string' || !s.pomo.selectedSubject.trim()) {
+          s.pomo.selectedSubject = 'Estudio General';
+        }
         s.pomo.isRunning = !!s.pomo.isRunning;
         s.pomo.focusModeActive = !!s.pomo.focusModeActive;
         if (!s.pomo.linkedTaskId) s.pomo.linkedTaskId = null;
         if (!s.pomo.linkedTaskList) s.pomo.linkedTaskList = null;
+        if (!s.pomo.linkedHabitId) s.pomo.linkedHabitId = null;
+        if (s.pomo.autoCompleteLinkedHabit === undefined) s.pomo.autoCompleteLinkedHabit = true;
+        else s.pomo.autoCompleteLinkedHabit = Boolean(s.pomo.autoCompleteLinkedHabit);
+        if (s.pomo.startedAt !== undefined) {
+          s.pomo.startedAt = s.pomo.startedAt ? Number(s.pomo.startedAt) : null;
+        }
         if (s.pomo.targetEndTime !== undefined) {
           s.pomo.targetEndTime = s.pomo.targetEndTime ? Number(s.pomo.targetEndTime) : null;
         }
+
+        // Sanitización de estructuras v5 (Ola 2A y preparación Ola 2B)
+        if (!s.biometrics || typeof s.biometrics !== 'object') {
+          s.biometrics = { targetWeightKg: null, dailyWaterGoalL: 2.5, dailySleepGoalH: 8.0, logs: {} };
+        }
+        s.biometrics.targetWeightKg = (s.biometrics.targetWeightKg !== null && s.biometrics.targetWeightKg !== undefined && s.biometrics.targetWeightKg !== '')
+          ? (Number.isFinite(Number(s.biometrics.targetWeightKg)) ? Number(s.biometrics.targetWeightKg) : null)
+          : null;
+        s.biometrics.dailyWaterGoalL = Math.max(0.5, Math.min(8, Number(s.biometrics.dailyWaterGoalL) || 2.5));
+        s.biometrics.dailySleepGoalH = Math.max(4, Math.min(12, Number(s.biometrics.dailySleepGoalH) || 8.0));
+        if (!s.biometrics.logs || typeof s.biometrics.logs !== 'object') s.biometrics.logs = {};
+        Object.keys(s.biometrics.logs).forEach(dk => {
+          const entry = s.biometrics.logs[dk];
+          if (!entry || typeof entry !== 'object') {
+            delete s.biometrics.logs[dk];
+            return;
+          }
+          entry.date = entry.date || dk;
+          entry.weightKg = (entry.weightKg !== null && entry.weightKg !== undefined && entry.weightKg !== '') ? Number(entry.weightKg) : null;
+          if (entry.weightKg !== null && (!Number.isFinite(entry.weightKg) || entry.weightKg <= 0)) entry.weightKg = null;
+          entry.sleepHours = (entry.sleepHours !== null && entry.sleepHours !== undefined && entry.sleepHours !== '') ? Number(entry.sleepHours) : null;
+          if (entry.sleepHours !== null && (!Number.isFinite(entry.sleepHours) || entry.sleepHours < 0 || entry.sleepHours > 24)) entry.sleepHours = null;
+          entry.sleepQuality = (entry.sleepQuality !== null && entry.sleepQuality !== undefined && entry.sleepQuality !== '') ? Math.max(1, Math.min(5, Math.round(Number(entry.sleepQuality)))) : null;
+          entry.waterL = (entry.waterL !== null && entry.waterL !== undefined && entry.waterL !== '') ? Math.max(0, Number(entry.waterL)) : null;
+          entry.energy = (entry.energy !== null && entry.energy !== undefined && entry.energy !== '') ? Math.max(1, Math.min(5, Math.round(Number(entry.energy)))) : null;
+          entry.note = typeof entry.note === 'string' ? entry.note : '';
+          entry.updatedAt = Number(entry.updatedAt) || 0;
+        });
+
+        if (!Array.isArray(s.focusSessions)) s.focusSessions = [];
+        s.focusSessions = s.focusSessions.filter(fs => fs && typeof fs === 'object' && fs.id).map(fs => ({
+          id: String(fs.id),
+          startedAt: Number(fs.startedAt) || Date.now(),
+          endedAt: Number(fs.endedAt) || Number(fs.startedAt) || Date.now(),
+          durationSec: Math.max(60, Math.round(Number(fs.durationSec) || 1500)),
+          subject: String(fs.subject || 'Estudio General'),
+          linkedTaskId: fs.linkedTaskId || null,
+          linkedTaskList: fs.linkedTaskList || null,
+          linkedTaskTitle: fs.linkedTaskTitle || null,
+          linkedHabitId: fs.linkedHabitId || null,
+          linkedHabitTitle: fs.linkedHabitTitle || null,
+          completedHabit: Boolean(fs.completedHabit),
+          dateStr: fs.dateStr || getLocalDateStr(new Date(Number(fs.endedAt) || Date.now())),
+          hourOfDay: Number.isFinite(Number(fs.hourOfDay)) ? Math.max(0, Math.min(23, Number(fs.hourOfDay))) : new Date(Number(fs.startedAt) || Date.now()).getHours()
+        })).slice(0, 500);
+
+        if (!s.monthlyIncomes || typeof s.monthlyIncomes !== 'object') s.monthlyIncomes = {};
+        if (!s.categoryBudgets || typeof s.categoryBudgets !== 'object') s.categoryBudgets = {};
+        if (!Array.isArray(s.workoutCatalog)) s.workoutCatalog = [];
         s.ui = Object.assign({}, DEFAULT_STATE.ui, s.ui);
         if (!s.ui.dailyViewMode) s.ui.dailyViewMode = 'today';
         if (!s.ui.habitsSubView) s.ui.habitsSubView = 'today';
@@ -2855,6 +3427,14 @@ let lastLocalEditAt = 0;
         if (!s.pomo.sound) s.pomo.sound = 'bowl';
         s.dictionary = Object.assign({}, DEFAULT_STATE.dictionary, s.dictionary);
 
+        const rawMobile = (s.mobileSettings && typeof s.mobileSettings === 'object') ? s.mobileSettings : {};
+        const rawTime = String(rawMobile.dailyReviewReminderTime || '21:30').trim();
+        s.mobileSettings = {
+          dailyReviewReminderEnabled: Boolean(rawMobile.dailyReviewReminderEnabled),
+          dailyReviewReminderTime: /^([01]?\d|2[0-3]):[0-5]\d$/.test(rawTime) ? rawTime.padStart(5, '0') : '21:30',
+          androidOAuthClientId: String(rawMobile.androidOAuthClientId || '').trim()
+        };
+
         // Auto-reinicio mensual de recibos fijos y normalización retrocompatible
         const nowObj = new Date();
         const currentMonth = nowObj.toISOString().slice(0, 7);
@@ -2924,6 +3504,7 @@ let lastLocalEditAt = 0;
               study: true,
               academic: true,
               nutri: true,
+              biometrics: true,
               budget: true
             }, s.enabledModules || {});
           } else {
@@ -2933,6 +3514,7 @@ let lastLocalEditAt = 0;
               study: true,
               academic: true,
               nutri: true,
+              biometrics: true,
               budget: true
             }, wk.enabledModules);
           }
@@ -3877,6 +4459,75 @@ let lastLocalEditAt = 0;
           merged.deviceProfiles = Object.assign({}, cloudSt.deviceProfiles, merged.deviceProfiles || {});
         }
 
+        // 6. Estructuras v5 (Biometría, Focus Sessions, Ingresos mensuales, Topes y Catálogo)
+        if (!merged.biometrics || typeof merged.biometrics !== 'object') {
+          merged.biometrics = { targetWeightKg: null, dailyWaterGoalL: 2.5, dailySleepGoalH: 8.0, logs: {} };
+        }
+        if (!merged.biometrics.logs || typeof merged.biometrics.logs !== 'object') merged.biometrics.logs = {};
+        if (cloudSt.biometrics && cloudSt.biometrics.logs) {
+          Object.keys(cloudSt.biometrics.logs).forEach(dk => {
+            const cLog = cloudSt.biometrics.logs[dk];
+            const lLog = merged.biometrics.logs[dk];
+            if (!lLog && cLog) {
+              merged.biometrics.logs[dk] = JSON.parse(JSON.stringify(cLog));
+              autoFilledCount++;
+            } else if (lLog && cLog) {
+              const fields = ['weightKg', 'sleepHours', 'sleepQuality', 'waterL', 'energy'];
+              fields.forEach(f => {
+                if ((lLog[f] === null || lLog[f] === undefined) && cLog[f] !== null && cLog[f] !== undefined) {
+                  lLog[f] = cLog[f];
+                  autoFilledCount++;
+                }
+              });
+              if (!lLog.note && cLog.note) { lLog.note = cLog.note; autoFilledCount++; }
+              if ((Number(cLog.updatedAt) || 0) > (Number(lLog.updatedAt) || 0)) {
+                lLog.updatedAt = cLog.updatedAt;
+              }
+            }
+          });
+        }
+        if (merged.biometrics.targetWeightKg === null && cloudSt.biometrics?.targetWeightKg !== null && cloudSt.biometrics?.targetWeightKg !== undefined) {
+          merged.biometrics.targetWeightKg = cloudSt.biometrics.targetWeightKg;
+          autoFilledCount++;
+        }
+
+        const focusSeen = new Set((merged.focusSessions || []).map(fs => fs && fs.id).filter(Boolean));
+        if (Array.isArray(cloudSt.focusSessions)) {
+          cloudSt.focusSessions.forEach(fs => {
+            if (fs && fs.id && !focusSeen.has(fs.id)) {
+              focusSeen.add(fs.id);
+              merged.focusSessions.push(JSON.parse(JSON.stringify(fs)));
+              autoFilledCount++;
+            }
+          });
+          merged.focusSessions.sort((a, b) => (Number(b.endedAt) || 0) - (Number(a.endedAt) || 0));
+          if (merged.focusSessions.length > 500) merged.focusSessions = merged.focusSessions.slice(0, 500);
+        }
+
+        if (cloudSt.monthlyIncomes && typeof cloudSt.monthlyIncomes === 'object') {
+          if (!merged.monthlyIncomes) merged.monthlyIncomes = {};
+          Object.keys(cloudSt.monthlyIncomes).forEach(mk => {
+            if (!merged.monthlyIncomes[mk]) {
+              merged.monthlyIncomes[mk] = JSON.parse(JSON.stringify(cloudSt.monthlyIncomes[mk]));
+              autoFilledCount++;
+            }
+          });
+        }
+        if (cloudSt.categoryBudgets && typeof cloudSt.categoryBudgets === 'object') {
+          if (!merged.categoryBudgets) merged.categoryBudgets = {};
+          Object.keys(cloudSt.categoryBudgets).forEach(ck => {
+            if (merged.categoryBudgets[ck] === undefined && cloudSt.categoryBudgets[ck] !== undefined) {
+              merged.categoryBudgets[ck] = cloudSt.categoryBudgets[ck];
+              autoFilledCount++;
+            }
+          });
+        }
+        if (Array.isArray(cloudSt.workoutCatalog) && cloudSt.workoutCatalog.length > 0) {
+          const wCatMerge = mergeByIdCollection(merged.workoutCatalog, cloudSt.workoutCatalog, null);
+          merged.workoutCatalog = wCatMerge.items;
+          autoFilledCount += wCatMerge.autoAddedFromCloud;
+        }
+
         return {
           mergedState: merged,
           collisions,
@@ -3931,64 +4582,13 @@ let lastLocalEditAt = 0;
       }
 
       // ========================================================
-      // MOTOR DE PERSISTENCIA NATIVO INDEXEDDB (Almacenamiento Ilimitado)
       // ========================================================
-      const CC_IDB_NAME = 'CentroControlDB';
-      const CC_IDB_VERSION = 1;
-      const CC_IDB_STORE = 'app_state';
-
-      function openCCDatabase() {
-        return new Promise((resolve, reject) => {
-          if (typeof window === 'undefined' || !('indexedDB' in window)) {
-            return reject(new Error('IndexedDB no soportado'));
-          }
-          const req = window.indexedDB.open(CC_IDB_NAME, CC_IDB_VERSION);
-          req.onupgradeneeded = (e) => {
-            const db = e.target.result;
-            if (!db.objectStoreNames.contains(CC_IDB_STORE)) {
-              db.createObjectStore(CC_IDB_STORE);
-            }
-          };
-          req.onsuccess = () => resolve(req.result);
-          req.onerror = () => reject(req.error);
-        });
-      }
-
-      async function idbGet(key) {
-        try {
-          const db = await openCCDatabase();
-          return new Promise((resolve, reject) => {
-            const tx = db.transaction(CC_IDB_STORE, 'readonly');
-            const store = tx.objectStore(CC_IDB_STORE);
-            const req = store.get(key);
-            req.onsuccess = () => resolve(req.result);
-            req.onerror = () => reject(req.error);
-          });
-        } catch (_) {
-          return null;
-        }
-      }
-
-      async function idbSet(key, value) {
-        try {
-          const db = await openCCDatabase();
-          return new Promise((resolve, reject) => {
-            const tx = db.transaction(CC_IDB_STORE, 'readwrite');
-            const store = tx.objectStore(CC_IDB_STORE);
-            const req = store.put(value, key);
-            req.onsuccess = () => resolve(true);
-            req.onerror = () => reject(req.error);
-          });
-        } catch (_) {
-          return false;
-        }
-      }
-      window.idbGet = idbGet;
-      window.idbSet = idbSet;
+      // MOTOR DE PERSISTENCIA MAESTRO INDEXEDDB (Conexión Singleton)
+      // ========================================================
 
       function createPrunedLocalStorageSnapshot(fullState) {
         if (!fullState || !fullState.weeks) return fullState;
-        const weekKeys = Object.keys(fullState.weeks).sort();
+        const weekKeys = Object.keys(fullState.weeks).sort((a, b) => Number(a) - Number(b));
         const keepKeys = new Set();
         if (fullState.currentWeek) keepKeys.add(fullState.currentWeek);
         if (fullState.viewingWeek) keepKeys.add(fullState.viewingWeek);
@@ -4002,57 +4602,116 @@ let lastLocalEditAt = 0;
         return Object.assign({}, fullState, { weeks: prunedWeeks });
       }
 
+      function cleanupLegacyHeavyLocalStorage() {
+        if (typeof localStorage === 'undefined') return;
+        const legacyKeys = [
+          STORAGE_KEY,
+          'centro_control_pre_sync_backup',
+          'gdrive_last_synced_snapshot',
+          'CC_LOCAL_DEVICE_LAYOUT_DESKTOP',
+          'CC_LOCAL_DEVICE_LAYOUT_MOBILE'
+        ];
+        legacyKeys.forEach(k => {
+          try { localStorage.removeItem(k); } catch (_) {}
+        });
+      }
+
       function loadState() {
+        const bootPrefs = loadBootPreferences();
         try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          state = sanitizeState(raw ? JSON.parse(raw) : {});
+          if (typeof window !== 'undefined' && 'indexedDB' in window) {
+            // Arranque inmediato con preferencias ligeras; el estado completo se carga desde IndexedDB en loadStateAsync()
+            state = sanitizeState(bootPrefs ? { theme: bootPrefs.theme, themePalette: bootPrefs.themePalette, activeTab: bootPrefs.activeTab } : {});
+          } else {
+            const raw = (typeof localStorage !== 'undefined') ? localStorage.getItem(STORAGE_KEY) : null;
+            state = sanitizeState(raw ? JSON.parse(raw) : (bootPrefs ? { theme: bootPrefs.theme, themePalette: bootPrefs.themePalette } : {}));
+          }
         } catch (e) {
           state = sanitizeState({});
         }
         checkAndResumePomo();
-
-        // Reconciliación asíncrona transparente con IndexedDB
-        if (typeof window !== 'undefined' && 'indexedDB' in window) {
-          idbGet('root_state').then(idbState => {
-            if (idbState && typeof idbState === 'object') {
-              let changed = false;
-              if (idbState.updatedAt && idbState.updatedAt > (state.updatedAt || 0)) {
-                state = sanitizeState(idbState);
-                changed = true;
-              } else if (idbState.weeks) {
-                if (!state.weeks) state.weeks = {};
-                Object.keys(idbState.weeks).forEach(k => {
-                  if (!state.weeks[k]) {
-                    state.weeks[k] = idbState.weeks[k];
-                    changed = true;
-                  }
-                });
-              }
-              if (changed && typeof window.renderApp === 'function') {
-                window.renderApp();
-              }
-            } else if (state && state.updatedAt) {
-              idbSet('root_state', state);
-            }
-          }).catch(() => {});
-        }
       }
+
+      async function loadStateAsync() {
+        const bootPrefs = loadBootPreferences();
+        if (typeof window === 'undefined' || !('indexedDB' in window)) {
+          loadState();
+          return state;
+        }
+        try {
+          const [idbState, idbSyncSnap] = await Promise.all([
+            idbGet('root_state'),
+            idbGet('gdrive_last_synced_snapshot')
+          ]);
+          if (idbSyncSnap && typeof idbSyncSnap === 'object') {
+            _lastSyncSnapshotCache = idbSyncSnap;
+          }
+
+          if (idbState && typeof idbState === 'object') {
+            state = sanitizeState(idbState);
+            saveBootPreferences(state);
+            cleanupLegacyHeavyLocalStorage();
+          } else {
+            // Migración transparente desde localStorage v2.9.x hacia IndexedDB maestro
+            let legacyRaw = null;
+            try { legacyRaw = (typeof localStorage !== 'undefined') ? localStorage.getItem(STORAGE_KEY) : null; } catch (_) {}
+            if (legacyRaw) {
+              state = sanitizeState(JSON.parse(legacyRaw));
+              await idbSet('root_state', state);
+              saveBootPreferences(state);
+              cleanupLegacyHeavyLocalStorage();
+            } else {
+              let recoveredMirror = null;
+              if (window.PlatformBridge && typeof window.PlatformBridge.isNative === 'function' && window.PlatformBridge.isNative()) {
+                try {
+                  recoveredMirror = await window.PlatformBridge.readMirrorBackup();
+                } catch (_) {}
+              }
+              if (recoveredMirror && typeof recoveredMirror === 'object') {
+                state = sanitizeState(recoveredMirror);
+                await idbSet('root_state', state);
+                saveBootPreferences(state);
+                window.__ccRecoveredFromMirror = true;
+              } else {
+                state = sanitizeState(bootPrefs ? { theme: bootPrefs.theme, themePalette: bootPrefs.themePalette, activeTab: bootPrefs.activeTab } : {});
+                await idbSet('root_state', state);
+                saveBootPreferences(state);
+              }
+            }
+          }
+        } catch (_) {
+          loadState();
+        }
+        checkAndResumePomo();
+        return state;
+      }
+      window.loadStateAsync = loadStateAsync;
 
       function saveUiOnly() {
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
           idbSet('root_state', state);
+          saveBootPreferences(state);
         } catch (_) {}
       }
+      window.openCCDatabase = openCCDatabase;
+      window.idbGet = idbGet;
+      window.idbSet = idbSet;
+      window.idbDelete = idbDelete;
+      window.saveBootPreferences = saveBootPreferences;
+      window.loadBootPreferences = loadBootPreferences;
       window.saveUiOnly = saveUiOnly;
       window.applyCloudDownload = applyCloudDownload;
       window.syncGdriveCloud = syncGdriveCloud;
       window.ensureGdriveToken = ensureGdriveToken;
+      window.hydrateNativeGoogleSession = hydrateNativeGoogleSession;
+      window.getAndroidOAuthClientId = getAndroidOAuthClientId;
       window.getLocalDeviceId = getLocalDeviceId;
       window.getPendingCloudConflictJson = () => pendingCloudConflictJson;
       window.getPendingCloudMergeResult = () => pendingCloudMergeResult;
       window.clearPendingCloudConflictJson = () => { pendingCloudConflictJson = null; pendingCloudMergeResult = null; };
       window.mergeStatesByField = mergeStatesByField;
+      window.migrateState = migrateState;
+      window.CURRENT_SCHEMA_VERSION = CURRENT_SCHEMA_VERSION;
       window.applyMergeDecisions = applyMergeDecisions;
       window.saveLastSyncSnapshot = saveLastSyncSnapshot;
       window.DEFAULT_FINANCE_CATEGORIES = DEFAULT_FINANCE_CATEGORIES;
@@ -4065,33 +4724,37 @@ let lastLocalEditAt = 0;
         isDriveRequestActive = false;
       };
 
+      let _widgetSnapshotDebounceTimer = null;
+      function scheduleWidgetSnapshotPublish() {
+        if (typeof window === 'undefined' || !window.PlatformBridge || typeof window.PlatformBridge.buildWidgetSnapshot !== 'function') return;
+        if (_widgetSnapshotDebounceTimer) clearTimeout(_widgetSnapshotDebounceTimer);
+        _widgetSnapshotDebounceTimer = setTimeout(() => {
+          _widgetSnapshotDebounceTimer = null;
+          try {
+            const activeWk = (typeof getActiveWeek === 'function') ? getActiveWeek() : (state?.weeks?.[state?.currentWeek] || {});
+            const metricsObj = (typeof calculateWeekMetrics === 'function') ? calculateWeekMetrics(activeWk) : {};
+            const finObj = (typeof computeFinancialSummary === 'function') ? computeFinancialSummary(state, activeWk) : {};
+            const palObj = (typeof ACCENT_PALETTES !== 'undefined' && state?.themePalette) ? ACCENT_PALETTES[state.themePalette] : null;
+            const snapshot = window.PlatformBridge.buildWidgetSnapshot(state, metricsObj, finObj, palObj);
+            window.PlatformBridge.publishWidgetSnapshot(snapshot);
+          } catch (_) {}
+        }, 400);
+      }
+      if (typeof window !== 'undefined') {
+        window.scheduleWidgetSnapshotPublish = scheduleWidgetSnapshotPublish;
+      }
+
       function saveState(skipDiskSync = false) {
         try {
           const nowTs = Date.now();
           state.updatedAt = nowTs;
           lastLocalEditAt = nowTs;
           
-          // 1. Guardar en IndexedDB (Almacenamiento Ilimitado de Grado Máximo)
+          // 1. Guardar estado completo en IndexedDB (Almacén Maestro Singleton)
           idbSet('root_state', state);
 
-          // 2. Guardar en localStorage con salvaguarda de cuota
-          try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-          } catch (quotaErr) {
-            const pruned = createPrunedLocalStorageSnapshot(state);
-            try {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(pruned));
-            } catch (_) {}
-          }
-
-          try {
-            const devLayoutKey = (typeof window !== 'undefined' && window.innerWidth < 1024) ? 'CC_LOCAL_DEVICE_LAYOUT_MOBILE' : 'CC_LOCAL_DEVICE_LAYOUT_DESKTOP';
-            localStorage.setItem(devLayoutKey, JSON.stringify({
-              workspaces: state.workspaces,
-              gridLayouts: state.uiPreferences?.gridLayouts,
-              globalSidebar: state.globalSidebar
-            }));
-          } catch (_) {}
+          // 2. Guardar únicamente preferencias ligeras de arranque inmediato en localStorage (tema y paleta)
+          saveBootPreferences(state);
 
           // 3. Marca persistente de sincronización pendiente en nube / offline
           const isOfflineNow = (typeof navigator !== 'undefined' && 'onLine' in navigator && !navigator.onLine);
@@ -4109,6 +4772,10 @@ let lastLocalEditAt = 0;
             syncDiskFile();
           }
           scheduleGdriveAutoSync();
+          scheduleWidgetSnapshotPublish();
+          if (typeof window !== 'undefined' && window.PlatformBridge && typeof window.PlatformBridge.writeMirrorBackup === 'function') {
+            window.PlatformBridge.writeMirrorBackup(state, false);
+          }
         } catch (_) {}
       }
 
@@ -4141,7 +4808,7 @@ let lastLocalEditAt = 0;
         if (now - lastFocusPullTime < 30000) return;
         lastFocusPullTime = now;
         if (typeof hasLocalPendingSync === 'function' && hasLocalPendingSync()) return;
-        if (typeof isGdriveConnected === 'function' && isGdriveConnected()) {
+        if (typeof canAutoSyncGdrive === 'function' && canAutoSyncGdrive()) {
           syncGdriveCloud(true, false, false, true);
         } else if (gdriveUserEmail) {
           updateGdriveUI();
@@ -4163,7 +4830,7 @@ let lastLocalEditAt = 0;
           updateHeaderPendingSyncBadge();
           const hasPending = localStorage.getItem('cc_pending_offline_sync') === 'true' || localStorage.getItem('cc_pending_cloud_sync') === '1';
           if (hasPending || gdriveUserEmail) {
-            if (typeof syncGdriveCloud === 'function' && typeof isGdriveConnected === 'function' && isGdriveConnected()) {
+            if (typeof syncGdriveCloud === 'function' && typeof canAutoSyncGdrive === 'function' && canAutoSyncGdrive()) {
               syncGdriveCloud(true, false, false, true).then(res => {
                 if (res && res.success) {
                   localStorage.removeItem('cc_pending_offline_sync');

@@ -1,0 +1,1172 @@
+// CENTRO DE CONTROL - PLATFORM BRIDGE (PWA Web / Capacitor 7 Android & iOS Ready)
+// Abstracción agnóstica de plataforma: ciclo de vida, StatusBar, háptica, exportación/espejo,
+// alarmas exactas Pomodoro, recordatorio de cierre, OAuth 2.0 PKCE, deep links y widget_snapshot.json.
+'use strict';
+
+(function (globalScope) {
+  const POMO_NOTIF_ID = 9101;
+  const DAILY_REVIEW_NOTIF_ID = 9102;
+  const POMO_IMMEDIATE_NOTIF_ID = 9103;
+  const POMO_CHANNEL_ID = 'pomodoro_alarm';
+  const DAILY_REVIEW_CHANNEL_ID = 'daily_review';
+  const MIRROR_FILENAME = 'centro_control_mirror.json';
+  const MIRROR_PREF_SAVED_AT = 'cc_mirror_saved_at';
+  const WIDGET_SNAPSHOT_PREF_KEY = 'cc_widget_snapshot_json';
+  const WIDGET_SNAPSHOT_MAX_BYTES = 8192;
+  const SECURE_PREFIX = 'cc_sec_';
+  const MIRROR_THROTTLE_MS = 5 * 60 * 1000;
+  const DEFAULT_ANDROID_OAUTH_CLIENT_ID = '476175954573-5u8sott6sk1uqu6sra55qnnr823vuijd.apps.googleusercontent.com';
+  const DEFAULT_ANDROID_OAUTH_REVERSED_SCHEME = 'com.googleusercontent.apps.476175954573-5u8sott6sk1uqu6sra55qnnr823vuijd';
+  const DEFAULT_ANDROID_OAUTH_REDIRECT_URI = `${DEFAULT_ANDROID_OAUTH_REVERSED_SCHEME}:/oauth2redirect`;
+
+  let _lifecycleHandlers = null;
+  let _listenersBound = false;
+  let _channelsReady = false;
+  let _lastMirrorWriteAt = 0;
+  let _mirrorWriteInFlight = false;
+  let _pendingOAuthResolve = null;
+  let _pendingOAuthState = null;
+  let _refreshInFlightPromise = null;
+
+  function getEffectiveAndroidOAuthClientId(overrideClientId) {
+    const clean = String(overrideClientId || '').trim();
+    return clean || DEFAULT_ANDROID_OAUTH_CLIENT_ID;
+  }
+
+  function getPlugins() {
+    if (typeof window !== 'undefined' && window.__CAP_PLUGINS__) {
+      return window.__CAP_PLUGINS__;
+    }
+    return null;
+  }
+
+  function isNative() {
+    const p = getPlugins();
+    if (p && p.Capacitor && typeof p.Capacitor.isNativePlatform === 'function') {
+      try {
+        return Boolean(p.Capacitor.isNativePlatform());
+      } catch (_) {}
+    }
+    if (typeof window !== 'undefined' && window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function') {
+      try {
+        return Boolean(window.Capacitor.isNativePlatform());
+      } catch (_) {}
+    }
+    return false;
+  }
+
+  function getPlatform() {
+    const p = getPlugins();
+    if (p && p.Capacitor && typeof p.Capacitor.getPlatform === 'function') {
+      try {
+        return p.Capacitor.getPlatform() || 'web';
+      } catch (_) {}
+    }
+    if (typeof window !== 'undefined' && window.Capacitor && typeof window.Capacitor.getPlatform === 'function') {
+      try {
+        return window.Capacitor.getPlatform() || 'web';
+      } catch (_) {}
+    }
+    return 'web';
+  }
+
+  // ========================================================
+  // HELPERS PUROS: PKCE S256, OAUTH REDIRECT & DEEP LINKS
+  // ========================================================
+  function base64UrlEncode(bytes) {
+    const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    let binary = '';
+    for (let i = 0; i < arr.length; i++) {
+      binary += String.fromCharCode(arr[i]);
+    }
+    let b64 = '';
+    if (typeof btoa === 'function') {
+      b64 = btoa(binary);
+    } else if (typeof Buffer !== 'undefined') {
+      b64 = Buffer.from(arr).toString('base64');
+    }
+    return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  }
+
+  function getRandomBytes(byteLen) {
+    const buf = new Uint8Array(byteLen);
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      crypto.getRandomValues(buf);
+      return buf;
+    }
+    if (typeof require === 'function') {
+      try {
+        const nodeCrypto = require('crypto');
+        const rnd = nodeCrypto.randomBytes(byteLen);
+        buf.set(rnd);
+        return buf;
+      } catch (_) {}
+    }
+    for (let i = 0; i < byteLen; i++) {
+      buf[i] = Math.floor(Math.random() * 256);
+    }
+    return buf;
+  }
+
+  function generateCodeVerifier(length = 64) {
+    const safeLen = Math.max(43, Math.min(128, Number(length) || 64));
+    const charset = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
+    const bytes = getRandomBytes(safeLen);
+    let out = '';
+    for (let i = 0; i < safeLen; i++) {
+      out += charset[bytes[i] % charset.length];
+    }
+    return out;
+  }
+
+  async function generateCodeChallengeS256(verifier) {
+    const text = String(verifier || '');
+    if (typeof crypto !== 'undefined' && crypto.subtle && typeof crypto.subtle.digest === 'function') {
+      const enc = typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(text) : Uint8Array.from(text, c => c.charCodeAt(0));
+      const digest = await crypto.subtle.digest('SHA-256', enc);
+      return base64UrlEncode(new Uint8Array(digest));
+    }
+    if (typeof require === 'function') {
+      const nodeCrypto = require('crypto');
+      const digest = nodeCrypto.createHash('sha256').update(text, 'utf8').digest();
+      return base64UrlEncode(new Uint8Array(digest));
+    }
+    throw new Error('SHA-256 no disponible en este entorno');
+  }
+
+  async function generatePkcePair() {
+    const verifier = generateCodeVerifier(64);
+    const challenge = await generateCodeChallengeS256(verifier);
+    return { verifier, challenge, method: 'S256' };
+  }
+
+  function deriveGoogleReversedClientId(clientId) {
+    const raw = String(clientId || '').trim();
+    if (!raw) return '';
+    const suffix = '.apps.googleusercontent.com';
+    let prefix = '';
+    if (raw.endsWith(suffix)) {
+      prefix = raw.slice(0, -suffix.length).trim();
+    } else if (/^[a-zA-Z0-9_-]+$/.test(raw)) {
+      prefix = raw;
+    } else {
+      return '';
+    }
+    if (!prefix || !/^[a-zA-Z0-9._-]+$/.test(prefix)) return '';
+    return `com.googleusercontent.apps.${prefix}`;
+  }
+
+  function buildGoogleRedirectUri(clientId) {
+    const reversed = deriveGoogleReversedClientId(clientId);
+    if (!reversed) return '';
+    return `${reversed}:/oauth2redirect`;
+  }
+
+  function buildGooglePkceAuthUrl({ clientId, scope, codeChallenge, stateToken, loginHint, forceSelectAccount }) {
+    const cleanClientId = String(clientId || '').trim();
+    const redirectUri = buildGoogleRedirectUri(cleanClientId);
+    if (!cleanClientId || !redirectUri) {
+      throw new Error('Client ID Android OAuth inválido');
+    }
+    const params = new URLSearchParams({
+      client_id: cleanClientId,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      scope: scope || 'https://www.googleapis.com/auth/drive.file',
+      code_challenge: String(codeChallenge || ''),
+      code_challenge_method: 'S256',
+      access_type: 'offline',
+      prompt: forceSelectAccount ? 'select_account consent' : 'consent'
+    });
+    if (stateToken) params.set('state', String(stateToken));
+    if (loginHint && !forceSelectAccount) params.set('login_hint', String(loginHint));
+    return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+  }
+
+  function parseOAuthCallbackUrl(urlStr) {
+    const raw = String(urlStr || '').trim();
+    if (!raw) return { isOAuthCallback: false };
+    try {
+      const qIdx = raw.indexOf('?');
+      const hashIdx = raw.indexOf('#');
+      const queryPart = qIdx >= 0
+        ? raw.slice(qIdx + 1, hashIdx > qIdx ? hashIdx : undefined)
+        : (hashIdx >= 0 ? raw.slice(hashIdx + 1) : '');
+      const params = new URLSearchParams(queryPart);
+      const code = params.get('code');
+      const error = params.get('error');
+      const errorDescription = params.get('error_description');
+      const state = params.get('state');
+      const looksLikeGoogleRedirect = raw.includes(':/oauth2redirect') || raw.startsWith('com.googleusercontent.apps.');
+      const isOAuthCallback = Boolean(looksLikeGoogleRedirect && (code || error));
+      return {
+        isOAuthCallback,
+        code: code || null,
+        state: state || null,
+        error: error || null,
+        errorDescription: errorDescription || null
+      };
+    } catch (_) {
+      return { isOAuthCallback: false };
+    }
+  }
+
+  function parseDeepLink(urlStr) {
+    const raw = String(urlStr || '').trim();
+    if (!raw || !raw.toLowerCase().startsWith('centrocontrol://')) return null;
+    try {
+      const afterScheme = raw.slice('centrocontrol://'.length);
+      const qIdx = afterScheme.indexOf('?');
+      const hostAndPath = (qIdx >= 0 ? afterScheme.slice(0, qIdx) : afterScheme).replace(/\/+$/, '');
+      if (hostAndPath !== 'action') return null;
+      const queryStr = qIdx >= 0 ? afterScheme.slice(qIdx + 1) : '';
+      const params = new URLSearchParams(queryStr);
+      const type = String(params.get('type') || '').trim();
+      const allowedTypes = ['open_zen', 'daily_review', 'quick_expense', 'toggle_habit'];
+      if (!allowedTypes.includes(type)) return null;
+      const id = params.get('id');
+      if (type === 'toggle_habit' && (!id || !String(id).trim())) return null;
+      return {
+        type,
+        id: id ? String(id).trim() : null
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // ========================================================
+  // CONSTRUCTOR Y PUBLICADOR DE widget_snapshot.json (< 8 KB)
+  // ========================================================
+  function truncateStr(val, maxLen) {
+    const s = String(val || '').replace(/\s+/g, ' ').trim();
+    if (s.length <= maxLen) return s;
+    return s.slice(0, Math.max(1, maxLen - 1)) + '…';
+  }
+
+  function utf8ByteLength(str) {
+    if (typeof TextEncoder !== 'undefined') {
+      return new TextEncoder().encode(str).length;
+    }
+    if (typeof Buffer !== 'undefined') {
+      return Buffer.byteLength(str, 'utf8');
+    }
+    return unescape(encodeURIComponent(str)).length;
+  }
+
+  function buildWidgetSnapshot(stateObj, metricsObj, finSummaryObj, paletteColors) {
+    const st = stateObj && typeof stateObj === 'object' ? stateObj : {};
+    const m = metricsObj && typeof metricsObj === 'object' ? metricsObj : {};
+    const f = finSummaryObj && typeof finSummaryObj === 'object' ? finSummaryObj : {};
+    const mode = st.theme === 'light' ? 'light' : 'dark';
+    const pal = paletteColors && typeof paletteColors === 'object' ? paletteColors : {};
+    const modePal = (pal[mode] && typeof pal[mode] === 'object') ? pal[mode] : pal;
+
+    const themeBlock = {
+      mode,
+      paletteId: String(st.themePalette || 'blue_red'),
+      bg: modePal.bg || (mode === 'light' ? '#F3EDE2' : '#070B14'),
+      panel: modePal.panel || (mode === 'light' ? '#FFFFFF' : '#0F172A'),
+      main: modePal.theme700 || modePal.theme500 || '#1D4ED8',
+      accent: modePal.accent || '#D93829',
+      positive: modePal.positive || '#059669',
+      negative: modePal.negative || '#DC2626',
+      text: mode === 'light' ? '#1C1917' : '#F8FAFC',
+      muted: mode === 'light' ? '#57534E' : '#94A3B8'
+    };
+
+    const dayNames = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+    const todayIdx = (new Date().getDay() + 6) % 7;
+    const weeks = st.weeks && typeof st.weeks === 'object' ? st.weeks : {};
+    const curWeekNum = Number(st.currentWeek) || 1;
+    const activeWeek = weeks[curWeekNum] || {};
+    const dayData = (Array.isArray(activeWeek.days) && activeWeek.days[todayIdx]) ? activeWeek.days[todayIdx] : {};
+    const weekCustomHabits = (activeWeek.customHabitsData && typeof activeWeek.customHabitsData === 'object') ? activeWeek.customHabitsData : {};
+    const dayCustomLogs = (dayData.customHabits && typeof dayData.customHabits === 'object') ? dayData.customHabits : {};
+    const habits = Array.isArray(st.customHabits) ? st.customHabits : [];
+
+    let habitsDone = 0;
+    let habitsTotal = 0;
+    const pendingItems = [];
+    const fallbackItems = [];
+
+    habits.forEach((h) => {
+      if (!h || !h.id || h.archived) return;
+      const weekArr = Array.isArray(weekCustomHabits[h.id]) ? weekCustomHabits[h.id] : null;
+      const val = weekArr ? weekArr[todayIdx] : dayCustomLogs[h.id];
+      const daySlots = (h.dailySlots && Array.isArray(h.dailySlots) && h.dailySlots[todayIdx] !== undefined)
+        ? Number(h.dailySlots[todayIdx])
+        : (Number(h.slotsCount) || Number(h.blocksPerDay) || 1);
+      const slotsCount = Math.max(1, daySlots);
+      let isDone = false;
+      if (Array.isArray(val)) {
+        const doneSlots = val.filter(Boolean).length;
+        isDone = doneSlots >= slotsCount;
+      } else if (typeof val === 'number') {
+        isDone = val >= (Number(h.dailyTarget) || 1);
+      } else {
+        isDone = Boolean(val);
+      }
+      if (!h.habitIsReminderOnly) {
+        habitsTotal += 1;
+        if (isDone) habitsDone += 1;
+      }
+      const itemObj = {
+        id: String(h.id),
+        title: truncateStr(h.name || h.title || 'Hábito', 36),
+        done: isDone,
+        action: `centrocontrol://action?type=toggle_habit&id=${encodeURIComponent(String(h.id))}`
+      };
+      if (!isDone) pendingItems.push(itemObj);
+      else fallbackItems.push(itemObj);
+    });
+
+    const nextItems = pendingItems.concat(fallbackItems).slice(0, 3);
+    const pct = habitsTotal > 0 ? Math.min(100, Math.round((habitsDone / habitsTotal) * 100)) : 0;
+
+    const pomo = st.pomo && typeof st.pomo === 'object' ? st.pomo : {};
+    const weeklyBudget = Number(m.budget) || Number(activeWeek.budgetLimit) || Number(activeWeek?.budget?.weekly) || 0;
+    const weeklySpent = Number(m.spent) || 0;
+    const weeklyRemaining = Number((weeklyBudget - weeklySpent).toFixed(2));
+    const monthlyAvailable = Number((Number(f.monthAvailable) || 0).toFixed(2));
+
+    const snapshot = {
+      v: 1,
+      updatedAt: Date.now(),
+      theme: themeBlock,
+      today: {
+        dayLabel: dayNames[todayIdx] || 'Hoy',
+        habitsDone,
+        habitsTotal,
+        pct,
+        nextItems
+      },
+      pomodoro: {
+        isRunning: Boolean(pomo.isRunning),
+        phase: pomo.phase === 'rest' ? 'rest' : 'work',
+        targetEndTime: pomo.isRunning && pomo.targetEndTime ? Number(pomo.targetEndTime) : null,
+        timeLeftSec: Math.max(0, Math.round(Number(pomo.timeLeft) || 0)),
+        subject: truncateStr(pomo.selectedSubject || 'Estudio General', 36)
+      },
+      pulse: {
+        weekNum: curWeekNum,
+        score: Math.max(0, Math.min(100, Math.round(Number(m.score) || 0))),
+        weeklyRemaining,
+        monthlyAvailable,
+        currency: '€'
+      }
+    };
+
+    // Garantizar contrato estricto < 8192 bytes UTF-8
+    let json = JSON.stringify(snapshot);
+    if (utf8ByteLength(json) >= WIDGET_SNAPSHOT_MAX_BYTES) {
+      snapshot.today.nextItems = snapshot.today.nextItems.map(it => ({
+        id: truncateStr(it.id, 24),
+        title: truncateStr(it.title, 20),
+        done: it.done,
+        action: `centrocontrol://action?type=toggle_habit&id=${encodeURIComponent(truncateStr(it.id, 24))}`
+      })).slice(0, 3);
+      snapshot.pomodoro.subject = truncateStr(snapshot.pomodoro.subject, 20);
+      json = JSON.stringify(snapshot);
+      if (utf8ByteLength(json) >= WIDGET_SNAPSHOT_MAX_BYTES) {
+        snapshot.today.nextItems = snapshot.today.nextItems.slice(0, 1);
+      }
+    }
+    return snapshot;
+  }
+
+  async function publishWidgetSnapshot(snapshot) {
+    if (!snapshot || typeof snapshot !== 'object') return false;
+    const json = JSON.stringify(snapshot);
+    if (utf8ByteLength(json) >= WIDGET_SNAPSHOT_MAX_BYTES) return false;
+
+    const p = getPlugins();
+    try {
+      if (p && p.Preferences) {
+        await p.Preferences.set({ key: WIDGET_SNAPSHOT_PREF_KEY, value: json });
+      } else if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(WIDGET_SNAPSHOT_PREF_KEY, json);
+      }
+    } catch (_) {}
+
+    // En Ola 3B notificará al plugin nativo Android para refrescar SharedPreferences + AppWidgetProvider
+    try {
+      const nativeBridge = (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins)
+        ? window.Capacitor.Plugins.CentroControlNative
+        : null;
+      if (nativeBridge && typeof nativeBridge.updateWidgetSnapshot === 'function') {
+        await nativeBridge.updateWidgetSnapshot({ json });
+      }
+    } catch (_) {}
+    return true;
+  }
+
+  // ========================================================
+  // ALMACENAMIENTO SEGURO PARA TOKENS OAUTH PKCE
+  // ========================================================
+  function getNativePluginSafe() {
+    if (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CentroControlNative) {
+      return window.Capacitor.Plugins.CentroControlNative;
+    }
+    return null;
+  }
+
+  async function setSecureItem(key, value) {
+    const cleanKey = String(key || '').trim();
+    if (!cleanKey) return false;
+    const strVal = value == null ? '' : String(value);
+    const nativePlugin = getNativePluginSafe();
+    if (nativePlugin && typeof nativePlugin.setSecureItem === 'function') {
+      try {
+        await nativePlugin.setSecureItem({ key: cleanKey, value: strVal });
+        return true;
+      } catch (_) {}
+    }
+    const p = getPlugins();
+    if (p && p.Preferences) {
+      try {
+        await p.Preferences.set({ key: SECURE_PREFIX + cleanKey, value: strVal });
+        return true;
+      } catch (_) {}
+    }
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(SECURE_PREFIX + cleanKey, strVal);
+        return true;
+      } catch (_) {}
+    }
+    return false;
+  }
+
+  async function getSecureItem(key) {
+    const cleanKey = String(key || '').trim();
+    if (!cleanKey) return null;
+    const nativePlugin = getNativePluginSafe();
+    if (nativePlugin && typeof nativePlugin.getSecureItem === 'function') {
+      try {
+        const res = await nativePlugin.getSecureItem({ key: cleanKey });
+        if (res && res.value !== undefined && res.value !== null && res.value !== '') return res.value;
+      } catch (_) {}
+    }
+    const p = getPlugins();
+    if (p && p.Preferences) {
+      try {
+        const res = await p.Preferences.get({ key: SECURE_PREFIX + cleanKey });
+        return res && res.value ? res.value : null;
+      } catch (_) {}
+    }
+    if (typeof localStorage !== 'undefined') {
+      try {
+        return localStorage.getItem(SECURE_PREFIX + cleanKey);
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  async function removeSecureItem(key) {
+    const cleanKey = String(key || '').trim();
+    if (!cleanKey) return;
+    const nativePlugin = getNativePluginSafe();
+    if (nativePlugin && typeof nativePlugin.removeSecureItem === 'function') {
+      try { await nativePlugin.removeSecureItem({ key: cleanKey }); } catch (_) {}
+    }
+    const p = getPlugins();
+    if (p && p.Preferences) {
+      try { await p.Preferences.remove({ key: SECURE_PREFIX + cleanKey }); } catch (_) {}
+    }
+    if (typeof localStorage !== 'undefined') {
+      try { localStorage.removeItem(SECURE_PREFIX + cleanKey); } catch (_) {}
+    }
+  }
+
+  // ========================================================
+  // MOTOR NATIVO OAUTH 2.0 PKCE (CHROME CUSTOM TABS)
+  // ========================================================
+  async function exchangeCodeForTokens({ clientId, code, codeVerifier, redirectUri }) {
+    const body = new URLSearchParams({
+      grant_type: 'authorization_code',
+      client_id: clientId,
+      code,
+      code_verifier: codeVerifier,
+      redirect_uri: redirectUri
+    });
+    const res = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString()
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) {
+      throw new Error(data.error_description || data.error || `HTTP ${res.status}`);
+    }
+    return data;
+  }
+
+  async function startNativeGooglePkceAuth({ clientId, scope, forceSelectAccount, loginHint } = {}) {
+    const p = getPlugins();
+    if (!p || !p.Browser) {
+      throw new Error('Browser nativo de Capacitor no disponible');
+    }
+    bindNativeListeners();
+    const cleanClientId = getEffectiveAndroidOAuthClientId(clientId);
+    const redirectUri = buildGoogleRedirectUri(cleanClientId);
+    if (!cleanClientId || !redirectUri) {
+      throw new Error('Configura primero un Client ID OAuth Android válido');
+    }
+
+    if (_pendingOAuthResolve) {
+      try {
+        _pendingOAuthResolve({ error: 'cancelled', errorDescription: 'Nueva solicitud OAuth iniciada' });
+      } catch (_) {}
+      _pendingOAuthResolve = null;
+      _pendingOAuthState = null;
+    }
+
+    const { verifier, challenge } = await generatePkcePair();
+    const stateToken = base64UrlEncode(getRandomBytes(16));
+    const authUrl = buildGooglePkceAuthUrl({
+      clientId: cleanClientId,
+      scope,
+      codeChallenge: challenge,
+      stateToken,
+      loginHint,
+      forceSelectAccount
+    });
+
+    const callbackPromise = new Promise((resolve, reject) => {
+      const timeoutId = setTimeout(() => {
+        if (_pendingOAuthResolve) {
+          _pendingOAuthResolve = null;
+          _pendingOAuthState = null;
+          reject(new Error('Tiempo de espera agotado en autenticación Google'));
+        }
+      }, 180000);
+
+      _pendingOAuthState = stateToken;
+      _pendingOAuthResolve = (parsed) => {
+        clearTimeout(timeoutId);
+        _pendingOAuthResolve = null;
+        _pendingOAuthState = null;
+        if (parsed.error) {
+          reject(new Error(parsed.errorDescription || parsed.error));
+          return;
+        }
+        if (!parsed.code) {
+          reject(new Error('Google no devolvió código de autorización'));
+          return;
+        }
+        if (parsed.state && parsed.state !== stateToken) {
+          reject(new Error('Estado OAuth no coincide'));
+          return;
+        }
+        resolve(parsed.code);
+      };
+    });
+
+    let browserFinishedListener = null;
+    try {
+      browserFinishedListener = await p.Browser.addListener('browserFinished', () => {
+        setTimeout(() => {
+          if (_pendingOAuthResolve) {
+            const fn = _pendingOAuthResolve;
+            _pendingOAuthResolve = null;
+            _pendingOAuthState = null;
+            fn({ error: 'cancelled', errorDescription: 'Inicio de sesión cancelado por el usuario' });
+          }
+        }, 1200);
+      });
+    } catch (_) {}
+
+    try {
+      await p.Browser.open({ url: authUrl, presentationStyle: 'popover' });
+      const code = await callbackPromise;
+      try { await p.Browser.close(); } catch (_) {}
+
+      const tokenData = await exchangeCodeForTokens({
+        clientId: cleanClientId,
+        code,
+        codeVerifier: verifier,
+        redirectUri
+      });
+
+      const expiresIn = parseInt(tokenData.expires_in, 10) || 3599;
+      const expiryMs = Date.now() + Math.max(60, expiresIn - 120) * 1000;
+      await setSecureItem('gdrive_access_token', tokenData.access_token);
+      await setSecureItem('gdrive_token_expiry', String(expiryMs));
+      if (tokenData.refresh_token) {
+        await setSecureItem('gdrive_refresh_token', tokenData.refresh_token);
+      }
+      return {
+        accessToken: tokenData.access_token,
+        expiresIn,
+        expiryMs,
+        hasRefreshToken: Boolean(tokenData.refresh_token)
+      };
+    } finally {
+      if (browserFinishedListener && typeof browserFinishedListener.remove === 'function') {
+        try { await browserFinishedListener.remove(); } catch (_) {}
+      }
+    }
+  }
+
+  async function refreshNativeGoogleToken({ clientId } = {}) {
+    if (_refreshInFlightPromise) {
+      return _refreshInFlightPromise;
+    }
+    const cleanClientId = getEffectiveAndroidOAuthClientId(clientId);
+    if (!cleanClientId) return null;
+
+    _refreshInFlightPromise = (async () => {
+      const refreshToken = await getSecureItem('gdrive_refresh_token');
+      if (!refreshToken) return null;
+
+      try {
+        const body = new URLSearchParams({
+          grant_type: 'refresh_token',
+          client_id: cleanClientId,
+          refresh_token: refreshToken
+        });
+        const res = await fetch('https://oauth2.googleapis.com/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: body.toString()
+        });
+        const data = await res.json();
+        if (!res.ok || data.error || !data.access_token) {
+          if (data && data.error === 'invalid_grant') {
+            await removeSecureItem('gdrive_refresh_token');
+          }
+          return null;
+        }
+        const expiresIn = parseInt(data.expires_in, 10) || 3599;
+        const expiryMs = Date.now() + Math.max(60, expiresIn - 120) * 1000;
+        await setSecureItem('gdrive_access_token', data.access_token);
+        await setSecureItem('gdrive_token_expiry', String(expiryMs));
+        if (data.refresh_token) {
+          await setSecureItem('gdrive_refresh_token', data.refresh_token);
+        }
+        return {
+          accessToken: data.access_token,
+          expiresIn,
+          expiryMs
+        };
+      } catch (_) {
+        return null;
+      }
+    })();
+
+    try {
+      return await _refreshInFlightPromise;
+    } finally {
+      _refreshInFlightPromise = null;
+    }
+  }
+
+  async function restoreNativeGoogleSession() {
+    const [accessToken, expiryRaw, refreshToken, userEmail] = await Promise.all([
+      getSecureItem('gdrive_access_token'),
+      getSecureItem('gdrive_token_expiry'),
+      getSecureItem('gdrive_refresh_token'),
+      getSecureItem('gdrive_user_email')
+    ]);
+    const expiryMs = parseInt(expiryRaw, 10) || 0;
+    return {
+      accessToken: accessToken || null,
+      expiryMs,
+      hasRefreshToken: Boolean(refreshToken),
+      userEmail: userEmail || null
+    };
+  }
+
+  async function clearNativeGoogleSession() {
+    await removeSecureItem('gdrive_access_token');
+    await removeSecureItem('gdrive_token_expiry');
+    await removeSecureItem('gdrive_refresh_token');
+    await removeSecureItem('gdrive_user_email');
+  }
+
+  // ========================================================
+  // STATUS BAR & HÁPTICA NATIVA
+  // ========================================================
+  async function syncStatusBar(themeMode, bgHex) {
+    if (!isNative()) return false;
+    const p = getPlugins();
+    if (!p || !p.StatusBar) return false;
+    try {
+      const isLight = themeMode === 'light';
+      if (p.Style) {
+        await p.StatusBar.setStyle({ style: isLight ? p.Style.Light : p.Style.Dark });
+      }
+      const fallbackBg = isLight ? '#F3EDE2' : '#070B14';
+      const color = (typeof bgHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(bgHex)) ? bgHex : fallbackBg;
+      await p.StatusBar.setBackgroundColor({ color });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function haptic(type = 'light') {
+    const p = getPlugins();
+    if (isNative() && p && p.Haptics) {
+      try {
+        if (type === 'success' && p.NotificationType) {
+          p.Haptics.notification({ type: p.NotificationType.Success });
+          return true;
+        }
+        if (type === 'warning' && p.NotificationType) {
+          p.Haptics.notification({ type: p.NotificationType.Warning });
+          return true;
+        }
+        if (type === 'error' && p.NotificationType) {
+          p.Haptics.notification({ type: p.NotificationType.Error });
+          return true;
+        }
+        if (p.ImpactStyle) {
+          const style = type === 'medium'
+            ? p.ImpactStyle.Medium
+            : (type === 'heavy' ? p.ImpactStyle.Heavy : p.ImpactStyle.Light);
+          p.Haptics.impact({ style });
+          return true;
+        }
+      } catch (_) {}
+    }
+
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      try {
+        if (type === 'light') navigator.vibrate(10);
+        else if (type === 'medium') navigator.vibrate(20);
+        else if (type === 'success') navigator.vibrate([15, 40, 20]);
+        else if (type === 'warning' || type === 'error') navigator.vibrate([25, 50, 25]);
+        return true;
+      } catch (_) {}
+    }
+    return false;
+  }
+
+  // ========================================================
+  // EXPORTACIÓN NATIVA (SHARE) Y ESPEJO PRIVADO EN DATA
+  // ========================================================
+  async function exportTextFile({ filename, content, mimeType = 'application/json', title = 'Centro de Control' }) {
+    const safeName = String(filename || 'export.txt').replace(/[\\/:*?"<>|]/g, '_');
+    const textContent = String(content == null ? '' : content);
+    const p = getPlugins();
+
+    if (isNative() && p && p.Filesystem && p.Share && p.Directory && p.Encoding) {
+      try {
+        await p.Filesystem.writeFile({
+          path: safeName,
+          data: textContent,
+          directory: p.Directory.Cache,
+          encoding: p.Encoding.UTF8
+        });
+        const uriRes = await p.Filesystem.getUri({
+          path: safeName,
+          directory: p.Directory.Cache
+        });
+        await p.Share.share({
+          title: title || safeName,
+          text: safeName,
+          url: uriRes.uri,
+          dialogTitle: title || 'Compartir archivo'
+        });
+        return { ok: true, mode: 'native_share', uri: uriRes.uri };
+      } catch (err) {
+        return { ok: false, mode: 'native_share', error: err ? err.message : 'Error compartiendo archivo' };
+      }
+    }
+
+    // Fallback Web estándar (PWA / Navegador)
+    if (typeof Blob !== 'undefined' && typeof URL !== 'undefined' && typeof document !== 'undefined') {
+      const blob = new Blob([textContent], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = safeName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return { ok: true, mode: 'web_blob' };
+    }
+    return { ok: false, mode: 'unsupported' };
+  }
+
+  async function writeMirrorBackup(stateObj, force = false) {
+    if (!isNative() || !stateObj || typeof stateObj !== 'object') return false;
+    const now = Date.now();
+    if (!force && (now - _lastMirrorWriteAt < MIRROR_THROTTLE_MS)) return false;
+    if (_mirrorWriteInFlight) return false;
+    const p = getPlugins();
+    if (!p || !p.Filesystem || !p.Directory || !p.Encoding) return false;
+
+    _mirrorWriteInFlight = true;
+    try {
+      const payload = JSON.stringify({
+        mirrorVersion: 1,
+        savedAt: now,
+        state: stateObj
+      });
+      await p.Filesystem.writeFile({
+        path: MIRROR_FILENAME,
+        data: payload,
+        directory: p.Directory.Data,
+        encoding: p.Encoding.UTF8
+      });
+      _lastMirrorWriteAt = now;
+      if (p.Preferences) {
+        await p.Preferences.set({ key: MIRROR_PREF_SAVED_AT, value: String(now) });
+      }
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      _mirrorWriteInFlight = false;
+    }
+  }
+
+  async function readMirrorBackup() {
+    if (!isNative()) return null;
+    const p = getPlugins();
+    if (!p || !p.Filesystem || !p.Directory || !p.Encoding) return null;
+    try {
+      const res = await p.Filesystem.readFile({
+        path: MIRROR_FILENAME,
+        directory: p.Directory.Data,
+        encoding: p.Encoding.UTF8
+      });
+      if (!res || !res.data) return null;
+      const parsed = JSON.parse(res.data);
+      if (parsed && parsed.state && typeof parsed.state === 'object') {
+        return parsed.state;
+      }
+      if (parsed && typeof parsed === 'object' && parsed.weeks) {
+        return parsed;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function getMirrorStatus() {
+    const p = getPlugins();
+    if (!isNative() || !p || !p.Preferences) {
+      return { hasMirror: false, savedAt: null };
+    }
+    try {
+      const res = await p.Preferences.get({ key: MIRROR_PREF_SAVED_AT });
+      const ts = res && res.value ? parseInt(res.value, 10) : 0;
+      return {
+        hasMirror: Boolean(ts && !isNaN(ts)),
+        savedAt: ts || null
+      };
+    } catch (_) {
+      return { hasMirror: false, savedAt: null };
+    }
+  }
+
+  // ========================================================
+  // NOTIFICACIONES LOCALES EXACTAS (POMODORO + CIERRE DIARIO)
+  // ========================================================
+  async function ensureNotificationChannels() {
+    if (_channelsReady || !isNative()) return;
+    const p = getPlugins();
+    if (!p || !p.LocalNotifications || typeof p.LocalNotifications.createChannel !== 'function') return;
+    try {
+      await p.LocalNotifications.createChannel({
+        id: POMO_CHANNEL_ID,
+        name: 'Alarmas de Pomodoro',
+        description: 'Avisos puntuales al finalizar bloques de enfoque y descanso',
+        importance: 5,
+        visibility: 1,
+        vibration: true,
+        lights: true
+      });
+      await p.LocalNotifications.createChannel({
+        id: DAILY_REVIEW_CHANNEL_ID,
+        name: 'Recordatorio de Cierre Diario',
+        description: 'Recordatorio opcional configurado por el usuario',
+        importance: 4,
+        visibility: 1,
+        vibration: true
+      });
+      _channelsReady = true;
+    } catch (_) {}
+  }
+
+  async function ensureNotificationPermission() {
+    const p = getPlugins();
+    if (isNative() && p && p.LocalNotifications) {
+      try {
+        const cur = await p.LocalNotifications.checkPermissions();
+        if (cur && cur.display === 'granted') return 'granted';
+        const req = await p.LocalNotifications.requestPermissions();
+        return (req && req.display) || 'denied';
+      } catch (_) {
+        return 'denied';
+      }
+    }
+    if (typeof Notification !== 'undefined') {
+      if (Notification.permission === 'granted') return 'granted';
+      try {
+        return await Notification.requestPermission();
+      } catch (_) {
+        return 'denied';
+      }
+    }
+    return 'denied';
+  }
+
+  async function cancelPomodoroAlarm() {
+    const p = getPlugins();
+    if (!isNative() || !p || !p.LocalNotifications) return false;
+    try {
+      await p.LocalNotifications.cancel({ notifications: [{ id: POMO_NOTIF_ID }] });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function schedulePomodoroAlarm({ targetEndTime, phase, subject }) {
+    const p = getPlugins();
+    if (!isNative() || !p || !p.LocalNotifications) return false;
+    const ts = Number(targetEndTime) || 0;
+    if (ts <= Date.now() + 1500) {
+      await cancelPomodoroAlarm();
+      return false;
+    }
+
+    try {
+      const perm = await ensureNotificationPermission();
+      if (perm !== 'granted') return false;
+      await ensureNotificationChannels();
+      await p.LocalNotifications.cancel({ notifications: [{ id: POMO_NOTIF_ID }] });
+
+      const isWork = phase !== 'rest';
+      const cleanSubject = truncateStr(subject || 'Estudio General', 32);
+      const title = isWork ? 'Bloque de enfoque completado' : 'Descanso terminado';
+      const body = isWork
+        ? `Has completado tu sesión de ${cleanSubject}. Toca para registrar o descansar.`
+        : 'Hora de volver al bloque de trabajo profundo.';
+
+      const notifObj = {
+        id: POMO_NOTIF_ID,
+        title,
+        body,
+        channelId: POMO_CHANNEL_ID,
+        smallIcon: 'ic_stat_centrocontrol',
+        iconColor: '#1D4ED8',
+        schedule: { at: new Date(ts), allowWhileIdle: true },
+        extra: { deepLink: 'centrocontrol://action?type=open_zen' }
+      };
+
+      try {
+        await p.LocalNotifications.schedule({ notifications: [notifObj] });
+      } catch (_) {
+        // Degradación limpia si el usuario revocó alarmas exactas en Android 12+
+        notifObj.schedule = { at: new Date(ts), allowWhileIdle: false };
+        await p.LocalNotifications.schedule({ notifications: [notifObj] });
+      }
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function showImmediatePomodoroNotification({ phase, subject }) {
+    const p = getPlugins();
+    if (!isNative() || !p || !p.LocalNotifications) return false;
+    try {
+      const perm = await ensureNotificationPermission();
+      if (perm !== 'granted') return false;
+      await ensureNotificationChannels();
+      const isWork = phase !== 'rest';
+      const cleanSubject = truncateStr(subject || 'Estudio General', 32);
+      const title = isWork ? 'Bloque de enfoque completado' : 'Descanso terminado';
+      const body = isWork
+        ? `Has completado tu sesión de ${cleanSubject}. Toca para registrar o descansar.`
+        : 'Hora de volver al bloque de trabajo profundo.';
+
+      await p.LocalNotifications.schedule({
+        notifications: [{
+          id: POMO_IMMEDIATE_NOTIF_ID,
+          title,
+          body,
+          channelId: POMO_CHANNEL_ID,
+          smallIcon: 'ic_stat_centrocontrol',
+          iconColor: '#1D4ED8',
+          schedule: { at: new Date(Date.now() + 150) },
+          extra: { deepLink: 'centrocontrol://action?type=open_zen' }
+        }]
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function syncDailyReviewReminder({ enabled, timeStr = '21:30' }) {
+    const p = getPlugins();
+    if (!isNative() || !p || !p.LocalNotifications) return false;
+    try {
+      await p.LocalNotifications.cancel({ notifications: [{ id: DAILY_REVIEW_NOTIF_ID }] });
+      if (!enabled) return true;
+
+      const perm = await ensureNotificationPermission();
+      if (perm !== 'granted') return false;
+      await ensureNotificationChannels();
+
+      const match = /^(\d{1,2}):(\d{2})$/.exec(String(timeStr || '21:30').trim());
+      const hour = match ? Math.max(0, Math.min(23, parseInt(match[1], 10))) : 21;
+      const minute = match ? Math.max(0, Math.min(59, parseInt(match[2], 10))) : 30;
+
+      await p.LocalNotifications.schedule({
+        notifications: [{
+          id: DAILY_REVIEW_NOTIF_ID,
+          title: 'Cierre del Día',
+          body: 'Revisa tus hábitos, nutrición y gastos de hoy en 1 minuto.',
+          channelId: DAILY_REVIEW_CHANNEL_ID,
+          smallIcon: 'ic_stat_centrocontrol',
+          iconColor: '#1D4ED8',
+          schedule: { on: { hour, minute }, repeats: true, allowWhileIdle: true },
+          extra: { deepLink: 'centrocontrol://action?type=daily_review' }
+        }]
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // ========================================================
+  // CICLO DE VIDA NATIVO Y ENRUTADOR DE EVENTOS
+  // ========================================================
+  function handleIncomingUrl(url) {
+    if (!url) return;
+    const oauth = parseOAuthCallbackUrl(url);
+    if (oauth.isOAuthCallback && _pendingOAuthResolve) {
+      _pendingOAuthResolve(oauth);
+      return;
+    }
+    const dl = parseDeepLink(url);
+    if (dl && _lifecycleHandlers && typeof _lifecycleHandlers.onDeepLink === 'function') {
+      _lifecycleHandlers.onDeepLink(url, dl);
+    }
+  }
+
+  function bindNativeListeners() {
+    if (_listenersBound) return;
+    const p = getPlugins();
+    if (!p || !isNative()) return;
+    _listenersBound = true;
+
+    if (p.App) {
+      p.App.addListener('appStateChange', (ev) => {
+        if (!_lifecycleHandlers) return;
+        if (ev && ev.isActive) {
+          if (typeof _lifecycleHandlers.onResume === 'function') _lifecycleHandlers.onResume();
+        } else {
+          if (typeof _lifecycleHandlers.onPause === 'function') _lifecycleHandlers.onPause();
+        }
+      }).catch(() => {});
+
+      p.App.addListener('backButton', (ev) => {
+        if (_lifecycleHandlers && typeof _lifecycleHandlers.onBackButton === 'function') {
+          _lifecycleHandlers.onBackButton(Boolean(ev && ev.canGoBack));
+        }
+      }).catch(() => {});
+
+      p.App.addListener('appUrlOpen', (ev) => {
+        if (ev && ev.url) handleIncomingUrl(ev.url);
+      }).catch(() => {});
+
+      if (typeof p.App.getLaunchUrl === 'function') {
+        p.App.getLaunchUrl().then((res) => {
+          if (res && res.url) handleIncomingUrl(res.url);
+        }).catch(() => {});
+      }
+    }
+
+    if (p.LocalNotifications) {
+      ensureNotificationChannels();
+      p.LocalNotifications.addListener('localNotificationActionPerformed', (ev) => {
+        const dl = ev && ev.notification && ev.notification.extra && ev.notification.extra.deepLink;
+        if (dl) handleIncomingUrl(dl);
+      }).catch(() => {});
+    }
+  }
+
+  function initLifecycle(handlers) {
+    _lifecycleHandlers = handlers || {};
+    bindNativeListeners();
+    if (typeof window !== 'undefined') {
+      window.addEventListener('cc:cap-plugins-ready', () => {
+        bindNativeListeners();
+      }, { once: true });
+    }
+  }
+
+  async function exitApp() {
+    const p = getPlugins();
+    if (isNative() && p && p.App && typeof p.App.exitApp === 'function') {
+      try {
+        await p.App.exitApp();
+      } catch (_) {}
+    }
+  }
+
+  const PlatformBridge = {
+    POMO_NOTIF_ID,
+    DAILY_REVIEW_NOTIF_ID,
+    WIDGET_SNAPSHOT_MAX_BYTES,
+    isNative,
+    getPlatform,
+    initLifecycle,
+    exitApp,
+    syncStatusBar,
+    haptic,
+    exportTextFile,
+    writeMirrorBackup,
+    readMirrorBackup,
+    getMirrorStatus,
+    ensureNotificationPermission,
+    schedulePomodoroAlarm,
+    showImmediatePomodoroNotification,
+    cancelPomodoroAlarm,
+    syncDailyReviewReminder,
+    DEFAULT_ANDROID_OAUTH_CLIENT_ID,
+    DEFAULT_ANDROID_OAUTH_REVERSED_SCHEME,
+    DEFAULT_ANDROID_OAUTH_REDIRECT_URI,
+    getEffectiveAndroidOAuthClientId,
+    base64UrlEncode,
+    generateCodeVerifier,
+    generateCodeChallengeS256,
+    generatePkcePair,
+    deriveGoogleReversedClientId,
+    buildGoogleRedirectUri,
+    buildGooglePkceAuthUrl,
+    parseOAuthCallbackUrl,
+    startNativeGooglePkceAuth,
+    refreshNativeGoogleToken,
+    restoreNativeGoogleSession,
+    clearNativeGoogleSession,
+    setSecureItem,
+    getSecureItem,
+    removeSecureItem,
+    parseDeepLink,
+    buildWidgetSnapshot,
+    publishWidgetSnapshot
+  };
+
+  if (typeof window !== 'undefined') {
+    window.PlatformBridge = PlatformBridge;
+  }
+  if (typeof globalScope !== 'undefined') {
+    globalScope.PlatformBridge = PlatformBridge;
+  }
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = PlatformBridge;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this);

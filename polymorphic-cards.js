@@ -77,7 +77,12 @@ const PolymorphicCards = (function() {
         const ws = window.WorkspacesManager.getActiveWorkspace();
         if (ws && ws.grid && ws.grid[cardId]) {
           ws.grid[cardId].compact = isCompact;
+          if (!isCompact) ws.grid[cardId].autoCompactFromResize = false;
         }
+      }
+
+      if (window.GridEngine && typeof window.GridEngine.refreshPolymorphicCardContent === 'function') {
+        window.GridEngine.refreshPolymorphicCardContent(cardId);
       }
 
       // Recalcular dimensiones con el nuevo modo compacto también en uso diario normal

@@ -12,6 +12,7 @@ const WidgetsRegistry = (function() {
     todayFocusContainer: {
       id: 'todayFocusContainer',
       name: 'Hábitos: Hoy y Matriz Semanal',
+      shortName: 'Hoy',
       category: 'habits',
       shortcut: 'H',
       allowedZones: ['grid', 'sidebar'],
@@ -27,6 +28,7 @@ const WidgetsRegistry = (function() {
     notesMiniCalendarPanel: {
       id: 'notesMiniCalendarPanel',
       name: 'Calendario & Eventos',
+      shortName: 'Calendario',
       category: 'agenda',
       shortcut: 'C',
       allowedZones: ['grid', 'sidebar', 'dock'],
@@ -42,9 +44,10 @@ const WidgetsRegistry = (function() {
     interactiveListsPanel: {
       id: 'interactiveListsPanel',
       name: 'Listas, Tareas y Notas',
+      shortName: 'Listas',
       category: 'agenda',
       shortcut: 'L',
-      allowedZones: ['grid', 'sidebar'],
+      allowedZones: ['grid', 'sidebar', 'dock'],
       defaultZone: 'grid',
       minRows: 3,
       idealRows: 8,
@@ -57,6 +60,7 @@ const WidgetsRegistry = (function() {
     tab1RecentExpensesBar: {
       id: 'tab1RecentExpensesBar',
       name: 'Movimientos Recientes',
+      shortName: 'Movimientos',
       category: 'finance',
       shortcut: 'M',
       allowedZones: ['grid', 'sidebar', 'dock'],
@@ -114,20 +118,21 @@ const WidgetsRegistry = (function() {
       polymorphic: false,
       iconSvg: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>'
     },
-    tab3BudgetConfigCard: {
-      id: 'tab3BudgetConfigCard',
-      name: 'Presupuesto Semanal',
+    financeCashflowCard: {
+      id: 'financeCashflowCard',
+      name: 'Flujo de Caja y Presupuesto',
+      shortName: 'Flujo Caja',
       category: 'finance',
-      shortcut: 'B',
+      shortcut: 'F',
       allowedZones: ['grid', 'sidebar'],
       defaultZone: 'grid',
-      minRows: 2,
+      minRows: 4,
       idealRows: 6,
-      defaultColSpan: 6,
-      minColSpan: 3,
+      defaultColSpan: 12,
+      minColSpan: 4,
       supportsCompact: true,
-      polymorphic: false,
-      iconSvg: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>'
+      polymorphic: true,
+      iconSvg: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>'
     },
     tab3SavingsGoalsCard: {
       id: 'tab3SavingsGoalsCard',
@@ -254,6 +259,7 @@ const WidgetsRegistry = (function() {
     tab4AnatomyCard: {
       id: 'tab4AnatomyCard',
       name: 'Mapa Muscular Anatómico',
+      shortName: 'Anatomía',
       category: 'performance',
       shortcut: 'M',
       allowedZones: ['grid', 'sidebar', 'dock'],
@@ -269,6 +275,7 @@ const WidgetsRegistry = (function() {
     tab4RunningRadarCard: {
       id: 'tab4RunningRadarCard',
       name: 'Tri-Sistema Running y Pista',
+      shortName: 'Running',
       category: 'performance',
       shortcut: 'R',
       allowedZones: ['grid', 'sidebar', 'dock'],
@@ -310,6 +317,54 @@ const WidgetsRegistry = (function() {
       supportsCompact: true,
       polymorphic: false,
       iconSvg: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>'
+    },
+    biometricsCheckinCard: {
+      id: 'biometricsCheckinCard',
+      name: 'Pulso Biométrico',
+      shortName: 'Biometría',
+      category: 'performance',
+      shortcut: 'P',
+      allowedZones: ['grid', 'sidebar', 'dock'],
+      defaultZone: 'grid',
+      minRows: 3,
+      idealRows: 7,
+      defaultColSpan: 6,
+      minColSpan: 3,
+      supportsCompact: true,
+      polymorphic: true,
+      iconSvg: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>'
+    },
+    todayTimelineCard: {
+      id: 'todayTimelineCard',
+      name: 'Agenda Cronológica de Hoy',
+      shortName: 'Agenda',
+      category: 'agenda',
+      shortcut: 'T',
+      allowedZones: ['grid', 'sidebar'],
+      defaultZone: 'grid',
+      minRows: 3,
+      idealRows: 8,
+      defaultColSpan: 6,
+      minColSpan: 3,
+      supportsCompact: true,
+      polymorphic: true,
+      iconSvg: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>'
+    },
+    focusHistoryCard: {
+      id: 'focusHistoryCard',
+      name: 'Diario de Enfoque y Deep Work',
+      shortName: 'Enfoque',
+      category: 'performance',
+      shortcut: 'F',
+      allowedZones: ['grid', 'sidebar'],
+      defaultZone: 'grid',
+      minRows: 3,
+      idealRows: 7,
+      defaultColSpan: 6,
+      minColSpan: 3,
+      supportsCompact: true,
+      polymorphic: true,
+      iconSvg: '<svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>'
     }
   };
 

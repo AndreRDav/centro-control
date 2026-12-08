@@ -1,6 +1,86 @@
 // CENTRO DE CONTROL - ANALYTICS & SVG CHARTS
 'use strict';
 
+      // TOOLTIP INTERACTIVO UNIFICADO PARA GRÁFICOS SVG (Fase 1B + Ciclo de vida global Fase 2)
+      const ChartTooltip = (() => {
+        let el = null;
+        let _globalListenersBound = false;
+        function ensureEl() {
+          if (typeof document === 'undefined') return null;
+          if (!el || !el.isConnected) {
+            el = document.getElementById('ccChartTooltip');
+            if (!el) {
+              el = document.createElement('div');
+              el.id = 'ccChartTooltip';
+              el.setAttribute('role', 'tooltip');
+              el.className = 'cc-chart-tooltip hidden';
+              document.body.appendChild(el);
+            }
+          }
+          return el;
+        }
+        function hide() {
+          const box = ensureEl();
+          if (box) box.classList.add('hidden');
+        }
+        function bindGlobalDismiss() {
+          if (_globalListenersBound || typeof window === 'undefined' || typeof document === 'undefined') return;
+          _globalListenersBound = true;
+          window.addEventListener('scroll', hide, { passive: true, capture: true });
+          window.addEventListener('blur', hide);
+          document.addEventListener('keydown', (e) => { if (e && e.key === 'Escape') hide(); }, true);
+          document.addEventListener('pointerdown', (e) => {
+            if (!e || !e.target) { hide(); return; }
+            if (typeof e.target.closest === 'function' && !e.target.closest('.muscle-part, [data-chart-tooltip]')) {
+              hide();
+            }
+          }, true);
+        }
+        bindGlobalDismiss();
+        return {
+          show(ev, html) {
+            bindGlobalDismiss();
+            const box = ensureEl();
+            if (!box) return;
+            box.innerHTML = html;
+            box.classList.remove('hidden');
+            const pad = 12;
+            const cx = (ev && typeof ev.clientX === 'number') ? ev.clientX : (ev && ev.target ? ev.target.getBoundingClientRect().left + 10 : 120);
+            const cy = (ev && typeof ev.clientY === 'number') ? ev.clientY : (ev && ev.target ? ev.target.getBoundingClientRect().top : 120);
+            const rect = box.getBoundingClientRect();
+            const left = Math.max(8, Math.min(window.innerWidth - rect.width - 8, cx + pad));
+            const top = Math.max(8, (cy - rect.height - pad < 8) ? (cy + pad + 8) : (cy - rect.height - pad));
+            box.style.left = left + 'px';
+            box.style.top = top + 'px';
+          },
+          hide
+        };
+      })();
+
+      function getMuscleDisplayName(mId) {
+        if (typeof ALL_MUSCLE_GROUPS !== 'undefined' && Array.isArray(ALL_MUSCLE_GROUPS)) {
+          const found = ALL_MUSCLE_GROUPS.find(m => m && m.id === mId);
+          if (found && found.label) return found.label;
+        }
+        const fallback = {
+          chest: 'Pectoral / Pecho', delts: 'Hombros / Deltoides', biceps: 'Bíceps', triceps: 'Tríceps',
+          forearms: 'Antebrazos', abs: 'Abdomen / Core', obliques: 'Oblicuos / Serratos', lats: 'Dorsal / Espalda Alta',
+          traps: 'Trapecio', lower_back: 'Lumbar / Espalda Baja', glutes: 'Glúteos', quads: 'Cuádriceps',
+          hams: 'Isquiotibiales', calves: 'Gemelos / Sóleo'
+        };
+        return fallback[mId] || String(mId || '');
+      }
+
+      function selectEvolutionWeek(weekNum) {
+        ChartTooltip.hide();
+        if (typeof app !== 'undefined' && typeof app.jumpToWeek === 'function') {
+          app.jumpToWeek(weekNum);
+        } else if (typeof state !== 'undefined' && state.weeks && state.weeks[weekNum]) {
+          state.viewingWeek = weekNum;
+          if (typeof renderAll === 'function') renderAll();
+        }
+      }
+
       function renderSvgRing(pct, real, goal) {
         const radius = 18;
         const circ = 2 * Math.PI * radius;
@@ -70,15 +150,60 @@
             <line x1="${cx}" y1="${cy}" x2="${m3x}" y2="${m3y}" stroke="${state.theme === 'dark' ? '#1e293b' : '#ded5c7'}" />
 
             <polygon points="${p1x},${p1y} ${p2x},${p2y} ${p3x},${p3y}" fill="var(--theme-100)" stroke="var(--theme-700)" stroke-width="2.5" />
-            <circle cx="${p1x}" cy="${p1y}" r="3.5" fill="var(--theme-accent)" />
-            <circle cx="${p2x}" cy="${p2y}" r="3.5" fill="var(--theme-700)" />
-            <circle cx="${p3x}" cy="${p3y}" r="3.5" fill="var(--theme-500)" />
+            <g class="cc-radar-vertex cursor-pointer" tabindex="0" role="button" aria-label="VO2 Max ${Math.round(vScore)} por ciento"
+              onmouseenter="window.AnalyticsCharts.showTooltip(event, '<strong>VO2 Max · ${Math.round(vScore)}%</strong><br><span class=\\'opacity-80\\'>Series registradas: ${seriesCount}</span>')"
+              onmouseleave="window.AnalyticsCharts.hideTooltip()"
+              onclick="if(typeof app!=='undefined'&&app.showToast)app.showToast('VO2 Max: ${Math.round(vScore)}% (${seriesCount} sesiones de series)', 'info')">
+              <circle cx="${p1x}" cy="${p1y}" r="8" fill="transparent" />
+              <circle cx="${p1x}" cy="${p1y}" r="4" fill="var(--theme-accent)" />
+            </g>
+            <g class="cc-radar-vertex cursor-pointer" tabindex="0" role="button" aria-label="Aeróbico ${Math.round(aScore)} por ciento"
+              onmouseenter="window.AnalyticsCharts.showTooltip(event, '<strong>Aeróbico · ${Math.round(aScore)}%</strong><br><span class=\\'opacity-80\\'>Rodajes: ${rodajeCount} · ${Number(totalKm || 0).toFixed(1)} km</span>')"
+              onmouseleave="window.AnalyticsCharts.hideTooltip()"
+              onclick="if(typeof app!=='undefined'&&app.showToast)app.showToast('Aeróbico: ${Math.round(aScore)}% (${rodajeCount} rodajes · ${Number(totalKm || 0).toFixed(1)} km)', 'info')">
+              <circle cx="${p2x}" cy="${p2y}" r="8" fill="transparent" />
+              <circle cx="${p2x}" cy="${p2y}" r="4" fill="var(--theme-700)" />
+            </g>
+            <g class="cc-radar-vertex cursor-pointer" tabindex="0" role="button" aria-label="Fondo ${Math.round(rScore)} por ciento"
+              onmouseenter="window.AnalyticsCharts.showTooltip(event, '<strong>Fondo / Resistencia · ${Math.round(rScore)}%</strong><br><span class=\\'opacity-80\\'>Tiradas largas: ${tiradaCount}</span>')"
+              onmouseleave="window.AnalyticsCharts.hideTooltip()"
+              onclick="if(typeof app!=='undefined'&&app.showToast)app.showToast('Fondo: ${Math.round(rScore)}% (${tiradaCount} tiradas largas)', 'info')">
+              <circle cx="${p3x}" cy="${p3y}" r="8" fill="transparent" />
+              <circle cx="${p3x}" cy="${p3y}" r="4" fill="var(--theme-500)" />
+            </g>
 
             <text x="${m1x}" y="${m1y - 6}" text-anchor="middle" font-size="9" font-weight="800" fill="var(--theme-accent)">VO2 Max (${Math.round(vScore)}%)</text>
             <text x="${m2x}" y="${m2y + 13}" text-anchor="middle" font-size="9" font-weight="800" fill="var(--theme-700)">Aeróbico (${Math.round(aScore)}%)</text>
             <text x="${m3x}" y="${m3y + 13}" text-anchor="middle" font-size="9" font-weight="800" fill="var(--theme-500)">Fondo (${Math.round(rScore)}%)</text>
           </svg>
         `;
+      }
+
+      // OLA 2B: PONDERACIÓN SUAVE POR RPE (0.75x - 1.25x, 1.0x si no se indica), RITMO RUNNING Y 1RM EPLEY
+      function getRpeLoadFactor(rpe) {
+        if (rpe === null || rpe === undefined || rpe === '') return 1.0;
+        const n = Number(rpe);
+        if (!Number.isFinite(n) || n <= 0) return 1.0;
+        const clamped = Math.max(5, Math.min(10, n));
+        return Number((0.75 + ((clamped - 5) / 5) * 0.5).toFixed(2));
+      }
+
+      function formatRunningPace(km, durationMin) {
+        const dKm = Number(km) || 0;
+        const dMin = Number(durationMin) || 0;
+        if (dKm <= 0 || dMin <= 0) return '—';
+        const totalSecPerKm = Math.round((dMin * 60) / dKm);
+        const mins = Math.floor(totalSecPerKm / 60);
+        const secs = totalSecPerKm % 60;
+        return `${mins}:${String(secs).padStart(2, '0')} min/km`;
+      }
+
+      function computeExerciseEpley1RM(weightKg, reps) {
+        const w = Number(weightKg) || 0;
+        const r = Number(reps) || 0;
+        if (w <= 0 || r <= 0) return 0;
+        if (r === 1) return Number(w.toFixed(1));
+        return Number((w * (1 + r / 30)).toFixed(1));
       }
 
       // MAPA MUSCULAR ANATÓMICO ULTRA-DETALLADO (Frontal y Posterior) CON INSPECTOR ACTIVO
@@ -108,10 +233,52 @@
               const t = sessionObj.type || '';
               const customText = (sessionObj.custom || '').trim();
               const type = t.toLowerCase();
+              const rpeFactor = getRpeLoadFactor(sessionObj.rpe);
+              const rpeSuffix = (sessionObj.rpe !== undefined && sessionObj.rpe !== null && sessionObj.rpe !== '') ? ` [RPE ${sessionObj.rpe} · ${rpeFactor}×]` : '';
               const logEntry = (mId, amt, name) => {
-                hits[mId] += amt;
-                logs[mId].push(`${DAY_FULL[dIdx]}: Gimnasio (${name}) ➔ +${amt}`);
+                const weighted = Number((amt * rpeFactor).toFixed(2));
+                hits[mId] = Number((hits[mId] + weighted).toFixed(2));
+                logs[mId].push(`${DAY_FULL[dIdx]}: Gimnasio (${name}${rpeSuffix}) ➔ +${weighted}`);
               };
+
+              // OLA 2B: Si la sesión tiene ejercicios detallados con músculos asignados (Principales 1.0x / Secundarios 0.5x), priorizarlos
+              if (Array.isArray(sessionObj.exercises) && sessionObj.exercises.length > 0) {
+                const catalog = (typeof state !== 'undefined' && Array.isArray(state.workoutCatalog)) ? state.workoutCatalog : [];
+                const muscleWeightMap = {};
+                const muscleExercisesMap = {};
+                sessionObj.exercises.forEach(ex => {
+                  if (!ex) return;
+                  const catMatch = ex.name ? catalog.find(c => c && c.name && c.name.toLowerCase() === String(ex.name).toLowerCase()) : null;
+                  let primList = Array.isArray(ex.primaryMuscles) && ex.primaryMuscles.length > 0
+                    ? ex.primaryMuscles
+                    : (Array.isArray(ex.muscles) && ex.muscles.length > 0 ? ex.muscles : []);
+                  let secList = Array.isArray(ex.secondaryMuscles) && ex.secondaryMuscles.length > 0 ? ex.secondaryMuscles : [];
+                  if (primList.length === 0 && secList.length === 0 && catMatch) {
+                    primList = Array.isArray(catMatch.primaryMuscles) && catMatch.primaryMuscles.length > 0
+                      ? catMatch.primaryMuscles
+                      : (Array.isArray(catMatch.muscles) ? catMatch.muscles : []);
+                    secList = Array.isArray(catMatch.secondaryMuscles) ? catMatch.secondaryMuscles : [];
+                  }
+                  const registerHit = (mId, weight) => {
+                    if (hits[mId] === undefined) return;
+                    muscleWeightMap[mId] = Math.max(muscleWeightMap[mId] || 0, weight);
+                    if (!muscleExercisesMap[mId]) muscleExercisesMap[mId] = [];
+                    if (ex.name && !muscleExercisesMap[mId].includes(ex.name)) muscleExercisesMap[mId].push(ex.name);
+                  };
+                  primList.forEach(mId => registerHit(mId, 1.0));
+                  secList.forEach(mId => registerHit(mId, 0.5));
+                });
+                const targetedMuscles = Object.keys(muscleWeightMap);
+                if (targetedMuscles.length > 0) {
+                  targetedMuscles.forEach(mId => {
+                    const weight = muscleWeightMap[mId];
+                    const roleTag = weight < 1 ? ' · Sec.' : '';
+                    const exLabel = (muscleExercisesMap[mId].slice(0, 2).join(', ') || 'Ejercicios') + roleTag;
+                    logEntry(mId, weight, exLabel);
+                  });
+                  return;
+                }
+              }
 
               if (type.includes('pierna')) { logEntry('quads', 1, 'Pierna'); logEntry('hams', 1, 'Pierna'); logEntry('glutes', 1, 'Pierna'); logEntry('calves', 1, 'Pierna'); }
               else if (type.includes('empuje')) { logEntry('chest', 1, 'Empuje'); logEntry('delts', 1, 'Empuje'); logEntry('triceps', 1, 'Empuje'); }
@@ -133,9 +300,14 @@
             if (d.gym.sessions >= 2) addGymType(d.gym.s2, '2ª Sesión');
 
             if (d.run.sessions > 0) {
-              hits.calves += 0.8; logs.calves.push(`${DAY_FULL[dIdx]}: Running (${d.run.km || 0}k) ➔ +0.8`);
-              hits.quads += 0.5; logs.quads.push(`${DAY_FULL[dIdx]}: Running (${d.run.km || 0}k) ➔ +0.5`);
-              hits.hams += 0.5; logs.hams.push(`${DAY_FULL[dIdx]}: Running (${d.run.km || 0}k) ➔ +0.5`);
+              const runRpe = (d.run.s1 && d.run.s1.rpe !== undefined && d.run.s1.rpe !== null) ? d.run.s1.rpe : d.run.rpe;
+              const runFactor = getRpeLoadFactor(runRpe);
+              const runSuffix = (runRpe !== undefined && runRpe !== null && runRpe !== '') ? ` · RPE ${runRpe}` : '';
+              const cVal = Number((0.8 * runFactor).toFixed(2));
+              const qVal = Number((0.5 * runFactor).toFixed(2));
+              hits.calves = Number((hits.calves + cVal).toFixed(2)); logs.calves.push(`${DAY_FULL[dIdx]}: Running (${d.run.km || 0}k${runSuffix}) ➔ +${cVal}`);
+              hits.quads = Number((hits.quads + qVal).toFixed(2)); logs.quads.push(`${DAY_FULL[dIdx]}: Running (${d.run.km || 0}k${runSuffix}) ➔ +${qVal}`);
+              hits.hams = Number((hits.hams + qVal).toFixed(2)); logs.hams.push(`${DAY_FULL[dIdx]}: Running (${d.run.km || 0}k${runSuffix}) ➔ +${qVal}`);
             }
 
             // Escaneo de hábitos personalizados con estímulo muscular vinculado
@@ -175,23 +347,52 @@
         return { hits, logs };
       }
 
-      function renderSvgAnatomy() {
-        const { hits } = getMuscleStimulusHits();
+      function renderSvgAnatomy(options = {}) {
+        const mode = options && options.mode === 'picker' ? 'picker' : 'heatmap';
+        const isPicker = mode === 'picker';
+        const primarySet = new Set(Array.isArray(options.primaryMuscles) ? options.primaryMuscles : []);
+        const secondarySet = new Set(Array.isArray(options.secondaryMuscles) ? options.secondaryMuscles : []);
+        const onClickExpr = typeof options.onClickExpr === 'string' ? options.onClickExpr : "app.inspectMuscle('__MUSCLE__')";
+        const { hits } = isPicker ? { hits: {} } : getMuscleStimulusHits();
 
         // Colores del Mapa Muscular conectados dinámicamente a la Paleta Activa
-        const getColor = (val) => {
+        const inactiveFill = state.theme === 'dark' ? 'rgba(255, 255, 255, 0.12)' : '#D6CFC2';
+        const getColor = (mId) => {
+          if (isPicker) {
+            if (primarySet.has(mId)) return 'var(--theme-main)';
+            if (secondarySet.has(mId)) return 'var(--theme-500)';
+            return inactiveFill;
+          }
+          const val = hits[mId] || 0;
           if (val >= 3) return 'var(--theme-accent)'; // 3+ sesiones: Acento de contraste
           if (val >= 2) return 'var(--theme-700)';    // 2 sesiones: Tono profundo dominante
           if (val >= 1) return 'var(--theme-500)';    // 1 sesión: Tono medio
-          return state.theme === 'dark' ? 'rgba(255, 255, 255, 0.12)' : '#D6CFC2'; // Inactivo: Contraste optimizado
+          return inactiveFill; // Inactivo: Contraste optimizado
         };
 
         const strokeColor = state.theme === 'dark' ? 'rgba(255, 255, 255, 0.28)' : '#6B6358';
         const bodyOutlineColor = state.theme === 'dark' ? '#334155' : '#A89E90';
         const bodyBackdropFill = state.theme === 'dark' ? 'rgba(30, 41, 59, 0.4)' : 'rgba(214, 204, 190, 0.45)';
         const headFill = state.theme === 'dark' ? '#334155' : '#B8ACA0';
-        const sel = state.ui.selectedMuscle;
-        const pAttr = (mId) => `data-muscle="${mId}" onclick="app.inspectMuscle('${mId}')" onmouseenter="app.hoverMuscle('${mId}')" onmouseleave="app.hoverMuscle(null)" class="muscle-part ${sel === mId ? 'muscle-selected' : ''}" fill="${getColor(hits[mId])}" stroke="${strokeColor}" stroke-width="1.2"`;
+        const sel = !isPicker ? state.ui?.selectedMuscle : null;
+        const pAttr = (mId) => {
+          const dispName = getMuscleDisplayName(mId);
+          const safeDisp = dispName.replace(/'/g, "\\'");
+          const clickCall = onClickExpr.replace(/__MUSCLE__/g, mId);
+          if (isPicker) {
+            const isPrim = primarySet.has(mId);
+            const isSec = !isPrim && secondarySet.has(mId);
+            const stateTxt = isPrim ? 'Principal (1.0×)' : (isSec ? 'Secundario (0.5×)' : 'Sin asignar');
+            const opacityAttr = isSec ? 'fill-opacity="0.52"' : '';
+            return `data-muscle="${mId}" tabindex="0" role="button" aria-label="${dispName}: ${stateTxt}" onclick="window.AnalyticsCharts.hideTooltip(); ${clickCall}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.AnalyticsCharts.hideTooltip();${clickCall}}" onmouseenter="window.AnalyticsCharts.showTooltip(event, '<strong>${safeDisp}</strong> · ${stateTxt}')" onmouseleave="window.AnalyticsCharts.hideTooltip()" class="muscle-part cursor-pointer transition-opacity" fill="${getColor(mId)}" ${opacityAttr} stroke="${strokeColor}" stroke-width="${isPrim ? '1.6' : '1.15'}"`;
+          }
+          const hitVal = Number(hits[mId] || 0);
+          const hitTxt = Number.isInteger(hitVal) ? hitVal : hitVal.toFixed(1);
+          return `data-muscle="${mId}" tabindex="0" role="button" aria-label="${dispName}: ${hitTxt} estímulos" onclick="window.AnalyticsCharts.hideTooltip(); app.inspectMuscle('${mId}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.AnalyticsCharts.hideTooltip();app.inspectMuscle('${mId}')}" onmouseenter="app.hoverMuscle('${mId}'); window.AnalyticsCharts.showTooltip(event, '<strong>${safeDisp}</strong> · ${hitTxt} estímulos')" onmouseleave="app.hoverMuscle(null); window.AnalyticsCharts.hideTooltip()" class="muscle-part ${sel === mId ? 'muscle-selected' : ''}" fill="${getColor(mId)}" stroke="${strokeColor}" stroke-width="1.2"`;
+        };
+
+        const cardPad = isPicker ? 'p-2 rounded-xl' : 'p-3 rounded-xl';
+        const svgMaxH = isPicker ? 'max-h-48' : 'max-h-72';
 
         // Siluetas Anatómicas con auténtico OFFSET uniforme y armónico (~3.5px de margen continuo que sigue fielmente el perímetro muscular)
         const bodySilhouetteFront = `<path d="M60 4 C48 4 48 14 50 22 C49 25 43 31 38 33 C31 34 26 40 26 48 C25 56 27 62 25 70 C23 78 20 87 22 98 C24 107 27 109 30 109 C32 107 34 97 36 86 C37 77 39 67 40 60 C41 54 44 50 47 52 C46 60 45 72 47 84 C44 88 38 97 38 112 C38 126 39 140 40 154 C40 166 38 178 39 196 C40 206 44 209 48 209 C52 209 54 204 54 194 C55 178 57 150 58 138 C58 120 59 104 60 95 C61 104 62 120 62 138 C63 150 65 178 66 194 C66 204 68 209 72 209 C76 209 80 206 81 196 C82 178 80 166 80 154 C81 140 82 126 82 112 C82 97 76 88 73 84 C75 72 74 60 73 52 C76 50 79 54 80 60 C81 67 83 77 84 86 C86 97 88 107 90 109 C93 109 96 107 98 98 C100 87 97 78 95 70 C93 62 95 56 94 48 C94 40 89 34 82 33 C77 31 71 25 70 22 C72 14 72 4 60 4 Z" fill="${bodyBackdropFill}" stroke="${bodyOutlineColor}" stroke-width="1.2" stroke-dasharray="3 2" />`;
@@ -200,12 +401,12 @@
 
         // Silueta Frontal Anatómica
         const frontSvg = `
-          <div class="p-3 rounded-xl bg-stone-50/90 dark:bg-slate-900/90 border border-stone-300 dark:border-slate-800 shadow-sm space-y-2 text-center">
+          <div class="${cardPad} bg-stone-50/90 dark:bg-slate-900/90 border border-stone-300 dark:border-slate-800 shadow-sm space-y-1.5 text-center">
             <div class="flex items-center justify-between border-b border-stone-200/90 dark:border-slate-800/80 pb-1 gap-1">
               <span class="text-[10px] uppercase font-bold text-stone-600 dark:text-slate-300 font-mono tracking-wider whitespace-nowrap">Frontal</span>
               <span class="text-[9px] font-mono text-stone-400 dark:text-slate-500 font-bold whitespace-nowrap">ANT-01</span>
             </div>
-            <svg viewBox="0 0 120 250" class="w-full max-h-72 mx-auto">
+            <svg viewBox="0 0 120 250" class="w-full ${svgMaxH} mx-auto" onmouseleave="window.AnalyticsCharts.hideTooltip()">
               ${bodySilhouetteFront}
               <ellipse cx="60" cy="18" rx="10" ry="12" fill="${headFill}" stroke="${strokeColor}" stroke-width="1.2" />
               <!-- Trapecios Frontales / Cuello Esculpido -->
@@ -243,12 +444,12 @@
 
         // Silueta Posterior Anatómica
         const backSvg = `
-          <div class="p-3 rounded-xl bg-stone-50/90 dark:bg-slate-900/90 border border-stone-300 dark:border-slate-800 shadow-sm space-y-2 text-center">
+          <div class="${cardPad} bg-stone-50/90 dark:bg-slate-900/90 border border-stone-300 dark:border-slate-800 shadow-sm space-y-1.5 text-center">
             <div class="flex items-center justify-between border-b border-stone-200/90 dark:border-slate-800/80 pb-1">
               <span class="text-[10px] uppercase font-bold text-stone-600 dark:text-slate-300 font-mono tracking-wider whitespace-nowrap">Posterior</span>
               <span class="text-[9px] font-mono text-stone-400 dark:text-slate-500 font-bold whitespace-nowrap">POST-02</span>
             </div>
-            <svg viewBox="0 0 120 250" class="w-full max-h-72 mx-auto">
+            <svg viewBox="0 0 120 250" class="w-full ${svgMaxH} mx-auto" onmouseleave="window.AnalyticsCharts.hideTooltip()">
               ${bodySilhouetteBack}
               <ellipse cx="60" cy="18" rx="10" ry="12" fill="${headFill}" stroke="${strokeColor}" stroke-width="1.2" />
               <!-- Trapecio Cervical y Diamante Suave (Inserción C7 a T12) -->
@@ -388,9 +589,9 @@
         const textColor = isDark ? '#F1F5F9' : '#1C1917';
         const textMuted = isDark ? '#94A3B8' : '#78716C';
         const baseGridColor = isDark ? 'rgba(148, 163, 184, 0.2)' : 'rgba(120, 113, 108, 0.25)';
-        const successPointColor = colors.theme700 || 'var(--theme-700, #1D4ED8)';
-        const failPointColor = colors.accent || 'var(--theme-accent, #D93829)';
-        const targetLineColor = isDark ? '#F59E0B' : '#D97706'; // Ámbar / Dorado nítido para la meta de referencia
+        const successPointColor = colors.theme700 || 'var(--theme-700)';
+        const failPointColor = colors.accent || 'var(--theme-accent)';
+        const targetLineColor = 'var(--theme-warning)';
 
         // Trazado escalonado (stepped line) para la meta independiente de cada semana
         let targetPathD = '';
@@ -414,9 +615,12 @@
         const curTarget = weekTargets[weekTargets.length - 1];
         const lastTargetY = getTargetY(curTarget);
         const isIntMetric = metric === 'score' || metric === 'gym' || metric === 'prot';
+        const fmtEvolVal = (v) => metric === 'study' && typeof formatHoursToHMin === 'function'
+          ? formatHoursToHMin(v)
+          : v.toFixed(isIntMetric ? 0 : 1);
         const metaLabelText = allTargetsEqual
-          ? `Meta: ${curTarget.toFixed(isIntMetric ? 0 : 1)}`
-          : `Meta act.: ${curTarget.toFixed(isIntMetric ? 0 : 1)}`;
+          ? `Meta: ${fmtEvolVal(curTarget)}`
+          : `Meta act.: ${fmtEvolVal(curTarget)}`;
 
         // Trazado de segmentos coloreados: cada tramo hacia un punto refleja el estado de la semana destino
         let segmentsHtml = '';
@@ -446,15 +650,23 @@
             <!-- Trazos de línea continua o de aviso según meta -->
             ${segmentsHtml}
 
-            ${points.map(p => {
+            ${points.map((p, idx) => {
               const ptFill = p.isMet ? successPointColor : failPointColor;
-              const ptStroke = p.isMet ? (isDark ? '#0F172A' : '#FFFFFF') : (isDark ? '#450A0A' : '#FEF2F2');
+              const ptStroke = p.isMet ? (isDark ? '#0F172A' : '#FFFFFF') : 'var(--color-panel)';
               const valColor = p.isMet ? textColor : failPointColor;
+              const wkNum = weeks[idx].weekNum;
+              const statusTxt = p.isMet ? 'Meta cumplida' : 'Por debajo de meta';
+              const tipHtml = `<strong>${p.label}</strong> · ${fmtEvolVal(p.val)}<br><span class='opacity-80'>Meta: ${fmtEvolVal(p.wTarget)} · ${statusTxt}</span><br><span class='text-[9px] opacity-65'>Clic para ir a ${p.label}</span>`;
               return `
-                <g class="transition-transform">
+                <g class="cc-chart-point cursor-pointer transition-transform" tabindex="0" role="button" aria-label="${p.label}: ${fmtEvolVal(p.val)} (${statusTxt})"
+                  onmouseenter="window.AnalyticsCharts.showTooltip(event, &quot;${tipHtml.replace(/"/g, '&quot;')}&quot;)"
+                  onmouseleave="window.AnalyticsCharts.hideTooltip()"
+                  onclick="window.AnalyticsCharts.selectEvolutionWeek(${wkNum})"
+                  onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.AnalyticsCharts.selectEvolutionWeek(${wkNum})}">
+                  <circle cx="${p.x}" cy="${p.y}" r="14" fill="transparent" />
                   ${!p.isMet ? `<circle cx="${p.x}" cy="${p.y}" r="9" fill="${failPointColor}" opacity="0.22" class="animate-pulse" />` : ''}
                   <circle cx="${p.x}" cy="${p.y}" r="${isSingleWeek ? 6.5 : 5.5}" fill="${ptFill}" stroke="${ptStroke}" stroke-width="2" />
-                  <text x="${p.x}" y="${p.y - (isSingleWeek ? 12 : 9)}" text-anchor="middle" font-size="10.5" font-weight="800" fill="${valColor}" font-family="JetBrains Mono, monospace">${p.val.toFixed(isIntMetric ? 0 : 1)}</text>
+                  <text x="${p.x}" y="${p.y - (isSingleWeek ? 12 : 9)}" text-anchor="middle" font-size="10.5" font-weight="800" fill="${valColor}" font-family="JetBrains Mono, monospace">${fmtEvolVal(p.val)}</text>
                   <text x="${p.x}" y="${height - 8}" text-anchor="middle" font-size="10" font-weight="700" fill="${textMuted}" font-family="JetBrains Mono, monospace">${p.label}</text>
                 </g>
               `;
@@ -476,7 +688,6 @@
           colors.accent,
           colors.theme500,
           colors.accentHover,
-          isDark ? '#38BDF8' : '#0369A1',
           colors.theme900
         ];
         if (!cat) return palette[0];
@@ -708,9 +919,12 @@
           }
 
           // Zona interactiva de clic para la columna completa
+          const dayTip = `<strong>${escapeHtml(d.fullName)}${dateStr}</strong> · ${d.dayTotal.toFixed(2)} €<br><span class='opacity-80'>${d.expenses.length} movimiento(s) · Clic para ver desglose</span>`;
           svgHtml += `
-            <rect x="${xCenter - 43}" y="10" width="86" height="206" rx="14" fill="transparent" class="cursor-pointer" onclick="app.selectExpenseChartDay(${i})">
-              <title>Clic para inspeccionar el desglose de ${d.fullName}</title>
+            <rect x="${xCenter - 43}" y="10" width="86" height="206" rx="14" fill="transparent" class="cc-chart-bar cursor-pointer"
+              onmouseenter="window.AnalyticsCharts.showTooltip(event, &quot;${dayTip.replace(/"/g, '&quot;')}&quot;)"
+              onmouseleave="window.AnalyticsCharts.hideTooltip()"
+              onclick="app.selectExpenseChartDay(${i})">
             </rect>
           `;
         });
@@ -979,7 +1193,13 @@
             bks.forEach((bk, idx) => {
               const cx = 42 + colStep * idx + colStep / 2;
               const x = cx - barW / 2;
-              svg += `<rect x="${x}" y="${topY}" width="${barW}" height="${chartH}" rx="7" fill="currentColor" opacity="0.05"/>`;
+              const isSelectedBucket = state.ui && state.ui.selectedFinanceBucket === bk.label;
+              const tipHtml = `<strong>${escapeHtml(bk.label)}</strong> · ${bk.total.toFixed(2)} €<br><span class='opacity-80'>Gen: ${bk.regular.toFixed(2)}€ · Punt: ${bk.punctual.toFixed(2)}€ · Fijos: ${bk.fixed.toFixed(2)}€</span>`;
+              svg += `<g class="cc-chart-bar cursor-pointer" tabindex="0" role="button" aria-label="${escapeHtml(bk.label)}: ${bk.total.toFixed(2)} euros"
+                onmouseenter="window.AnalyticsCharts.showTooltip(event, &quot;${tipHtml.replace(/"/g, '&quot;')}&quot;)"
+                onmouseleave="window.AnalyticsCharts.hideTooltip()"
+                onclick="window.AnalyticsCharts.toggleFinanceBucketFilter('${escapeHtml(bk.label).replace(/'/g, "\\'")}')">`;
+              svg += `<rect x="${x}" y="${topY}" width="${barW}" height="${chartH}" rx="7" fill="${isSelectedBucket ? 'var(--theme-100)' : 'currentColor'}" opacity="${isSelectedBucket ? '0.65' : '0.05'}" stroke="${isSelectedBucket ? 'var(--theme-700)' : 'none'}" stroke-width="1.5"/>`;
               if (bk.total > 0) {
                 const totalH = Math.max(8, (bk.total / maxVal) * chartH);
                 let curY = baseLineY;
@@ -992,11 +1212,12 @@
                   if (sg.val <= 0) return;
                   const sh = Math.max(2, (sg.val / bk.total) * totalH);
                   curY -= sh;
-                  svg += `<rect x="${x}" y="${curY}" width="${barW}" height="${sh}" rx="2" fill="${sg.col}"><title>${bk.label} · ${sg.lbl}: ${sg.val.toFixed(2)} €</title></rect>`;
+                  svg += `<rect x="${x}" y="${curY}" width="${barW}" height="${sh}" rx="2" fill="${sg.col}"/>`;
                 });
                 svg += `<text x="${cx}" y="${Math.max(14, curY - 5)}" text-anchor="middle" font-size="9.5" font-weight="bold" font-family="monospace" fill="currentColor">${bk.total.toFixed(0)}€</text>`;
               }
-              svg += `<text x="${cx}" y="198" text-anchor="middle" font-size="10" font-weight="bold" font-family="monospace" fill="currentColor" opacity="0.78">${escapeHtml(bk.label)}</text>`;
+              svg += `<text x="${cx}" y="198" text-anchor="middle" font-size="10" font-weight="bold" font-family="monospace" fill="currentColor" opacity="${isSelectedBucket ? '1' : '0.78'}">${escapeHtml(bk.label)}</text>`;
+              svg += `</g>`;
             });
             svg += `</svg>`;
             chartEl.innerHTML = svg;
@@ -1037,6 +1258,26 @@
       }
 
 
+      function toggleFinanceBucketFilter(label) {
+        ChartTooltip.hide();
+        if (!state.ui) state.ui = {};
+        state.ui.selectedFinanceBucket = (state.ui.selectedFinanceBucket === label) ? null : label;
+        renderFinanceTimeExplorer(getActiveWeek());
+      }
+
 if (typeof window !== 'undefined') {
-  window.AnalyticsCharts = { renderSvgRing, renderSvgTrack, renderTriSystemRadar, getMuscleStimulusHits, renderSvgAnatomy, renderEvolutionLineChart, getCategoryColor, renderDailyExpenseChart, renderFinanceTimeExplorer };
+  window.getRpeLoadFactor = getRpeLoadFactor;
+  window.formatRunningPace = formatRunningPace;
+  window.computeExerciseEpley1RM = computeExerciseEpley1RM;
+  window.getMuscleDisplayName = getMuscleDisplayName;
+  window.AnalyticsCharts = {
+    renderSvgRing, renderSvgTrack, renderTriSystemRadar, getMuscleStimulusHits,
+    getRpeLoadFactor, formatRunningPace, computeExerciseEpley1RM, getMuscleDisplayName,
+    renderSvgAnatomy, renderEvolutionLineChart, getCategoryColor,
+    renderDailyExpenseChart, renderFinanceTimeExplorer,
+    showTooltip: (ev, html) => ChartTooltip.show(ev, html),
+    hideTooltip: () => ChartTooltip.hide(),
+    selectEvolutionWeek,
+    toggleFinanceBucketFilter
+  };
 }

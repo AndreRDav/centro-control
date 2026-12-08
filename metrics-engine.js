@@ -6,14 +6,14 @@
       }
 
       function getWeekEnabledModules(w = getActiveWeek()) {
-        const fallback = state?.enabledModules || { gym: true, run: true, study: true, academic: true, nutri: true, budget: true };
+        const fallback = Object.assign({ gym: true, run: true, study: true, academic: true, nutri: true, biometrics: true, budget: true }, state?.enabledModules || {});
         if (w && w.enabledModules && typeof w.enabledModules === 'object') {
           return Object.assign({}, fallback, w.enabledModules);
         }
         return Object.assign({}, fallback);
       }
 
-      function getAutoWeeklyBudgetBreakdown(refState) {
+      function getAutoWeeklyBudgetBreakdown(refState, monthKey) {
         const st = refState || (typeof state !== 'undefined' ? state : {});
         const s = (st && st.financeSettings) || {};
         const fixedList = Array.isArray(st && st.monthlyFixedItems) ? st.monthlyFixedItems : [];
@@ -32,7 +32,18 @@
           fixedEquivalent += (Number(it.amount) || 0) / div;
         });
         fixedEquivalent = Number(fixedEquivalent.toFixed(2));
-        const monthlyIncome = Number(s.monthlyIncome) || 0;
+        const now = new Date();
+        const mk = (typeof monthKey === 'string' && /^\d{4}-\d{2}$/.test(monthKey))
+          ? monthKey
+          : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const mEntry = (st && st.monthlyIncomes && typeof st.monthlyIncomes === 'object') ? st.monthlyIncomes[mk] : null;
+        const baseIncome = (mEntry && mEntry.base !== undefined && mEntry.base !== null && mEntry.base !== '')
+          ? (Number(mEntry.base) || 0)
+          : (Number(s.monthlyIncome) || 0);
+        const extrasTotal = (mEntry && Array.isArray(mEntry.extras))
+          ? mEntry.extras.reduce((acc, x) => acc + (Number(x && x.amount) || 0), 0)
+          : 0;
+        const monthlyIncome = Number((baseIncome + extrasTotal).toFixed(2));
         const monthlySavingsGoal = Number(s.monthlySavingsGoal) || 0;
         const netMonth = Number(Math.max(0, monthlyIncome - fixedEquivalent - monthlySavingsGoal).toFixed(2));
         const deficit = Number(Math.max(0, (fixedEquivalent + monthlySavingsGoal) - monthlyIncome).toFixed(2));
@@ -325,6 +336,7 @@
         }
 
         activeHabits.forEach(h => {
+          if (h.isReminderOnly) return;
           const p = customHabitsPct[h.id] || 0;
           evaluatedScores.push(Math.min(100, p));
           if (p >= 100) blocksMetCount++;
@@ -506,35 +518,33 @@
       }
 
       function renderProgressCell(pct, realStr, streakSem) {
-        const streakPart = (streakSem !== null && streakSem !== undefined && Number(streakSem) > 0) ? ` • ${streakSem}s` : '';
+        const streakPart = (streakSem !== null && streakSem !== undefined && Number(streakSem) > 0) ? ` · ${streakSem}s` : '';
         if (pct >= 120) {
           return `
-            <div class="inline-flex flex-col items-center justify-center gap-0.5 px-1.5 py-1 rounded-xl bg-theme-accent-soft border border-theme-accent/60 shadow-2xs text-center w-full mx-auto">
-              <span class="text-[7.5px] font-black tracking-wider uppercase px-1.5 py-0.2 rounded-sm bg-theme-accent text-white leading-tight flex items-center justify-center gap-0.5">
-                <svg class="w-2.5 h-2.5 fill-current" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-                <span>RÉCORD</span>
-              </span>
-              <span class="font-black font-mono text-[12px] text-theme-accent leading-tight">${realStr}</span>
-              <div class="text-[8px] text-theme-accent font-mono font-bold opacity-90 leading-tight">${Math.round(pct)}%${streakPart}</div>
+            <div class="matrix-progress-cell text-center px-1 py-0.5 rounded-lg bg-theme-accent-soft border border-theme-accent/60 max-w-full" title="Récord (${Math.round(pct)}%)">
+              <div class="font-black font-mono text-[10.5px] text-theme-accent leading-tight truncate flex items-center justify-center gap-0.5">
+                <svg class="w-2.5 h-2.5 fill-current shrink-0" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                <span class="truncate">${realStr}</span>
+              </div>
+              <div class="text-[8px] text-theme-accent font-mono font-bold leading-tight truncate">${Math.round(pct)}%${streakPart}</div>
             </div>
           `;
         }
         if (pct >= 100) {
           return `
-            <div class="inline-flex flex-col items-center justify-center gap-0.5 px-1.5 py-1 rounded-xl bg-theme-soft border border-theme shadow-2xs text-center w-full mx-auto">
-              <span class="text-[7.5px] font-black tracking-wider uppercase px-1.5 py-0.2 rounded-sm bg-theme-main text-white leading-tight flex items-center justify-center gap-0.5">
-                <svg class="w-2.5 h-2.5 fill-none stroke-current stroke-3" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
-                <span>META</span>
-              </span>
-              <span class="font-black font-mono text-[12px] text-theme-main leading-tight">${realStr}</span>
-              <div class="text-[8px] text-theme-main font-mono font-bold opacity-90 leading-tight">${Math.round(pct)}%${streakPart}</div>
+            <div class="matrix-progress-cell text-center px-1 py-0.5 rounded-lg bg-theme-soft border border-theme max-w-full" title="Meta alcanzada (${Math.round(pct)}%)">
+              <div class="font-black font-mono text-[10.5px] text-theme-main leading-tight truncate flex items-center justify-center gap-0.5">
+                <svg class="w-2.5 h-2.5 fill-none stroke-current stroke-3 shrink-0" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                <span class="truncate">${realStr}</span>
+              </div>
+              <div class="text-[8px] text-theme-main font-mono font-bold leading-tight truncate">${Math.round(pct)}%${streakPart}</div>
             </div>
           `;
         }
         return `
-          <div class="text-center space-y-0.5 py-0.5">
-            <div class="font-extrabold font-mono text-[11.5px] text-theme-main leading-tight">${realStr}</div>
-            <div class="text-[8.5px] text-stone-500 dark:text-slate-400 font-mono font-medium leading-tight">${Math.round(pct)}%${streakPart}</div>
+          <div class="matrix-progress-cell text-center px-1 py-0.5 max-w-full">
+            <div class="font-extrabold font-mono text-[10.5px] text-theme-main leading-tight truncate">${realStr}</div>
+            <div class="text-[8px] text-stone-500 dark:text-slate-400 font-mono font-medium leading-tight truncate">${Math.round(pct)}%${streakPart}</div>
           </div>
         `;
       }
@@ -551,7 +561,692 @@
         return `${m}m`;
       }
 
+      function toLocalYMD(d = new Date()) {
+        const dt = d instanceof Date ? d : new Date(d);
+        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      }
+
+      // --------------------------------------------------------
+      // OLA 2A: PULSO BIOMÉTRICO (REGISTRO Y CONTROL OBJETIVO)
+      // --------------------------------------------------------
+      function evalSleepRangeStatus(hours) {
+        if (hours === null || hours === undefined || hours === '') {
+          return { status: 'pending', label: 'Sin registro', tone: 'neutral' };
+        }
+        const h = Number(hours);
+        if (!Number.isFinite(h) || h < 0) {
+          return { status: 'pending', label: 'Sin registro', tone: 'neutral' };
+        }
+        if (h >= 7.0 && h <= 9.0) {
+          return { status: 'optimal', label: 'En rango (7–9h)', tone: 'positive' };
+        }
+        if ((h >= 6.0 && h < 7.0) || (h > 9.0 && h <= 10.0)) {
+          return { status: 'borderline', label: h < 7.0 ? 'Algo corto (6–7h)' : 'Algo largo (9–10h)', tone: 'warning' };
+        }
+        return { status: 'out_of_range', label: h < 6.0 ? 'Déficit (<6h)' : 'Exceso (>10h)', tone: 'negative' };
+      }
+
+      function getWeekDayIsoDate(weekNum, dIdx = 0, refState = null) {
+        const st = refState || (typeof state !== 'undefined' ? state : {});
+        const baseStr = (st && st.startDate) ? st.startDate : toLocalYMD(new Date());
+        const [y, m, d] = baseStr.split('-').map(n => parseInt(n, 10));
+        const baseDate = (y && m && d) ? new Date(y, m - 1, d) : new Date();
+        const mondayOffset = (baseDate.getDay() + 6) % 7;
+        const monday = new Date(baseDate);
+        monday.setDate(baseDate.getDate() - mondayOffset + (Math.max(1, Number(weekNum) || 1) - 1) * 7 + (Number(dIdx) || 0));
+        return toLocalYMD(monday);
+      }
+
+      function computeBiometricsSummary(st = state, refDate = new Date()) {
+        const bio = (st && st.biometrics) ? st.biometrics : { targetWeightKg: null, dailyWaterGoalL: 2.5, dailySleepGoalH: 8.0, logs: {} };
+        const logs = (bio.logs && typeof bio.logs === 'object') ? bio.logs : {};
+        const refDt = (typeof refDate === 'string') ? new Date(refDate + 'T12:00:00') : refDate;
+        const todayStr = toLocalYMD(refDt);
+        const todayLog = logs[todayStr] || { date: todayStr, weightKg: null, sleepHours: null, sleepQuality: null, waterL: null, energy: null, note: '' };
+
+        // Serie últimos 14 días (orden cronológico ascendente)
+        const series14d = [];
+        for (let i = 13; i >= 0; i--) {
+          const d = new Date(refDt);
+          d.setDate(d.getDate() - i);
+          const ds = toLocalYMD(d);
+          const l = logs[ds] || null;
+          series14d.push({
+            dateStr: ds,
+            weightKg: l && l.weightKg !== null ? Number(l.weightKg) : null,
+            sleepHours: l && l.sleepHours !== null ? Number(l.sleepHours) : null,
+            sleepQuality: l && l.sleepQuality !== null ? Number(l.sleepQuality) : null,
+            waterL: l && l.waterL !== null ? Number(l.waterL) : null,
+            energy: l && l.energy !== null ? Number(l.energy) : null
+          });
+        }
+
+        const last7Weights = series14d.slice(7).map(x => x.weightKg).filter(v => v !== null);
+        const prev7Weights = series14d.slice(0, 7).map(x => x.weightKg).filter(v => v !== null);
+        const allWeights = Object.keys(logs).sort().map(k => logs[k]?.weightKg).filter(v => v !== null && v !== undefined);
+        const latestWeightKg = todayLog.weightKg !== null ? Number(todayLog.weightKg) : (allWeights.length > 0 ? Number(allWeights[allWeights.length - 1]) : null);
+        const avg7dWeight = last7Weights.length > 0 ? Number((last7Weights.reduce((a, b) => a + b, 0) / last7Weights.length).toFixed(2)) : latestWeightKg;
+        const prev7dWeight = prev7Weights.length > 0 ? Number((prev7Weights.reduce((a, b) => a + b, 0) / prev7Weights.length).toFixed(2)) : null;
+        const weightDeltaKg = (avg7dWeight !== null && prev7dWeight !== null)
+          ? Number((avg7dWeight - prev7dWeight).toFixed(2))
+          : (last7Weights.length >= 2 ? Number((last7Weights[last7Weights.length - 1] - last7Weights[0]).toFixed(2)) : null);
+
+        // Cruce tendencia semanal de peso vs fase calórica
+        const nutriPhase = (st && st.goalsTemplate && st.goalsTemplate.nutri && st.goalsTemplate.nutri.phase) || 'mantenimiento';
+        let phaseLabel = 'Mantenimiento';
+        if (nutriPhase === 'volumen') phaseLabel = 'Volumen';
+        else if (nutriPhase === 'definicion') phaseLabel = 'Definición';
+
+        let weightSynergyText = 'Registra peso para cruzar con tu fase';
+        let weightSynergyTone = 'neutral';
+        if (weightDeltaKg !== null) {
+          const sign = weightDeltaKg > 0 ? '+' : '';
+          const deltaTxt = `${sign}${weightDeltaKg.toFixed(2)} kg`;
+          if (nutriPhase === 'volumen') {
+            if (weightDeltaKg >= 0.05 && weightDeltaKg <= 0.6) {
+              weightSynergyText = `${deltaTxt} · Alineado con Volumen`;
+              weightSynergyTone = 'positive';
+            } else if (weightDeltaKg > 0.6) {
+              weightSynergyText = `${deltaTxt} · Superávit rápido en Volumen`;
+              weightSynergyTone = 'warning';
+            } else if (weightDeltaKg < -0.1) {
+              weightSynergyText = `${deltaTxt} · Déficit en fase de Volumen`;
+              weightSynergyTone = 'warning';
+            } else {
+              weightSynergyText = `${deltaTxt} · Peso estable en Volumen`;
+              weightSynergyTone = 'neutral';
+            }
+          } else if (nutriPhase === 'definicion') {
+            if (weightDeltaKg <= -0.1 && weightDeltaKg >= -0.8) {
+              weightSynergyText = `${deltaTxt} · Alineado con Definición`;
+              weightSynergyTone = 'positive';
+            } else if (weightDeltaKg < -0.8) {
+              weightSynergyText = `${deltaTxt} · Déficit agresivo`;
+              weightSynergyTone = 'warning';
+            } else if (weightDeltaKg > 0.15) {
+              weightSynergyText = `${deltaTxt} · Superávit en Definición`;
+              weightSynergyTone = 'warning';
+            } else {
+              weightSynergyText = `${deltaTxt} · Meseta en Definición`;
+              weightSynergyTone = 'neutral';
+            }
+          } else {
+            if (Math.abs(weightDeltaKg) <= 0.25) {
+              weightSynergyText = `${deltaTxt} · Estable en Mantenimiento`;
+              weightSynergyTone = 'positive';
+            } else {
+              weightSynergyText = `${deltaTxt} · Variación en Mantenimiento`;
+              weightSynergyTone = 'warning';
+            }
+          }
+        }
+
+        // Sueño últimos 7 días con registro + evaluación no lineal (7–9 h saludable)
+        const sleepGoal = Number(bio.dailySleepGoalH) || 8.0;
+        const last7SleepEntries = series14d.slice(7).filter(x => x.sleepHours !== null);
+        const last7QualityEntries = series14d.slice(7).filter(x => x.sleepQuality !== null);
+        const avgSleep7d = last7SleepEntries.length > 0
+          ? Number((last7SleepEntries.reduce((a, b) => a + b.sleepHours, 0) / last7SleepEntries.length).toFixed(2))
+          : null;
+        const avgQuality7d = last7QualityEntries.length > 0
+          ? Number((last7QualityEntries.reduce((a, b) => a + b.sleepQuality, 0) / last7QualityEntries.length).toFixed(1))
+          : null;
+
+        const sleepEval = evalSleepRangeStatus(todayLog.sleepHours);
+        const avgSleep7dEval = evalSleepRangeStatus(avgSleep7d);
+
+        return {
+          todayStr,
+          todayLog,
+          targetWeightKg: bio.targetWeightKg ?? null,
+          dailyWaterGoalL: Number(bio.dailyWaterGoalL) || 2.5,
+          dailySleepGoalH: sleepGoal,
+          latestWeightKg,
+          avg7dWeight,
+          prev7dWeight,
+          weightDeltaKg,
+          nutriPhase,
+          phaseLabel,
+          weightSynergyText,
+          weightSynergyTone,
+          sleepEval,
+          avgSleep7d,
+          avgQuality7d,
+          sleepDaysCount7d: last7SleepEntries.length,
+          avgSleep7dEval,
+          series14d
+        };
+      }
+
+      // --------------------------------------------------------
+      // OLA 2A: AGENDA CRONOLÓGICA DE HOY (FUENTE ÚNICA DE VERDAD)
+      // --------------------------------------------------------
+      function parseHourMinuteToMin(str) {
+        if (!str || typeof str !== 'string') return null;
+        const m = str.match(/(\d{1,2})[:.](\d{2})/);
+        if (!m) return null;
+        const hh = parseInt(m[1], 10);
+        const mm = parseInt(m[2], 10);
+        if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+        return hh * 60 + mm;
+      }
+
+      function formatMinToHHMM(mins) {
+        const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(mins)));
+        return `${String(Math.floor(clamped / 60)).padStart(2, '0')}:${String(clamped % 60).padStart(2, '0')}`;
+      }
+
+      function buildTodayTimeline(st = state, refDate = new Date()) {
+        const todayStr = toLocalYMD(refDate);
+        const todayIdx = (refDate.getDay() + 6) % 7;
+        const todayDateNum = refDate.getDate();
+        const currentMonthNum = refDate.getMonth() + 1;
+        const currentMonthStr = todayStr.slice(0, 7);
+        const nowMin = refDate.getHours() * 60 + refDate.getMinutes();
+
+        const wk = st && st.weeks && (st.weeks[st.currentWeek] || Object.values(st.weeks)[0]);
+        const timedItems = [];
+        const allDayItems = [];
+
+        // 1. Clases del horario (scheduleTemplate[todayIdx])
+        const todayClasses = (st && Array.isArray(st.scheduleTemplate) && Array.isArray(st.scheduleTemplate[todayIdx]))
+          ? st.scheduleTemplate[todayIdx]
+          : [];
+        const attArr = (wk && Array.isArray(wk.days) && wk.days[todayIdx] && Array.isArray(wk.days[todayIdx].attendance))
+          ? wk.days[todayIdx].attendance
+          : [];
+        todayClasses.forEach((cls, idx) => {
+          if (!cls) return;
+          const parts = String(cls.time || '').split(/[-–]/);
+          const startMin = parseHourMinuteToMin(parts[0] || '') ?? (9 * 60 + idx * 60);
+          const endMin = parseHourMinuteToMin(parts[1] || '') ?? (startMin + 60);
+          const att = attArr[idx];
+          const status = att && att.status ? att.status : 'pending';
+          timedItems.push({
+            id: `cls_${cls.id || idx}`,
+            kind: 'class',
+            title: cls.subject || 'Clase',
+            subtitle: cls.type === 'P' ? 'Práctica' : 'Teoría',
+            timeLabel: `${formatMinToHHMM(startMin)}–${formatMinToHHMM(endMin)}`,
+            startMin,
+            endMin: Math.max(startMin + 15, endMin),
+            done: status === 'attended',
+            status
+          });
+        });
+
+        // 2. Hábitos con hora (fixedHour o slotLabels con HH:MM)
+        const habits = (st && Array.isArray(st.customHabits)) ? st.customHabits : [];
+        habits.forEach(h => {
+          if (!h) return;
+          const dayVal = wk && wk.customHabitsData && Array.isArray(wk.customHabitsData[h.id])
+            ? wk.customHabitsData[h.id][todayIdx]
+            : null;
+          if (h.fixedHour) {
+            const startMin = parseHourMinuteToMin(h.fixedHour);
+            if (startMin !== null) {
+              const isDone = Array.isArray(dayVal) ? dayVal.every(Boolean) : Boolean(dayVal);
+              timedItems.push({
+                id: `hab_${h.id}`,
+                kind: 'habit',
+                habitId: h.id,
+                title: h.name || 'Hábito',
+                subtitle: 'Hábito programado',
+                timeLabel: formatMinToHHMM(startMin),
+                startMin,
+                endMin: startMin + 30,
+                done: isDone,
+                status: isDone ? 'done' : 'pending'
+              });
+            }
+          } else if (Array.isArray(h.slotLabels)) {
+            h.slotLabels.forEach((lbl, sIdx) => {
+              const startMin = parseHourMinuteToMin(lbl);
+              if (startMin !== null) {
+                const isDone = Array.isArray(dayVal) ? Boolean(dayVal[sIdx]) : Boolean(dayVal);
+                timedItems.push({
+                  id: `hab_${h.id}_${sIdx}`,
+                  kind: 'habit',
+                  habitId: h.id,
+                  title: `${h.name || 'Hábito'} (${lbl})`,
+                  subtitle: 'Bloque diario',
+                  timeLabel: formatMinToHHMM(startMin),
+                  startMin,
+                  endMin: startMin + 25,
+                  done: isDone,
+                  status: isDone ? 'done' : 'pending'
+                });
+              }
+            });
+          }
+        });
+
+        // 3. Hitos y Tareas con fecha de hoy (o vencidas no completadas) desde state.lists
+        const listsObj = (st && st.lists) ? st.lists : {};
+        const scanListNodes = (nodes, cat) => {
+          if (!Array.isArray(nodes)) return;
+          nodes.forEach(node => {
+            if (!node || node.archived) return;
+            const isDone = node.done === true || node.status === 'done';
+            if (node.date === todayStr && !isDone) {
+              const startMin = parseHourMinuteToMin(node.time || '');
+              if (startMin !== null) {
+                timedItems.push({
+                  id: `task_${cat}_${node.id}`,
+                  kind: 'task',
+                  listCat: cat,
+                  taskId: node.id,
+                  title: node.title || 'Tarea',
+                  subtitle: cat.charAt(0).toUpperCase() + cat.slice(1),
+                  timeLabel: formatMinToHHMM(startMin),
+                  startMin,
+                  endMin: startMin + 30,
+                  done: false,
+                  status: 'pending'
+                });
+              } else {
+                allDayItems.push({
+                  id: `task_${cat}_${node.id}`,
+                  kind: 'task',
+                  listCat: cat,
+                  taskId: node.id,
+                  title: node.title || 'Tarea',
+                  subtitle: cat.charAt(0).toUpperCase() + cat.slice(1)
+                });
+              }
+            }
+            if (Array.isArray(node.children)) scanListNodes(node.children, cat);
+          });
+        };
+        ['entregas', 'objetivos', 'notas', 'compras'].forEach(cat => scanListNodes(listsObj[cat], cat));
+
+        // 4. Vencimientos de pagos hoy (monthlyFixedItems + plannedExpenses)
+        const fixedItems = (st && Array.isArray(st.monthlyFixedItems)) ? st.monthlyFixedItems : [];
+        fixedItems.forEach(f => {
+          if (!f || f.paused) return;
+          if (Number(f.dueDay) === todayDateNum && f.lastChargedMonth !== currentMonthStr) {
+            const freq = f.frequency || 'monthly';
+            const sm = Number(f.startMonth) || currentMonthNum;
+            const diffM = (currentMonthNum - sm + 12) % 12;
+            const dueThisMonth = freq === 'monthly' || (freq === 'bimonthly' && diffM % 2 === 0) || (freq === 'quarterly' && diffM % 3 === 0) || (freq === 'annual' && diffM === 0);
+            if (dueThisMonth && !f.paid) {
+              allDayItems.push({
+                id: `fix_${f.id}`,
+                kind: 'payment',
+                title: `${f.name} (${(Number(f.amount) || 0).toFixed(2)} €)`,
+                subtitle: 'Vencimiento fijo hoy'
+              });
+            }
+          }
+        });
+        const planned = (st && Array.isArray(st.plannedExpenses)) ? st.plannedExpenses : [];
+        planned.forEach(p => {
+          if (p && p.status === 'planned' && p.date === todayStr) {
+            allDayItems.push({
+              id: `plan_${p.id}`,
+              kind: 'payment',
+              title: `${p.concept || 'Gasto previsto'} (${(Number(p.amount) || 0).toFixed(2)} €)`,
+              subtitle: 'Gasto planificado hoy'
+            });
+          }
+        });
+
+        timedItems.sort((a, b) => a.startMin - b.startMin);
+
+        // Calcular huecos libres >= 25m entre 08:00 y 22:00 para lanzar Pomodoro
+        const freeGaps = [];
+        const dayStart = 8 * 60;
+        const dayEnd = 22 * 60;
+        let cursor = dayStart;
+        timedItems.forEach(item => {
+          if (item.startMin - cursor >= 25) {
+            freeGaps.push({
+              id: `gap_${cursor}_${item.startMin}`,
+              kind: 'gap',
+              startMin: cursor,
+              endMin: item.startMin,
+              durationMin: item.startMin - cursor,
+              timeLabel: `${formatMinToHHMM(cursor)}–${formatMinToHHMM(item.startMin)}`
+            });
+          }
+          if (item.endMin > cursor) cursor = item.endMin;
+        });
+        if (dayEnd - cursor >= 25) {
+          freeGaps.push({
+            id: `gap_${cursor}_${dayEnd}`,
+            kind: 'gap',
+            startMin: cursor,
+            endMin: dayEnd,
+            durationMin: dayEnd - cursor,
+            timeLabel: `${formatMinToHHMM(cursor)}–${formatMinToHHMM(dayEnd)}`
+          });
+        }
+
+        const timelineRows = [...timedItems.map(it => ({ ...it, isGap: false })), ...freeGaps.map(g => ({ ...g, isGap: true }))]
+          .sort((a, b) => a.startMin - b.startMin);
+
+        return {
+          dateStr: todayStr,
+          nowMin,
+          timedItems,
+          allDayItems,
+          freeGaps,
+          timelineRows
+        };
+      }
+
+      // --------------------------------------------------------
+      // OLA 2A: DIARIO DE ENFOQUE Y DEEP WORK (FOCUS SESSIONS)
+      // --------------------------------------------------------
+      function computeFocusStats(st = state, range = 'today', refDate = new Date()) {
+        const allSessions = (st && Array.isArray(st.focusSessions)) ? st.focusSessions : [];
+        const todayStr = toLocalYMD(refDate);
+        const weekStart = new Date(refDate);
+        const dayOffset = (refDate.getDay() + 6) % 7;
+        weekStart.setDate(refDate.getDate() - dayOffset);
+        weekStart.setHours(0, 0, 0, 0);
+        const weekStartMs = weekStart.getTime();
+
+        const filtered = allSessions.filter(s => {
+          if (!s) return false;
+          if (range === 'today') return s.dateStr === todayStr;
+          if (range === 'week') return (Number(s.endedAt) || 0) >= weekStartMs;
+          return true;
+        });
+
+        const totalSeconds = filtered.reduce((acc, s) => acc + (Number(s.durationSec) || 0), 0);
+        const hourlyMinutes = Array(24).fill(0);
+        filtered.forEach(s => {
+          const hr = Number.isFinite(Number(s.hourOfDay)) ? Number(s.hourOfDay) : new Date(s.startedAt || s.endedAt || Date.now()).getHours();
+          if (hr >= 0 && hr <= 23) hourlyMinutes[hr] += Math.round((Number(s.durationSec) || 0) / 60);
+        });
+
+        let peakHourStart = null;
+        let peakHourMins = 0;
+        for (let h = 0; h < 24; h++) {
+          if (hourlyMinutes[h] > peakHourMins) {
+            peakHourMins = hourlyMinutes[h];
+            peakHourStart = h;
+          }
+        }
+        const peakHourRange = peakHourStart !== null
+          ? `${String(peakHourStart).padStart(2, '0')}:00–${String((peakHourStart + 1) % 24).padStart(2, '0')}:00`
+          : '—';
+
+        // Racha diaria de foco (días consecutivos con >=1 sesión hasta hoy o ayer)
+        const activeDates = new Set(allSessions.map(s => s && s.dateStr).filter(Boolean));
+        let focusStreakDays = 0;
+        const probe = new Date(refDate);
+        if (!activeDates.has(toLocalYMD(probe))) {
+          probe.setDate(probe.getDate() - 1);
+        }
+        while (activeDates.has(toLocalYMD(probe))) {
+          focusStreakDays++;
+          probe.setDate(probe.getDate() - 1);
+        }
+
+        return {
+          range,
+          sessions: filtered,
+          sessionCount: filtered.length,
+          totalSeconds,
+          totalHours: totalSeconds / 3600,
+          hourlyMinutes,
+          peakHourStart,
+          peakHourRange,
+          focusStreakDays
+        };
+      }
+
+      // --------------------------------------------------------
+      // OLA 2B: RECÁLCULO EN CASCADA IDEMPOTENTE (REGLA 5.2)
+      // --------------------------------------------------------
+      function recalculateCascadeFromWeek(startWeekNum = 1, st = state) {
+        if (!st || !st.weeks || typeof st.weeks !== 'object') {
+          return { weeksProcessed: 0, totalPiggyDelta: 0, currentCarryOver: 0, streaks: {} };
+        }
+        const startNum = Math.max(1, Number(startWeekNum) || 1);
+        const curNum = Number(st.currentWeek) || startNum;
+        const weekNums = Object.keys(st.weeks).map(Number).filter(n => !isNaN(n) && n >= startNum && n <= curNum).sort((a, b) => a - b);
+
+        if (!st.piggyBank || typeof st.piggyBank !== 'object') st.piggyBank = { balance: 0, history: [] };
+        if (!Array.isArray(st.piggyBank.history)) st.piggyBank.history = [];
+
+        let weeksProcessed = 0;
+        let totalPiggyDelta = 0;
+
+        weekNums.forEach(wn => {
+          const wk = st.weeks[wn];
+          if (!wk) return;
+          if (wk.isClosed && wn < curNum) {
+            weeksProcessed++;
+            const m = calculateWeekMetrics(wk);
+            const surplus = Math.max(0, Number((m.budget - m.spent).toFixed(2)));
+            const prevDist = wk.surplusDistribution || {};
+            const prevPiggy = Number(prevDist.piggy) || 0;
+            const prevCarry = Number(prevDist.carryNext) || 0;
+            const prevTotal = prevPiggy + prevCarry;
+            const piggyRatio = prevTotal > 0 ? Math.max(0, Math.min(1, prevPiggy / prevTotal)) : 0.5;
+
+            const newPiggy = Number((surplus * piggyRatio).toFixed(2));
+            const newCarry = Number((surplus - newPiggy).toFixed(2));
+
+            // Localizar entrada de cierre de semana (idempotente, sin tocar ingresos/retiros manuales)
+            const noteLegacy = `Sobrante Semana #${wn}`;
+            const histIdx = st.piggyBank.history.findIndex(h => h && (
+              (h.source === 'close_week' && Number(h.weekNum) === wn) ||
+              (!h.source && h.note === noteLegacy)
+            ));
+            const recordedPiggy = histIdx >= 0 ? (Number(st.piggyBank.history[histIdx].amount) || 0) : 0;
+            const deltaPiggy = Number((newPiggy - recordedPiggy).toFixed(2));
+
+            if (deltaPiggy !== 0) {
+              st.piggyBank.balance = Number(((Number(st.piggyBank.balance) || 0) + deltaPiggy).toFixed(2));
+              totalPiggyDelta = Number((totalPiggyDelta + deltaPiggy).toFixed(2));
+            }
+
+            if (newPiggy > 0) {
+              if (histIdx >= 0) {
+                st.piggyBank.history[histIdx].amount = newPiggy;
+                st.piggyBank.history[histIdx].source = 'close_week';
+                st.piggyBank.history[histIdx].weekNum = wn;
+              } else {
+                st.piggyBank.history.push({
+                  id: `pig_cw_${wn}`,
+                  date: wk.closedAt || new Date().toISOString(),
+                  amount: newPiggy,
+                  note: noteLegacy,
+                  source: 'close_week',
+                  weekNum: wn
+                });
+              }
+            } else if (histIdx >= 0) {
+              st.piggyBank.history.splice(histIdx, 1);
+            }
+
+            wk.surplusDistribution = { piggy: newPiggy, carryNext: newCarry };
+
+            // Propagar arrastre a la semana siguiente sin duplicar el presupuesto base
+            const nextWk = st.weeks[wn + 1];
+            if (nextWk) {
+              const oldCarry = Number(nextWk.carriedOverAmount) || 0;
+              const baseBudget = Number(((Number(nextWk.budgetLimit) || 0) - oldCarry).toFixed(2));
+              nextWk.carriedOverAmount = newCarry;
+              nextWk.budgetLimit = Number(Math.max(0, baseBudget + newCarry).toFixed(2));
+            }
+          }
+        });
+
+        const curWk = st.weeks[curNum];
+        const currentCarryOver = curWk ? (Number(curWk.carriedOverAmount) || 0) : 0;
+        const streaks = (typeof calculateStreaks === 'function') ? calculateStreaks() : {};
+
+        return {
+          weeksProcessed,
+          totalPiggyDelta,
+          currentCarryOver,
+          streaks
+        };
+      }
+
+      // --------------------------------------------------------
+      // OLA 2B: CIERRE EJECUTIVO CRUZADO (SEMANAL | MENSUAL)
+      // --------------------------------------------------------
+      function computeExecutiveSummary(st = state, scope = 'weekly', refDate = new Date()) {
+        const now = refDate instanceof Date ? refDate : new Date();
+        const isMonthly = scope === 'monthly';
+        const curMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const weeksObj = (st && st.weeks) || {};
+        const allWeeks = Object.values(weeksObj).filter(Boolean).sort((a, b) => a.weekNum - b.weekNum);
+
+        let targetWeeks = [];
+        let dateKeys = [];
+
+        if (!isMonthly) {
+          const activeWk = weeksObj[st.viewingWeek] || weeksObj[st.currentWeek] || allWeeks[allWeeks.length - 1];
+          if (activeWk) {
+            targetWeeks = [activeWk];
+            for (let i = 0; i < 7; i++) {
+              const iso = getWeekDayIsoDate(activeWk.weekNum, i, st);
+              if (iso) dateKeys.push(iso);
+            }
+          }
+        } else {
+          // Mes actual: incluir todas las semanas que tengan al menos un día en curMonthKey
+          allWeeks.forEach(wk => {
+            let overlaps = false;
+            for (let i = 0; i < 7; i++) {
+              const iso = getWeekDayIsoDate(wk.weekNum, i, st);
+              if (iso && iso.startsWith(curMonthKey)) {
+                overlaps = true;
+                dateKeys.push(iso);
+              }
+            }
+            if (overlaps) targetWeeks.push(wk);
+          });
+          if (targetWeeks.length === 0 && allWeeks.length > 0) {
+            targetWeeks = [allWeeks[allWeeks.length - 1]];
+          }
+        }
+
+        // 1. Estudio y Score
+        let studyHours = 0;
+        let studyGoalHours = 0;
+        let spent = 0;
+        let budgetTotal = 0;
+        let scoreSum = 0;
+        let gymSessions = 0;
+        let runKm = 0;
+
+        targetWeeks.forEach(wk => {
+          const m = calculateWeekMetrics(wk);
+          studyHours += m.studyReal || 0;
+          studyGoalHours += m.studyGoal || 0;
+          spent += m.spent || 0;
+          budgetTotal += m.budget || 0;
+          scoreSum += m.score || 0;
+          gymSessions += m.gymReal || 0;
+          runKm += m.runKmReal || 0;
+        });
+        const avgScore = targetWeeks.length > 0 ? Math.round(scoreSum / targetWeeks.length) : 0;
+        const studyPct = studyGoalHours > 0 ? Math.round((studyHours / studyGoalHours) * 100) : 0;
+
+        // 2. Enfoque Pomodoro
+        const allFocus = (st && Array.isArray(st.focusSessions)) ? st.focusSessions : [];
+        const dateSet = new Set(dateKeys);
+        const scopedFocus = allFocus.filter(s => s && s.dateStr && (isMonthly ? s.dateStr.startsWith(curMonthKey) : dateSet.has(s.dateStr)));
+        const focusSeconds = scopedFocus.reduce((acc, s) => acc + (Number(s.durationSec) || 0), 0);
+        const focusHours = focusSeconds / 3600;
+
+        // 3. Biometría: Sueño (7-9h) y tendencia de peso
+        const bioMap = (st && st.biometrics && typeof st.biometrics === 'object') ? st.biometrics : {};
+        const bioKeys = Object.keys(bioMap).filter(k => isMonthly ? k.startsWith(curMonthKey) : dateSet.has(k)).sort();
+        const sleepVals = [];
+        const weightVals = [];
+        bioKeys.forEach(k => {
+          const entry = bioMap[k];
+          if (!entry) return;
+          if (entry.sleepHours !== null && entry.sleepHours !== undefined && entry.sleepHours !== '' && Number(entry.sleepHours) > 0) {
+            sleepVals.push(Number(entry.sleepHours));
+          }
+          if (entry.weightKg !== null && entry.weightKg !== undefined && entry.weightKg !== '' && Number(entry.weightKg) > 0) {
+            weightVals.push({ date: k, kg: Number(entry.weightKg) });
+          }
+        });
+        const avgSleepHours = sleepVals.length > 0 ? Number((sleepVals.reduce((a, b) => a + b, 0) / sleepVals.length).toFixed(2)) : null;
+        const sleepInRangeDays = sleepVals.filter(h => h >= 7 && h <= 9).length;
+        const sleepEval = avgSleepHours !== null ? evalSleepRangeStatus(avgSleepHours) : { status: 'neutral', label: 'Sin datos' };
+        const weightStart = weightVals.length > 0 ? weightVals[0].kg : null;
+        const weightEnd = weightVals.length > 0 ? weightVals[weightVals.length - 1].kg : null;
+        const weightDeltaKg = (weightStart !== null && weightEnd !== null && weightVals.length >= 2)
+          ? Number((weightEnd - weightStart).toFixed(2))
+          : null;
+
+        // 4. Flujo financiero (mensual usa ingresos del mes; semanal usa tope semanal)
+        let incomeOrBudget = budgetTotal;
+        if (isMonthly) {
+          const mEntry = (st.monthlyIncomes && st.monthlyIncomes[curMonthKey]) || null;
+          const baseInc = (mEntry && mEntry.base !== undefined && mEntry.base !== null && mEntry.base !== '')
+            ? (Number(mEntry.base) || 0)
+            : (Number(st.financeSettings?.monthlyIncome) || 0);
+          const extraInc = (mEntry && Array.isArray(mEntry.extras))
+            ? mEntry.extras.reduce((acc, x) => acc + (Number(x && x.amount) || 0), 0)
+            : 0;
+          incomeOrBudget = Number((baseInc + extraInc).toFixed(2)) || budgetTotal;
+        }
+        const netBalance = Number((incomeOrBudget - spent).toFixed(2));
+        const savingsRatePct = incomeOrBudget > 0 ? Math.round((netBalance / incomeOrBudget) * 100) : 0;
+
+        // 5. Diagnóstico cruzado objetivo (máx. 3 puntos)
+        const insights = [];
+        if (avgSleepHours !== null) {
+          const sleepTxt = formatHoursToHMin(avgSleepHours);
+          if (avgSleepHours >= 7 && avgSleepHours <= 9) {
+            insights.push(`Descanso medio en rango objetivo (${sleepTxt}, ${sleepInRangeDays}/${sleepVals.length} días en 7–9h) sosteniendo ${formatHoursToHMin(studyHours)} de estudio.`);
+          } else {
+            insights.push(`Descanso medio fuera de rango (${sleepTxt}): conviene estabilizar entre 7h y 9h para proteger el rendimiento.`);
+          }
+        }
+        if (focusHours > 0 && studyHours > 0) {
+          const focusShare = Math.min(100, Math.round((focusHours / studyHours) * 100));
+          insights.push(`El enfoque Pomodoro (${formatHoursToHMin(focusHours, true)} en ${scopedFocus.length} bloques) representa el ${focusShare}% de tu estudio total.`);
+        }
+        if (incomeOrBudget > 0) {
+          insights.push(netBalance >= 0
+            ? `Balance positivo de +${netBalance.toFixed(2)} € (${savingsRatePct}% sobre ${isMonthly ? 'ingresos del mes' : 'tope semanal'}).`
+            : `Desviación de ${netBalance.toFixed(2)} € respecto al ${isMonthly ? 'ingreso mensual' : 'tope semanal'}.`);
+        }
+
+        return {
+          scope: isMonthly ? 'monthly' : 'weekly',
+          periodLabel: isMonthly ? curMonthKey : (targetWeeks[0] ? `Semana #${targetWeeks[0].weekNum}` : 'Semana actual'),
+          weeksCount: targetWeeks.length,
+          avgScore,
+          studyHours: Number(studyHours.toFixed(2)),
+          studyGoalHours: Number(studyGoalHours.toFixed(2)),
+          studyPct,
+          focusHours: Number(focusHours.toFixed(2)),
+          focusSessionsCount: scopedFocus.length,
+          gymSessions,
+          runKm: Number(runKm.toFixed(1)),
+          avgSleepHours,
+          sleepDaysLogged: sleepVals.length,
+          sleepInRangeDays,
+          sleepStatus: sleepEval.status,
+          weightStart,
+          weightEnd,
+          weightDeltaKg,
+          spent: Number(spent.toFixed(2)),
+          incomeOrBudget: Number(incomeOrBudget.toFixed(2)),
+          netBalance,
+          savingsRatePct,
+          insights
+        };
+      }
+
 if (typeof window !== 'undefined') {
   window.getAutoWeeklyBudgetBreakdown = getAutoWeeklyBudgetBreakdown;
-  window.MetricsEngine = { getActiveWeek, getWeekEnabledModules, getAutoWeeklyBudgetBreakdown, calculateAutoWeeklyBudget, parseNumericExpression, getWeekDateRange, isWeekOverdue, getHabitDayCompletionRatio, isCustomHabitDoneOnDay, calculateWeekMetrics, calculateStreaks, evalNutritionStatus, getScoreColor, renderProgressCell, formatHoursToHMin };
+  window.recalculateCascadeFromWeek = recalculateCascadeFromWeek;
+  window.computeExecutiveSummary = computeExecutiveSummary;
+  window.MetricsEngine = { getActiveWeek, getWeekEnabledModules, getAutoWeeklyBudgetBreakdown, calculateAutoWeeklyBudget, parseNumericExpression, getWeekDateRange, isWeekOverdue, getHabitDayCompletionRatio, isCustomHabitDoneOnDay, calculateWeekMetrics, calculateStreaks, evalNutritionStatus, evalSleepRangeStatus, getWeekDayIsoDate, getScoreColor, renderProgressCell, formatHoursToHMin, computeBiometricsSummary, buildTodayTimeline, computeFocusStats, recalculateCascadeFromWeek, computeExecutiveSummary };
 }

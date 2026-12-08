@@ -6,41 +6,38 @@
   <title>Centro de Control Personal</title>
   
   <!-- PWA & Mobile Meta Tags (Pantalla completa tipo App en Móvil) -->
-  <link rel="manifest" href="manifest.json" />
-  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon-b25xu-DT.png" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Control" />
   <meta name="theme-color" content="#090d16" />
 
-  <link id="favicon" rel="icon" href="icon-192.png" />
-  <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link id="favicon" rel="icon" href="./assets/icon-192-Bovvj0sF.png" />
   <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            serif: ['"Playfair Display"', 'Georgia', 'serif'],
-            sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
-            mono: ['"JetBrains Mono"', 'monospace'],
-          },
-          colors: {
-            appDarkBg: '#080d1a',
-            appDarkPanel: '#0d1526',
-            appDarkBorder: '#1e293b'
+    // Arranque inmediato ligero (tema y paleta) antes del primer pintado sin bloquear con CDN ni estado pesado
+    (function () {
+      try {
+        var raw = localStorage.getItem('cc_boot_prefs');
+        if (raw) {
+          var prefs = JSON.parse(raw);
+          if (prefs && prefs.theme === 'light') {
+            document.documentElement.classList.remove('dark');
+          } else if (prefs && prefs.theme === 'dark') {
+            document.documentElement.classList.add('dark');
           }
         }
-      }
-    }
+      } catch (_) {}
+    })();
   </script>
-  <link rel="stylesheet" href="styles.css?v=2.9.0-fdd0da2d" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <script type="module" crossorigin src="./assets/index-DsU_LV9D.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Bog6oRI1.css">
 </head>
 <body class="min-h-screen text-slate-100 antialiased selection:bg-theme-main selection:text-white transition-colors duration-200">
-  <!-- BARRA INTEGRADA MODO EDICIÓN DE TABLERO 12xH (EN FLUJO NORMAL, CERO SOLAPAMIENTO) -->
-  <div id="boardEditToolbar" class="hidden relative z-40 mx-auto mt-2 mb-1 max-w-6xl w-[98%] panel-bg text-theme-main border-2 border-theme-main rounded-2xl shadow-lg p-2 sm:px-4 sm:py-2 flex flex-wrap items-center justify-between gap-2.5 backdrop-blur-md text-xs select-none">
+  <!-- BARRA FIJA STICKY MODO EDICIÓN DE TABLERO 12xH (SIEMPRE VISIBLE AL HACER SCROLL) -->
+  <div id="boardEditToolbar" class="hidden sticky top-0 z-[95] mx-auto mb-1 max-w-6xl w-[98%] panel-bg text-theme-main border-2 border-theme-main rounded-b-2xl shadow-2xl p-2 sm:px-4 sm:py-2 flex flex-wrap items-center justify-between gap-2.5 backdrop-blur-md text-xs select-none">
     <div class="flex items-center gap-2">
       <div class="w-6 h-6 rounded-lg bg-theme-soft text-theme-main flex items-center justify-center font-bold text-xs">
         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
@@ -110,7 +107,7 @@
       <div class="lg:col-span-7 min-w-0 w-full flex flex-col items-center justify-center space-y-3.5">
         <!-- Materia + Estadística Semanal -->
         <div class="flex flex-wrap items-center justify-center gap-2">
-          <select id="zenSubjectSelect" onchange="app.changePomoSubject(this.value)" class="input-bg border border-stone-300 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-stone-900 dark:text-white outline-none focus:border-theme-main cursor-pointer"></select>
+          <select id="zenSubjectSelect" onchange="app.changePomoSubject(this.value)" class="input-bg border border-stone-300 dark:border-slate-700 rounded-xl px-3 py-1.5 text-xs font-bold text-stone-900 dark:text-white outline-none focus:border-theme-main cursor-pointer"><option value="Estudio General" selected>Estudio General</option></select>
           <div id="zenSubjectStatsDisplay" class="text-[11px] font-mono text-stone-600 dark:text-slate-400 subpanel-bg border px-3 py-1.5 rounded-xl">
             <span>Semana en <strong id="zenSubjectName" class="text-theme-main font-bold">Estudio General</strong>:</span>
             <strong id="zenSubjectHours" class="text-theme-main font-black ml-1">0m</strong>
@@ -121,7 +118,7 @@
         <div class="relative w-[228px] h-[228px] sm:w-[264px] sm:h-[264px] rounded-full flex flex-col items-center justify-center shadow-inner my-1">
           <svg class="absolute inset-0 w-full h-full -rotate-90 pointer-events-none" viewBox="0 0 260 260" aria-hidden="true">
             <circle cx="130" cy="130" r="120" fill="none" stroke="currentColor" stroke-opacity="0.12" stroke-width="6" />
-            <circle id="focusStageRingProgress" cx="130" cy="130" r="120" fill="none" stroke="var(--theme-main, #2563EB)" stroke-width="6.5" stroke-linecap="round" stroke-dasharray="753.98" stroke-dashoffset="0" style="transition: stroke-dashoffset 0.6s ease;" />
+            <circle id="focusStageRingProgress" cx="130" cy="130" r="120" fill="none" stroke="var(--theme-main)" stroke-width="6.5" stroke-linecap="round" stroke-dasharray="753.98" stroke-dashoffset="0" style="transition: stroke-dashoffset 0.6s ease;" />
           </svg>
           <div class="absolute inset-5 rounded-full border border-dashed border-stone-300/40 dark:border-slate-800/70 pointer-events-none"></div>
 
@@ -286,9 +283,86 @@
   <!-- Capa de Parpadeo Perimetral para Alerta en Modo Silencio -->
   <div id="zenScreenFlash" class="fixed inset-0 pointer-events-none z-[100] hidden"></div>
 
+  <!-- OLA 2B: MODAL DE ENTRENAMIENTO PROFUNDO (GIMNASIO Y RUNNING) -->
+  <div id="modalDeepWorkout" class="fixed inset-0 z-[120] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 pb-6 sm:p-4">
+    <div class="panel-bg border rounded-2xl max-w-2xl w-full p-4 sm:p-5 space-y-3.5 shadow-2xl max-h-[85dvh] sm:max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between border-b border-stone-200/70 dark:border-slate-800 pb-2.5 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="vector-seal bg-theme-main text-white w-7 h-7 shadow-xs shrink-0">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 5v14M18 5v14M2 9v6M22 9v6M6 12h12"/></svg>
+          </div>
+          <div class="min-w-0">
+            <h3 id="deepWorkoutModalTitle" class="font-serif font-bold text-base sm:text-lg tracking-tight truncate">Entrenamiento <span class="italic font-normal">Profundo</span></h3>
+            <p id="deepWorkoutModalSubtitle" class="text-[11px] text-stone-500 dark:text-slate-400 font-mono truncate"></p>
+          </div>
+        </div>
+        <button type="button" onclick="app.closeDeepWorkoutModal()" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-stone-200 dark:hover:bg-slate-800 text-stone-400 hover:text-stone-700 dark:hover:text-white transition cursor-pointer" title="Cerrar">✕</button>
+      </div>
+      <div id="deepWorkoutModalBody" class="overflow-y-auto flex-1 space-y-3 pr-0.5"></div>
+      <div class="flex items-center justify-between gap-2 pt-2.5 border-t border-stone-200/70 dark:border-slate-800 shrink-0">
+        <span id="deepWorkoutLiveBadge" class="text-[11px] font-mono text-stone-500 dark:text-slate-400 truncate"></span>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" onclick="app.closeDeepWorkoutModal()" class="px-3.5 py-1.5 rounded-xl subpanel-bg border text-xs font-semibold hover:border-theme transition cursor-pointer">Cerrar</button>
+          <button type="button" onclick="app.saveDeepWorkoutSession()" class="px-4 py-1.5 rounded-xl bg-theme-accent text-white text-xs font-bold shadow-sm hover:opacity-95 transition cursor-pointer">Guardar sesión</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL UNIFICADO: CONFIGURACIÓN DE PULSO BIOMÉTRICO -->
+  <div id="modalBiometricsGoals" class="fixed inset-0 z-[120] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 pb-6 sm:p-4">
+    <div class="panel-bg border rounded-2xl max-w-md w-full p-4 sm:p-5 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-stone-200/70 dark:border-slate-800 pb-2.5">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="vector-seal bg-theme-main text-white w-7 h-7 shadow-xs shrink-0">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          </div>
+          <div class="min-w-0">
+            <h3 class="font-serif font-bold text-base tracking-tight truncate">Metas de <span class="italic font-normal">Biometría</span></h3>
+            <p class="text-[11px] text-stone-500 dark:text-slate-400 font-mono truncate">Peso, fase nutricional, sueño e hidratación</p>
+          </div>
+        </div>
+        <button type="button" onclick="app.closeModal('modalBiometricsGoals')" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-stone-200 dark:hover:bg-slate-800 text-stone-400 hover:text-stone-700 dark:hover:text-white transition cursor-pointer" title="Cerrar">✕</button>
+      </div>
+
+      <div class="space-y-3">
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="bioGoalWeightInput" class="block text-[10px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 mb-1">Peso objetivo (kg)</label>
+            <input id="bioGoalWeightInput" type="text" inputmode="decimal" placeholder="Ej: 74.0 (opcional)" class="w-full input-bg border rounded-xl px-2.5 py-2 text-xs font-mono font-bold outline-none focus:border-theme-main" />
+          </div>
+          <div>
+            <label for="bioGoalSleepInput" class="block text-[10px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 mb-1">Sueño objetivo (h)</label>
+            <input id="bioGoalSleepInput" type="text" inputmode="decimal" placeholder="Ej: 8.0" class="w-full input-bg border rounded-xl px-2.5 py-2 text-xs font-mono font-bold outline-none focus:border-theme-main" />
+          </div>
+        </div>
+
+        <div>
+          <label for="bioGoalWaterInput" class="block text-[10px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 mb-1">Agua diaria objetivo (Litros)</label>
+          <input id="bioGoalWaterInput" type="text" inputmode="decimal" placeholder="Ej: 2.5" class="w-full input-bg border rounded-xl px-2.5 py-2 text-xs font-mono font-bold outline-none focus:border-theme-main" />
+        </div>
+
+        <div>
+          <span class="block text-[10px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 mb-1.5">Fase nutricional</span>
+          <input id="bioGoalPhaseInput" type="hidden" value="mantenimiento" />
+          <div class="grid grid-cols-3 gap-1.5" id="bioGoalPhaseGroup">
+            <button type="button" data-bio-phase="volumen" onclick="app.selectBiometricsGoalPhase('volumen')" class="py-2 rounded-xl border text-xs font-mono font-bold transition cursor-pointer subpanel-bg text-stone-600 dark:text-slate-300">Volumen</button>
+            <button type="button" data-bio-phase="definicion" onclick="app.selectBiometricsGoalPhase('definicion')" class="py-2 rounded-xl border text-xs font-mono font-bold transition cursor-pointer subpanel-bg text-stone-600 dark:text-slate-300">Definición</button>
+            <button type="button" data-bio-phase="mantenimiento" onclick="app.selectBiometricsGoalPhase('mantenimiento')" class="py-2 rounded-xl border text-xs font-mono font-bold transition cursor-pointer subpanel-bg text-stone-600 dark:text-slate-300">Mantenimiento</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2.5 border-t border-stone-200/70 dark:border-slate-800">
+        <button type="button" onclick="app.closeModal('modalBiometricsGoals')" class="px-3.5 py-1.5 rounded-xl subpanel-bg border text-xs font-semibold hover:border-theme transition cursor-pointer">Cancelar</button>
+        <button type="button" onclick="app.saveBiometricsGoalsModal()" class="px-4 py-1.5 rounded-xl bg-theme-accent text-white text-xs font-bold shadow-sm hover:opacity-95 transition cursor-pointer">Guardar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL CIERRE DE SEMANA -->
-  <div id="closeWeekModal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
-    <div class="panel-bg border rounded-2xl max-w-4xl w-full p-4 sm:p-6 space-y-3.5 shadow-2xl max-h-[92vh] flex flex-col">
+  <div id="closeWeekModal" class="fixed inset-0 z-[120] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 pb-6 sm:p-4">
+    <div class="panel-bg border rounded-2xl max-w-4xl w-full p-4 sm:p-6 space-y-3.5 shadow-2xl max-h-[85dvh] sm:max-h-[92vh] flex flex-col">
       <!-- Cabecera del modal -->
       <div class="flex justify-between items-center border-b pb-3 shrink-0">
         <div class="flex items-center gap-2.5">
@@ -305,22 +379,29 @@
         <button onclick="app.closeModal('closeWeekModal')" class="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-stone-200 dark:hover:bg-slate-800 text-stone-400 hover:text-stone-700 dark:hover:text-white transition" title="Posponer o cancelar">✕</button>
       </div>
 
-      <!-- Selector de Pestañas del Modal -->
-      <div class="flex items-center gap-2 border-b border-stone-200/80 dark:border-slate-800/80 pb-1 shrink-0">
-        <button id="closeWeekTabBtnSummary" onclick="app.switchCloseWeekTab('summary')" class="px-3.5 py-1.5 rounded-xl font-bold text-xs transition flex items-center gap-1.5 bg-theme-main text-white shadow-xs">
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="9" x2="15" y2="9"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg>
-          <span>Resumen y Reparto</span>
-        </button>
-        <button id="closeWeekTabBtnMatrix" onclick="app.switchCloseWeekTab('matrix')" class="px-3.5 py-1.5 rounded-xl font-bold text-xs transition flex items-center gap-1.5 subpanel-bg border text-stone-600 dark:text-slate-300 hover:border-theme">
-          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
-          <span>Matriz Semanal Interactiva</span>
-        </button>
+      <!-- Selector de Pestañas del Modal + Alcance Ejecutivo (Semanal | Mensual) -->
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200/80 dark:border-slate-800/80 pb-1.5 shrink-0">
+        <div class="flex items-center gap-2">
+          <button id="closeWeekTabBtnSummary" onclick="app.switchCloseWeekTab('summary')" class="px-3.5 py-1.5 rounded-xl font-bold text-xs transition flex items-center gap-1.5 bg-theme-main text-white shadow-xs">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="9" x2="15" y2="9"/><line x1="9" y1="13" x2="15" y2="13"/><line x1="9" y1="17" x2="13" y2="17"/></svg>
+            <span>Resumen y Reparto</span>
+          </button>
+          <button id="closeWeekTabBtnMatrix" onclick="app.switchCloseWeekTab('matrix')" class="px-3.5 py-1.5 rounded-xl font-bold text-xs transition flex items-center gap-1.5 subpanel-bg border text-stone-600 dark:text-slate-300 hover:border-theme">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
+            <span>Matriz Semanal Interactiva</span>
+          </button>
+        </div>
+        <div class="inline-flex items-center rounded-lg p-0.5 border border-theme/40 subpanel-bg text-[10.5px] font-mono font-bold">
+          <button type="button" id="closeScopeWeeklyBtn" onclick="app.setCloseWeekScope('weekly')" class="px-2.5 py-1 rounded-md bg-theme-main text-white transition cursor-pointer">Semanal</button>
+          <button type="button" id="closeScopeMonthlyBtn" onclick="app.setCloseWeekScope('monthly')" class="px-2.5 py-1 rounded-md text-stone-500 dark:text-slate-400 transition cursor-pointer">Mensual</button>
+        </div>
       </div>
 
       <!-- Contenido scrolleable -->
       <div class="overflow-y-auto no-scrollbar flex-1 space-y-3.5 pr-0.5">
         <!-- Pestaña 1: Resumen y Slider Reparto -->
         <div id="closeWeekTabSummary" class="space-y-3.5">
+          <div id="closeWeekExecutiveBox" class="p-3.5 rounded-xl subpanel-bg border border-theme/30 space-y-2.5"></div>
           <div id="closeWeekSummary" class="text-xs space-y-2 p-3.5 rounded-xl subpanel-bg border border-theme/30 divide-y divide-stone-200/60 dark:divide-slate-800/60"></div>
           <div id="closeWeekSliderBox" class="p-4 rounded-xl subpanel-bg border border-theme/40 space-y-3.5">
             <div class="flex justify-between items-center text-xs">
@@ -332,7 +413,7 @@
             </div>
             <div class="h-5 w-full rounded-full overflow-hidden flex bg-stone-200 dark:bg-slate-900 border border-theme/40 p-0.5">
               <div id="closeWeekBarPiggy" class="bg-theme-main text-white font-extrabold text-[10px] flex items-center justify-center transition-all duration-150 rounded-l-full shadow-inner" style="width:50%">50%</div>
-              <div id="closeWeekBarCarry" class="bg-theme-accent text-white font-extrabold text-[10px] flex items-center justify-center transition-all duration-150 rounded-r-full shadow-inner" style="width:50%">50%</div>
+              <div id="closeWeekBarCarry" class="bg-theme-accent font-extrabold text-[10px] flex items-center justify-center transition-all duration-150 rounded-r-full shadow-inner" style="width:50%; color: var(--theme-accent-fg, #ffffff);">50%</div>
             </div>
             <input id="closeWeekSlider" type="range" min="0" max="100" value="50" oninput="app.updateSurplusSlider()" class="w-full accent-theme cursor-pointer" />
             <div class="grid grid-cols-2 gap-3 text-xs pt-1">
@@ -465,6 +546,27 @@
               <div class="italic text-stone-400 dark:text-slate-500">Sin eventos registrados</div>
             </div>
           </div>
+
+          <details id="nativeMobileSyncConfig" class="mt-2 p-2.5 rounded-lg panel-bg border border-theme/30 text-[10.5px] space-y-2">
+            <summary class="cursor-pointer font-bold text-theme-main select-none flex items-center justify-between">
+              <span>Configuración Nativa Móvil (OAuth PKCE y Espejo)</span>
+              <span class="font-mono text-[9px] text-stone-500 dark:text-slate-400">Android</span>
+            </summary>
+            <div class="pt-2 space-y-2 border-t border-theme/20">
+              <div class="space-y-1">
+                <label for="androidOAuthClientIdInput" class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Client ID Android (Opcional · Preconfigurado)</label>
+                <div class="flex items-center gap-1.5">
+                  <input id="androidOAuthClientIdInput" type="text" oninput="app.updateAndroidOAuthSchemePreview(this.value)" placeholder="476175954573-5u8sott6sk1uqu6sra55qnnr823vuijd.apps.googleusercontent.com" class="flex-1 min-w-0 input-bg border rounded-lg px-2 py-1 text-[10.5px] font-mono outline-none focus:border-theme-main" />
+                  <button type="button" onclick="app.saveAndroidOAuthClientId()" class="px-2.5 py-1 rounded-lg bg-theme-main text-white font-bold text-[10px] shrink-0 cursor-pointer hover:opacity-90">Guardar</button>
+                </div>
+                <p class="text-[9.5px] text-stone-500 dark:text-slate-400">Esquema callback: <code id="androidOAuthSchemePreview" class="font-mono text-theme-main break-all">com.googleusercontent.apps.476175954573-5u8sott6sk1uqu6sra55qnnr823vuijd:/oauth2redirect</code></p>
+              </div>
+              <div class="flex items-center justify-between gap-2 pt-1 border-t border-theme/20">
+                <span id="nativeMirrorStatusText" class="text-[10px] text-stone-500 dark:text-slate-400 truncate">Espejo privado disponible en la app instalada.</span>
+                <button type="button" onclick="app.triggerManualMirrorBackup()" class="px-2 py-1 rounded-lg subpanel-bg border border-theme/40 font-bold text-[10px] text-theme-main shrink-0 cursor-pointer hover:border-theme-main">Guardar espejo</button>
+              </div>
+            </div>
+          </details>
         </div>
       </div>
 
@@ -1837,7 +1939,7 @@
   </div>
 
   <!-- MODAL: BIENVENIDA E INTRODUCCIÓN INTERACTIVA (ONBOARDING) -->
-  <div id="modalWelcomeIntro" class="fixed inset-0 z-50 hidden bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
+  <div id="modalWelcomeIntro" class="fixed inset-0 z-[9998] hidden bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
     <div class="panel-bg border border-theme rounded-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 shadow-2xl text-xs max-h-[92vh] flex flex-col relative overflow-hidden">
       
       <!-- Fondo decorativo sutil -->
@@ -2356,6 +2458,14 @@
       </div>
 
       <div id="dailyReviewBody" class="space-y-3 overflow-y-auto pr-1 flex-1 min-h-0"></div>
+
+      <div class="px-2.5 py-2 rounded-xl subpanel-bg border border-theme/25 flex items-center justify-between gap-2 shrink-0">
+        <label for="dailyReviewReminderToggle" class="flex items-center gap-2 cursor-pointer min-w-0">
+          <input id="dailyReviewReminderToggle" type="checkbox" onchange="app.toggleDailyReviewReminder(this.checked)" class="w-3.5 h-3.5 rounded accent-theme-main cursor-pointer shrink-0" />
+          <span class="text-[11px] font-semibold text-stone-700 dark:text-slate-200 truncate">Recordatorio diario en móvil</span>
+        </label>
+        <input id="dailyReviewReminderTimeInput" type="time" value="21:30" onchange="app.updateDailyReviewReminderTime(this.value)" class="input-bg border border-theme/30 rounded-lg px-2 py-1 font-mono text-[11px] text-stone-800 dark:text-slate-100 outline-none focus:border-theme-main disabled:opacity-45" disabled />
+      </div>
 
       <div class="flex items-center justify-between pt-2.5 border-t shrink-0">
         <span id="dailyReviewScorePill" class="font-mono font-bold text-xs text-theme-main">Progreso: -</span>
@@ -3324,6 +3434,7 @@
        HOJA DE ACCIONES RÁPIDAS DEL DOCK EN MÓVIL (< 768px)
        ======================================================== -->
   <div id="mobileQuickActionsSheet" class="md:hidden hidden fixed left-2.5 right-2.5 bottom-[4.65rem] z-[9995] panel-bg border border-theme rounded-2xl p-3.5 shadow-2xl space-y-3 print:hidden">
+    <div class="mobile-sheet-grabber -mt-1.5"><span></span></div>
     <div class="flex items-center justify-between border-b border-theme/20 pb-2">
       <div class="flex items-center gap-2">
         <div class="vector-seal bg-theme-accent text-white w-6 h-6 shadow-xs">
@@ -3365,7 +3476,7 @@
     <button type="button" onclick="app.toggleMobileQuickActions(false); app.toggleSidebar();" class="w-full min-h-[42px] px-3 py-2 rounded-xl panel-bg border border-theme/30 flex items-center justify-between text-xs font-bold text-stone-700 dark:text-slate-200 active:scale-95 transition cursor-pointer">
       <span class="flex items-center gap-2">
         <svg class="w-4 h-4 text-theme-main shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
-        <span>Abrir Panel Lateral Fijo</span>
+        <span>Abrir Panel de Herramientas</span>
       </span>
       <svg class="w-3.5 h-3.5 opacity-60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
     </button>
@@ -3408,19 +3519,21 @@
 
     <!-- COLUMNA IZQUIERDA 2: PANEL LATERAL FIJO DE ARRIBA A ABAJO (100% VH) -->
     <aside id="workspaceSidebar" class="hidden shrink-0 sticky top-0 h-screen overflow-y-auto z-40 border-r border-theme panel-bg p-3 space-y-3 shadow-xl flex flex-col relative" aria-label="Panel Lateral Fijo">
+      <div class="mobile-sheet-grabber lg:hidden -mt-1"><span></span></div>
       <div class="flex items-center justify-between pb-2 border-b border-stone-200 dark:border-slate-800 shrink-0">
         <div class="flex items-center gap-2">
           <span class="vector-seal w-6 h-6 bg-theme-main text-white text-[11px]">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
           </span>
-          <span class="font-serif font-bold text-xs">Panel Lateral</span>
+          <span class="font-serif font-bold text-xs hidden lg:inline">Panel Lateral</span>
+          <span class="font-serif font-bold text-xs lg:hidden">Panel de Herramientas</span>
         </div>
         <div class="flex items-center gap-1">
           <button type="button" onclick="app.resetSidebarWidth()" class="hidden lg:flex px-1.5 h-6 rounded-lg subpanel-bg border text-[9.5px] font-mono text-stone-500 dark:text-slate-400 hover:text-theme-main items-center justify-center cursor-pointer" title="Restablecer ancho del panel lateral (320px)">320px</button>
           <button type="button" onclick="app.toggleSidebar()" class="w-6 h-6 rounded-lg subpanel-bg border text-[11px] flex items-center justify-center text-stone-400 hover:text-stone-800 dark:hover:text-white cursor-pointer" title="Cerrar Panel Lateral [B]">✕</button>
         </div>
       </div>
-      <div id="sidebarWidgetsContainer" class="space-y-3 min-h-[100px] pb-6">
+      <div id="sidebarWidgetsContainer" class="flex-1 min-h-0 overflow-y-auto space-y-3 pb-6">
         <!-- Widgets del sidebar -->
       </div>
       <div id="sidebarResizeHandle" onpointerdown="app.startSidebarWidthResize(event)" ondblclick="app.resetSidebarWidth()" class="hidden lg:block absolute top-0 right-0 bottom-0 w-1.5 cursor-ew-resize hover:bg-theme-main/40 active:bg-theme-main/70 transition z-50" title="Arrastra para ajustar el ancho (doble clic para restablecer)"></div>
@@ -3434,6 +3547,12 @@
 
     <!-- COLUMNA DERECHA PRINCIPAL: VIEWPORT DE LA APP -->
     <div id="appMainViewport" class="flex-1 min-w-0 w-full p-2 sm:p-4 md:p-6 pb-32 sm:pb-24 space-y-4 transition-all duration-200">
+
+    <!-- INDICADOR FLOTANTE PULL-TO-REFRESH MÓVIL (DRIVE, SIN REFLOW) -->
+    <div id="mobilePullToRefreshIndicator" class="hidden lg:hidden flex items-center justify-center gap-2 px-3.5 py-2 rounded-full panel-bg border shadow-xl text-[11px] font-mono font-bold tracking-tight select-none backdrop-blur-md">
+      <svg class="w-3.5 h-3.5 text-theme-main shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="7 13 12 18 17 13"/><line x1="12" y1="6" x2="12" y2="18"/></svg>
+      <span id="mobilePullToRefreshText">Desliza para sincronizar Drive</span>
+    </div>
 
     <!-- CABECERA PRINCIPAL -->
     <header id="mainAppHeader" class="editorial-card panel-bg border rounded-2xl p-2.5 sm:p-4 flex flex-wrap items-center justify-between gap-2 sm:gap-3 shadow-xl md:sticky md:top-2 z-40 backdrop-blur-md">
@@ -3557,21 +3676,21 @@
          ======================================================== -->
     <div id="topBannersWrapper" class="space-y-2">
       <!-- Banner de Advertencia en Modo Histórico Desbloqueado -->
-      <div id="historicalBanner" class="hidden bg-theme-warning-soft border border-theme-warning text-theme-warning px-4 py-2.5 rounded-xl flex items-center justify-between text-xs gap-2">
+      <div id="historicalBanner" class="hidden panel-bg bg-theme-accent-soft border border-theme-accent text-theme-accent px-4 py-2.5 rounded-xl flex items-center justify-between text-xs gap-2">
         <span class="flex items-center gap-2">
-          <svg class="w-4 h-4 text-theme-warning shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
+          <svg class="w-4 h-4 text-theme-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
           <span><strong>Modo Edición Histórica:</strong> Estás editando una semana pasada. Los cambios recalcularán las rachas en cascada.</span>
         </span>
         <div class="flex items-center gap-2 shrink-0">
-          <button onclick="app.returnToActiveWeek()" class="px-3 py-1 rounded-lg bg-theme-warning-soft text-slate-950 font-bold hover:bg-theme-warning-soft">Volver a la Semana Actual</button>
-          <button type="button" onclick="app.dismissBanner('historicalBanner')" class="p-1.5 rounded-lg hover:bg-theme-warning-soft text-theme-warning hover:text-white font-bold transition" title="Cerrar aviso durante esta sesión">✕</button>
+          <button onclick="app.returnToActiveWeek()" class="px-3 py-1 rounded-lg bg-theme-accent font-bold hover:opacity-90 cursor-pointer" style="color: var(--theme-accent-fg, #ffffff);">Volver a la Semana Actual</button>
+          <button type="button" onclick="app.dismissBanner('historicalBanner')" class="p-1.5 rounded-lg hover:bg-theme-accent-soft text-theme-accent font-bold transition cursor-pointer" title="Cerrar aviso durante esta sesión">✕</button>
         </div>
       </div>
 
       <!-- Banner Permanente de Semana Vencida Pendiente de Cerrar -->
       <div id="pendingWeekCloseBanner" class="hidden panel-bg border-2 border-theme-accent p-3 rounded-2xl flex flex-wrap items-center justify-between gap-2.5 text-xs shadow-lg">
         <div class="flex items-center gap-2.5">
-          <div class="vector-seal bg-theme-accent text-white w-6 h-6 shadow-xs shrink-0">
+          <div class="vector-seal bg-theme-accent w-6 h-6 shadow-xs shrink-0" style="color: var(--theme-accent-fg, #ffffff);">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           </div>
           <div>
@@ -3580,11 +3699,11 @@
           </div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <button onclick="app.openCloseWeekModal()" class="px-3.5 py-1.5 rounded-xl bg-theme-accent hover:opacity-90 font-black text-white text-xs shadow-sm border border-theme-accent active:translate-y-0.5 transition flex items-center gap-1.5 shrink-0">
+          <button onclick="app.openCloseWeekModal()" class="px-3.5 py-1.5 rounded-xl bg-theme-accent hover:opacity-90 font-black text-xs shadow-sm border border-theme-accent active:translate-y-0.5 transition flex items-center gap-1.5 shrink-0 cursor-pointer" style="color: var(--theme-accent-fg, #ffffff);">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
             <span>Cerrar Semana Ahora</span>
           </button>
-          <button type="button" onclick="app.dismissBanner('pendingWeekCloseBanner')" class="p-2 rounded-xl subpanel-bg border hover:border-theme text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold transition flex items-center justify-center shrink-0" title="Cerrar aviso durante esta sesión">✕</button>
+          <button type="button" onclick="app.dismissBanner('pendingWeekCloseBanner')" class="p-2 rounded-xl subpanel-bg border hover:border-theme text-stone-500 hover:text-stone-900 dark:hover:text-white font-bold transition flex items-center justify-center shrink-0 cursor-pointer" title="Cerrar aviso durante esta sesión">✕</button>
         </div>
       </div>
 
@@ -3638,7 +3757,7 @@
       </div>
 
       <!-- Banner Exclusivo de Entregas e Hitos Atrasados -->
-      <div id="overdueMilestonesAlertBanner" class="hidden panel-bg border-l-4 border-l-theme-negative border rounded-2xl p-3 sm:p-3.5 shadow-lg text-xs transition-all"></div>
+      <div id="overdueMilestonesAlertBanner" class="hidden panel-bg border-l-4 border-l-theme-accent border rounded-2xl p-3 sm:p-3.5 shadow-lg text-xs transition-all"></div>
 
       <!-- Banner Destacado de Próximo Hito Académico -->
       <div id="featuredMilestoneBanner" class="hidden panel-bg border rounded-2xl p-3.5 sm:p-4 shadow-xl text-xs transition-all"></div>
@@ -3846,9 +3965,9 @@
       
       <!-- CUADRÍCULA TETRIS 12 COLUMNAS (TABLERO DIARIO) -->
       <div id="tab1MainGrid" class="dashboard-grid-12">
-        <div id="todayFocusContainer" class="editorial-card panel-bg border border-theme rounded-2xl p-4 shadow-xl space-y-3.5 relative" data-cols="12">
+        <div id="todayFocusContainer" class="editorial-card panel-bg border border-theme rounded-2xl p-3 sm:p-3.5 shadow-xl space-y-2.5 relative" data-cols="12">
           <div class="pointer-events-none select-none blueprint-dots absolute top-0 right-0 w-36 h-28 opacity-70"></div>
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5 relative z-10">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2 relative z-10">
             <div class="flex items-center gap-2">
               <span class="px-2.5 py-1 rounded-lg bg-theme-accent text-white font-extrabold text-xs tracking-wider">HÁBITOS</span>
               <h2 id="todayFocusTitle" class="font-serif font-bold text-base sm:text-lg tracking-tight">Enfoque y <span class="italic font-normal text-theme-accent">Hábitos</span></h2>
@@ -3878,9 +3997,9 @@
           <div id="habitsCompoundBody" class="habits-compound-body flex flex-col xl:flex-row gap-4 items-start w-full relative z-10">
 
             <!-- Subpanel 1: Enfoque y Hábitos de Hoy -->
-            <div id="habitsTodaySubPanel" class="habits-subpanel-today flex-1 min-w-0 w-full space-y-3.5">
-              <!-- Bloque Superior de Días y Progreso (Agrupado 50% / 50% en Modo Compacto) -->
-              <div class="today-top-bars-wrap grid grid-cols-1 gap-2 relative z-10">
+            <div id="habitsTodaySubPanel" class="habits-subpanel-today flex-1 min-w-0 w-full space-y-2">
+              <!-- Bloque Superior de Días y Progreso (1 línea en escritorio ancho) -->
+              <div class="today-top-bars-wrap grid grid-cols-1 gap-1.5 relative z-10">
                 <!-- Selector Rápido de Días Lun-Dom -->
                 <div class="flex items-center justify-between gap-1 p-1 rounded-xl subpanel-bg border" id="mobileDaySelectorPills">
                   <button type="button" onclick="app.selectFocusDay(0)" id="mobileDayBtn_0" class="flex-1 py-1 rounded-lg font-bold text-[11px] sm:text-xs text-center transition">L</button>
@@ -3895,7 +4014,7 @@
                 <div id="todayProgressBarSlot"></div>
               </div>
 
-              <div id="todayFocusContent" class="space-y-3 text-xs relative z-10"></div>
+              <div id="todayFocusContent" class="space-y-2 text-xs relative z-10"></div>
             </div>
 
             <!-- Divisor Táctil Interactivo Hoy / Semana -->
@@ -4059,8 +4178,8 @@
           <!-- Formulario para Añadir Nuevo Item o Paquete -->
           <div class="pt-2 border-t border-slate-800/80 space-y-1.5">
             <div class="flex gap-1.5">
-              <input id="newListItemInput" type="text" placeholder="Añadir nueva tarea / entrega..." onkeydown="if(event.key==='Enter')app.addNewListItem()" class="flex-1 input-bg border rounded-xl px-2.5 py-1.5 text-xs focus:border-theme outline-none" autocomplete="off" />
-              <button onclick="app.addNewListItem()" class="px-3.5 py-1.5 bg-theme-main hover:opacity-95 text-white font-bold rounded-xl text-xs shadow-md border border-theme active:translate-y-0.5 transition">+</button>
+              <input id="newListItemInput" type="text" placeholder="Añadir nueva tarea / entrega..." onkeydown="if(event.key==='Enter'){event.preventDefault();event.stopPropagation();app.addNewListItem(this);}" class="flex-1 input-bg border rounded-xl px-2.5 py-1.5 text-xs focus:border-theme outline-none" autocomplete="off" />
+              <button type="button" onclick="app.addNewListItem(this)" class="px-3.5 py-1.5 bg-theme-main hover:opacity-95 text-white font-bold rounded-xl text-xs shadow-md border border-theme active:translate-y-0.5 transition cursor-pointer">+</button>
             </div>
             <div class="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center sm:justify-between gap-2 text-[10px]">
               <div id="newListItemDateBox" class="flex items-center gap-1 min-w-0">
@@ -4090,7 +4209,7 @@
               </div>
             </div>
             <div>
-              <input id="newListItemNote" type="text" placeholder="Nota / descripción adicional (opcional)..." onkeydown="if(event.key==='Enter')app.addNewListItem()" class="w-full input-bg border rounded-lg px-2 py-1 text-[11px] text-stone-500 dark:text-slate-400 focus:text-stone-800 dark:focus:text-slate-200 outline-none" autocomplete="off" />
+              <input id="newListItemNote" type="text" placeholder="Nota / descripción adicional (opcional)..." onkeydown="if(event.key==='Enter'){event.preventDefault();event.stopPropagation();app.addNewListItem(this);}" class="w-full input-bg border rounded-lg px-2 py-1 text-[11px] text-stone-500 dark:text-slate-400 focus:text-stone-800 dark:focus:text-slate-200 outline-none" autocomplete="off" />
             </div>
           </div>
         </div>
@@ -4348,115 +4467,11 @@
          ======================================================== -->
     <section id="tab3" class="hidden w-full space-y-3 sm:space-y-4 px-0 sm:px-1">
       
-      <!-- FILA SUPERIOR: CONFIGURACIÓN DEL PRESUPUESTO + METAS DE AHORRO INDIVIDUALES (LADO A LADO) -->
+      <!-- FILA SUPERIOR: METAS DE AHORRO INDIVIDUALES (Configuración del Presupuesto fusionada en Flujo de Caja y Presupuesto) -->
       <!-- CUADRÍCULA TETRIS 12 COLUMNAS (TABLERO FINANZAS) -->
       <div id="tab3MainGrid" class="dashboard-grid-12">
-        <!-- Modo Presupuesto Renovado -->
-        <div id="tab3BudgetConfigCard" class="lg:col-span-6 editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-3 text-xs flex flex-col justify-between">
-          <div class="space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-              <div class="flex items-center gap-2">
-                <div class="vector-seal bg-theme-main text-white shadow-xs">
-                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
-                </div>
-                <div>
-                  <div class="flex items-center gap-1.5">
-                    <h2 class="text-base font-serif font-bold tracking-tight">Configuración del Presupuesto <span class="italic font-normal">Semanal</span></h2>
-                    <button type="button" data-quick-help-trigger="true" onclick="app.toggleQuickHelpPopover(event, 'budget')" class="w-4 h-4 rounded-full subpanel-bg border border-theme/40 text-[9.5px] font-mono font-bold text-theme-main hover:bg-theme-soft flex items-center justify-center cursor-pointer" title="¿Cómo funciona el presupuesto semanal?">?</button>
-                  </div>
-                  <span class="text-stone-500 dark:text-slate-400 text-[11px]">Reparto mensual, tope semanal y umbral hormiga con cálculo en vivo</span>
-                </div>
-              </div>
-              <div class="segmented-tabs-2 flex items-center gap-1 subpanel-bg p-1 rounded-xl border border-theme/30 font-bold text-[11px]">
-                <button type="button" onclick="app.setFinanceMode('manual')" id="finModeManualBtn" class="px-2.5 py-1 rounded-lg cursor-pointer transition">Manual</button>
-                <button type="button" onclick="app.setFinanceMode('auto')" id="finModeAutoBtn" class="px-2.5 py-1 rounded-lg cursor-pointer transition">Automático</button>
-              </div>
-            </div>
-
-            <!-- Barra Visual de Reparto Mensual -->
-            <div id="tab3BudgetAllocationWrap" class="p-2.5 rounded-xl subpanel-bg border border-theme/20 space-y-2">
-              <div class="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px]">
-                <span class="font-bold text-stone-700 dark:text-slate-200">Reparto visual del mes</span>
-                <span id="tab3AllocHeadline" class="font-mono font-bold text-stone-600 dark:text-slate-300">-</span>
-              </div>
-              <div class="h-2.5 w-full rounded-full overflow-hidden flex bg-stone-200 dark:bg-slate-800 border border-stone-300/60 dark:border-slate-700/60">
-                <div id="tab3AllocFixedBar" class="h-full bg-theme-main transition-all duration-300" style="width: 0%" title="Gastos fijos equivalentes"></div>
-                <div id="tab3AllocSavingsBar" class="h-full bg-theme-positive transition-all duration-300" style="width: 0%" title="Meta mensual de ahorro"></div>
-                <div id="tab3AllocWeeklyBar" class="h-full bg-theme-accent transition-all duration-300" style="width: 0%" title="Presupuesto ocio/semanas (4,33x)"></div>
-                <div id="tab3AllocMarginBar" class="h-full bg-stone-400/70 dark:bg-slate-500/70 transition-all duration-300" style="width: 0%" title="Margen libre estimado"></div>
-              </div>
-              <div id="tab3AllocLegend" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[9.5px] font-mono text-stone-600 dark:text-slate-300"></div>
-            </div>
-
-            <!-- 4 Parámetros Claros + Controles Rápidos -->
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <div id="tab3WeeklyCapCard" class="p-2.5 rounded-xl subpanel-bg border space-y-1.5">
-                <div class="flex items-center justify-between gap-1">
-                  <span class="text-stone-600 dark:text-slate-300 font-semibold text-[10.5px]">Tope Semanal</span>
-                  <span id="tab3WeeklyModeTag" class="px-1.5 py-0.2 rounded font-mono text-[8.5px] font-bold bg-theme-soft text-theme-main">Manual</span>
-                </div>
-                <div class="flex items-center gap-1">
-                  <input id="tab3ManualBudgetInput" type="number" step="1" oninput="app.onBudgetInputLiveChange()" class="w-full input-bg border rounded-lg px-2 py-1 font-bold font-mono text-sm outline-none focus:border-theme-main" />
-                  <span class="text-[10px] text-stone-500 dark:text-slate-400 shrink-0 font-mono">€</span>
-                </div>
-                <div id="tab3ManualQuickChips" class="flex flex-wrap items-center gap-1 pt-0.5">
-                  <button type="button" onclick="app.adjustManualBudget(-10, false)" class="px-1.5 py-0.5 rounded panel-bg border border-theme/25 hover:border-theme-main font-mono text-[9.5px] font-bold text-stone-700 dark:text-slate-200 cursor-pointer">-10</button>
-                  <button type="button" onclick="app.adjustManualBudget(10, false)" class="px-1.5 py-0.5 rounded panel-bg border border-theme/25 hover:border-theme-main font-mono text-[9.5px] font-bold text-stone-700 dark:text-slate-200 cursor-pointer">+10</button>
-                  <button type="button" onclick="app.adjustManualBudget(50, true)" class="px-1.5 py-0.5 rounded panel-bg border border-theme/25 hover:border-theme-main font-mono text-[9.5px] font-bold text-theme-main cursor-pointer">50</button>
-                  <button type="button" onclick="app.adjustManualBudget(80, true)" class="px-1.5 py-0.5 rounded panel-bg border border-theme/25 hover:border-theme-main font-mono text-[9.5px] font-bold text-theme-main cursor-pointer">80</button>
-                </div>
-                <div id="tab3AutoFormulaHint" class="hidden text-[9.5px] leading-snug text-theme-main font-mono"></div>
-              </div>
-
-              <div class="p-2.5 rounded-xl subpanel-bg border space-y-1.5">
-                <span class="text-stone-600 dark:text-slate-300 font-semibold block text-[10.5px]">Ingresos Mes</span>
-                <div class="flex items-center gap-1">
-                  <input id="tab3MonthlyIncome" type="number" step="10" oninput="app.onBudgetInputLiveChange()" class="w-full input-bg border rounded-lg px-2 py-1 font-bold font-mono text-sm outline-none focus:border-theme-main" />
-                  <span class="text-[10px] text-stone-500 dark:text-slate-400 shrink-0 font-mono">€</span>
-                </div>
-                <span class="text-[9.5px] text-stone-500 dark:text-slate-400 block leading-tight">Sueldo, beca o ingresos netos del mes</span>
-              </div>
-
-              <div class="p-2.5 rounded-xl subpanel-bg border space-y-1.5">
-                <span class="text-stone-600 dark:text-slate-300 font-semibold block text-[10.5px]">Meta Ahorro</span>
-                <div class="flex items-center gap-1">
-                  <input id="tab3MonthlySavings" type="number" step="10" oninput="app.onBudgetInputLiveChange()" class="w-full input-bg border rounded-lg px-2 py-1 font-bold font-mono text-sm outline-none focus:border-theme-main" />
-                  <span class="text-[10px] text-stone-500 dark:text-slate-400 shrink-0 font-mono">€</span>
-                </div>
-                <span class="text-[9.5px] text-stone-500 dark:text-slate-400 block leading-tight">Objetivo a reservar cada mes en hucha</span>
-              </div>
-
-              <div class="p-2.5 rounded-xl subpanel-bg border space-y-1.5">
-                <div class="flex items-center justify-between gap-1">
-                  <span class="text-stone-600 dark:text-slate-300 font-semibold text-[10.5px]">Gasto Hormiga</span>
-                  <button type="button" data-quick-help-trigger="true" onclick="app.toggleQuickHelpPopover(event, 'ant')" class="w-3.5 h-3.5 rounded-full panel-bg border border-theme/40 text-[8.5px] font-mono font-bold text-theme-main flex items-center justify-center cursor-pointer" title="Qué es el Gasto Hormiga">?</button>
-                </div>
-                <div class="flex items-center gap-1">
-                  <input id="tab3AntThreshold" type="number" step="0.5" oninput="app.onBudgetInputLiveChange()" class="w-full input-bg border rounded-lg px-2 py-1 font-bold font-mono text-sm outline-none focus:border-theme-main" />
-                  <span class="text-[10px] text-stone-500 dark:text-slate-400 shrink-0 font-mono">€</span>
-                </div>
-                <span id="tab3AntCountPreview" class="text-[9.5px] text-theme-accent font-mono font-semibold block leading-tight">Detecta 0 gastos hoy</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t mt-2">
-            <span id="tab3BudgetLiveStatus" class="text-[10px] font-mono text-stone-500 dark:text-slate-400">Cambios guardados automáticamente</span>
-            <div class="flex items-center gap-2">
-              <button type="button" onclick="app.openManageCategoriesModal()" class="px-3 py-1.5 rounded-xl subpanel-bg border hover:border-theme-main font-bold text-stone-700 dark:text-slate-200 flex items-center gap-1.5 shadow transition text-xs cursor-pointer">
-                <svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-                <span>Categorías</span>
-              </button>
-              <button type="button" onclick="app.saveFinanceSettings()" class="px-3.5 py-1.5 rounded-xl bg-theme-accent hover:opacity-90 border border-theme-accent font-bold text-white shadow-md active:translate-y-0.5 transition flex items-center gap-1.5 text-xs cursor-pointer">
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-                <span>Guardar</span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Metas de Ahorro Individuales (Lado a lado con Configuración del Presupuesto) -->
-        <div id="tab3SavingsGoalsCard" class="lg:col-span-6 editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-3 text-xs flex flex-col">
+        <!-- Metas de Ahorro Individuales -->
+        <div id="tab3SavingsGoalsCard" class="lg:col-span-12 editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-3 text-xs flex flex-col">
           <div class="space-y-3 flex-1 min-h-0 flex flex-col">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
               <div class="flex items-center gap-2">
@@ -4742,7 +4757,7 @@
           <div class="flex flex-wrap items-center gap-1.5">
             <span id="tab3DailyPeakBadge" class="px-2.5 py-1 rounded-xl subpanel-bg border font-mono font-bold text-theme-main text-[11px]">Pico: -</span>
             <span id="tab3DailyAvgBadge" class="px-2.5 py-1 rounded-xl subpanel-bg border font-mono font-bold text-theme-positive text-[11px]">Media: -</span>
-            <span id="tab3DailyBudgetBadge" class="px-2.5 py-1 rounded-xl subpanel-bg border font-mono font-bold text-theme-warning text-[11px]">Tope: -</span>
+            <span id="tab3DailyBudgetBadge" class="px-2.5 py-1 rounded-xl subpanel-bg border font-mono font-bold text-theme-main text-[11px]">Tope: -</span>
           </div>
           <span id="tab3PeriodDeltaBadge" class="px-2.5 py-1 rounded-xl subpanel-bg border font-mono text-[10.5px] font-bold text-stone-600 dark:text-slate-300">-</span>
         </div>
@@ -5009,6 +5024,176 @@
           <div id="historyWeeksList" class="space-y-1"></div>
         </div>
       </div>
+
+      <!-- OLA 2A: PULSO BIOMÉTRICO -->
+      <div id="biometricsCheckinCard" class="editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-3 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200/70 dark:border-slate-800 pb-2 shrink-0">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="vector-seal bg-theme-main text-white shadow-xs shrink-0">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            </div>
+            <div class="min-w-0">
+              <h3 class="font-serif font-bold text-sm sm:text-base tracking-tight truncate">Pulso <span class="italic font-normal">Biométrico</span></h3>
+              <span id="biometricsPhaseSub" class="text-[10px] text-stone-500 dark:text-slate-400 font-mono block truncate">Control diario · Sueño 7–9h</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span id="biometricsSleepRangeBadge" class="font-mono font-bold text-[11px] px-2 py-0.5 rounded-lg border subpanel-bg text-stone-600 dark:text-slate-300">Sueño —</span>
+            <button type="button" onclick="app.openBiometricsGoalsModal()" class="w-7 h-7 rounded-lg subpanel-bg border hover:border-theme flex items-center justify-center text-stone-500 dark:text-slate-300 cursor-pointer" title="Configurar metas biométricas">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.4 1.13H21a2 2 0 1 1 0 4h-.09c-.63.11-1.14.53-1.51 1.17z"/></svg>
+            </button>
+          </div>
+        </div>
+        <div id="biometricsCheckinBody" class="flex-1 min-h-0 flex flex-col justify-between gap-2.5"></div>
+      </div>
+
+      <!-- OLA 2A: AGENDA CRONOLÓGICA DE HOY -->
+      <div id="todayTimelineCard" class="editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-3 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200/70 dark:border-slate-800 pb-2 shrink-0">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="vector-seal bg-theme-main text-white shadow-xs shrink-0">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            </div>
+            <div class="min-w-0">
+              <h3 class="font-serif font-bold text-sm sm:text-base tracking-tight truncate">Agenda Cronológica <span class="italic font-normal">de Hoy</span></h3>
+              <span id="todayTimelineDateSub" class="text-[10px] text-stone-500 dark:text-slate-400 font-mono block truncate">Línea temporal unificada</span>
+            </div>
+          </div>
+          <span id="todayTimelineSummaryBadge" class="font-mono font-bold text-[10.5px] px-2 py-0.5 rounded-lg bg-theme-soft text-theme-main border border-theme shrink-0">0 bloques</span>
+        </div>
+        <div id="todayTimelineBody" class="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto pr-0.5"></div>
+      </div>
+
+      <!-- OLA 2A: DIARIO DE ENFOQUE Y DEEP WORK -->
+      <div id="focusHistoryCard" class="editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-3 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200/70 dark:border-slate-800 pb-2 shrink-0">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="vector-seal bg-theme-main text-white shadow-xs shrink-0">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/></svg>
+            </div>
+            <div class="min-w-0">
+              <h3 class="font-serif font-bold text-sm sm:text-base tracking-tight truncate">Diario de Enfoque <span class="italic font-normal">y Deep Work</span></h3>
+              <span id="focusHistoryStreakSub" class="text-[10px] text-stone-500 dark:text-slate-400 font-mono block truncate">Racha: 0d · Pico: —</span>
+            </div>
+          </div>
+          <div class="inline-flex items-center rounded-lg p-0.5 border border-theme subpanel-bg text-[10px] font-mono font-bold shrink-0">
+            <button type="button" data-focus-range="today" onclick="app.setFocusHistoryRange('today')" class="focus-range-btn px-2 py-0.5 rounded transition cursor-pointer">Hoy</button>
+            <button type="button" data-focus-range="week" onclick="app.setFocusHistoryRange('week')" class="focus-range-btn px-2 py-0.5 rounded transition cursor-pointer">Sem</button>
+            <button type="button" data-focus-range="all" onclick="app.setFocusHistoryRange('all')" class="focus-range-btn px-2 py-0.5 rounded transition cursor-pointer">Todo</button>
+          </div>
+        </div>
+        <div id="focusHistoryBody" class="flex-1 min-h-0 flex flex-col gap-2.5"></div>
+      </div>
+
+      <!-- OLA 2B: FLUJO DE CAJA Y PRESUPUESTO UNIFICADO (INGRESOS MES, TOPES, FIJOS ANUALES Y REGLA SEMANAL) -->
+      <div id="financeCashflowCard" class="editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-3 flex flex-col">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200/70 dark:border-slate-800 pb-2 shrink-0">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="vector-seal bg-theme-main text-white shadow-xs shrink-0">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <h3 class="font-serif font-bold text-sm sm:text-base tracking-tight truncate">Flujo de Caja <span class="italic font-normal">y Presupuesto</span></h3>
+                <button type="button" data-quick-help-trigger="true" onclick="app.toggleQuickHelpPopover(event, 'budget')" class="w-4 h-4 rounded-full subpanel-bg border border-theme/40 text-[9px] font-mono font-bold text-theme-main hover:bg-theme-soft flex items-center justify-center cursor-pointer shrink-0" title="¿Cómo funciona el presupuesto semanal?">?</button>
+              </div>
+              <span id="financeCashflowSubtitle" class="text-[10px] text-stone-500 dark:text-slate-400 font-mono block truncate">Ingresos del mes · Ritmo por categoría · Regla semanal</span>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+            <div class="inline-flex items-center rounded-lg p-0.5 border border-theme/35 subpanel-bg text-[10px] font-mono font-bold">
+              <button type="button" id="cashflowTabFlowBtn" onclick="app.setFinanceCashflowTab('flow')" class="px-2 py-1 rounded-md bg-theme-main text-white transition cursor-pointer">Flujo y Topes</button>
+              <button type="button" id="cashflowTabBudgetBtn" onclick="app.setFinanceCashflowTab('budget')" class="px-2 py-1 rounded-md text-stone-500 dark:text-slate-400 transition cursor-pointer">Regla Semanal</button>
+            </div>
+            <button type="button" onclick="app.openExecutiveCloseModal('monthly')" class="px-2.5 py-1 rounded-lg border border-theme subpanel-bg text-[10px] font-mono font-bold text-theme-main hover:bg-theme-soft transition cursor-pointer" title="Abrir Cierre Ejecutivo Mensual">Cierre Mes</button>
+          </div>
+        </div>
+
+        <!-- Pestaña 1: Flujo de Caja, Ingresos del mes, Topes y Auditoría Anual -->
+        <div id="financeCashflowBody" class="flex-1 min-h-0 flex flex-col gap-3"></div>
+
+        <!-- Pestaña 2: Regla Semanal, Reparto Visual, Ahorro y Umbral Hormiga (sin duplicar Ingresos Mes) -->
+        <div id="financeCashflowBudgetPane" class="hidden flex-1 min-h-0 flex flex-col justify-between gap-3 text-xs">
+          <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[11px] text-stone-500 dark:text-slate-400">Calcula tu tope semanal usando el ingreso base del mes actual (editable en <strong>Flujo y Topes</strong>).</span>
+              <div class="segmented-tabs-2 flex items-center gap-1 subpanel-bg p-1 rounded-xl border border-theme/30 font-bold text-[11px]">
+                <button type="button" onclick="app.setFinanceMode('manual')" id="finModeManualBtn" class="px-2.5 py-1 rounded-lg cursor-pointer transition">Manual</button>
+                <button type="button" onclick="app.setFinanceMode('auto')" id="finModeAutoBtn" class="px-2.5 py-1 rounded-lg cursor-pointer transition">Automático</button>
+              </div>
+            </div>
+
+            <div id="tab3BudgetAllocationWrap" class="p-2.5 rounded-xl subpanel-bg border border-theme/20 space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px]">
+                <span class="font-bold text-stone-700 dark:text-slate-200">Reparto visual del mes</span>
+                <span id="tab3AllocHeadline" class="font-mono font-bold text-stone-600 dark:text-slate-300">-</span>
+              </div>
+              <div class="h-2.5 w-full rounded-full overflow-hidden flex bg-stone-200 dark:bg-slate-800 border border-stone-300/60 dark:border-slate-700/60">
+                <div id="tab3AllocFixedBar" class="h-full bg-theme-main transition-all duration-300" style="width: 0%" title="Gastos fijos equivalentes"></div>
+                <div id="tab3AllocSavingsBar" class="h-full bg-theme-positive transition-all duration-300" style="width: 0%" title="Meta mensual de ahorro"></div>
+                <div id="tab3AllocWeeklyBar" class="h-full bg-theme-accent transition-all duration-300" style="width: 0%" title="Presupuesto ocio/semanas (4,33x)"></div>
+                <div id="tab3AllocMarginBar" class="h-full bg-stone-400/70 dark:bg-slate-500/70 transition-all duration-300" style="width: 0%" title="Margen libre estimado"></div>
+              </div>
+              <div id="tab3AllocLegend" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[9.5px] font-mono text-stone-600 dark:text-slate-300"></div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div id="tab3WeeklyCapCard" class="p-2.5 rounded-xl subpanel-bg border space-y-1.5">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-stone-600 dark:text-slate-300 font-semibold text-[10.5px]">Tope Semanal</span>
+                  <span id="tab3WeeklyModeTag" class="px-1.5 py-0.2 rounded font-mono text-[8.5px] font-bold bg-theme-soft text-theme-main">Manual</span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <input id="tab3ManualBudgetInput" type="number" step="1" oninput="app.onBudgetInputLiveChange()" class="w-full input-bg border rounded-lg px-2 py-1 font-bold font-mono text-sm outline-none focus:border-theme-main" />
+                  <span class="text-[10px] text-stone-500 dark:text-slate-400 shrink-0 font-mono">€</span>
+                </div>
+                <div id="tab3ManualQuickChips" class="flex flex-wrap items-center gap-1 pt-0.5">
+                  <button type="button" onclick="app.adjustManualBudget(-10, false)" class="px-1.5 py-0.5 rounded panel-bg border border-theme/25 hover:border-theme-main font-mono text-[9.5px] font-bold text-stone-700 dark:text-slate-200 cursor-pointer">-10</button>
+                  <button type="button" onclick="app.adjustManualBudget(10, false)" class="px-1.5 py-0.5 rounded panel-bg border border-theme/25 hover:border-theme-main font-mono text-[9.5px] font-bold text-stone-700 dark:text-slate-200 cursor-pointer">+10</button>
+                  <button type="button" onclick="app.adjustManualBudget(50, true)" class="px-1.5 py-0.5 rounded panel-bg border border-theme/25 hover:border-theme-main font-mono text-[9.5px] font-bold text-theme-main cursor-pointer">50</button>
+                  <button type="button" onclick="app.adjustManualBudget(80, true)" class="px-1.5 py-0.5 rounded panel-bg border border-theme/25 hover:border-theme-main font-mono text-[9.5px] font-bold text-theme-main cursor-pointer">80</button>
+                </div>
+                <div id="tab3AutoFormulaHint" class="hidden text-[9.5px] leading-snug text-theme-main font-mono"></div>
+              </div>
+
+              <div class="p-2.5 rounded-xl subpanel-bg border space-y-1.5">
+                <span class="text-stone-600 dark:text-slate-300 font-semibold block text-[10.5px]">Meta Ahorro Mensual</span>
+                <div class="flex items-center gap-1">
+                  <input id="tab3MonthlySavings" type="number" step="10" oninput="app.onBudgetInputLiveChange()" class="w-full input-bg border rounded-lg px-2 py-1 font-bold font-mono text-sm outline-none focus:border-theme-main" />
+                  <span class="text-[10px] text-stone-500 dark:text-slate-400 shrink-0 font-mono">€</span>
+                </div>
+                <span class="text-[9.5px] text-stone-500 dark:text-slate-400 block leading-tight">Objetivo a reservar cada mes en hucha</span>
+              </div>
+
+              <div class="p-2.5 rounded-xl subpanel-bg border space-y-1.5">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-stone-600 dark:text-slate-300 font-semibold text-[10.5px]">Gasto Hormiga</span>
+                  <button type="button" data-quick-help-trigger="true" onclick="app.toggleQuickHelpPopover(event, 'ant')" class="w-3.5 h-3.5 rounded-full panel-bg border border-theme/40 text-[8.5px] font-mono font-bold text-theme-main flex items-center justify-center cursor-pointer" title="Qué es el Gasto Hormiga">?</button>
+                </div>
+                <div class="flex items-center gap-1">
+                  <input id="tab3AntThreshold" type="number" step="0.5" oninput="app.onBudgetInputLiveChange()" class="w-full input-bg border rounded-lg px-2 py-1 font-bold font-mono text-sm outline-none focus:border-theme-main" />
+                  <span class="text-[10px] text-stone-500 dark:text-slate-400 shrink-0 font-mono">€</span>
+                </div>
+                <span id="tab3AntCountPreview" class="text-[9.5px] text-theme-accent font-mono font-semibold block leading-tight">Detecta 0 gastos hoy</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-200/70 dark:border-slate-800">
+            <span id="tab3BudgetLiveStatus" class="text-[10px] font-mono text-stone-500 dark:text-slate-400">Cambios guardados automáticamente</span>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="app.openManageCategoriesModal()" class="px-3 py-1.5 rounded-xl subpanel-bg border hover:border-theme-main font-bold text-stone-700 dark:text-slate-200 flex items-center gap-1.5 shadow transition text-xs cursor-pointer">
+                <svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+                <span>Categorías</span>
+              </button>
+              <button type="button" onclick="app.saveFinanceSettings()" class="px-3.5 py-1.5 rounded-xl bg-theme-accent hover:opacity-90 border border-theme-accent font-bold text-white shadow-md active:translate-y-0.5 transition flex items-center gap-1.5 text-xs cursor-pointer">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+                <span>Guardar</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
       </div>
     </section>
       </div>
@@ -5018,7 +5203,7 @@
     <!-- ========================================================
          COLUMNA DERECHA AUXILIAR: PANEL LATERAL DEL DOCK (100% VH)
          ======================================================== -->
-    <aside id="dockRightSidebar" class="hidden fixed bottom-16 right-4 sm:right-6 z-50 w-80 sm:w-88 max-h-[80vh] rounded-2xl border border-theme shadow-2xl panel-bg overflow-y-auto h-auto p-3.5 space-y-3 flex flex-col transition-all duration-200" aria-label="Panel Flotante del Dock">
+    <aside id="dockRightSidebar" class="hidden fixed bottom-16 right-4 sm:right-6 z-50 w-80 sm:w-88 max-h-[92%] lg:max-h-[80vh] rounded-2xl border border-theme shadow-2xl panel-bg overflow-hidden h-auto p-3.5 space-y-3 flex flex-col transition-all duration-200" aria-label="Panel Flotante del Dock">
       <!-- Cabecera de la Sidebar Derecha -->
       <div class="flex items-center justify-between pb-2 border-b border-theme shrink-0">
         <div class="flex items-center gap-2 min-w-0">
@@ -5031,7 +5216,7 @@
       </div>
 
       <!-- Contenedor de Contenido Dinámico del Dock -->
-      <div id="dockRightSidebarBody" class="flex-1 overflow-y-auto space-y-3">
+      <div id="dockRightSidebarBody" class="flex-1 min-h-0 overflow-y-auto space-y-3">
         <!-- VENTANA 1: POMODORO -->
         <div id="dockPomoWindow" class="hidden space-y-3">
           <div class="flex items-center justify-between pb-1.5 border-b border-theme/40">
@@ -5044,14 +5229,14 @@
 
           <!-- Selector Asignatura Dock + Tarea Vinculada + Modo Pomodoro -->
           <div class="space-y-1.5">
-            <select id="dockPomoSubject" onchange="app.changePomoSubject(this.value)" class="w-full input-bg border rounded-xl px-2.5 py-1.5 text-xs font-semibold outline-none cursor-pointer"></select>
+            <select id="dockPomoSubject" onchange="app.changePomoSubject(this.value)" class="w-full input-bg border rounded-xl px-2.5 py-1.5 text-xs font-semibold outline-none cursor-pointer"><option value="Estudio General" selected>Estudio General</option></select>
             <div class="flex items-center gap-1.5">
               <select id="dockPomoTaskSelect" onchange="app.linkPomoTask(this.value)" class="flex-1 min-w-0 input-bg border rounded-xl px-2 py-1 text-[11px] font-medium outline-none cursor-pointer" title="Vincular una tarea o entrega a esta sesión"></select>
               <button id="dockPomoCompleteTaskBtn" type="button" onclick="app.completeLinkedPomoTask()" class="hidden px-2 py-1 rounded-xl bg-theme-positive-soft border border-theme-positive text-theme-positive text-[10.5px] font-bold shrink-0 hover:opacity-90 cursor-pointer" title="Marcar tarea vinculada como completada">✓ Lista</button>
             </div>
             <div id="dockPomoSubjectStats" class="text-[10px] text-stone-500 dark:text-slate-400 font-mono flex items-center justify-between px-1">
               <span>Semana en asignatura:</span>
-              <strong id="dockPomoSubjectHours" class="text-theme-main dark:text-theme-main">0.0h</strong>
+              <strong id="dockPomoSubjectHours" class="text-theme-main dark:text-theme-main">0m</strong>
             </div>
             <div class="flex items-center gap-1.5">
               <select id="dockPomoPreset" onchange="app.setPomoPreset(this.value)" class="flex-1 input-bg border rounded-xl px-2.5 py-1 text-[11px] font-semibold outline-none cursor-pointer">
@@ -5291,16 +5476,17 @@
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="state-sync.js?v=2.9.0-fdd0da2d"></script>
-  <script src="widgets-registry.js?v=2.9.0-fdd0da2d"></script>
-  <script src="polymorphic-cards.js?v=2.9.0-fdd0da2d"></script>
-  <script src="workspaces.js?v=2.9.0-fdd0da2d"></script>
-  <script src="grid-engine.js?v=2.9.0-fdd0da2d"></script>
-  <script src="metrics-engine.js?v=2.9.0-fdd0da2d"></script>
-  <script src="analytics-charts.js?v=2.9.0-fdd0da2d"></script>
-  <script src="lists-calendar.js?v=2.9.0-fdd0da2d"></script>
-  <script src="finance-module.js?v=2.9.0-fdd0da2d"></script>
-  <script src="app.js?v=2.9.0-fdd0da2d"></script>
+  <script src="platform-bridge.js?v=3.0.0-rc.1-6fb7e746"></script>
+  <script src="state-sync.js?v=3.0.0-rc.1-6fb7e746"></script>
+  <script src="widgets-registry.js?v=3.0.0-rc.1-6fb7e746"></script>
+  <script src="polymorphic-cards.js?v=3.0.0-rc.1-6fb7e746"></script>
+  <script src="workspaces.js?v=3.0.0-rc.1-6fb7e746"></script>
+  <script src="grid-engine.js?v=3.0.0-rc.1-6fb7e746"></script>
+  <script src="metrics-engine.js?v=3.0.0-rc.1-6fb7e746"></script>
+  <script src="analytics-charts.js?v=3.0.0-rc.1-6fb7e746"></script>
+  <script src="lists-calendar.js?v=3.0.0-rc.1-6fb7e746"></script>
+  <script src="finance-module.js?v=3.0.0-rc.1-6fb7e746"></script>
+  <script src="app.js?v=3.0.0-rc.1-6fb7e746"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->

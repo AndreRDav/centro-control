@@ -652,6 +652,208 @@
         }
       }
 
+      // OLA 2B: INGRESOS POR MES (INDEPENDIENTES DEL HISTÓRICO), TOPES POR CATEGORÍA Y AUDITORÍA ANUAL DE FIJOS
+      function getMonthIncomeBreakdown(st, monthKey) {
+        const now = new Date();
+        const mk = (typeof monthKey === 'string' && /^\d{4}-\d{2}$/.test(monthKey))
+          ? monthKey
+          : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const s = (st && st.financeSettings) || {};
+        const fallbackBase = Number(s.monthlyIncome) || 0;
+        const entry = (st && st.monthlyIncomes && typeof st.monthlyIncomes === 'object') ? st.monthlyIncomes[mk] : null;
+        const hasCustomBase = Boolean(entry && entry.base !== undefined && entry.base !== null && entry.base !== '');
+        const base = hasCustomBase ? (Number(entry.base) || 0) : fallbackBase;
+        const extras = (entry && Array.isArray(entry.extras))
+          ? entry.extras.filter(x => x && Number.isFinite(Number(x.amount)))
+          : [];
+        const extrasTotal = Number(extras.reduce((acc, x) => acc + (Number(x.amount) || 0), 0).toFixed(2));
+        const total = Number((base + extrasTotal).toFixed(2));
+        return {
+          monthKey: mk,
+          base: Number(base.toFixed(2)),
+          extras,
+          extrasTotal,
+          total,
+          isCustomMonth: Boolean(hasCustomBase || extras.length > 0)
+        };
+      }
+
+      function computeCategoryBudgetsPace(st, monthKey, refDate = new Date()) {
+        const now = refDate instanceof Date ? refDate : new Date();
+        const curMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        const mk = (typeof monthKey === 'string' && /^\d{4}-\d{2}$/.test(monthKey)) ? monthKey : curMonthKey;
+        const [yr, mo] = mk.split('-').map(Number);
+        const daysInMonth = new Date(yr, mo, 0).getDate();
+        let dayOfMonth = daysInMonth;
+        let monthElapsedPct = 100;
+        if (mk === curMonthKey) {
+          dayOfMonth = Math.max(1, Math.min(daysInMonth, now.getDate()));
+          monthElapsedPct = Math.round((dayOfMonth / daysInMonth) * 100);
+        } else if (mk > curMonthKey) {
+          dayOfMonth = 0;
+          monthElapsedPct = 0;
+        }
+
+        const normalizeCat = (c) => {
+          const clean = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(c) : String(c || '').trim();
+          return (clean || 'Otros').trim();
+        };
+
+        const spentByCat = {};
+        const weeksObj = (st && st.weeks) || {};
+        Object.values(weeksObj).forEach(wk => {
+          if (!wk || !Array.isArray(wk.expenses)) return;
+          wk.expenses.forEach(e => {
+            if (!e) return;
+            const ed = resolveExpenseDate(e, wk, st);
+            const eMk = `${ed.getFullYear()}-${String(ed.getMonth() + 1).padStart(2, '0')}`;
+            if (eMk !== mk) return;
+            const catName = normalizeCat(e.category);
+            spentByCat[catName] = Number(((spentByCat[catName] || 0) + (Number(e.amount) || 0)).toFixed(2));
+          });
+        });
+
+        const rawBudgets = (st && st.categoryBudgets && typeof st.categoryBudgets === 'object') ? st.categoryBudgets : {};
+        const normalizedBudgets = {};
+        Object.entries(rawBudgets).forEach(([k, v]) => {
+          const num = Number(v);
+          if (Number.isFinite(num) && num > 0) {
+            normalizedBudgets[normalizeCat(k)] = Number(num.toFixed(2));
+          }
+        });
+
+        const catSet = new Set([...Object.keys(normalizedBudgets), ...Object.keys(spentByCat)]);
+        const items = [];
+        let totalLimit = 0;
+        let totalSpent = 0;
+        let overLimitCount = 0;
+
+        catSet.forEach(catName => {
+          const limit = normalizedBudgets[catName] || 0;
+          const spent = spentByCat[catName] || 0;
+          if (limit <= 0 && spent <= 0) return;
+          if (limit > 0) totalLimit += limit;
+          totalSpent += spent;
+          const spentPct = limit > 0 ? Math.round((spent / limit) * 100) : 0;
+          const paceDelta = limit > 0 ? (spentPct - monthElapsedPct) : 0;
+          let status = 'positive';
+          if (limit > 0) {
+            if (spent > limit || spentPct >= 100) {
+              status = 'negative';
+              overLimitCount++;
+            } else if (spentPct >= 80 || paceDelta > 15) {
+              status = 'warning';
+            }
+          }
+          const projectedMonthEnd = (mk === curMonthKey && dayOfMonth > 0)
+            ? Number(((spent / dayOfMonth) * daysInMonth).toFixed(2))
+            : spent;
+          items.push({
+            category: catName,
+            limit,
+            spent,
+            remaining: limit > 0 ? Number((limit - spent).toFixed(2)) : null,
+            spentPct,
+            paceDelta,
+            status,
+            projectedMonthEnd
+          });
+        });
+
+        items.sort((a, b) => {
+          if ((b.limit > 0 ? 1 : 0) !== (a.limit > 0 ? 1 : 0)) return (b.limit > 0 ? 1 : 0) - (a.limit > 0 ? 1 : 0);
+          return b.spentPct - a.spentPct || b.spent - a.spent;
+        });
+
+        return {
+          monthKey: mk,
+          monthElapsedPct,
+          daysInMonth,
+          dayOfMonth,
+          items,
+          totalLimit: Number(totalLimit.toFixed(2)),
+          totalSpent: Number(totalSpent.toFixed(2)),
+          overLimitCount
+        };
+      }
+
+      function computeFixedAnnualAudit(st, refDate = new Date()) {
+        const now = refDate instanceof Date ? refDate : new Date();
+        const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const curYear = now.getFullYear();
+        const curMonth1 = now.getMonth() + 1;
+        const multMap = { monthly: 12, bimonthly: 6, quarterly: 4, annual: 1 };
+        const fixedList = (st && Array.isArray(st.monthlyFixedItems)) ? st.monthlyFixedItems : [];
+
+        let annualTotal = 0;
+        let pausedCount = 0;
+        let pausedAnnualSavings = 0;
+        const items = [];
+        const upcomingRenewals = [];
+
+        fixedList.forEach(it => {
+          if (!it) return;
+          const amt = Number(it.amount) || 0;
+          const freq = it.frequency || 'monthly';
+          const mult = multMap[freq] || 12;
+          const annualCost = Number((amt * mult).toFixed(2));
+          if (it.paused) {
+            pausedCount++;
+            pausedAnnualSavings += annualCost;
+            return;
+          }
+          annualTotal += annualCost;
+          items.push({
+            id: it.id,
+            name: it.name || 'Fijo',
+            category: it.category || 'Fijos',
+            amount: amt,
+            frequency: freq,
+            dueDay: Number(it.dueDay) || 1,
+            annualCost,
+            monthlyEq: Number((annualCost / 12).toFixed(2)),
+            paid: Boolean(it.paid)
+          });
+
+          // Buscar próximo vencimiento en los próximos 14 días (mes actual y siguiente)
+          const dueDay = Math.max(1, Math.min(31, Number(it.dueDay) || 1));
+          for (let offsetM = 0; offsetM <= 1; offsetM++) {
+            const probeDate = new Date(curYear, now.getMonth() + offsetM, 1);
+            const pY = probeDate.getFullYear();
+            const pM1 = probeDate.getMonth() + 1;
+            if (!isFixedDueInMonth(it, pY, pM1)) continue;
+            if (offsetM === 0 && it.paid) continue;
+            const maxDay = new Date(pY, pM1, 0).getDate();
+            const dueDate = new Date(pY, pM1 - 1, Math.min(dueDay, maxDay));
+            const diffDays = Math.round((dueDate.getTime() - todayMidnight.getTime()) / 86400000);
+            if (diffDays >= 0 && diffDays <= 14) {
+              upcomingRenewals.push({
+                id: it.id,
+                name: it.name || 'Fijo',
+                amount: amt,
+                frequency: freq,
+                dueDateStr: `${pY}-${String(pM1).padStart(2, '0')}-${String(Math.min(dueDay, maxDay)).padStart(2, '0')}`,
+                daysUntil: diffDays
+              });
+              break;
+            }
+          }
+        });
+
+        items.sort((a, b) => b.annualCost - a.annualCost);
+        upcomingRenewals.sort((a, b) => a.daysUntil - b.daysUntil || b.amount - a.amount);
+
+        return {
+          annualTotal: Number(annualTotal.toFixed(2)),
+          monthlyEquivalent: Number((annualTotal / 12).toFixed(2)),
+          activeCount: items.length,
+          pausedCount,
+          pausedAnnualSavings: Number(pausedAnnualSavings.toFixed(2)),
+          items,
+          upcomingRenewals
+        };
+      }
+
       // CÁLCULO CONTABLE REAL UNIFICADO (Disponible Real, Saldo Proyectado, Fijos Cargados/Pendientes, Hucha Libre Real)
       function computeFinancialSummary(st, activeWeek, refDate = new Date()) {
         const s = (st && st.financeSettings) || {};
@@ -740,19 +942,16 @@
           if (!wk || !Array.isArray(wk.expenses)) return;
           wk.expenses.forEach(e => {
             if (!e) return;
-            if (e.timestamp) {
-              const ed = new Date(e.timestamp);
-              if (ed.getFullYear() === curYear && ed.getMonth() === curMonth) {
-                monthExpenses += Number(e.amount) || 0;
-              }
-            } else if (activeWeek && wk.weekNum === activeWeek.weekNum) {
+            const ed = resolveExpenseDate(e, wk, st);
+            if (ed.getFullYear() === curYear && ed.getMonth() === curMonth) {
               monthExpenses += Number(e.amount) || 0;
             }
           });
         });
         monthExpenses = Number(monthExpenses.toFixed(2));
 
-        const monthlyIncome = Number(s.monthlyIncome) || 0;
+        const incomeBreakdown = getMonthIncomeBreakdown(st, curMonthStr);
+        const monthlyIncome = incomeBreakdown.total;
         const monthAvailable = monthlyIncome > 0
           ? Number((monthlyIncome - fixedTotal - monthExpenses - Math.max(0, monthNetSavings)).toFixed(2))
           : null;
@@ -762,6 +961,12 @@
         const freePiggyUncommitted = Number((freePiggy - plannedPiggyTotal).toFixed(2));
 
         return {
+          monthKey: curMonthStr,
+          monthlyIncome,
+          monthlyIncomeBase: incomeBreakdown.base,
+          monthlyIncomeExtras: incomeBreakdown.extrasTotal,
+          monthlyIncomeExtrasList: incomeBreakdown.extras,
+          monthlyIncomeIsCustom: incomeBreakdown.isCustomMonth,
           freePiggy: Number(freePiggy.toFixed(2)),
           freePiggyUncommitted,
           goalsTotal: Number(goalsTotal.toFixed(2)),
@@ -791,16 +996,22 @@
         const w = getActiveWeek();
         const s = state.financeSettings;
         if (w && s && Number(w.weekNum) === Number(state.currentWeek)) {
-          const expectedLimit = s.mode === 'auto' && typeof calculateAutoWeeklyBudget === 'function'
+          const prevWk = state.weeks && state.weeks[Number(w.weekNum) - 1];
+          const carryAmt = (w.carriedOverAmount !== undefined && w.carriedOverAmount !== null)
+            ? (Number(w.carriedOverAmount) || 0)
+            : (Number(prevWk?.surplusDistribution?.carryNext) || 0);
+          const baseLimit = s.mode === 'auto' && typeof calculateAutoWeeklyBudget === 'function'
             ? calculateAutoWeeklyBudget()
             : (Number(s.manualBudget) || 60);
+          const expectedLimit = Number((baseLimit + carryAmt).toFixed(2));
           if (Math.abs((Number(w.budgetLimit) || 0) - expectedLimit) > 0.01) {
             w.budgetLimit = expectedLimit;
           }
         }
 
         const monIncInp = document.getElementById('tab3MonthlyIncome');
-        if (monIncInp && document.activeElement !== monIncInp) monIncInp.value = s.monthlyIncome;
+        const curMonthIncomeBase = getMonthIncomeBreakdown(state).base;
+        if (monIncInp && document.activeElement !== monIncInp) monIncInp.value = curMonthIncomeBase;
         const monSavInp = document.getElementById('tab3MonthlySavings');
         if (monSavInp && document.activeElement !== monSavInp) monSavInp.value = s.monthlySavingsGoal;
         const antThInp = document.getElementById('tab3AntThreshold');
@@ -972,9 +1183,9 @@
               } else if (!dueThisMonth) {
                 statusBadge = `<span class="px-1.5 py-0.5 rounded font-mono text-[9px] font-bold subpanel-bg border border-theme/20 text-stone-500 dark:text-slate-400">Próx: ${getNextFixedDueMonthLabel(item, fYear, fMonth1)}</span>`;
               } else if (item.paid) {
-                statusBadge = `<span class="px-1.5 py-0.5 rounded font-mono text-[9px] font-bold bg-theme-positive-soft text-theme-positive">Cargado</span>`;
+                statusBadge = `<span class="px-1.5 py-0.5 rounded font-mono text-[9px] font-extrabold bg-theme-soft border border-theme text-theme-main">Cargado</span>`;
               } else if (dueDay <= fDay) {
-                statusBadge = `<span class="px-1.5 py-0.5 rounded font-mono text-[9px] font-bold bg-theme-warning-soft text-theme-warning">Pendiente</span>`;
+                statusBadge = `<span class="px-1.5 py-0.5 rounded font-mono text-[9px] font-extrabold bg-theme-accent-soft border border-theme-accent/50 text-theme-accent">Pendiente</span>`;
               } else {
                 statusBadge = `<span class="px-1.5 py-0.5 rounded font-mono text-[9px] font-bold bg-theme-soft text-theme-main">Día ${dueDay}</span>`;
               }
@@ -1036,7 +1247,7 @@
                 const diffD = Math.round((new Date(p.dueDate + 'T00:00:00') - new Date(todayIso + 'T00:00:00')) / 86400000);
                 if (diffD < 0) { dateBadge = `Vencido ${Math.abs(diffD)}d`; dateCls = 'bg-theme-negative-soft text-theme-negative'; }
                 else if (diffD === 0) { dateBadge = 'Hoy'; dateCls = 'bg-theme-accent-soft text-theme-accent'; }
-                else if (diffD <= 7) { dateBadge = `En ${diffD}d`; dateCls = 'bg-theme-warning-soft text-theme-warning'; }
+                else if (diffD <= 7) { dateBadge = `En ${diffD}d`; dateCls = 'bg-theme-accent-soft text-theme-accent'; }
                 else { dateBadge = p.dueDate.slice(5).split('-').reverse().join('/'); dateCls = 'bg-theme-soft text-theme-main'; }
               }
               return `
@@ -1050,7 +1261,7 @@
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0">
                     <span class="font-mono font-extrabold text-theme-accent">${Number(p.amount).toFixed(2)} €</span>
-                    <button type="button" onclick="app.executePlannedExpense('${escapeHtml(p.id)}')" class="px-2 py-0.5 rounded-lg bg-theme-positive-soft border border-theme-positive/40 text-theme-positive font-bold text-[10px] hover:opacity-90 cursor-pointer" title="Ejecutar pago real ahora">✓ Pagar</button>
+                    <button type="button" onclick="app.executePlannedExpense('${escapeHtml(p.id)}')" class="px-2 py-0.5 rounded-lg bg-theme-soft border border-theme/40 text-theme-main font-bold text-[10px] hover:opacity-90 cursor-pointer" title="Ejecutar pago real ahora">✓ Pagar</button>
                     <button type="button" onclick="app.openAddPlannedExpenseModal('${escapeHtml(p.id)}')" class="p-1 rounded text-stone-600 dark:text-slate-300 hover:text-theme-main text-[10px] cursor-pointer" title="Editar previsión">✎</button>
                     <button type="button" onclick="app.deletePlannedExpense('${escapeHtml(p.id)}')" class="p-1 rounded text-stone-600 dark:text-slate-300 hover:text-theme-negative text-[10px] cursor-pointer" title="Cancelar previsión">✕</button>
                   </div>
@@ -1105,7 +1316,7 @@
                     ${isExcl ? `<div class="basis-full sm:basis-auto flex items-center pl-11 sm:pl-0"><button type="button" onclick="event.stopPropagation(); app.toggleExpenseWeeklyExclusion('${e.id}')" class="px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-theme-accent-soft text-theme-accent border border-theme-accent/30 shrink-0 cursor-pointer" title="Excluido del límite semanal (clic para volver a incluir)">Puntual · fuera límite</button></div>` : ''}
                   </div>
                   <div class="flex items-center gap-2 shrink-0 ml-auto">
-                    <span class="font-mono font-extrabold ${isExcl ? 'text-stone-700 dark:text-slate-200' : 'text-theme-positive dark:text-theme-positive'}">${Number(e.amount).toFixed(2)} €</span>
+                    <span class="font-mono font-extrabold ${isExcl ? 'text-stone-700 dark:text-slate-200' : 'text-theme-main'}">${Number(e.amount).toFixed(2)} €</span>
                     <div class="hairline-actions flex items-center gap-1">
                       <button type="button" onclick="event.stopPropagation(); app.toggleExpenseWeeklyExclusion('${e.id}')" class="px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold subpanel-bg border ${isExcl ? 'border-theme-accent/50 text-theme-accent' : 'border-stone-300/70 dark:border-slate-700/70 text-stone-700 dark:text-slate-300 hover:text-theme-main'} transition cursor-pointer" title="${isExcl ? 'Incluir en el límite semanal' : 'Excluir del límite semanal (puntual)'}">${isExcl ? 'Incluir' : 'Puntual'}</button>
                       <button onclick="app.openEditExpenseModal('${e.id}')" class="p-1 rounded text-stone-600 dark:text-slate-300 hover:text-theme-main transition" title="Editar gasto">
@@ -1318,9 +1529,12 @@ if (typeof window !== 'undefined') {
   window.isFixedDueInMonth = isFixedDueInMonth;
   window.getNextFixedDueMonthLabel = getNextFixedDueMonthLabel;
   window.processMonthlyFixedCycle = processMonthlyFixedCycle;
+  window.getMonthIncomeBreakdown = getMonthIncomeBreakdown;
+  window.computeCategoryBudgetsPace = computeCategoryBudgetsPace;
+  window.computeFixedAnnualAudit = computeFixedAnnualAudit;
   window.computeFinancialSummary = computeFinancialSummary;
   window.resolveExpenseDate = resolveExpenseDate;
   window.computePeriodFinanceBreakdown = computePeriodFinanceBreakdown;
   window.renderBudgetConfigVisuals = renderBudgetConfigVisuals;
-  window.FinanceModule = { isFixedDueInMonth, getNextFixedDueMonthLabel, processMonthlyFixedCycle, computeFinancialSummary, resolveExpenseDate, computePeriodFinanceBreakdown, renderBudgetConfigVisuals, renderQuickExpensesUI, findLearnedCategoryForConcept, applyLearnedCategoryToSelect, getMatchingExpenseConcepts, renderDockExpenseDaySummary, renderDockExpenseUI, updateBulkToolbar, renderTab3, renderSavingsGoals };
+  window.FinanceModule = { isFixedDueInMonth, getNextFixedDueMonthLabel, processMonthlyFixedCycle, getMonthIncomeBreakdown, computeCategoryBudgetsPace, computeFixedAnnualAudit, computeFinancialSummary, resolveExpenseDate, computePeriodFinanceBreakdown, renderBudgetConfigVisuals, renderQuickExpensesUI, findLearnedCategoryForConcept, applyLearnedCategoryToSelect, getMatchingExpenseConcepts, renderDockExpenseDaySummary, renderDockExpenseUI, updateBulkToolbar, renderTab3, renderSavingsGoals };
 }

@@ -168,11 +168,11 @@
           if (diffDays === 0) {
             urgencyBadge = `<span class="px-2.5 py-0.5 rounded-full font-bold font-mono text-[11px] bg-theme-accent text-white animate-bounce shadow whitespace-nowrap shrink-0">VENCE HOY</span>`;
             relativeText = 'Entrega programada para hoy.';
-            heroBorderClass = 'border-theme-accent shadow-red-900/20 ring-1 ring-theme-accent/50';
+            heroBorderClass = 'border-theme-accent shadow-sm ring-1 ring-theme-accent/50';
           } else if (diffDays === 1) {
             urgencyBadge = `<span class="px-2.5 py-0.5 rounded-full font-bold font-mono text-[11px] bg-theme-accent-soft text-theme-accent border border-theme-accent/40 whitespace-nowrap shrink-0">Mañana</span>`;
             relativeText = 'Queda 1 día restante.';
-            heroBorderClass = 'border-theme-accent/60 shadow-amber-950/20 ring-1 ring-theme-accent/30';
+            heroBorderClass = 'border-theme-accent/60 shadow-sm ring-1 ring-theme-accent/30';
           } else {
             urgencyBadge = `<span class="px-2.5 py-0.5 rounded-full font-bold font-mono text-[11px] bg-theme-100 text-theme-main border border-theme whitespace-nowrap shrink-0">En ${diffDays} días</span>`;
             relativeText = `Faltan ${diffDays} días (${formattedDate}).`;
@@ -447,8 +447,8 @@
                 }
               }).join('');
               const payChips = paymentsOnDate.map(p => p.done
-                ? `<span class="w-1.5 h-1.5 rounded-full border-[1.8px] border-theme-positive bg-transparent shrink-0" title="Pago cargado: ${escapeHtml(p.title)}"></span>`
-                : `<span class="w-1.5 h-1.5 rounded-full bg-theme-warning shrink-0 shadow-xs" title="Pago previsto: ${escapeHtml(p.title)} (${p.amount.toFixed(2)} €)"></span>`
+                ? `<span class="w-1.5 h-1.5 rounded-full border-[1.8px] border-theme-main bg-transparent shrink-0" title="Pago cargado: ${escapeHtml(p.title)}"></span>`
+                : `<span class="w-1.5 h-1.5 rounded-full bg-theme-accent shrink-0 shadow-xs" title="Pago previsto: ${escapeHtml(p.title)} (${p.amount.toFixed(2)} €)"></span>`
               ).join('');
               dotBadge = `<div class="flex items-center gap-0.5 justify-center mt-0.5">${chips}${payChips}</div>`;
             }
@@ -472,9 +472,9 @@
           const buildPaymentsHtml = (pList) => {
             if (!pList || pList.length === 0) return '';
             return `
-              <div class="p-2 rounded-xl subpanel-bg border border-theme-warning/40 space-y-1.5 my-1.5">
-                <div class="text-[9.5px] font-bold text-theme-warning uppercase tracking-wider flex items-center gap-1">
-                  <span class="w-1.5 h-1.5 rounded-full bg-theme-warning"></span>
+              <div class="p-2 rounded-xl subpanel-bg border border-theme/35 space-y-1.5 my-1.5">
+                <div class="text-[9.5px] font-bold text-theme-main uppercase tracking-wider flex items-center gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full bg-theme-accent"></span>
                   <span>Pagos y Previsiones (${pList.length}):</span>
                 </div>
                 <div class="space-y-1">
@@ -482,8 +482,8 @@
                     <div class="flex items-center justify-between gap-2 text-[10.5px]">
                       <span class="truncate font-semibold ${p.done ? 'line-through opacity-60' : 'text-stone-800 dark:text-slate-200'}">${p.kind === 'fixed' ? 'Fijo' : 'Futuro'} · ${escapeHtml(p.title)}</span>
                       <div class="flex items-center gap-1.5 shrink-0">
-                        <span class="font-mono font-bold text-theme-accent">${p.amount.toFixed(2)} €</span>
-                        ${!p.done ? `<button type="button" onclick="${p.kind === 'fixed' ? `app.toggleFixedPaid('${escapeHtml(p.id)}')` : `app.executePlannedExpense('${escapeHtml(p.id)}')`}; if(typeof renderMiniCalendar==='function')renderMiniCalendar();" class="px-1.5 py-0.5 rounded bg-theme-soft text-theme-main font-bold text-[9.5px] cursor-pointer">✓ ${p.kind === 'fixed' ? 'Cargar' : 'Pagar'}</button>` : '<span class="text-[9px] font-mono text-theme-positive">OK</span>'}
+                        <span class="font-mono font-bold text-theme-main">${p.amount.toFixed(2)} €</span>
+                        ${!p.done ? `<button type="button" onclick="${p.kind === 'fixed' ? `app.toggleFixedPaid('${escapeHtml(p.id)}')` : `app.executePlannedExpense('${escapeHtml(p.id)}')`}; if(typeof renderNotesMiniCalendar==='function')renderNotesMiniCalendar();" class="px-1.5 py-0.5 rounded bg-theme-soft text-theme-main font-bold text-[9.5px] cursor-pointer">✓ ${p.kind === 'fixed' ? 'Cargar' : 'Pagar'}</button>` : '<span class="text-[9px] font-mono text-theme-main font-bold">OK</span>'}
                       </div>
                     </div>
                   `).join('')}
@@ -523,7 +523,7 @@
                         <div class="px-2 py-1 rounded-lg panel-bg border border-stone-200 dark:border-slate-700/80 text-[10px] flex items-center gap-1.5 shadow-2xs">
                           <span class="w-3.5 h-3.5 text-theme-main flex items-center justify-center">${renderItemIcon(h.iconId || h.icon || h.emoji || 'star', 'w-3 h-3')}</span>
                           <span class="font-bold text-stone-800 dark:text-stone-200 truncate max-w-[110px]">${escapeHtml(h.name)}</span>
-                          ${hHour ? `<span class="font-mono text-[9px] text-theme-warning font-bold bg-theme-warning-soft px-1 rounded">${hHour}</span>` : ''}
+                          ${hHour ? `<span class="font-mono text-[9px] text-theme-accent font-bold bg-theme-accent-soft px-1 rounded">${hHour}</span>` : ''}
                           ${hSlots > 1 ? `<span class="font-mono text-[8.5px] text-stone-400">×${hSlots}</span>` : ''}
                         </div>
                       `;
@@ -543,6 +543,7 @@
                 <button type="button" onclick="app.selectCalendarDate(null)" class="text-[10px] text-stone-400 hover:text-stone-700 dark:hover:text-slate-200 font-bold">✕ Cerrar</button>
               </div>
               ${selectedHabitsHtml}
+              ${selPaymentsHtml}
               <div class="space-y-1 max-h-36 overflow-y-auto pr-1">
                 ${list.map(n => {
                   const catLabel = n.cat === 'entregas' ? 'Entrega' : (n.cat === 'compras' ? 'Compra' : (n.cat === 'objetivos' ? 'Objetivo' : 'Nota'));
@@ -592,7 +593,7 @@
                         <div class="px-2 py-1 rounded-lg panel-bg border border-stone-200 dark:border-slate-700/80 text-[10px] flex items-center gap-1.5 shadow-2xs">
                           <span class="w-3.5 h-3.5 text-theme-main flex items-center justify-center">${renderItemIcon(h.iconId || h.icon || h.emoji || 'star', 'w-3 h-3')}</span>
                           <span class="font-bold text-stone-800 dark:text-stone-200 truncate max-w-[110px]">${escapeHtml(h.name)}</span>
-                          ${hHour ? `<span class="font-mono text-[9px] text-theme-warning font-bold bg-theme-warning-soft px-1 rounded">${hHour}</span>` : ''}
+                          ${hHour ? `<span class="font-mono text-[9px] text-theme-accent font-bold bg-theme-accent-soft px-1 rounded">${hHour}</span>` : ''}
                           ${hSlots > 1 ? `<span class="font-mono text-[8.5px] text-stone-400">×${hSlots}</span>` : ''}
                         </div>
                       `;

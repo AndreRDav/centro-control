@@ -161,7 +161,11 @@ var GridEngine = {
             tab4AnatomyCard: 5,
             tab4RunningRadarCard: 5,
             tab4EvolutionSection: 6,
-            topKpisWrapper: 2
+            topKpisWrapper: 2,
+            biometricsCheckinCard: 5,
+            todayTimelineCard: 5,
+            focusHistoryCard: 5,
+            financeCashflowCard: 6
           };
           const floor = this.getMinStructuralRows(cardEl.id);
           const normalFallback = fallbackMins[cardEl.id] || 4;
@@ -419,19 +423,6 @@ var GridEngine = {
           if (state.ui && state.ui.isBoardEditMode) this.renderBoardEditHandles(tabKey);
           if (typeof saveUiOnly === 'function') {
             saveUiOnly();
-          } else if (typeof saveState === 'function') {
-            saveUiOnly();
-          }
-          if (typeof localStorage !== 'undefined') {
-            try {
-              const localLayout = {
-                workspaces: state.workspaces,
-                gridLayouts: state.uiPreferences?.gridLayouts,
-                globalSidebar: state.globalSidebar
-              };
-              const devKey = (typeof window !== 'undefined' && window.innerWidth < 1024) ? 'CC_LOCAL_DEVICE_LAYOUT_MOBILE' : 'CC_LOCAL_DEVICE_LAYOUT_DESKTOP';
-              localStorage.setItem(devKey, JSON.stringify(localLayout));
-            } catch (_) {}
           }
           if (showToast) {
             this.safeToast('Tablero compactado hacia arriba (0 huecos).', 'emerald');
@@ -756,6 +747,10 @@ var GridEngine = {
                     cfg.col = Math.max(1, 13 - cfg.colSpan);
                   }
                 }
+                if (cfg.autoCompactFromResize && (cfg.manualRows === null || cfg.manualRows === undefined || cfg.manualRows >= 3) && (cfg.rowSpan || 0) >= 3) {
+                  cfg.compact = false;
+                  cfg.autoCompactFromResize = false;
+                }
                 if (cfg.compact) {
                   el.classList.add('card-mode-compact');
                 } else {
@@ -771,6 +766,9 @@ var GridEngine = {
                 }
                 el.style.gridColumn = validCol + ' / span ' + validColSpan;
                 el.setAttribute('data-cols', String(validColSpan));
+                if (id === 'todayFocusContainer' && window.app && typeof window.app.syncHabitsCompoundLayout === 'function') {
+                  window.app.syncHabitsCompoundLayout();
+                }
 
                 const minReq = this.measureNaturalRows(el);
                 if (minReq > 0) cfg.minRows = minReq;
@@ -835,8 +833,15 @@ var GridEngine = {
               }
             });
           } else {
-            // MÓVIL (<1024px): desactivar posicionamiento por celdas y permitir apilado vertical limpio con data-cols real
-            const mobList = (state.uiPreferences && state.uiPreferences.gridLayouts && state.uiPreferences.gridLayouts.mobile && state.uiPreferences.gridLayouts.mobile[tabKey]) || Object.keys(layout);
+            // MÓVIL Y TABLETA (<1024px): respetar ws.mobileOrder o el orden por filas (row, col) del workspace activo
+            const ws = window.WorkspacesManager ? window.WorkspacesManager.getActiveWorkspace() : null;
+            const layoutIds = Object.keys(layout);
+            const savedMobOrder = (ws && Array.isArray(ws.mobileOrder)) ? ws.mobileOrder.filter(id => layout[id]) : [];
+            const sortedFallback = layoutIds
+              .filter(id => !savedMobOrder.includes(id))
+              .sort((a, b) => ((layout[a].row || 1) - (layout[b].row || 1)) || ((layout[a].col || 1) - (layout[b].col || 1)));
+            const mobList = [...savedMobOrder, ...sortedFallback];
+            const isTablet = window.innerWidth >= 768;
             mobList.forEach((id, idx) => {
               const el = document.getElementById(id);
               if (el) {
@@ -846,13 +851,29 @@ var GridEngine = {
                 el.style.minHeight = '';
                 el.style.width = '100%';
                 el.style.order = String(idx);
-                el.setAttribute('data-cols', '4');
-                el.classList.remove('card-has-extra-height');
-                if (window.PolymorphicCards) {
-                  window.PolymorphicCards.updateCardAspect(id, 4, 4);
+                if (isTablet) {
+                  const cfgColSpan = (layout[id] && layout[id].colSpan) || 12;
+                  const tabletSpan = cfgColSpan <= 6 ? 3 : 6;
+                  const polyCols = tabletSpan === 3 ? 6 : 12;
+                  el.setAttribute('data-tablet-cols', String(tabletSpan));
+                  el.setAttribute('data-cols', String(polyCols));
+                  el.classList.remove('card-has-extra-height');
+                  if (window.PolymorphicCards) {
+                    window.PolymorphicCards.updateCardAspect(id, polyCols, 4);
+                  }
+                } else {
+                  el.removeAttribute('data-tablet-cols');
+                  el.setAttribute('data-cols', '4');
+                  el.classList.remove('card-has-extra-height');
+                  if (window.PolymorphicCards) {
+                    window.PolymorphicCards.updateCardAspect(id, 4, 4);
+                  }
                 }
               }
             });
+          }
+          if (window.app && typeof window.app.syncHabitsCompoundLayout === 'function') {
+            window.app.syncHabitsCompoundLayout();
           }
           } finally {
             setTimeout(() => { this._isApplyingGridLayout = false; }, 0);
@@ -1130,12 +1151,19 @@ var GridEngine = {
 
             try { this.cleanupDragArtifacts(); } catch (_) {}
             try { this.removeBoardEditHandles(); } catch (e) { console.warn('removeBoardEditHandles:', e); }
-            try { this.applyGridLayout(tabKey); } catch (e) { console.warn('applyGridLayout:', e); }
             if (window.WorkspacesManager) {
               try {
                 if (window.WorkspacesManager.syncActiveViewFolder) window.WorkspacesManager.syncActiveViewFolder();
                 window.WorkspacesManager.mountActiveWorkspace();
               } catch (e) { console.warn('mountActiveWorkspace:', e); }
+            }
+            try { this.applyGridLayout(tabKey); } catch (e) { console.warn('applyGridLayout:', e); }
+            this.refreshPolymorphicCardContent();
+            if (typeof requestAnimationFrame === 'function') {
+              requestAnimationFrame(() => {
+                try { this.applyGridLayout(tabKey); } catch (_) {}
+                this.refreshPolymorphicCardContent();
+              });
             }
             try { this.renderDockWidgets(); } catch (e) { console.warn('renderDockWidgets:', e); }
             if (typeof saveState === 'function') saveState();
@@ -1221,6 +1249,39 @@ var GridEngine = {
                 <div class="rounded-xl border border-theme/25 subpanel-bg p-2 flex items-center justify-center text-[10px] font-mono font-bold text-stone-500">${cardId === 'tab4AnatomyCard' ? 'Mapa Posterior' : 'Métricas y Zonas'}</div>
               </div>
             `;
+          } else if (cardId === 'biometricsCheckinCard') {
+            innerSchema = `
+              <div class="grid grid-cols-2 gap-2 w-full flex-1 min-h-0">
+                <div class="rounded-xl border border-theme/25 bg-theme-soft/35 p-2 flex flex-col justify-center gap-1 text-[10px] font-mono font-bold text-theme-main">
+                  <span>Peso · Sueño</span>
+                  <span>Agua · Energía</span>
+                </div>
+                <div class="rounded-xl border border-theme/25 subpanel-bg p-2 flex items-center justify-center text-[10px] font-mono font-bold text-stone-500">Sueño 7–9h &amp; Tendencia</div>
+              </div>
+            `;
+          } else if (cardId === 'todayTimelineCard') {
+            innerSchema = `
+              <div class="w-full flex-1 min-h-0 rounded-xl border border-theme/25 bg-theme-soft/20 p-2 flex flex-col justify-center gap-1.5">
+                <div class="flex items-center gap-2"><span class="w-8 h-2 rounded bg-theme-main/40"></span><div class="h-2.5 flex-1 rounded bg-theme-main/20"></div></div>
+                <div class="flex items-center gap-2"><span class="w-8 h-2 rounded bg-theme-accent/50"></span><div class="h-2.5 flex-1 rounded border border-dashed border-theme/40"></div></div>
+                <div class="flex items-center gap-2"><span class="w-8 h-2 rounded bg-theme-main/30"></span><div class="h-2.5 flex-1 rounded bg-theme-main/15"></div></div>
+              </div>
+            `;
+          } else if (cardId === 'focusHistoryCard') {
+            innerSchema = `
+              <div class="grid grid-cols-2 gap-2 w-full flex-1 min-h-0">
+                <div class="rounded-xl border border-theme/25 bg-theme-soft/35 p-2 flex items-center justify-center text-[10px] font-mono font-bold text-theme-main">Horas Pico &amp; Racha</div>
+                <div class="rounded-xl border border-theme/25 subpanel-bg p-2 flex items-center justify-center text-[10px] font-mono font-bold text-stone-500">Historial Pomodoro</div>
+              </div>
+            `;
+          } else if (cardId === 'financeCashflowCard') {
+            innerSchema = `
+              <div class="grid grid-cols-3 gap-2 w-full flex-1 min-h-0">
+                <div class="rounded-xl border border-theme/25 bg-theme-soft/35 p-2 flex items-center justify-center text-[10px] font-mono font-bold text-theme-main">Ingresos Mes</div>
+                <div class="rounded-xl border border-theme/25 subpanel-bg p-2 flex items-center justify-center text-[10px] font-mono font-bold text-stone-500">Topes Categoría</div>
+                <div class="rounded-xl border border-theme/25 subpanel-bg p-2 flex items-center justify-center text-[10px] font-mono font-bold text-stone-500">Auditoría Anual</div>
+              </div>
+            `;
           } else {
             innerSchema = `
               <div class="w-full flex-1 min-h-0 rounded-xl border border-theme/20 bg-theme-soft/20 p-2 flex items-center justify-center gap-2.5">
@@ -1284,7 +1345,7 @@ var GridEngine = {
             const mobileControls = isMobile ? `
               <button type="button" onclick="event.stopPropagation(); app.moveMobileCardOrder('${id}', -1)" title="Subir posición" class="header-bar-btn font-mono font-bold text-xs">▲</button>
               <button type="button" onclick="event.stopPropagation(); app.moveMobileCardOrder('${id}', 1)" title="Bajar posición" class="header-bar-btn font-mono font-bold text-xs">▼</button>
-              <span class="header-bar-btn cursor-grab select-none text-xs font-mono opacity-80" style="touch-action: none;" title="Tirador táctil">⠿</span>
+              <button type="button" onpointerdown="window.GridEngine.startMobileTouchDrag(event, '${id}')" aria-label="Arrastrar para reordenar" class="header-bar-btn mobile-drag-handle cursor-grab select-none text-xs font-mono" style="touch-action: none;" title="Arrastrar para reordenar">⠿</button>
             ` : '';
 
             bar.innerHTML = `
@@ -1429,6 +1490,7 @@ var GridEngine = {
 
           this.recordUndo('Cambiar ancho de módulo');
           cfg.colSpan = finalSpan;
+          cfg.manualColSpan = finalSpan < 12;
           if (cfg.col + finalSpan - 1 > 12) {
             cfg.col = Math.max(1, 13 - finalSpan);
           }
@@ -1807,7 +1869,7 @@ var GridEngine = {
                 <div class="p-1.5 h-full flex flex-col justify-between gap-1">
                   <div class="flex items-center justify-between"><div class="h-1.5 w-1/3 rounded bg-theme-main/50"></div><div class="h-1.5 w-8 rounded bg-theme-soft"></div></div>
                   <div class="space-y-1 flex-1 flex flex-col justify-around">
-                    <div class="rounded bg-theme-soft/70 border border-theme/20 p-1 flex items-center justify-between"><div class="flex items-center gap-1"><div class="w-2 h-2 rounded bg-theme-main/60"></div><div class="h-1.5 w-12 rounded bg-theme-main/40"></div></div><div class="w-2.5 h-2.5 rounded bg-emerald-500/80"></div></div>
+                    <div class="rounded bg-theme-soft/70 border border-theme/20 p-1 flex items-center justify-between"><div class="flex items-center gap-1"><div class="w-2 h-2 rounded bg-theme-main/60"></div><div class="h-1.5 w-12 rounded bg-theme-main/40"></div></div><div class="w-2.5 h-2.5 rounded bg-theme-positive/80"></div></div>
                     <div class="rounded bg-theme-soft/70 border border-theme/20 p-1 flex items-center justify-between"><div class="flex items-center gap-1"><div class="w-2 h-2 rounded bg-theme-main/60"></div><div class="h-1.5 w-14 rounded bg-theme-main/40"></div></div><div class="w-2.5 h-2.5 rounded border border-theme/40"></div></div>
                   </div>
                 </div>
@@ -1843,7 +1905,7 @@ var GridEngine = {
                       <path d="M 0 28 Q 20 22 35 15 T 70 18 T 100 6" stroke="currentColor" stroke-width="1.8" fill="none"/>
                       <circle cx="35" cy="15" r="2" fill="currentColor"/>
                       <circle cx="70" cy="18" r="2" fill="currentColor"/>
-                      <circle cx="100" cy="6" r="2.5" fill="var(--theme-accent, #3b82f6)"/>
+                      <circle cx="100" cy="6" r="2.5" fill="var(--theme-accent)"/>
                     </svg>
                   </div>
                 </div>
@@ -1856,7 +1918,7 @@ var GridEngine = {
                     <svg class="w-12 h-12 text-theme-main" viewBox="0 0 40 40" fill="none">
                       <polygon points="20,4 36,32 4,32" stroke="currentColor" stroke-width="1" stroke-dasharray="2,2" opacity="0.4"/>
                       <polygon points="20,10 31,29 9,29" stroke="currentColor" stroke-width="1" stroke-dasharray="1.5,1.5" opacity="0.6"/>
-                      <polygon points="20,12 29,27 12,25" fill="var(--theme-accent, #3b82f6)" fill-opacity="0.25" stroke="var(--theme-accent, #3b82f6)" stroke-width="1.5"/>
+                      <polygon points="20,12 29,27 12,25" fill="var(--theme-accent)" fill-opacity="0.25" stroke="var(--theme-accent)" stroke-width="1.5"/>
                     </svg>
                   </div>
                   <div class="w-1/2 h-full flex flex-col justify-between py-0.5 border-l border-theme/30 pl-1.5">
@@ -1892,6 +1954,53 @@ var GridEngine = {
                       <line x1="17" y1="12" x2="20" y2="22"/>
                     </svg>
                   </div>
+                </div>
+              `;
+            } else if (id === 'biometricsCheckinCard') {
+              return `
+                <div class="p-1.5 h-full flex flex-col justify-between gap-1">
+                  <div class="flex items-center justify-between"><div class="h-1.5 w-1/2 rounded bg-theme-main/50"></div><div class="h-2 w-7 rounded-full bg-theme-positive/50"></div></div>
+                  <div class="grid grid-cols-2 gap-1 flex-1">
+                    <div class="rounded bg-theme-soft/70 border border-theme/30 p-1"></div>
+                    <div class="rounded bg-theme-soft/70 border border-theme/30 p-1"></div>
+                  </div>
+                  <div class="h-2 w-full rounded bg-theme-main/20"></div>
+                </div>
+              `;
+            } else if (id === 'todayTimelineCard') {
+              return `
+                <div class="p-1.5 h-full flex flex-col justify-between gap-1">
+                  <div class="h-1.5 w-1/2 rounded bg-theme-main/50"></div>
+                  <div class="space-y-1 flex-1 flex flex-col justify-center border-l-2 border-theme/40 pl-1.5">
+                    <div class="h-2 w-5/6 rounded bg-theme-main/30"></div>
+                    <div class="h-2 w-4/5 rounded border border-dashed border-theme-accent/60"></div>
+                    <div class="h-2 w-3/4 rounded bg-theme-main/20"></div>
+                  </div>
+                </div>
+              `;
+            } else if (id === 'focusHistoryCard') {
+              return `
+                <div class="p-1.5 h-full flex flex-col justify-between gap-1">
+                  <div class="flex items-center justify-between"><div class="h-1.5 w-1/2 rounded bg-theme-main/50"></div><div class="h-1.5 w-6 rounded bg-theme-accent/50"></div></div>
+                  <div class="flex items-end gap-0.5 h-5 px-0.5">
+                    <div class="flex-1 h-2 bg-theme-main/30 rounded-t-xs"></div>
+                    <div class="flex-1 h-4 bg-theme-main/60 rounded-t-xs"></div>
+                    <div class="flex-1 h-5 bg-theme-accent/80 rounded-t-xs"></div>
+                    <div class="flex-1 h-3 bg-theme-main/40 rounded-t-xs"></div>
+                  </div>
+                  <div class="h-1.5 w-full rounded bg-theme-soft"></div>
+                </div>
+              `;
+            } else if (id === 'financeCashflowCard') {
+              return `
+                <div class="p-1.5 h-full flex flex-col justify-between gap-1">
+                  <div class="flex items-center justify-between"><div class="h-1.5 w-1/2 rounded bg-theme-main/50"></div><div class="h-1.5 w-8 rounded bg-theme-positive/60"></div></div>
+                  <div class="grid grid-cols-3 gap-1 flex-1 items-center">
+                    <div class="h-4 rounded bg-theme-soft border border-theme/30"></div>
+                    <div class="h-4 rounded bg-theme-main/20 border border-theme/30"></div>
+                    <div class="h-4 rounded bg-theme-accent/20 border border-theme-accent/40"></div>
+                  </div>
+                  <div class="h-1.5 w-full rounded bg-theme-main/25"></div>
                 </div>
               `;
             } else if (id === 'topKpisWrapper') {
@@ -1949,6 +2058,7 @@ var GridEngine = {
           }
 
           drawer.innerHTML = `
+            <div class="mobile-sheet-grabber lg:hidden"><span></span></div>
             <div class="p-3 border-b border-theme flex items-center justify-between shrink-0 subpanel-bg">
               <div>
                 <h3 class="font-serif font-bold text-xs text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
@@ -2366,11 +2476,11 @@ var GridEngine = {
           }
           let container = document.getElementById('dockCustomPills');
           if (!container) {
-            const pillsWrap = document.querySelector('#floatingDock > .flex.items-center.gap-2');
+            const pillsWrap = document.querySelector('#floatingDock > div');
             if (pillsWrap) {
               container = document.createElement('div');
               container.id = 'dockCustomPills';
-              container.className = 'flex items-center gap-2';
+              container.className = 'flex items-center gap-1.5 sm:gap-2 shrink-0';
               pillsWrap.appendChild(container);
             }
           }
@@ -2381,11 +2491,11 @@ var GridEngine = {
           dockList.forEach(id => {
             const def = (window.WidgetsRegistry) ? window.WidgetsRegistry.getWidgetDef(id) : { name: id, iconSvg: '' };
             const pill = document.createElement('div');
-            pill.className = 'dock-glass border px-2.5 py-1.5 rounded-full flex items-center gap-1.5 text-xs font-bold shadow-lg transition-all cursor-pointer relative';
+            pill.className = 'dock-glass border px-2.5 py-1.5 rounded-full flex items-center gap-1.5 text-xs font-bold shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer relative shrink-0 whitespace-nowrap';
             pill.setAttribute('data-dock-pill-id', id);
             pill.innerHTML = `
               <span class="text-theme-main shrink-0">${def.iconSvg || ''}</span>
-              <span class="text-[11px] truncate max-w-[90px]">${def.name}</span>
+              <span class="text-[11px] whitespace-nowrap">${def.shortName || def.name}</span>
               ${isEditMode ? `<button type="button" onclick="event.stopPropagation(); app.removeWidgetFromDock('${id}')" class="w-4 h-4 rounded-full bg-theme-negative-soft text-theme-negative hover:bg-theme-negative hover:text-white flex items-center justify-center text-[10px] ml-1">✕</button>` : ''}
             `;
             pill.onclick = () => {
@@ -2545,6 +2655,12 @@ var GridEngine = {
           const gridContainer = document.getElementById('workspaceGrid') || document.getElementById('tab1MainGrid');
           if (gridContainer && window.WidgetsRegistry) {
             window.WidgetsRegistry.mountWidget(widgetId, gridContainer);
+            if (typeof app !== 'undefined') {
+              if (widgetId === 'biometricsCheckinCard' && typeof app.renderBiometricsCheckinCard === 'function') app.renderBiometricsCheckinCard();
+              if (widgetId === 'todayTimelineCard' && typeof app.renderTodayTimelineCard === 'function') app.renderTodayTimelineCard();
+              if (widgetId === 'focusHistoryCard' && typeof app.renderFocusHistoryCard === 'function') app.renderFocusHistoryCard();
+              if (widgetId === 'financeCashflowCard' && typeof app.renderFinanceCashflowCard === 'function') app.renderFinanceCashflowCard();
+            }
             // Si el cuadro también está configurado en el panel lateral, mantener una instancia clonada viva en el panel
             if (state.globalSidebar && Array.isArray(state.globalSidebar.widgets) && state.globalSidebar.widgets.includes(widgetId)) {
               const sidebarContainer = document.getElementById('sidebarWidgetsContainer');
@@ -2598,6 +2714,7 @@ var GridEngine = {
           if (newSpan >= minColSpan && cfg.col + newSpan - 1 <= 12) {
             this.recordUndo('Ajustar tamaño de tarjeta');
             cfg.colSpan = newSpan;
+            cfg.manualColSpan = newSpan < 12;
             cfg.manualRows = null; // Resetear altura manual para que se ciña a la nueva anchura
 
             // Aplicar nuevo gridColumn síncronamente para que los hijos hagan reflow
@@ -2641,6 +2758,134 @@ var GridEngine = {
             this.renderBoardEditHandles(tabKey);
             if (typeof saveState === 'function') saveState();
           }
+        },
+
+        // ARRASTRE TÁCTIL REAL EN MÓVIL Y TABLETA (< 1024px) SIN BLOQUEAR EL SCROLL NATIVO
+        startMobileTouchDrag(e, cardId) {
+          if (e.button !== 0 && e.pointerType === 'mouse') return;
+          e.preventDefault();
+          e.stopPropagation();
+
+          const tabKey = 'tab' + (state.activeTab || 1);
+          const layout = this.getGridLayout(tabKey);
+          const ws = window.WorkspacesManager ? window.WorkspacesManager.getActiveWorkspace() : null;
+          const el = document.getElementById(cardId);
+          if (!el || !layout) return;
+
+          const layoutIds = Object.keys(layout);
+          const savedMobOrder = (ws && Array.isArray(ws.mobileOrder)) ? ws.mobileOrder.filter(id => layout[id]) : [];
+          const sortedFallback = layoutIds
+            .filter(id => !savedMobOrder.includes(id))
+            .sort((a, b) => ((layout[a].row || 1) - (layout[b].row || 1)) || ((layout[a].col || 1) - (layout[b].col || 1)));
+          const currentOrder = [...savedMobOrder, ...sortedFallback];
+          if (!currentOrder.includes(cardId)) return;
+
+          this._isDraggingOrResizing = true;
+          const rect = el.getBoundingClientRect();
+          const grabOffsetY = e.clientY - rect.top;
+          const grabOffsetX = e.clientX - rect.left;
+
+          el.classList.add('mobile-touch-dragging');
+          const ghost = document.getElementById('boardGridDragGhost');
+          const badge = document.getElementById('boardGridGhostBadge');
+          const cfg = layout[cardId] || { name: cardId };
+          if (ghost) {
+            ghost.style.width = rect.width + 'px';
+            ghost.style.height = Math.min(rect.height, 140) + 'px';
+            ghost.style.left = rect.left + 'px';
+            ghost.style.top = rect.top + 'px';
+            ghost.style.display = 'flex';
+            if (badge) badge.textContent = 'Reordenando: ' + (cfg.name || cardId);
+          }
+
+          let targetId = cardId;
+          let autoScrollRaf = null;
+          let lastClientY = e.clientY;
+          let lastClientX = e.clientX;
+
+          const updateTarget = (cx, cy) => {
+            lastClientX = cx;
+            lastClientY = cy;
+            if (ghost) {
+              ghost.style.left = Math.max(8, Math.min(window.innerWidth - rect.width - 8, cx - grabOffsetX)) + 'px';
+              ghost.style.top = Math.max(8, Math.min(window.innerHeight - 80, cy - Math.min(grabOffsetY, 40))) + 'px';
+            }
+
+            let bestId = cardId;
+            let bestDist = Infinity;
+            currentOrder.forEach(sibId => {
+              const sibEl = document.getElementById(sibId);
+              if (!sibEl) return;
+              sibEl.classList.remove('mobile-drop-target');
+              const r = sibEl.getBoundingClientRect();
+              const midX = r.left + r.width / 2;
+              const midY = r.top + r.height / 2;
+              const dist = Math.hypot(cx - midX, (cy - midY) * 1.4);
+              if (dist < bestDist) {
+                bestDist = dist;
+                bestId = sibId;
+              }
+            });
+            targetId = bestId;
+            if (targetId !== cardId) {
+              const tEl = document.getElementById(targetId);
+              if (tEl) tEl.classList.add('mobile-drop-target');
+            }
+          };
+
+          const tickAutoScroll = () => {
+            if (!this._isDraggingOrResizing) return;
+            const edge = 72;
+            if (lastClientY < edge) {
+              window.scrollBy(0, -Math.max(4, Math.round((edge - lastClientY) / 5)));
+            } else if (lastClientY > window.innerHeight - edge) {
+              window.scrollBy(0, Math.max(4, Math.round((lastClientY - (window.innerHeight - edge)) / 5)));
+            }
+            autoScrollRaf = requestAnimationFrame(tickAutoScroll);
+          };
+          autoScrollRaf = requestAnimationFrame(tickAutoScroll);
+
+          const onPointerMove = (mv) => {
+            mv.preventDefault();
+            updateTarget(mv.clientX, mv.clientY);
+          };
+
+          const finishDrag = () => {
+            this._isDraggingOrResizing = false;
+            if (autoScrollRaf) cancelAnimationFrame(autoScrollRaf);
+            window.removeEventListener('pointermove', onPointerMove);
+            window.removeEventListener('pointerup', finishDrag);
+            window.removeEventListener('pointercancel', finishDrag);
+
+            el.classList.remove('mobile-touch-dragging');
+            currentOrder.forEach(id => {
+              const sEl = document.getElementById(id);
+              if (sEl) sEl.classList.remove('mobile-drop-target');
+            });
+            if (ghost) ghost.style.display = 'none';
+
+            if (targetId && targetId !== cardId && ws) {
+              const fromIdx = currentOrder.indexOf(cardId);
+              const toIdx = currentOrder.indexOf(targetId);
+              if (fromIdx !== -1 && toIdx !== -1) {
+                const nextOrder = currentOrder.slice();
+                const [moved] = nextOrder.splice(fromIdx, 1);
+                nextOrder.splice(toIdx, 0, moved);
+                ws.mobileOrder = nextOrder;
+                this.applyGridLayout(tabKey);
+                this.renderBoardEditHandles(tabKey);
+                if (window.WorkspacesManager && window.WorkspacesManager.syncActiveViewFolder) {
+                  window.WorkspacesManager.syncActiveViewFolder();
+                }
+                if (typeof saveState === 'function') saveState();
+                this.safeToast('Orden táctil actualizado.', 'info');
+              }
+            }
+          };
+
+          window.addEventListener('pointermove', onPointerMove, { passive: false });
+          window.addEventListener('pointerup', finishDrag);
+          window.addEventListener('pointercancel', finishDrag);
         },
 
         // ARRASTRE FLUIDO ENTRE CUADRÍCULA Y PANEL LATERAL (.grid-drop-placeholder)
@@ -3161,6 +3406,8 @@ var GridEngine = {
           const onPointerUp = () => {
             cleanupResize();
 
+            const prevColSpan = cfg.colSpan;
+            const prevRowSpan = cfg.rowSpan;
             if (finalColSpan !== cfg.colSpan || finalRowSpan !== cfg.rowSpan || finalCol !== cfg.col || finalRow !== cfg.row) {
               this.recordUndo('Redimensionar cuadro');
             }
@@ -3169,16 +3416,22 @@ var GridEngine = {
             cfg.colSpan = finalColSpan;
             cfg.row = finalRow;
             cfg.rowSpan = finalRowSpan;
-            if (isTop || isBottom) {
-              cfg.manualRows = (finalRowSpan === liveMinRows) ? null : finalRowSpan;
-            } else {
-              cfg.manualRows = null;
-            }
             el.setAttribute('data-cols', String(finalColSpan));
+
+            this.syncReactiveCompactOnResize(cardId, cfg, el, {
+              prevColSpan,
+              prevRowSpan,
+              finalColSpan,
+              finalRowSpan,
+              isVerticalResize: (isTop || isBottom),
+              isHorizontalResize: (isLeft || isRight),
+              liveMinRows
+            });
 
             this.resolveGridCollisions(tabKey, cardId);
             this.compactGrid(tabKey);
             this.applyGridLayout(tabKey);
+            this.refreshPolymorphicCardContent(cardId);
             this.renderBoardEditHandles(tabKey);
             if (window.WorkspacesManager && window.WorkspacesManager.syncActiveViewFolder) {
               window.WorkspacesManager.syncActiveViewFolder();
@@ -3191,6 +3444,84 @@ var GridEngine = {
           window.addEventListener('pointercancel', onCancelResize);
           window.addEventListener('scroll', onScroll, { passive: true });
           window.addEventListener('blur', onCancelResize);
+        },
+
+        refreshPolymorphicCardContent(cardId = null) {
+          if (typeof app === 'undefined' || !app) return;
+          try {
+            if (!cardId || cardId === 'biometricsCheckinCard') {
+              if (typeof app.renderBiometricsCheckinCard === 'function') app.renderBiometricsCheckinCard();
+            }
+            if (!cardId || cardId === 'financeCashflowCard') {
+              if (typeof app.renderFinanceCashflowCard === 'function') app.renderFinanceCashflowCard();
+            }
+            if (!cardId || cardId === 'focusHistoryCard') {
+              if (typeof app.renderFocusHistoryCard === 'function') app.renderFocusHistoryCard();
+            }
+            if (!cardId || cardId === 'todayTimelineCard') {
+              if (typeof app.renderTodayTimelineCard === 'function') app.renderTodayTimelineCard();
+            }
+            if (!cardId || cardId === 'todayFocusContainer') {
+              if (typeof app.syncHabitsCompoundLayout === 'function') app.syncHabitsCompoundLayout();
+            }
+          } catch (_) {}
+        },
+
+        syncReactiveCompactOnResize(cardId, cfg, el, opts = {}) {
+          if (!cfg || !el) return;
+          const prevColSpan = Number(opts.prevColSpan) || Number(cfg.colSpan) || 6;
+          const finalColSpan = Number(opts.finalColSpan) || Number(cfg.colSpan) || 6;
+          const finalRowSpan = Number(opts.finalRowSpan) || Number(cfg.rowSpan) || 4;
+          const isVerticalResize = !!opts.isVerticalResize;
+          const isHorizontalResize = !!opts.isHorizontalResize;
+          const liveMinRows = Number(opts.liveMinRows) || Number(cfg.minRows) || 4;
+
+          const wasCompact = !!(cfg.compact || cfg.autoCompactFromResize || el.classList.contains('card-mode-compact') || el.getAttribute('data-manual-compact') === 'true');
+
+          if (isVerticalResize && finalRowSpan <= 2) {
+            cfg.compact = true;
+            cfg.autoCompactFromResize = true;
+            cfg.manualRows = finalRowSpan;
+            cfg.rowSpan = finalRowSpan;
+            el.classList.add('card-mode-compact');
+            this.refreshPolymorphicCardContent(cardId);
+            return;
+          }
+
+          const stretchedAboveCompact =
+            (isVerticalResize && finalRowSpan >= 3 && wasCompact) ||
+            (isHorizontalResize && finalColSpan > prevColSpan && wasCompact);
+
+          if (stretchedAboveCompact) {
+            cfg.compact = false;
+            cfg.autoCompactFromResize = false;
+            cfg.manualRows = null;
+            el.classList.remove('card-mode-compact');
+            el.removeAttribute('data-manual-compact');
+            el.setAttribute('data-cols', String(finalColSpan));
+            if (window.PolymorphicCards && typeof window.PolymorphicCards.updateCardWidthTier === 'function') {
+              window.PolymorphicCards.updateCardWidthTier(el);
+            }
+            this.refreshPolymorphicCardContent(cardId);
+            const expandedMin = (typeof this.measureNaturalRows === 'function') ? this.measureNaturalRows(el) : liveMinRows;
+            if (expandedMin > 0) cfg.minRows = expandedMin;
+            if (isVerticalResize && finalRowSpan > expandedMin) {
+              cfg.manualRows = finalRowSpan;
+              cfg.rowSpan = finalRowSpan;
+            } else {
+              cfg.manualRows = null;
+              cfg.rowSpan = Math.max(expandedMin || 4, finalRowSpan);
+            }
+            return;
+          }
+
+          if (isVerticalResize) {
+            cfg.manualRows = (finalRowSpan === liveMinRows) ? null : finalRowSpan;
+            cfg.rowSpan = finalRowSpan;
+          } else {
+            cfg.manualRows = null;
+            cfg.rowSpan = finalRowSpan;
+          }
         },
 
         // OBSERVADORES REACTIVOS AUTOMÁTICOS (ANCHO DE CONTENEDOR + MUTACIONES DOM INTERNAS)

@@ -42,7 +42,8 @@ const WorkspacesManager = (function() {
       grid: {
         tab2ModularHabitsSection: { col: 1, colSpan: 12, row: 1, rowSpan: 9, isPinned: false, compact: false },
         tab2ScheduleSection: { col: 1, colSpan: 8, row: 10, rowSpan: 12, isPinned: false, compact: false },
-        tab2AttendanceRulesSection: { col: 9, colSpan: 4, row: 10, rowSpan: 12, isPinned: false, compact: false }
+        tab2AttendanceRulesSection: { col: 9, colSpan: 4, row: 10, rowSpan: 12, isPinned: false, compact: false },
+        notesMiniCalendarPanel: { col: 1, colSpan: 12, row: 22, rowSpan: 8, isPinned: false, compact: false }
       },
       sidebarWidgets: [],
       dockWidgets: []
@@ -53,13 +54,14 @@ const WorkspacesManager = (function() {
       iconSvg: ICONS.finance,
       order: 3,
       grid: {
-        tab3BudgetConfigCard: { col: 1, colSpan: 6, row: 1, rowSpan: 6, isPinned: false, compact: false },
-        tab3SavingsGoalsCard: { col: 7, colSpan: 6, row: 1, rowSpan: 6, isPinned: false, compact: false },
-        tab3PiggyCard: { col: 1, colSpan: 12, row: 7, rowSpan: 6, isPinned: false, compact: false },
-        tab3FixedExpensesCard: { col: 1, colSpan: 4, row: 13, rowSpan: 5, isPinned: false, compact: false },
-        tab3ExpensesTableCard: { col: 5, colSpan: 8, row: 13, rowSpan: 5, isPinned: false, compact: false },
-        tab3ExpenseChartsSection: { col: 1, colSpan: 7, row: 18, rowSpan: 9, minRows: 8, idealRows: 9, isPinned: false, compact: false },
-        tab3AntExpensesCard: { col: 8, colSpan: 5, row: 18, rowSpan: 9, minRows: 6, idealRows: 9, isPinned: false, compact: false }
+        tab1RecentExpensesBar: { col: 1, colSpan: 12, row: 1, rowSpan: 4, isPinned: false, compact: false },
+        financeCashflowCard: { col: 1, colSpan: 12, row: 5, rowSpan: 6, isPinned: false, compact: false },
+        tab3SavingsGoalsCard: { col: 1, colSpan: 12, row: 11, rowSpan: 5, isPinned: false, compact: false },
+        tab3PiggyCard: { col: 1, colSpan: 12, row: 16, rowSpan: 6, isPinned: false, compact: false },
+        tab3FixedExpensesCard: { col: 1, colSpan: 4, row: 22, rowSpan: 5, isPinned: false, compact: false },
+        tab3ExpensesTableCard: { col: 5, colSpan: 8, row: 22, rowSpan: 5, isPinned: false, compact: false },
+        tab3ExpenseChartsSection: { col: 1, colSpan: 7, row: 27, rowSpan: 9, minRows: 8, idealRows: 9, isPinned: false, compact: false },
+        tab3AntExpensesCard: { col: 8, colSpan: 5, row: 27, rowSpan: 9, minRows: 6, idealRows: 9, isPinned: false, compact: false }
       },
       sidebarWidgets: [],
       dockWidgets: []
@@ -70,11 +72,13 @@ const WorkspacesManager = (function() {
       iconSvg: ICONS.stats,
       order: 4,
       grid: {
-        tab4StudyAuditSection: { col: 1, colSpan: 12, row: 1, rowSpan: 8, isPinned: false, compact: false },
+        tab4StudyAuditSection: { col: 1, colSpan: 7, row: 1, rowSpan: 8, isPinned: false, compact: false },
+        focusHistoryCard: { col: 8, colSpan: 5, row: 1, rowSpan: 8, isPinned: false, compact: false },
         tab4CustomHabitsSection: { col: 1, colSpan: 12, row: 9, rowSpan: 8, isPinned: false, compact: false },
-        tab4AnatomyCard: { col: 1, colSpan: 6, row: 17, rowSpan: 9, isPinned: false, compact: false },
-        tab4RunningRadarCard: { col: 7, colSpan: 6, row: 17, rowSpan: 9, isPinned: false, compact: false },
-        tab4EvolutionSection: { col: 1, colSpan: 12, row: 26, rowSpan: 12, isPinned: false, compact: false }
+        biometricsCheckinCard: { col: 1, colSpan: 12, row: 17, rowSpan: 6, isPinned: false, compact: false },
+        tab4AnatomyCard: { col: 1, colSpan: 6, row: 23, rowSpan: 9, isPinned: false, compact: false },
+        tab4RunningRadarCard: { col: 7, colSpan: 6, row: 23, rowSpan: 9, isPinned: false, compact: false },
+        tab4EvolutionSection: { col: 1, colSpan: 12, row: 32, rowSpan: 12, isPinned: false, compact: false }
       },
       sidebarWidgets: [],
       dockWidgets: []
@@ -90,9 +94,10 @@ const WorkspacesManager = (function() {
       grid: {
         topKpisWrapper: { col: 1, colSpan: 12, row: 1, rowSpan: 2, minRows: 2, isPinned: false, compact: false },
         todayFocusContainer: { col: 1, colSpan: 12, row: 3, rowSpan: 16, minRows: 12, isPinned: false, compact: false },
-        interactiveListsPanel: { col: 1, colSpan: 12, row: 19, rowSpan: 12, isPinned: false, compact: false },
-        tab1RecentExpensesBar: { col: 1, colSpan: 12, row: 31, rowSpan: 4, isPinned: false, compact: false },
-        notesMiniCalendarPanel: { col: 1, colSpan: 12, row: 35, rowSpan: 8, isPinned: false, compact: false }
+        todayTimelineCard: { col: 1, colSpan: 12, row: 19, rowSpan: 8, isPinned: false, compact: false },
+        interactiveListsPanel: { col: 1, colSpan: 12, row: 27, rowSpan: 12, isPinned: false, compact: false },
+        tab1RecentExpensesBar: { col: 1, colSpan: 12, row: 39, rowSpan: 4, isPinned: false, compact: false },
+        notesMiniCalendarPanel: { col: 1, colSpan: 12, row: 43, rowSpan: 8, isPinned: false, compact: false }
       },
       sidebarWidgets: [],
       dockWidgets: []
@@ -116,7 +121,7 @@ const WorkspacesManager = (function() {
       iconSvg: ICONS.finance,
       order: 3,
       grid: {
-        tab3BudgetConfigCard: { col: 1, colSpan: 12, row: 1, rowSpan: 8, isPinned: false, compact: false },
+        financeCashflowCard: { col: 1, colSpan: 12, row: 1, rowSpan: 8, isPinned: false, compact: false },
         tab3SavingsGoalsCard: { col: 1, colSpan: 12, row: 9, rowSpan: 8, isPinned: false, compact: false },
         tab3PiggyCard: { col: 1, colSpan: 12, row: 17, rowSpan: 8, isPinned: false, compact: false },
         tab3FixedExpensesCard: { col: 1, colSpan: 12, row: 25, rowSpan: 8, isPinned: false, compact: false },
@@ -135,9 +140,11 @@ const WorkspacesManager = (function() {
       grid: {
         tab4StudyAuditSection: { col: 1, colSpan: 12, row: 1, rowSpan: 8, isPinned: false, compact: false },
         tab4CustomHabitsSection: { col: 1, colSpan: 12, row: 9, rowSpan: 8, isPinned: false, compact: false },
-        tab4AnatomyCard: { col: 1, colSpan: 12, row: 17, rowSpan: 8, isPinned: false, compact: false },
-        tab4RunningRadarCard: { col: 1, colSpan: 12, row: 25, rowSpan: 8, isPinned: false, compact: false },
-        tab4EvolutionSection: { col: 1, colSpan: 12, row: 33, rowSpan: 12, isPinned: false, compact: false }
+        biometricsCheckinCard: { col: 1, colSpan: 12, row: 17, rowSpan: 7, isPinned: false, compact: false },
+        focusHistoryCard: { col: 1, colSpan: 12, row: 24, rowSpan: 7, isPinned: false, compact: false },
+        tab4AnatomyCard: { col: 1, colSpan: 12, row: 31, rowSpan: 8, isPinned: false, compact: false },
+        tab4RunningRadarCard: { col: 1, colSpan: 12, row: 39, rowSpan: 8, isPinned: false, compact: false },
+        tab4EvolutionSection: { col: 1, colSpan: 12, row: 47, rowSpan: 12, isPinned: false, compact: false }
       },
       sidebarWidgets: [],
       dockWidgets: []
@@ -151,11 +158,11 @@ const WorkspacesManager = (function() {
     base: {
       id: 'base',
       name: 'Base · Esencial',
-      description: '3 ventanas equilibradas: Hoy limpio sin scroll, Agenda y Listas, y Finanzas + Metas.',
+      description: '3 ventanas equilibradas: Hoy limpio sin scroll, Agenda/Enfoque emparejados y Finanzas + Metas.',
       iconSvg: ICONS.calendar,
       isBuiltIn: true,
       templateKey: 'base',
-      suggestedModules: { gym: true, run: true, study: true, academic: false, nutri: true, budget: true },
+      suggestedModules: { gym: true, run: true, study: true, academic: false, nutri: true, biometrics: true, budget: true },
       workspacesDesktop: [
         {
           id: 'ws-base-1',
@@ -171,13 +178,13 @@ const WorkspacesManager = (function() {
         },
         {
           id: 'ws-base-2',
-          name: 'Agenda y Listas',
+          name: 'Agenda y Enfoque',
           iconSvg: ICONS.list,
           order: 2,
           grid: {
-            interactiveListsPanel: { col: 1, colSpan: 7, row: 1, rowSpan: 10, isPinned: false, compact: false },
-            notesMiniCalendarPanel: { col: 8, colSpan: 5, row: 1, rowSpan: 6, isPinned: false, compact: false },
-            tab1RecentExpensesBar: { col: 8, colSpan: 5, row: 7, rowSpan: 4, isPinned: false, compact: false }
+            notesMiniCalendarPanel: { col: 1, colSpan: 6, row: 1, rowSpan: 8, isPinned: false, compact: false },
+            focusHistoryCard: { col: 7, colSpan: 6, row: 1, rowSpan: 8, isPinned: false, compact: false },
+            biometricsCheckinCard: { col: 1, colSpan: 12, row: 9, rowSpan: 7, isPinned: false, compact: false }
           },
           sidebarWidgets: [],
           dockWidgets: []
@@ -188,27 +195,28 @@ const WorkspacesManager = (function() {
           iconSvg: ICONS.finance,
           order: 3,
           grid: {
-            tab3BudgetConfigCard: { col: 1, colSpan: 6, row: 1, rowSpan: 6, isPinned: false, compact: false },
-            tab3SavingsGoalsCard: { col: 7, colSpan: 6, row: 1, rowSpan: 6, isPinned: false, compact: false },
-            tab3FixedExpensesCard: { col: 1, colSpan: 5, row: 7, rowSpan: 6, isPinned: false, compact: false },
-            tab3ExpensesTableCard: { col: 6, colSpan: 7, row: 7, rowSpan: 6, isPinned: false, compact: false },
-            tab2ModularHabitsSection: { col: 1, colSpan: 12, row: 13, rowSpan: 8, isPinned: false, compact: false }
+            tab1RecentExpensesBar: { col: 1, colSpan: 12, row: 1, rowSpan: 4, isPinned: false, compact: false },
+            financeCashflowCard: { col: 1, colSpan: 12, row: 5, rowSpan: 6, isPinned: false, compact: false },
+            tab3SavingsGoalsCard: { col: 1, colSpan: 12, row: 11, rowSpan: 5, isPinned: false, compact: false },
+            tab3FixedExpensesCard: { col: 1, colSpan: 5, row: 16, rowSpan: 6, isPinned: false, compact: false },
+            tab3ExpensesTableCard: { col: 6, colSpan: 7, row: 16, rowSpan: 6, isPinned: false, compact: false },
+            tab2ModularHabitsSection: { col: 1, colSpan: 12, row: 22, rowSpan: 8, isPinned: false, compact: false }
           },
           sidebarWidgets: [],
           dockWidgets: []
         }
       ],
-      globalSidebar: { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: [] },
-      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill'] }
+      globalSidebar: { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: ['todayTimelineCard', 'interactiveListsPanel'] },
+      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill', 'interactiveListsPanel'] }
     },
     student: {
       id: 'student',
       name: 'Estudiante Pro',
-      description: '3 ventanas académicas: Estudio diario, Horario/Asistencia y Auditoría con Listas en lateral.',
+      description: '3 ventanas académicas: Estudio diario, Horario/Asistencia y Auditoría con Agenda y Listas en lateral.',
       iconSvg: ICONS.book,
       isBuiltIn: true,
       templateKey: 'student',
-      suggestedModules: { gym: false, run: false, study: true, academic: true, nutri: false, budget: true },
+      suggestedModules: { gym: false, run: false, study: true, academic: true, nutri: false, biometrics: true, budget: true },
       workspacesDesktop: [
         {
           id: 'ws-stu-1',
@@ -237,19 +245,20 @@ const WorkspacesManager = (function() {
         },
         {
           id: 'ws-stu-3',
-          name: 'Auditoría y Evolución',
+          name: 'Auditoría y Enfoque',
           iconSvg: ICONS.stats,
           order: 3,
           grid: {
-            tab4StudyAuditSection: { col: 1, colSpan: 12, row: 1, rowSpan: 7, isPinned: false, compact: false },
-            tab4EvolutionSection: { col: 1, colSpan: 12, row: 8, rowSpan: 10, isPinned: false, compact: false }
+            tab4StudyAuditSection: { col: 1, colSpan: 7, row: 1, rowSpan: 8, isPinned: false, compact: false },
+            focusHistoryCard: { col: 8, colSpan: 5, row: 1, rowSpan: 8, isPinned: false, compact: false },
+            tab4EvolutionSection: { col: 1, colSpan: 12, row: 9, rowSpan: 10, isPinned: false, compact: false }
           },
           sidebarWidgets: [],
           dockWidgets: []
         }
       ],
-      globalSidebar: { isOpen: true, position: 'left', width: 320, boxStates: {}, widgets: ['interactiveListsPanel', 'notesMiniCalendarPanel'] },
-      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill'] }
+      globalSidebar: { isOpen: true, position: 'left', width: 320, boxStates: {}, widgets: ['todayTimelineCard', 'interactiveListsPanel', 'notesMiniCalendarPanel'] },
+      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill', 'interactiveListsPanel'] }
     },
     athlete: {
       id: 'athlete',
@@ -258,7 +267,7 @@ const WorkspacesManager = (function() {
       iconSvg: ICONS.bolt,
       isBuiltIn: true,
       templateKey: 'athlete',
-      suggestedModules: { gym: true, run: true, study: false, academic: false, nutri: true, budget: false },
+      suggestedModules: { gym: true, run: true, study: false, academic: false, nutri: true, biometrics: true, budget: false },
       workspacesDesktop: [
         {
           id: 'ws-ath-1',
@@ -278,9 +287,10 @@ const WorkspacesManager = (function() {
           iconSvg: ICONS.stats,
           order: 2,
           grid: {
-            tab4AnatomyCard: { col: 1, colSpan: 6, row: 1, rowSpan: 8, isPinned: false, compact: false },
-            tab4RunningRadarCard: { col: 7, colSpan: 6, row: 1, rowSpan: 8, isPinned: false, compact: false },
-            tab4CustomHabitsSection: { col: 1, colSpan: 12, row: 9, rowSpan: 6, isPinned: false, compact: false }
+            biometricsCheckinCard: { col: 1, colSpan: 12, row: 1, rowSpan: 7, isPinned: false, compact: false },
+            tab4AnatomyCard: { col: 1, colSpan: 6, row: 8, rowSpan: 8, isPinned: false, compact: false },
+            tab4RunningRadarCard: { col: 7, colSpan: 6, row: 8, rowSpan: 8, isPinned: false, compact: false },
+            tab4CustomHabitsSection: { col: 1, colSpan: 12, row: 16, rowSpan: 6, isPinned: false, compact: false }
           },
           sidebarWidgets: [],
           dockWidgets: []
@@ -298,8 +308,8 @@ const WorkspacesManager = (function() {
           dockWidgets: []
         }
       ],
-      globalSidebar: { isOpen: true, position: 'left', width: 320, boxStates: {}, widgets: ['interactiveListsPanel', 'notesMiniCalendarPanel'] },
-      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill'] }
+      globalSidebar: { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: ['todayTimelineCard', 'interactiveListsPanel'] },
+      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill', 'interactiveListsPanel'] }
     },
     finance: {
       id: 'finance',
@@ -308,7 +318,7 @@ const WorkspacesManager = (function() {
       iconSvg: ICONS.finance,
       isBuiltIn: true,
       templateKey: 'finance',
-      suggestedModules: { gym: true, run: true, study: false, academic: false, nutri: false, budget: true },
+      suggestedModules: { gym: true, run: true, study: false, academic: false, nutri: false, biometrics: true, budget: true },
       workspacesDesktop: [
         {
           id: 'ws-fin-1',
@@ -317,10 +327,11 @@ const WorkspacesManager = (function() {
           order: 1,
           grid: {
             tab3PiggyCard: { col: 1, colSpan: 12, row: 1, rowSpan: 6, isPinned: false, compact: false },
-            tab3BudgetConfigCard: { col: 1, colSpan: 6, row: 7, rowSpan: 6, isPinned: false, compact: false },
-            tab3SavingsGoalsCard: { col: 7, colSpan: 6, row: 7, rowSpan: 6, isPinned: false, compact: false },
-            tab3FixedExpensesCard: { col: 1, colSpan: 5, row: 13, rowSpan: 6, isPinned: false, compact: false },
-            tab3ExpensesTableCard: { col: 6, colSpan: 7, row: 13, rowSpan: 6, isPinned: false, compact: false }
+            financeCashflowCard: { col: 1, colSpan: 12, row: 7, rowSpan: 6, isPinned: false, compact: false },
+            tab1RecentExpensesBar: { col: 1, colSpan: 12, row: 13, rowSpan: 4, isPinned: false, compact: false },
+            tab3SavingsGoalsCard: { col: 1, colSpan: 12, row: 17, rowSpan: 5, isPinned: false, compact: false },
+            tab3FixedExpensesCard: { col: 1, colSpan: 5, row: 22, rowSpan: 6, isPinned: false, compact: false },
+            tab3ExpensesTableCard: { col: 6, colSpan: 7, row: 22, rowSpan: 6, isPinned: false, compact: false }
           },
           sidebarWidgets: [],
           dockWidgets: []
@@ -350,8 +361,8 @@ const WorkspacesManager = (function() {
           dockWidgets: []
         }
       ],
-      globalSidebar: { isOpen: true, position: 'left', width: 320, boxStates: {}, widgets: ['tab1RecentExpensesBar', 'notesMiniCalendarPanel'] },
-      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill'] }
+      globalSidebar: { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: ['todayTimelineCard', 'interactiveListsPanel', 'notesMiniCalendarPanel'] },
+      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill', 'interactiveListsPanel'] }
     },
     complete: {
       id: 'complete',
@@ -360,11 +371,11 @@ const WorkspacesManager = (function() {
       iconSvg: ICONS.layers,
       isBuiltIn: true,
       templateKey: 'complete',
-      suggestedModules: { gym: true, run: true, study: true, academic: true, nutri: true, budget: true },
+      suggestedModules: { gym: true, run: true, study: true, academic: true, nutri: true, biometrics: true, budget: true },
       workspacesDesktop: FACTORY_WORKSPACES_DESKTOP,
       workspacesMobile: FACTORY_WORKSPACES_MOBILE,
-      globalSidebar: { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: [] },
-      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill'] }
+      globalSidebar: { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: ['todayTimelineCard', 'interactiveListsPanel'] },
+      globalDock: { widgets: ['dockPomoPill', 'dockExpensePill', 'interactiveListsPanel'] }
     }
   };
 
@@ -530,6 +541,36 @@ const WorkspacesManager = (function() {
         });
         state.views.gridSizingSanitizedV1 = true;
       }
+
+      // Migración no destructiva: fusionar tab3BudgetConfigCard -> financeCashflowCard sin dejar huecos vacíos
+      const migrateBudgetCardInList = (wsList) => {
+        if (!Array.isArray(wsList)) return;
+        wsList.forEach(ws => {
+          if (!ws || !ws.grid || typeof ws.grid !== 'object') return;
+          if (ws.grid.tab3BudgetConfigCard) {
+            const oldCfg = ws.grid.tab3BudgetConfigCard;
+            delete ws.grid.tab3BudgetConfigCard;
+            if (!ws.grid.financeCashflowCard) {
+              ws.grid.financeCashflowCard = {
+                col: 1,
+                colSpan: 12,
+                row: oldCfg.row || 1,
+                rowSpan: 6,
+                isPinned: !!oldCfg.isPinned,
+                compact: !!oldCfg.compact
+              };
+            }
+            if (ws.grid.tab3SavingsGoalsCard && (ws.grid.tab3SavingsGoalsCard.colSpan || 6) < 12) {
+              ws.grid.tab3SavingsGoalsCard.col = 1;
+              ws.grid.tab3SavingsGoalsCard.colSpan = 12;
+            }
+          }
+        });
+      };
+      migrateBudgetCardInList(state.workspaces);
+      Object.values(state.views.items || {}).forEach(v => {
+        if (v && Array.isArray(v.workspaces)) migrateBudgetCardInList(v.workspaces);
+      });
     },
 
     syncActiveViewFolder() {
@@ -680,6 +721,7 @@ const WorkspacesManager = (function() {
         state.globalDock = JSON.parse(JSON.stringify(fresh.globalDock));
         this.mountActiveWorkspace();
         this.renderNavBar();
+        if (typeof renderApp === 'function') renderApp('all', { immediate: true });
         if (window.GridEngine) {
           window.GridEngine.compactGrid(null, false);
           window.GridEngine.applyGridLayout();
@@ -1051,6 +1093,9 @@ const WorkspacesManager = (function() {
 
     // Monta los widgets de la ventana activa en el grid principal mediante Reparenting
     mountActiveWorkspace(opts = {}) {
+      if (typeof window !== 'undefined' && window.AnalyticsCharts && typeof window.AnalyticsCharts.hideTooltip === 'function') {
+        window.AnalyticsCharts.hideTooltip();
+      }
       this.ensureWorkspaces();
       const ws = this.getActiveWorkspace();
       const gridContainer = document.getElementById('workspaceGrid') || document.getElementById('tab1MainGrid');
@@ -1202,10 +1247,20 @@ const WorkspacesManager = (function() {
 
       const pullTab = document.getElementById('sidebarPullTab');
       if (pullTab && sidebar) {
-        pullTab.style.display = (sidebar.classList.contains('sidebar-open') && !sidebar.classList.contains('hidden')) ? 'none' : 'flex';
+        pullTab.style.display = (sidebar.classList.contains('sidebar-open') && !sidebar.classList.contains('hidden')) ? 'none' : '';
       }
 
       this.renderMobileNavBar();
+
+      // Asegurar render inmediato de widgets de Ola 2A/2B al montar o restablecer ventana
+      if (typeof app !== 'undefined') {
+        try {
+          if (mountedInWorkspace.has('financeCashflowCard') && typeof app.renderFinanceCashflowCard === 'function') app.renderFinanceCashflowCard();
+          if (mountedInWorkspace.has('biometricsCheckinCard') && typeof app.renderBiometricsCheckinCard === 'function') app.renderBiometricsCheckinCard();
+          if (mountedInWorkspace.has('todayTimelineCard') && typeof app.renderTodayTimelineCard === 'function') app.renderTodayTimelineCard();
+          if (mountedInWorkspace.has('focusHistoryCard') && typeof app.renderFocusHistoryCard === 'function') app.renderFocusHistoryCard();
+        } catch (_) {}
+      }
 
       if (!opts.skipGridApply && window.GridEngine && typeof window.GridEngine.compactGrid === 'function') {
         try {
