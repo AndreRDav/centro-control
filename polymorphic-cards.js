@@ -58,7 +58,7 @@ const PolymorphicCards = (function() {
     },
 
     // Activa o desactiva el Modo Compacto Inteligente en una tarjeta
-    toggleCompactMode(cardId, forceState) {
+    toggleCompactMode(cardId, forceState, opts = {}) {
       const el = document.getElementById(cardId);
       if (!el) return false;
 
@@ -81,25 +81,27 @@ const PolymorphicCards = (function() {
         }
       }
 
-      if (window.GridEngine && typeof window.GridEngine.refreshPolymorphicCardContent === 'function') {
-        window.GridEngine.refreshPolymorphicCardContent(cardId);
-      }
-
-      // Recalcular dimensiones con el nuevo modo compacto también en uso diario normal
-      if (typeof app !== 'undefined' && app.measureNaturalRows) {
-        const newMin = app.measureNaturalRows(el);
-        if (window.WorkspacesManager) {
-          const ws = window.WorkspacesManager.getActiveWorkspace();
-          if (ws && ws.grid && ws.grid[cardId]) {
-            ws.grid[cardId].minRows = newMin;
-            ws.grid[cardId].manualRows = null;
-            ws.grid[cardId].rowSpan = newMin;
-          }
+      if (!opts.skipLayout) {
+        if (window.GridEngine && typeof window.GridEngine.refreshPolymorphicCardContent === 'function') {
+          window.GridEngine.refreshPolymorphicCardContent(cardId);
         }
-        if (window.GridEngine && typeof window.GridEngine.compactGrid === 'function') {
-          window.GridEngine.compactGrid(null, false);
-        } else if (typeof app.applyGridLayout === 'function') {
-          app.applyGridLayout();
+
+        // Recalcular dimensiones con el nuevo modo compacto también en uso diario normal
+        if (typeof app !== 'undefined' && app.measureNaturalRows) {
+          const newMin = app.measureNaturalRows(el);
+          if (window.WorkspacesManager) {
+            const ws = window.WorkspacesManager.getActiveWorkspace();
+            if (ws && ws.grid && ws.grid[cardId]) {
+              ws.grid[cardId].minRows = newMin;
+              ws.grid[cardId].manualRows = null;
+              ws.grid[cardId].rowSpan = newMin;
+            }
+          }
+          if (window.GridEngine && typeof window.GridEngine.compactGrid === 'function') {
+            window.GridEngine.compactGrid(null, false);
+          } else if (typeof app.applyGridLayout === 'function') {
+            app.applyGridLayout();
+          }
         }
       }
 

@@ -2541,7 +2541,7 @@ var GridEngine = {
           const el = document.getElementById(cardId);
           if (window.PolymorphicCards) {
             this.recordUndo('Modo compacto');
-            const isComp = window.PolymorphicCards.toggleCompactMode(cardId);
+            const isComp = window.PolymorphicCards.toggleCompactMode(cardId, undefined, { skipLayout: true });
             if (el) {
               if (isComp) el.classList.add('card-mode-compact');
               else el.classList.remove('card-mode-compact');
@@ -2556,7 +2556,10 @@ var GridEngine = {
               if (typeof window.renderDailyHabits === 'function') window.renderDailyHabits();
               else if (typeof app !== 'undefined' && typeof app.renderDailyHabits === 'function') app.renderDailyHabits();
               if (typeof app !== 'undefined' && typeof app.updateTodayDensityTier === 'function') app.updateTodayDensityTier();
+              if (typeof app !== 'undefined' && typeof app.syncHabitsCompoundLayout === 'function') app.syncHabitsCompoundLayout();
               if (typeof app !== 'undefined' && typeof app.syncTodayFocusCompactButton === 'function') app.syncTodayFocusCompactButton();
+            } else if (typeof this.refreshPolymorphicCardContent === 'function') {
+              this.refreshPolymorphicCardContent(cardId);
             }
             const isEdit = (typeof this.isBoardEditMode === 'function') ? this.isBoardEditMode() : false;
             const ws = window.WorkspacesManager ? window.WorkspacesManager.getActiveWorkspace() : null;

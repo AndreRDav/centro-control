@@ -1347,24 +1347,25 @@
         const id = `blk_${idx}_${Math.random().toString(36).slice(2, 5)}`;
         if (key === 'fartlek') {
           return {
-            id, kind: 'fartlek', reps: 6, mode: 'time', distanceM: 400, repTimeSec: 120, targetPace: '4:05',
-            restSec: 0, recoveryMode: 'time', recoveryTimeSec: 120, recoveryDistanceM: 300, recoveryPace: '5:30', label: ''
+            id, kind: 'fartlek', reps: 6, mode: 'time', fastUnit: 'time', distanceM: 400, repTimeSec: 120, targetPace: '4:05',
+            restSec: 0, recoveryMode: 'time', recoveryUnit: 'time', recoveryTimeSec: 120, recoveryDistanceM: 300, recoveryPace: '5:30', label: ''
           };
         }
         if (key === 'tempo' || key === 'long' || key === 'base' || key === 'easy' || key === 'race') {
           const distMap = { tempo: 5000, long: 14000, base: 8000, easy: 6000, race: 10000 };
           const paceMap = { tempo: '4:30', long: '5:05', base: '5:00', easy: '5:40', race: '4:15' };
+          const modeVal = key === 'tempo' ? 'time' : 'distance';
           return {
-            id, kind: 'steady', reps: 1, mode: key === 'tempo' ? 'time' : 'distance',
+            id, kind: 'steady', reps: 1, mode: modeVal, fastUnit: modeVal === 'time' ? 'time' : 'm',
             distanceM: distMap[key] || 6000, repTimeSec: key === 'tempo' ? 1200 : 1800,
             targetPace: paceMap[key] || '4:45', restSec: 0,
-            recoveryMode: 'time', recoveryTimeSec: 0, recoveryDistanceM: 0, recoveryPace: '', label: ''
+            recoveryMode: 'time', recoveryUnit: 'time', recoveryTimeSec: 0, recoveryDistanceM: 0, recoveryPace: '', label: ''
           };
         }
         return {
-          id, kind: 'intervals', reps: 6, mode: 'distance', distanceM: 600, repTimeSec: 180,
+          id, kind: 'intervals', reps: 6, mode: 'distance', fastUnit: 'm', distanceM: 600, repTimeSec: 180,
           targetPace: '4:00', restSec: 90,
-          recoveryMode: 'time', recoveryTimeSec: 0, recoveryDistanceM: 0, recoveryPace: '', label: ''
+          recoveryMode: 'time', recoveryUnit: 'time', recoveryTimeSec: 0, recoveryDistanceM: 0, recoveryPace: '', label: ''
         };
       }
 
@@ -1377,16 +1378,26 @@
         const reps = kind === 'steady'
           ? Math.max(1, Math.min(20, parseInt(rawBlk.reps, 10) || 1))
           : Math.max(1, Math.min(50, parseInt(rawBlk.reps, 10) || def.reps));
+        const fastUnit = (rawBlk.fastUnit === 'time' || rawBlk.fastUnit === 'm')
+          ? rawBlk.fastUnit
+          : (rawBlk.mode === 'time' ? 'time' : (rawBlk.mode === 'distance' ? 'm' : (def.fastUnit || (def.mode === 'time' ? 'time' : 'm'))));
+        const mode = fastUnit === 'time' ? 'time' : 'distance';
+        const recoveryUnit = (rawBlk.recoveryUnit === 'm' || rawBlk.recoveryUnit === 'time')
+          ? rawBlk.recoveryUnit
+          : (rawBlk.recoveryMode === 'distance' ? 'm' : (rawBlk.recoveryMode === 'time' ? 'time' : (def.recoveryUnit || 'time')));
+        const recoveryMode = recoveryUnit === 'm' ? 'distance' : 'time';
         return {
           id: String(rawBlk.id || def.id),
           kind,
           reps,
-          mode: rawBlk.mode === 'time' ? 'time' : 'distance',
+          mode,
+          fastUnit,
           distanceM: rawBlk.distanceM !== undefined ? Math.max(0, Math.round(Number(rawBlk.distanceM) || 0)) : def.distanceM,
           repTimeSec: rawBlk.repTimeSec !== undefined ? Math.max(0, Math.round(Number(rawBlk.repTimeSec) || 0)) : def.repTimeSec,
           targetPace: String(rawBlk.targetPace !== undefined ? rawBlk.targetPace : def.targetPace).trim(),
           restSec: rawBlk.restSec !== undefined ? Math.max(0, Math.round(Number(rawBlk.restSec) || 0)) : (kind === 'steady' ? 0 : def.restSec),
-          recoveryMode: rawBlk.recoveryMode === 'distance' ? 'distance' : 'time',
+          recoveryMode,
+          recoveryUnit,
           recoveryTimeSec: rawBlk.recoveryTimeSec !== undefined ? Math.max(0, Math.round(Number(rawBlk.recoveryTimeSec) || 0)) : def.recoveryTimeSec,
           recoveryDistanceM: rawBlk.recoveryDistanceM !== undefined ? Math.max(0, Math.round(Number(rawBlk.recoveryDistanceM) || 0)) : def.recoveryDistanceM,
           recoveryPace: String(rawBlk.recoveryPace !== undefined ? rawBlk.recoveryPace : def.recoveryPace).trim(),

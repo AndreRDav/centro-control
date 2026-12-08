@@ -1311,7 +1311,8 @@
           const reps = kind === 'steady'
             ? Math.max(1, Math.min(20, parseInt(b.reps, 10) || 1))
             : Math.max(1, Math.min(50, parseInt(b.reps, 10) || 1));
-          const mode = b.mode === 'time' ? 'time' : 'distance';
+          const fastIsTime = (b.fastUnit === 'time') || (b.fastUnit !== 'm' && b.mode === 'time');
+          const mode = fastIsTime ? 'time' : 'distance';
           const distanceM = Math.max(0, Number(b.distanceM) || 0);
           const repTimeSec = Math.max(0, Number(b.repTimeSec) || 0);
           const paceSec = parsePaceToSecPerKm(b.targetPace);
@@ -1329,7 +1330,8 @@
           }
 
           if (kind === 'fartlek') {
-            const recMode = b.recoveryMode === 'distance' ? 'distance' : 'time';
+            const recIsDist = (b.recoveryUnit === 'm') || (b.recoveryUnit !== 'time' && b.recoveryMode === 'distance');
+            const recMode = recIsDist ? 'distance' : 'time';
             const recDistM = Math.max(0, Number(b.recoveryDistanceM) || 0);
             const recTimeSec = Math.max(0, Number(b.recoveryTimeSec) || 0);
             const recPaceSec = parsePaceToSecPerKm(b.recoveryPace) || (paceSec > 0 ? paceSec + 75 : 345);
@@ -1409,12 +1411,14 @@
           if (!b || typeof b !== 'object') return '';
           const kind = (b.kind === 'steady' || b.kind === 'fartlek' || b.kind === 'intervals') ? b.kind : 'intervals';
           const reps = Math.max(1, parseInt(b.reps, 10) || 1);
-          const repPart = formatRunBlockPart(b.mode === 'time' ? 'time' : 'distance', b.distanceM, b.repTimeSec);
+          const fastIsTime = (b.fastUnit === 'time') || (b.fastUnit !== 'm' && b.mode === 'time');
+          const repPart = formatRunBlockPart(fastIsTime ? 'time' : 'distance', b.distanceM, b.repTimeSec);
           if (kind === 'steady') {
             return reps > 1 ? `${reps}×${repPart}` : `${repPart}`;
           }
           if (kind === 'fartlek') {
-            const recPart = formatRunBlockPart(b.recoveryMode === 'distance' ? 'distance' : 'time', b.recoveryDistanceM, b.recoveryTimeSec);
+            const recIsDist = (b.recoveryUnit === 'm') || (b.recoveryUnit !== 'time' && b.recoveryMode === 'distance');
+            const recPart = formatRunBlockPart(recIsDist ? 'distance' : 'time', b.recoveryDistanceM, b.recoveryTimeSec);
             return `${reps}×(${repPart}+${recPart})`;
           }
           const rest = Math.max(0, Math.round(Number(b.restSec) || 0));
