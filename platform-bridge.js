@@ -548,8 +548,207 @@
 
     const pomo = st.pomo && typeof st.pomo === 'object' ? st.pomo : {};
 
-    return {
-      v: 2,
+    // Racha actual (máxima entre rachas de semana o días consecutivos con hábito cumplido)
+    let streak = 0;
+    if (globalScope && typeof globalScope.calculateStreaks === 'function') {
+      try {
+        const stObj = globalScope.calculateStreaks(curWeekNum) || {};
+        streak = Math.max(0, ...Object.values(stObj).map(v => Number(v) || 0));
+      } catch (_) {}
+    }
+    if (streak === 0 && Array.isArray(habitsOut) && habitsOut.length > 0) {
+      for (let dScan = todayIdx; dScan >= 0; dScan--) {
+        let dayHit = false;
+        for (let hi = 0; hi < rawHabits.length; hi++) {
+          const h = rawHabits[hi];
+          if (!h || !h.id || h.archived || h.active === false) continue;
+          const wkArr = Array.isArray(weekCustomHabits[h.id]) ? weekCustomHabits[h.id] : null;
+          const vScan = wkArr ? wkArr[dScan] : activeWeek.days?.[dScan]?.customHabits?.[h.id];
+          if (Array.isArray(vScan) ? vScan.some(Boolean) : (typeof vScan === 'number' ? vScan > 0 : Boolean(vScan))) {
+            dayHit = true;
+            break;
+          }
+        }
+        if (dayHit) streak += 1;
+        else break;
+      }
+    }
+
+    // Resumen deportivo compacto para barra 4x1 y micro-chips
+    const gymGoal = Math.max(0, Number(activeWeek.goals?.gymSessions) || 0);
+    const gymReal = Number(m.gymReal) || (Array.isArray(activeWeek.days)
+      ? activeWeek.days.reduce((sum, dy) => sum + (Number(dy?.gym?.sessions) || 0), 0)
+      : 0);
+    const gymWeekSummary = gymGoal > 0 ? `${gymReal}/${gymGoal}` : `${gymReal} ses`;
+    const runShortVal = todayRunKm > 0 ? todayRunKm : weekRunKm;
+    const runShortStr = `${Number(runShortVal.toFixed(1))}k`;
+    let sportSummary = 'Sin entreno';
+    if (gymReal > 0 || gymGoal > 0) {
+      sportSummary = runShortVal > 0 ? `Gym ${gymWeekSummary} · ${runShortStr}` : `Gym ${gymWeekSummary}`;
+    } else if (runShortVal > 0) {
+      sportSummary = `Run ${runShortStr}`;
+    }
+
+    // Presupuesto semanal restante y gasto de hoy
+    const weeklyBudget = Number(m.budget) || Number(activeWeek.budgetLimit) || Number(activeWeek.budget?.weekly) || Number(activeWeek.goals?.fin?.budget) || 0;
+    const weeklySpent = Number(m.spent) || 0;
+    const budgetRemaining = Number((weeklyBudget - weeklySpent).toFixed(2));
+    const fmtEuroShort = (val) => {
+      const n = Number(val) || 0;
+      const absR = Math.abs(n - Math.round(n)) < 0.05 ? String(Math.round(n)) : n.toFixed(1).replace(/\.0$/, '');
+      return `${absR}€`;
+    };
+    const budgetRemainingLabel = fmtEuroShort(budgetRemaining);
+    const todaySpentRaw = (Array.isArray(activeWeek.expenses) ? activeWeek.expenses : []).reduce((acc, e) => {
+      if (!e || e.isInternalTransfer) return acc;
+      const matchesDay = e.date ? (String(e.date) === dateKey) : (Number(e.dayIndex ?? e.dayIdx) === todayIdx);
+      return matchesDay ? acc + (Number(e.amount) || 0) : acc;
+    }, 0);
+    const todaySpent = Number(todaySpentRaw.toFixed(2));
+    const todaySpentLabel = fmtEuroShort(todaySpent);
+
+    // Agua diaria y calorías
+    const bioLogs = st.biometrics && st.biometrics.logs && typeof st.biometrics.logs === 'object' ? st.biometrics.logs : {};
+    const bioToday = bioLogs[dateKey] && typeof bioLogs[dateKey] === 'object' ? bioLogs[dateKey] : {};
+    const waterL = Math.max(0, Number(bioToday.waterL) || 0);
+    const waterGoalL = Math.max(0.5, Number(st.biometrics?.dailyWaterGoalL) || 2.5);
+    const waterMl = Math.round(waterL * 1000);
+    const waterGoalMl = Math.round(waterGoalL * 1000);
+    const fmtWaterNum = (ml) => {
+      const l = (Number(ml) || 0) / 1000;
+      return Number.isInteger(l) ? String(l) : l.toFixed(2).replace(/0$/, '').replace(/\.$/, '');
+    };
+    const waterLabel = `${fmtWaterNum(waterMl)}/${fmtWaterNum(waterGoalMl)}L`;
+    const kcalToday = Math.max(0, Math.round(Number(dayData.nutritionKcal) || 0));
+    const kcalGoal = Math.max(0, Math.round(Number(activeWeek.goals?.nutri?.kcal) || 0));
+
+    // Etiqueta limpia de Pomodoro (sin decimales)
+    let pomodoroTimeLabel = '25m';
+    if (pomo.isRunning && Number(pomo.targetEndTime) > now.getTime()) {
+      const remMin = Math.max(1, Math.ceil((Number(pomo.targetEndTime) - now.getTime()) / 60000));
+      pomodoroTimeLabel = formatHoursClean(remMin / 60);
+    } else {
+      const leftSec = Number(pomo.timeLeft) > 0 ? Number(pomo.timeLeft) : 1500;
+      pomodoroTimeLabel = formatHoursClean(leftSec / 3600);
+    }
+
+    // Agenda del día (clases + tareas con fecha de hoy + vencimientos de hoy)
+    const parseHHMM = (rawStr) => {
+      const mTime = String(rawStr || '').match(/(\d{1,2}):(\d{2})/);
+      if (!mTime) return null;
+      const hh = parseInt(mTime[1], 10);
+      const mm = parseInt(mTime[2], 10);
+      if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
+      return hh * 60 + mm;
+    };
+    const fmtHHMM = (mins) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+    const agendaRows = [];
+
+    const todayClasses = (Array.isArray(st.scheduleTemplate) && Array.isArray(st.scheduleTemplate[todayIdx]))
+      ? st.scheduleTemplate[todayIdx]
+      : [];
+    const attArr = Array.isArray(dayData.attendance) ? dayData.attendance : [];
+    todayClasses.forEach((cls, idx) => {
+      if (!cls) return;
+      const parts = String(cls.time || '').split(/[-–]/);
+      const sMin = parseHHMM(parts[0]);
+      const eMin = parseHHMM(parts[1]);
+      const startMin = sMin !== null ? sMin : (9 * 60 + idx * 60);
+      const tLabel = sMin !== null
+        ? (eMin !== null ? `${fmtHHMM(sMin)}–${fmtHHMM(eMin)}` : fmtHHMM(sMin))
+        : 'Clase';
+      const att = attArr[idx];
+      const isDone = Boolean(att && att.status === 'attended');
+      agendaRows.push({
+        id: `cls_${String(cls.id || idx)}`,
+        kind: 'class',
+        timeLabel: tLabel,
+        title: truncateStr(cls.subject || 'Clase', 32),
+        done: isDone,
+        sortMin: startMin
+      });
+    });
+
+    const listsObj = st.lists && typeof st.lists === 'object' ? st.lists : {};
+    const scanTaskList = (nodes, cat) => {
+      if (!Array.isArray(nodes)) return;
+      nodes.forEach((node) => {
+        if (!node || node.archived) return;
+        if (String(node.date || '') === dateKey) {
+          const sMin = parseHHMM(node.time || '');
+          const isDone = node.done === true || node.status === 'done';
+          agendaRows.push({
+            id: `task_${cat}_${String(node.id)}`,
+            kind: 'task',
+            listCat: cat,
+            taskId: String(node.id),
+            timeLabel: sMin !== null ? fmtHHMM(sMin) : 'Hoy',
+            title: truncateStr(node.title || 'Tarea', 32),
+            done: isDone,
+            sortMin: sMin !== null ? sMin : 1440
+          });
+        }
+        if (Array.isArray(node.children)) scanTaskList(node.children, cat);
+      });
+    };
+    ['entregas', 'objetivos', 'notas', 'compras'].forEach(cat => scanTaskList(listsObj[cat], cat));
+
+    const todayDateNum = now.getDate();
+    const curMonthNum = now.getMonth() + 1;
+    const curMonthStr = dateKey.slice(0, 7);
+    const fixedItems = Array.isArray(st.monthlyFixedItems) ? st.monthlyFixedItems : [];
+    fixedItems.forEach((fx) => {
+      if (!fx || fx.paused || fx.paid) return;
+      if (Number(fx.dueDay) === todayDateNum && fx.lastChargedMonth !== curMonthStr) {
+        const freq = fx.frequency || 'monthly';
+        const sm = Number(fx.startMonth) || curMonthNum;
+        const diffM = (curMonthNum - sm + 12) % 12;
+        const dueNow = freq === 'monthly' || (freq === 'bimonthly' && diffM % 2 === 0) || (freq === 'quarterly' && diffM % 3 === 0) || (freq === 'annual' && diffM === 0);
+        if (dueNow) {
+          agendaRows.push({
+            id: `fix_${String(fx.id || fx.name || 'pago')}`,
+            kind: 'payment',
+            timeLabel: 'Pago',
+            title: truncateStr(`${fx.name || 'Fijo'} (${fmtEuroShort(fx.amount)})`, 32),
+            done: false,
+            sortMin: 1500
+          });
+        }
+      }
+    });
+    const plannedList = Array.isArray(st.plannedExpenses) ? st.plannedExpenses : [];
+    plannedList.forEach((p) => {
+      if (p && p.status === 'planned' && String(p.date || '') === dateKey) {
+        agendaRows.push({
+          id: `plan_${String(p.id || 'gasto')}`,
+          kind: 'payment',
+          timeLabel: 'Pago',
+          title: truncateStr(`${p.concept || 'Previsto'} (${fmtEuroShort(p.amount)})`, 32),
+          done: false,
+          sortMin: 1510
+        });
+      }
+    });
+
+    agendaRows.sort((a, b) => {
+      if (a.done !== b.done) return a.done ? 1 : -1;
+      return (a.sortMin || 0) - (b.sortMin || 0);
+    });
+    const todayAgenda = agendaRows.slice(0, 8).map((row) => {
+      const clean = {
+        id: row.id,
+        kind: row.kind,
+        timeLabel: row.timeLabel,
+        title: row.title,
+        done: row.done
+      };
+      if (row.listCat) clean.listCat = row.listCat;
+      if (row.taskId) clean.taskId = row.taskId;
+      return clean;
+    });
+
+    const outSnapshot = {
+      v: 3,
       updatedAt: Date.now(),
       dateKey,
       dayLabel,
@@ -560,11 +759,25 @@
       completedCount,
       totalCount,
       pct,
+      streak,
       studySummary,
       runSummary,
+      gymWeekSummary,
+      sportSummary,
+      budgetRemaining,
+      budgetRemainingLabel,
+      todaySpent,
+      todaySpentLabel,
+      waterMl,
+      waterGoalMl,
+      waterLabel,
+      kcalToday,
+      kcalGoal,
       pomodoroRunning: Boolean(pomo.isRunning),
       pomodoroSubject: truncateStr(pomo.selectedSubject || 'Estudio General', 28),
+      pomodoroTimeLabel,
       habits: habitsOut.slice(0, 24),
+      todayAgenda,
       workoutTemplates,
       theme: {
         mode,
@@ -576,6 +789,18 @@
         positive: modePal.positive || '#10B981'
       }
     };
+
+    // Garantizar contrato < 8192 bytes UTF-8 para SharedPreferences/Intent
+    while (utf8ByteLength(JSON.stringify(outSnapshot)) >= WIDGET_SNAPSHOT_MAX_BYTES) {
+      if (outSnapshot.todayAgenda.length > 3) {
+        outSnapshot.todayAgenda.pop();
+      } else if (outSnapshot.habits.length > 8) {
+        outSnapshot.habits.pop();
+      } else {
+        break;
+      }
+    }
+    return outSnapshot;
   }
 
   async function syncNativeWidgetSnapshot(snapshotOrJson) {

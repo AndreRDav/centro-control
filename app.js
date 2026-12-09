@@ -5071,6 +5071,9 @@
               }
               if (typeof renderHeaderAndKPIs === 'function') renderHeaderAndKPIs();
               if (typeof updateHeaderDailyProgress === 'function') updateHeaderDailyProgress();
+              if (typeof this.renderBiometricsCard === 'function') this.renderBiometricsCard();
+              if (typeof this.renderTodayTimelineCard === 'function') this.renderTodayTimelineCard();
+              if (typeof renderLists === 'function') renderLists();
               if (window.WidgetsRegistry && typeof window.WidgetsRegistry.syncAllClones === 'function') {
                 window.WidgetsRegistry.syncAllClones();
               }
@@ -5105,6 +5108,16 @@
             if (typeof this.switchTab === 'function') this.switchTab(firstWsId);
             if (typeof renderTodayFocusCard === 'function') renderTodayFocusCard(todayIdx);
             return { handled: true, route, action: 'open_today' };
+          }
+
+          if (route === 'open_agenda') {
+            ensureCurrentWeekActive();
+            if (!state.ui) state.ui = {};
+            state.ui.selectedFocusDay = todayIdx;
+            if (typeof this.switchTab === 'function') this.switchTab(firstWsId);
+            if (typeof this.renderTodayTimelineCard === 'function') this.renderTodayTimelineCard();
+            if (typeof renderTodayFocusCard === 'function') renderTodayFocusCard(todayIdx);
+            return { handled: true, route, action: 'open_agenda' };
           }
 
           if (route.startsWith('open_gym_template:')) {

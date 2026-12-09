@@ -1,6 +1,6 @@
 // Service Worker para Centro de Control PWA
 // Gestiona el ciclo de vida, caché offline y notificación de actualizaciones instantáneas
-const CACHE_NAME = 'centro-control-v3.0.0-rc.1-c6884f06';
+const CACHE_NAME = 'centro-control-v3.0.0-rc.1-abd30dc5';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

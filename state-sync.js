@@ -5250,6 +5250,8 @@ let lastLocalEditAt = 0;
         return hasExplicitStart ? { weekNum: null, dayIdx: -1 } : { weekNum: fallbackWeekNum, dayIdx };
       }
 
+      const _appliedWidgetWaterOps = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+
       function applyPendingWidgetActionsToState(actions, targetState, refDate) {
         const st = targetState || (typeof state !== 'undefined' ? state : null);
         if (!st || !Array.isArray(actions) || actions.length === 0) {
@@ -5264,7 +5266,91 @@ let lastLocalEditAt = 0;
         let applied = 0;
         const touchedWeeksSet = new Set();
 
+        const findAndToggleTaskInNodes = (nodes, targetId, desiredDone) => {
+          if (!Array.isArray(nodes)) return false;
+          for (let i = 0; i < nodes.length; i++) {
+            const node = nodes[i];
+            if (!node || typeof node !== 'object') continue;
+            if (String(node.id) === targetId) {
+              const curDone = node.done === true || node.status === 'done';
+              if (curDone !== desiredDone) {
+                node.done = desiredDone;
+                node.status = desiredDone ? 'done' : 'pending';
+                return 'changed';
+              }
+              return 'already';
+            }
+            if (Array.isArray(node.children)) {
+              const childRes = findAndToggleTaskInNodes(node.children, targetId, desiredDone);
+              if (childRes) return childRes;
+            }
+          }
+          return false;
+        };
+
         ordered.forEach((act) => {
+          if (act.type === 'add_water_250') {
+            const baseDate = refDate instanceof Date ? refDate : new Date();
+            const fallbackDateKey = `${baseDate.getFullYear()}-${String(baseDate.getMonth() + 1).padStart(2, '0')}-${String(baseDate.getDate()).padStart(2, '0')}`;
+            const dateKey = String(act.dateKey || fallbackDateKey).slice(0, 10);
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return;
+            if (!st.biometrics || typeof st.biometrics !== 'object') {
+              st.biometrics = { targetWeightKg: null, dailyWaterGoalL: 2.5, dailySleepGoalH: 8.0, logs: {} };
+            }
+            if (!st.biometrics.logs || typeof st.biometrics.logs !== 'object') {
+              st.biometrics.logs = {};
+            }
+            if (!st.biometrics.logs[dateKey] || typeof st.biometrics.logs[dateKey] !== 'object') {
+              st.biometrics.logs[dateKey] = { date: dateKey, weightKg: null, sleepHours: null, sleepQuality: null, waterL: 0, energyLevel: null };
+            }
+            const log = st.biometrics.logs[dateKey];
+            const curL = Number(log.waterL) || 0;
+            const targetWaterMl = Number(act.targetWaterMl);
+            if (Number.isFinite(targetWaterMl) && targetWaterMl > 0) {
+              const targetL = Math.max(0, Math.min(10, Number((targetWaterMl / 1000).toFixed(2))));
+              if (targetL > curL + 0.001) {
+                log.waterL = targetL;
+                applied += 1;
+              }
+            } else {
+              const opKey = `add_water_250:${dateKey}:${Number(act.ts) || 0}:${Number(act.deltaMl) || 250}`;
+              if (_appliedWidgetWaterOps) {
+                let seen = _appliedWidgetWaterOps.get(st);
+                if (!seen) {
+                  seen = new Set();
+                  _appliedWidgetWaterOps.set(st, seen);
+                }
+                if (seen.has(opKey)) return;
+                seen.add(opKey);
+              }
+              const deltaL = Math.max(0.05, (Number(act.deltaMl) || 250) / 1000);
+              const nextL = Math.max(0, Math.min(10, Number((curL + deltaL).toFixed(2))));
+              if (nextL > curL + 0.001) {
+                log.waterL = nextL;
+                applied += 1;
+              }
+            }
+            return;
+          }
+
+          if (act.type === 'toggle_task' && act.taskId) {
+            if (!st.lists || typeof st.lists !== 'object') return;
+            const targetId = String(act.taskId);
+            const desiredDone = Boolean(act.value);
+            const cat = act.listCat ? String(act.listCat) : '';
+            const cats = cat && Array.isArray(st.lists[cat]) ? [cat] : ['entregas', 'objetivos', 'notas', 'compras'];
+            for (let c = 0; c < cats.length; c++) {
+              const res = findAndToggleTaskInNodes(st.lists[cats[c]], targetId, desiredDone);
+              if (res === 'changed') {
+                applied += 1;
+                break;
+              } else if (res === 'already') {
+                break;
+              }
+            }
+            return;
+          }
+
           if (act.type !== 'toggle_habit' || !act.habitId) return;
           const habitId = String(act.habitId);
           const habit = Array.isArray(st.customHabits)
