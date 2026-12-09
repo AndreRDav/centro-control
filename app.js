@@ -1079,7 +1079,7 @@
 
           const runDraft = (typeof app !== 'undefined' && typeof app._getInlineRunDraft === 'function')
             ? app._getInlineRunDraft(dIdx)
-            : { effortType: 'base', km: '', durationMin: '', avgBpm: '' };
+            : { effortType: 'base', km: '', durationMin: '', avgBpm: '', intervals: null };
           const runEffortItems = (typeof RUNNING_EFFORT_TYPES !== 'undefined' && Array.isArray(RUNNING_EFFORT_TYPES))
             ? RUNNING_EFFORT_TYPES
             : [
@@ -1098,6 +1098,111 @@
             ? formatRunningPace(runDraft.km, runDraft.durationMin)
             : '—';
           const isStructRunEffort = ['intervals', 'fartlek', 'tempo'].includes(runDraft.effortType);
+          let inlineQuickStructHtml = '';
+          if (!isCompactMode && isStructRunEffort) {
+            const draftIv = (typeof app !== 'undefined' && typeof app._ensureInlineRunIntervals === 'function')
+              ? app._ensureInlineRunIntervals(dIdx, runDraft.effortType)
+              : (runDraft.intervals || { enabled: false, warmupKm: 2, cooldownKm: 1.5, blocks: [] });
+            const b0 = (Array.isArray(draftIv.blocks) && draftIv.blocks[0]) ? draftIv.blocks[0] : {};
+            const ivEnabled = Boolean(draftIv.enabled);
+            const effShortLbl = runEffortItems.find(e => e.key === runDraft.effortType)?.shortLabel || runDraft.effortType;
+            const summaryTxt = (ivEnabled && typeof formatRunIntervalsSummary === 'function')
+              ? (formatRunIntervalsSummary(draftIv) || 'Bloque activo')
+              : 'Elige una base';
+
+            let qChipsHtml = '';
+            let qMiniInputsHtml = '';
+            if (runDraft.effortType === 'intervals') {
+              const distChips = [100, 200, 400, 600, 1000, 2000];
+              qChipsHtml = distChips.map(dm => {
+                const isAct = ivEnabled && b0.kind === 'intervals' && Number(b0.distanceM) === dm;
+                return `<button type="button" data-inline-quick-chip="intervals_${dm}" onclick="app.applyInlineRunQuickChip(${dIdx}, 'intervals', ${dm})" class="px-1.5 py-0.5 rounded-md border text-[10px] font-mono font-bold transition cursor-pointer ${isAct ? 'bg-theme-main text-white border-theme' : 'panel-bg border-theme/40 text-theme-main hover:border-theme'}">${dm}m ×</button>`;
+              }).join('');
+              qMiniInputsHtml = `
+                <div class="today-run-quick-mini-inputs grid grid-cols-3 gap-1 min-w-0">
+                  <div class="space-y-0.5 min-w-0">
+                    <label for="todayRunQuickReps_${dIdx}" class="text-[8px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block truncate">Reps</label>
+                    <input id="todayRunQuickReps_${dIdx}" type="number" min="1" max="50" value="${b0.reps || 6}" oninput="app.onInlineRunQuickStructInput(${dIdx})" class="w-full min-w-0 input-bg border rounded-md px-1 py-0.5 text-center font-mono font-bold text-[10.5px] outline-none" autocomplete="off" />
+                  </div>
+                  <div class="space-y-0.5 min-w-0">
+                    <label for="todayRunQuickWarm_${dIdx}" class="text-[8px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block truncate">Calent. (km)</label>
+                    <input id="todayRunQuickWarm_${dIdx}" type="number" step="0.5" min="0" value="${draftIv.warmupKm ?? 2}" oninput="app.onInlineRunQuickStructInput(${dIdx})" class="w-full min-w-0 input-bg border rounded-md px-1 py-0.5 text-center font-mono font-bold text-[10.5px] outline-none" autocomplete="off" />
+                  </div>
+                  <div class="space-y-0.5 min-w-0">
+                    <label for="todayRunQuickCool_${dIdx}" class="text-[8px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block truncate">Enfriam. (km)</label>
+                    <input id="todayRunQuickCool_${dIdx}" type="number" step="0.5" min="0" value="${draftIv.cooldownKm ?? 1.5}" oninput="app.onInlineRunQuickStructInput(${dIdx})" class="w-full min-w-0 input-bg border rounded-md px-1 py-0.5 text-center font-mono font-bold text-[10.5px] outline-none" autocomplete="off" />
+                  </div>
+                </div>
+              `;
+            } else if (runDraft.effortType === 'fartlek') {
+              const fartlekChips = [
+                { k: '1_1', lbl: "1'/1'", check: () => b0.fastUnit === 'time' && Number(b0.repTimeSec) === 60 && b0.recoveryUnit === 'time' && Number(b0.recoveryTimeSec) === 60 },
+                { k: '2_1', lbl: "2'/1'", check: () => b0.fastUnit === 'time' && Number(b0.repTimeSec) === 120 && b0.recoveryUnit === 'time' && Number(b0.recoveryTimeSec) === 60 },
+                { k: '3_2', lbl: "3'/2'", check: () => b0.fastUnit === 'time' && Number(b0.repTimeSec) === 180 && b0.recoveryUnit === 'time' && Number(b0.recoveryTimeSec) === 120 },
+                { k: '400_200', lbl: '400m/200m', check: () => b0.fastUnit === 'm' && Number(b0.distanceM) === 400 && b0.recoveryUnit === 'm' && Number(b0.recoveryDistanceM) === 200 }
+              ];
+              qChipsHtml = fartlekChips.map(c => {
+                const isAct = ivEnabled && b0.kind === 'fartlek' && c.check();
+                return `<button type="button" data-inline-quick-chip="fartlek_${c.k}" onclick="app.applyInlineRunQuickChip(${dIdx}, 'fartlek', '${c.k}')" class="px-1.5 py-0.5 rounded-md border text-[10px] font-mono font-bold transition cursor-pointer ${isAct ? 'bg-theme-main text-white border-theme' : 'panel-bg border-theme/40 text-theme-main hover:border-theme'}">${c.lbl}</button>`;
+              }).join('');
+              qMiniInputsHtml = `
+                <div class="today-run-quick-mini-inputs grid grid-cols-3 gap-1 min-w-0">
+                  <div class="space-y-0.5 min-w-0">
+                    <label for="todayRunQuickReps_${dIdx}" class="text-[8px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block truncate">Cambios</label>
+                    <input id="todayRunQuickReps_${dIdx}" type="number" min="1" max="50" value="${b0.reps || 6}" oninput="app.onInlineRunQuickStructInput(${dIdx})" class="w-full min-w-0 input-bg border rounded-md px-1 py-0.5 text-center font-mono font-bold text-[10.5px] outline-none" autocomplete="off" />
+                  </div>
+                  <div class="space-y-0.5 min-w-0">
+                    <label for="todayRunQuickWarm_${dIdx}" class="text-[8px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block truncate">Calent. (km)</label>
+                    <input id="todayRunQuickWarm_${dIdx}" type="number" step="0.5" min="0" value="${draftIv.warmupKm ?? 2}" oninput="app.onInlineRunQuickStructInput(${dIdx})" class="w-full min-w-0 input-bg border rounded-md px-1 py-0.5 text-center font-mono font-bold text-[10.5px] outline-none" autocomplete="off" />
+                  </div>
+                  <div class="space-y-0.5 min-w-0">
+                    <label for="todayRunQuickCool_${dIdx}" class="text-[8px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block truncate">Enfriam. (km)</label>
+                    <input id="todayRunQuickCool_${dIdx}" type="number" step="0.5" min="0" value="${draftIv.cooldownKm ?? 1.5}" oninput="app.onInlineRunQuickStructInput(${dIdx})" class="w-full min-w-0 input-bg border rounded-md px-1 py-0.5 text-center font-mono font-bold text-[10.5px] outline-none" autocomplete="off" />
+                  </div>
+                </div>
+              `;
+            } else {
+              const tempoChips = [
+                { k: '15', lbl: "15'" },
+                { k: '20', lbl: "20'" },
+                { k: '25', lbl: "25'" },
+                { k: '30', lbl: "30'" },
+                { k: '5k', lbl: '5 km' }
+              ];
+              qChipsHtml = tempoChips.map(c => {
+                const isAct = ivEnabled && b0.kind === 'steady' && (
+                  (c.k === '5k' && b0.mode === 'distance' && Number(b0.distanceM) === 5000) ||
+                  (c.k !== '5k' && b0.mode === 'time' && Number(b0.repTimeSec) === Number(c.k) * 60)
+                );
+                return `<button type="button" data-inline-quick-chip="tempo_${c.k}" onclick="app.applyInlineRunQuickChip(${dIdx}, 'tempo', '${c.k}')" class="px-1.5 py-0.5 rounded-md border text-[10px] font-mono font-bold transition cursor-pointer ${isAct ? 'bg-theme-main text-white border-theme' : 'panel-bg border-theme/40 text-theme-main hover:border-theme'}">${c.lbl}</button>`;
+              }).join('');
+              qMiniInputsHtml = `
+                <div class="today-run-quick-mini-inputs today-run-quick-mini-inputs-2 grid grid-cols-2 gap-1 min-w-0">
+                  <div class="space-y-0.5 min-w-0">
+                    <label for="todayRunQuickWarm_${dIdx}" class="text-[8px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block truncate">Calent. (km)</label>
+                    <input id="todayRunQuickWarm_${dIdx}" type="number" step="0.5" min="0" value="${draftIv.warmupKm ?? 2}" oninput="app.onInlineRunQuickStructInput(${dIdx})" class="w-full min-w-0 input-bg border rounded-md px-1 py-0.5 text-center font-mono font-bold text-[10.5px] outline-none" autocomplete="off" />
+                  </div>
+                  <div class="space-y-0.5 min-w-0">
+                    <label for="todayRunQuickCool_${dIdx}" class="text-[8px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block truncate">Enfriam. (km)</label>
+                    <input id="todayRunQuickCool_${dIdx}" type="number" step="0.5" min="0" value="${draftIv.cooldownKm ?? 1.5}" oninput="app.onInlineRunQuickStructInput(${dIdx})" class="w-full min-w-0 input-bg border rounded-md px-1 py-0.5 text-center font-mono font-bold text-[10.5px] outline-none" autocomplete="off" />
+                  </div>
+                </div>
+              `;
+            }
+
+            inlineQuickStructHtml = `
+              <div id="todayRunQuickStruct_${dIdx}" data-quick-effort="${escapeHtml(runDraft.effortType)}" class="p-2 rounded-lg bg-theme-soft border border-theme/40 space-y-1.5 min-w-0">
+                <div class="flex items-center justify-between gap-1.5 min-w-0">
+                  <span class="text-[9px] font-mono font-bold uppercase tracking-wider text-theme-main shrink-0">Sugerencias · ${escapeHtml(effShortLbl)}</span>
+                  <span id="todayRunQuickSummary_${dIdx}" class="text-[9.5px] font-mono font-bold text-stone-600 dark:text-slate-300 truncate">${escapeHtml(summaryTxt)}</span>
+                </div>
+                <div class="flex flex-wrap gap-1">
+                  ${qChipsHtml}
+                </div>
+                ${qMiniInputsHtml}
+              </div>
+            `;
+          }
 
           const runInlineExpressHtml = !isCompactMode
             ? `<div id="todayRunExpressForm_${dIdx}" class="pt-1.5 mt-1 border-t border-stone-200/60 dark:border-slate-800/70 space-y-1.5 compact-hide">
@@ -1125,12 +1230,7 @@
                   }).join('')}
                 </div>
 
-                ${isStructRunEffort ? `
-                  <div id="todayRunStructHint_${dIdx}" class="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-theme-accent-soft border border-theme-accent/40 text-[10px]">
-                    <span class="font-semibold text-theme-accent truncate">Sesión estructurada (${escapeHtml(runEffortItems.find(e => e.key === runDraft.effortType)?.shortLabel || runDraft.effortType)})</span>
-                    <button type="button" onclick="app.openInlineRunStructuredModal(${dIdx})" class="font-mono font-bold text-theme-accent hover:underline shrink-0 cursor-pointer">Configurar bloque →</button>
-                  </div>
-                ` : ''}
+                ${inlineQuickStructHtml}
 
                 <div class="today-run-express-inputs grid grid-cols-4 gap-1 min-w-0">
                   <div class="space-y-0.5 min-w-0">
@@ -1151,8 +1251,7 @@
                   </div>
                 </div>
 
-                <div class="flex items-center justify-between gap-1.5 pt-0.5">
-                  <button type="button" onclick="app.openInlineRunStructuredModal(${dIdx})" class="px-2 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-[10px] font-mono font-bold text-theme-main transition cursor-pointer">Bloques / Profundo</button>
+                <div class="flex items-center justify-end pt-0.5">
                   <button type="button" id="todayRunExpressSaveBtn_${dIdx}" onclick="app.saveInlineRunExpress(${dIdx})" class="px-3 py-1 rounded-lg bg-theme-main text-white text-[11px] font-bold shadow-2xs hover:opacity-95 active:scale-95 transition cursor-pointer">Guardar</button>
                 </div>
               </div>`
@@ -1258,10 +1357,7 @@
               <!-- Footer Estándar / Rico -->
               <div class="today-card-footer mt-auto pt-1.5 flex items-center justify-between gap-1.5 border-t border-stone-200/50 dark:border-slate-800/50 text-[10px]">
                 <span class="font-mono text-stone-500 dark:text-slate-400 truncate">Sem: <strong class="text-theme-main">${m.runKmReal.toFixed(1)}/${w.goals.runKm} km</strong></span>
-                <div class="flex items-center gap-1 shrink-0">
-                  ${isCompactMode ? `<button onclick="app.cycleRunSessionCount(${dIdx})" class="px-2.5 py-1 rounded-lg ${day.run.sessions > 0 ? 'bg-theme-main text-white font-bold border border-theme shadow-sm' : 'subpanel-bg border text-stone-600 dark:text-slate-400 font-semibold'} text-xs active:translate-y-0.5 transition cursor-pointer">${day.run.sessions === 0 ? '+ Registrar' : (day.run.sessions === 1 ? '1 Sesión' : `${day.run.sessions} Sesiones`)}</button>` : ''}
-                  <button type="button" onclick="app.openInlineRunStructuredModal(${dIdx})" class="px-2 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-[10px] font-mono font-bold text-theme-main transition cursor-pointer">Bloques</button>
-                </div>
+                ${isCompactMode ? `<div class="flex items-center gap-1 shrink-0"><button onclick="app.cycleRunSessionCount(${dIdx})" class="px-2.5 py-1 rounded-lg ${day.run.sessions > 0 ? 'bg-theme-main text-white font-bold border border-theme shadow-sm' : 'subpanel-bg border text-stone-600 dark:text-slate-400 font-semibold'} text-xs active:translate-y-0.5 transition cursor-pointer">${day.run.sessions === 0 ? '+ Registrar' : (day.run.sessions === 1 ? '1 Sesión' : `${day.run.sessions} Sesiones`)}</button></div>` : ''}
               </div>
             </div>
           `;
@@ -5798,9 +5894,61 @@
         _getInlineRunDraft(dIdx) {
           this._inlineRunDrafts = this._inlineRunDrafts || {};
           if (!this._inlineRunDrafts[dIdx]) {
-            this._inlineRunDrafts[dIdx] = { effortType: 'base', km: '', durationMin: '', avgBpm: '' };
+            this._inlineRunDrafts[dIdx] = { effortType: 'base', km: '', durationMin: '', avgBpm: '', intervals: null };
           }
           return this._inlineRunDrafts[dIdx];
+        },
+
+        _ensureInlineRunIntervals(dIdx, effortKey) {
+          const draft = this._getInlineRunDraft(dIdx);
+          const key = String(effortKey || draft.effortType || 'intervals');
+          const expectedKind = key === 'tempo' ? 'steady' : (key === 'fartlek' ? 'fartlek' : 'intervals');
+          const prevIv = draft.intervals && typeof draft.intervals === 'object' ? draft.intervals : null;
+          const prevB0 = prevIv && Array.isArray(prevIv.blocks) && prevIv.blocks[0] ? prevIv.blocks[0] : null;
+          if (!prevIv || !prevB0 || prevB0.kind !== expectedKind) {
+            const warmKeep = (prevIv && prevIv.warmupKm !== undefined && prevIv.warmupKm !== null) ? Number(prevIv.warmupKm) : 2;
+            const coolKeep = (prevIv && prevIv.cooldownKm !== undefined && prevIv.cooldownKm !== null) ? Number(prevIv.cooldownKm) : 1.5;
+            let norm;
+            if (typeof normalizeRunIntervals === 'function') {
+              norm = normalizeRunIntervals(null, key);
+            } else {
+              const defBlk = key === 'tempo'
+                ? { id: 'blk_1', kind: 'steady', reps: 1, mode: 'time', fastUnit: 'time', distanceM: 5000, repTimeSec: 1200, targetPace: '4:30', restSec: 0, recoveryMode: 'time', recoveryUnit: 'time', recoveryTimeSec: 0, recoveryDistanceM: 0, recoveryPace: '', label: '' }
+                : (key === 'fartlek'
+                  ? { id: 'blk_1', kind: 'fartlek', reps: 6, mode: 'time', fastUnit: 'time', distanceM: 400, repTimeSec: 120, targetPace: '4:05', restSec: 0, recoveryMode: 'time', recoveryUnit: 'time', recoveryTimeSec: 60, recoveryDistanceM: 200, recoveryPace: '5:30', label: '' }
+                  : { id: 'blk_1', kind: 'intervals', reps: 6, mode: 'distance', fastUnit: 'm', distanceM: 400, repTimeSec: 96, targetPace: '4:00', restSec: 90, recoveryMode: 'time', recoveryUnit: 'time', recoveryTimeSec: 0, recoveryDistanceM: 0, recoveryPace: '', label: '' });
+              norm = {
+                enabled: false,
+                warmupKm: warmKeep,
+                cooldownKm: coolKeep,
+                manualKmOverride: false,
+                blocks: [defBlk],
+                reps: defBlk.reps,
+                mode: defBlk.mode,
+                distanceM: defBlk.distanceM,
+                repTimeSec: defBlk.repTimeSec,
+                targetPace: defBlk.targetPace,
+                restSec: defBlk.restSec
+              };
+            }
+            norm.enabled = false;
+            if (prevIv) {
+              norm.warmupKm = warmKeep;
+              norm.cooldownKm = coolKeep;
+            }
+            draft.intervals = norm;
+          }
+          return draft.intervals;
+        },
+
+        _calcInlineRunIntervals(intervals) {
+          if (typeof calculateRunIntervalsMetrics === 'function') {
+            return calculateRunIntervalsMetrics(intervals);
+          }
+          if (typeof this._calcRunIntervalsQuick === 'function') {
+            return this._calcRunIntervalsQuick(intervals);
+          }
+          return { enabled: false, totalKm: 0, estimatedDurationMin: 0, workKm: 0, avgPaceStr: '—', blockCount: 0 };
         },
 
         onInlineRunFieldInput(dIdx, silent = false) {
@@ -5828,8 +5976,117 @@
           this.onInlineRunFieldInput(dIdx, true);
           const draft = this._getInlineRunDraft(dIdx);
           draft.effortType = String(effortKey || 'base');
+          if (['intervals', 'fartlek', 'tempo'].includes(draft.effortType)) {
+            const iv = this._ensureInlineRunIntervals(dIdx, draft.effortType);
+            iv.enabled = false;
+          } else if (draft.intervals) {
+            draft.intervals.enabled = false;
+          }
           renderTodayFocusCard(dIdx);
           if (typeof applyTodayGridRowClosure === 'function') applyTodayGridRowClosure();
+        },
+
+        applyInlineRunQuickChip(dIdx, kind, chipKey) {
+          this.onInlineRunFieldInput(dIdx, true);
+          const draft = this._getInlineRunDraft(dIdx);
+          const cleanKind = ['intervals', 'fartlek', 'tempo'].includes(String(kind)) ? String(kind) : 'intervals';
+          draft.effortType = cleanKind;
+          const iv = this._ensureInlineRunIntervals(dIdx, cleanKind);
+          const b0 = iv.blocks[0];
+          iv.enabled = true;
+          iv.manualKmOverride = false;
+
+          if (cleanKind === 'intervals') {
+            const distM = Math.max(50, parseInt(chipKey, 10) || 400);
+            b0.kind = 'intervals';
+            b0.mode = 'distance';
+            b0.fastUnit = 'm';
+            b0.distanceM = distM;
+            if (!b0.reps || b0.reps <= 1) b0.reps = distM >= 1000 ? 5 : 6;
+            if (!b0.restSec) b0.restSec = distM >= 1000 ? 120 : 90;
+            if (!b0.targetPace) b0.targetPace = '4:00';
+          } else if (cleanKind === 'fartlek') {
+            b0.kind = 'fartlek';
+            const map = {
+              '1_1': { fastUnit: 'time', repTimeSec: 60, recoveryUnit: 'time', recoveryTimeSec: 60, reps: 8 },
+              '2_1': { fastUnit: 'time', repTimeSec: 120, recoveryUnit: 'time', recoveryTimeSec: 60, reps: 6 },
+              '3_2': { fastUnit: 'time', repTimeSec: 180, recoveryUnit: 'time', recoveryTimeSec: 120, reps: 5 },
+              '400_200': { fastUnit: 'm', distanceM: 400, recoveryUnit: 'm', recoveryDistanceM: 200, reps: 6 }
+            };
+            const cfg = map[String(chipKey)] || map['2_1'];
+            b0.fastUnit = cfg.fastUnit;
+            b0.mode = cfg.fastUnit === 'time' ? 'time' : 'distance';
+            b0.recoveryUnit = cfg.recoveryUnit;
+            b0.recoveryMode = cfg.recoveryUnit === 'm' ? 'distance' : 'time';
+            if (cfg.repTimeSec !== undefined) b0.repTimeSec = cfg.repTimeSec;
+            if (cfg.distanceM !== undefined) b0.distanceM = cfg.distanceM;
+            if (cfg.recoveryTimeSec !== undefined) b0.recoveryTimeSec = cfg.recoveryTimeSec;
+            if (cfg.recoveryDistanceM !== undefined) b0.recoveryDistanceM = cfg.recoveryDistanceM;
+            b0.reps = cfg.reps;
+            if (!b0.targetPace) b0.targetPace = '4:05';
+            if (!b0.recoveryPace) b0.recoveryPace = '5:30';
+          } else {
+            b0.kind = 'steady';
+            b0.reps = 1;
+            b0.restSec = 0;
+            if (String(chipKey) === '5k') {
+              b0.mode = 'distance';
+              b0.fastUnit = 'm';
+              b0.distanceM = 5000;
+            } else {
+              const mins = Math.max(5, parseInt(chipKey, 10) || 20);
+              b0.mode = 'time';
+              b0.fastUnit = 'time';
+              b0.repTimeSec = mins * 60;
+            }
+            if (!b0.targetPace) b0.targetPace = '4:30';
+          }
+
+          iv.reps = b0.reps;
+          iv.mode = b0.mode;
+          iv.distanceM = b0.distanceM;
+          iv.repTimeSec = b0.repTimeSec;
+          iv.targetPace = b0.targetPace;
+          iv.restSec = b0.restSec;
+
+          const calc = this._calcInlineRunIntervals(iv);
+          draft.km = calc.totalKm > 0 ? String(calc.totalKm) : '';
+          draft.durationMin = calc.estimatedDurationMin > 0 ? String(calc.estimatedDurationMin) : '';
+          renderTodayFocusCard(dIdx);
+          if (typeof applyTodayGridRowClosure === 'function') applyTodayGridRowClosure();
+          return calc;
+        },
+
+        onInlineRunQuickStructInput(dIdx) {
+          const draft = this._getInlineRunDraft(dIdx);
+          const effort = ['intervals', 'fartlek', 'tempo'].includes(draft.effortType) ? draft.effortType : 'intervals';
+          const iv = this._ensureInlineRunIntervals(dIdx, effort);
+          const b0 = iv.blocks[0];
+          if (typeof document !== 'undefined') {
+            const repsEl = document.getElementById(`todayRunQuickReps_${dIdx}`);
+            const warmEl = document.getElementById(`todayRunQuickWarm_${dIdx}`);
+            const coolEl = document.getElementById(`todayRunQuickCool_${dIdx}`);
+            if (repsEl) b0.reps = Math.max(1, Math.min(50, parseInt(repsEl.value || '1', 10) || 1));
+            if (warmEl) iv.warmupKm = Math.max(0, parseFloat(String(warmEl.value || '0').replace(',', '.')) || 0);
+            if (coolEl) iv.cooldownKm = Math.max(0, parseFloat(String(coolEl.value || '0').replace(',', '.')) || 0);
+          }
+          iv.enabled = true;
+          iv.manualKmOverride = false;
+          iv.reps = b0.reps;
+          const calc = this._calcInlineRunIntervals(iv);
+          draft.km = calc.totalKm > 0 ? String(calc.totalKm) : '';
+          draft.durationMin = calc.estimatedDurationMin > 0 ? String(calc.estimatedDurationMin) : '';
+          if (typeof document !== 'undefined') {
+            const kmEl = document.getElementById(`todayRunExpressKm_${dIdx}`);
+            const minEl = document.getElementById(`todayRunExpressMin_${dIdx}`);
+            const paceEl = document.getElementById(`todayRunExpressPace_${dIdx}`);
+            const sumEl = document.getElementById(`todayRunQuickSummary_${dIdx}`);
+            if (kmEl) kmEl.value = draft.km;
+            if (minEl) minEl.value = draft.durationMin;
+            if (paceEl) paceEl.textContent = (typeof formatRunningPace === 'function') ? formatRunningPace(calc.totalKm, calc.estimatedDurationMin) : '—';
+            if (sumEl && typeof formatRunIntervalsSummary === 'function') sumEl.textContent = formatRunIntervalsSummary(iv) || 'Bloque activo';
+          }
+          return calc;
         },
 
         applyInlineRunPreset(dIdx, presetId) {
@@ -5854,6 +6111,7 @@
           draft.km = p.km ? String(p.km) : '';
           draft.durationMin = p.durationMin ? String(p.durationMin) : '';
           draft.avgBpm = '';
+          draft.intervals = null;
           renderTodayFocusCard(dIdx);
           if (typeof applyTodayGridRowClosure === 'function') applyTodayGridRowClosure();
         },
@@ -5873,14 +6131,20 @@
             const kmNum = parseFloat(String(draft.km || '0').replace(',', '.')) || 0;
             const minNum = parseFloat(String(draft.durationMin || '0').replace(',', '.')) || 0;
             const bpmNum = parseInt(String(draft.avgBpm || '0'), 10) || 0;
+            const hasInlineIv = Boolean(draft.intervals && draft.intervals.enabled);
+            if (draft.effortType && draft.effortType !== 'base') {
+              this.setDeepRunEffortType(draft.effortType);
+            }
+            if (hasInlineIv) {
+              this._deepWorkoutDraft.intervals = (typeof normalizeRunIntervals === 'function')
+                ? normalizeRunIntervals(draft.intervals, draft.effortType || 'intervals')
+                : JSON.parse(JSON.stringify(draft.intervals));
+              this._deepWorkoutRunBlockTouched = true;
+            }
             if (kmNum > 0) this._deepWorkoutDraft.km = kmNum;
             if (minNum > 0) this._deepWorkoutDraft.durationMin = minNum;
             if (bpmNum > 0) this._deepWorkoutDraft.avgBpm = bpmNum;
-            if (draft.effortType && draft.effortType !== 'base') {
-              this.setDeepRunEffortType(draft.effortType);
-            } else {
-              this._renderDeepWorkoutModalBody();
-            }
+            this._renderDeepWorkoutModalBody();
           }
         },
 
@@ -5904,9 +6168,20 @@
           const effMeta = (typeof this._getRunEffortMeta === 'function')
             ? this._getRunEffortMeta(effKey)
             : { key: effKey, shortLabel: effKey, legacyType: 'Rodaje' };
-          const normIv = (typeof normalizeRunIntervals === 'function')
-            ? normalizeRunIntervals({ enabled: false }, effMeta.key)
-            : { enabled: false, warmupKm: 0, cooldownKm: 0, manualKmOverride: false, blocks: [] };
+          let normIv;
+          if (src.intervals && src.intervals.enabled) {
+            normIv = (typeof normalizeRunIntervals === 'function')
+              ? normalizeRunIntervals(src.intervals, effMeta.key)
+              : JSON.parse(JSON.stringify(src.intervals));
+            const calc = this._calcInlineRunIntervals(normIv);
+            if (km > 0 && calc.totalKm > 0 && Math.abs(km - calc.totalKm) > 0.05) {
+              normIv.manualKmOverride = true;
+            }
+          } else {
+            normIv = (typeof normalizeRunIntervals === 'function')
+              ? normalizeRunIntervals({ enabled: false }, effMeta.key)
+              : { enabled: false, warmupKm: 0, cooldownKm: 0, manualKmOverride: false, blocks: [] };
+          }
           pushUndo('Running Express');
           if (typeof playTickSound === 'function') playTickSound();
           const next = Math.max(0, Number(day.run.sessions) || 0) + 1;
@@ -5936,7 +6211,10 @@
           }
           saveState();
           const paceTxt = (typeof formatRunningPace === 'function') ? formatRunningPace(km, durationMin) : '';
-          this.showToast(`Running (${effMeta.shortLabel} · ${km.toFixed(1)} km${paceTxt && paceTxt !== '—' ? ` · ${paceTxt}` : ''}) guardado.`, 'success', 2400);
+          const ivSummary = (normIv && normIv.enabled && typeof formatRunIntervalsSummary === 'function')
+            ? formatRunIntervalsSummary(normIv)
+            : '';
+          this.showToast(`Running (${effMeta.shortLabel}${ivSummary ? ` · ${ivSummary}` : ''} · ${km.toFixed(1)} km${paceTxt && paceTxt !== '—' ? ` · ${paceTxt}` : ''}) guardado.`, 'success', 2400);
           return true;
         },
 
