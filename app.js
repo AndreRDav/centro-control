@@ -924,6 +924,9 @@
           </div>
         `;
 
+        const todayContainerEl = document.getElementById('todayFocusContainer');
+        const isCompactMode = Boolean(todayContainerEl && todayContainerEl.classList.contains('card-mode-compact'));
+
         let gymCardHtml = '';
         if (enabled.gym) {
           const gymTypeStr = (day.gym.s1?.type || '').toLowerCase();
@@ -937,31 +940,49 @@
           else if (day.gym.s1?.custom) gymMusclesStr = day.gym.s1.custom;
 
           const gymTemplates = Array.isArray(state.workoutTemplates) ? state.workoutTemplates : [];
-          const quickTemplatesHtml = gymTemplates.length > 0
-            ? `<div class="pt-1.5 mt-1 border-t border-stone-200/60 dark:border-slate-800/70 space-y-1 compact-hide">
-                <div class="flex items-center justify-between text-[9.5px] font-mono uppercase tracking-wider text-stone-400 dark:text-slate-500">
-                  <span>Sesiones rápidas</span>
-                  <button type="button" onclick="app.openDeepWorkoutModal('gym', ${dIdx}, 1, false, 'catalog')" class="text-theme-main font-bold hover:underline cursor-pointer">Repositorio (${(state.workoutCatalog || []).length})</button>
-                </div>
-                <div class="flex flex-wrap gap-1">
-                  ${gymTemplates.map(tpl => `
-                    <button type="button" onclick="app.launchWorkoutTemplate('${escapeHtml(tpl.id)}', ${dIdx})" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-theme-soft border border-theme/50 hover:border-theme-main text-[10.5px] font-bold text-theme-main transition active:scale-95 cursor-pointer" title="Iniciar sesión ${escapeHtml(tpl.name)} con últimos pesos">
-                      <svg class="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
-                      <span class="truncate max-w-[130px]">${escapeHtml(tpl.name)}</span>
-                    </button>
-                  `).join('')}
+          const visibleGymTemplates = gymTemplates.slice(0, 4);
+          const gymTypesExpress = (typeof GYM_TYPES !== 'undefined' ? GYM_TYPES : ['Pierna', 'Torso', 'Empuje', 'Tirón', 'Fullbody', 'Core/Movilidad']).filter(t => t !== 'Personalizado...');
+          const defaultExpressGymType = day.gym.s1?.type && gymTypesExpress.includes(day.gym.s1.type) ? day.gym.s1.type : (gymTypesExpress[0] || 'Torso');
+
+          const quickTemplatesHtml = !isCompactMode
+            ? (visibleGymTemplates.length > 0
+                ? `<div class="pt-1.5 border-t border-stone-200/60 dark:border-slate-800/70 space-y-1 compact-hide">
+                    <div class="flex items-center justify-between gap-2 text-[9.5px] font-mono uppercase tracking-wider text-stone-500 dark:text-slate-400">
+                      <span>Sesiones guardadas</span>
+                      <button type="button" onclick="app.openDeepWorkoutModal('gym', ${dIdx}, 1, false, 'templates')" class="text-theme-main font-bold hover:underline cursor-pointer">Gestionar (${gymTemplates.length})</button>
+                    </div>
+                    <div class="flex flex-wrap gap-1">
+                      ${visibleGymTemplates.map(tpl => `
+                        <button type="button" onclick="app.launchWorkoutTemplate('${escapeHtml(tpl.id)}', ${dIdx})" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-theme-soft border border-theme/50 hover:border-theme-main text-[10.5px] font-bold text-theme-main transition active:scale-95 cursor-pointer" title="Iniciar sesión ${escapeHtml(tpl.name)} con últimos pesos">
+                          <svg class="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                          <span class="truncate max-w-[130px]">${escapeHtml(tpl.name)}</span>
+                        </button>
+                      `).join('')}
+                    </div>
+                  </div>`
+                : `<div class="pt-1 border-t border-stone-200/50 dark:border-slate-800/60 flex items-center justify-between gap-2 compact-hide">
+                    <span class="text-[10px] text-stone-500 dark:text-slate-400">Sin sesiones guardadas</span>
+                    <button type="button" onclick="app.openDeepWorkoutModal('gym', ${dIdx}, 1, false, 'templates')" class="text-[10px] font-mono font-bold text-theme-main hover:underline cursor-pointer">+ Crear sesión</button>
+                  </div>`)
+            : '';
+
+          const gymInlineExpressHtml = !isCompactMode
+            ? `<div id="todayGymExpressForm_${dIdx}" class="pt-1.5 mt-1 border-t border-stone-200/60 dark:border-slate-800/70 space-y-1.5 compact-hide">
+                ${quickTemplatesHtml}
+                <div class="today-gym-express-row flex items-center gap-1.5 min-w-0">
+                  <select id="todayGymExpressType_${dIdx}" aria-label="Tipo de sesión de gimnasio" class="flex-1 min-w-0 input-bg border rounded-lg px-2 py-1 text-[11px] font-semibold outline-none truncate">
+                    ${gymTypesExpress.map(t => `<option value="${escapeHtml(t)}" ${defaultExpressGymType === t ? 'selected' : ''}>${escapeHtml(t)}</option>`).join('')}
+                  </select>
+                  <button type="button" id="todayGymExpressSaveBtn_${dIdx}" onclick="app.saveInlineGymExpress(${dIdx})" class="px-2.5 py-1 rounded-lg bg-theme-main text-white text-[11px] font-bold shadow-2xs hover:opacity-95 active:scale-95 transition cursor-pointer shrink-0">Guardar</button>
                 </div>
               </div>`
-            : `<div class="pt-1 border-t border-stone-200/50 dark:border-slate-800/60 flex items-center justify-between gap-2 compact-hide">
-                <span class="text-[10px] text-stone-400 dark:text-slate-500">Sin sesiones guardadas</span>
-                <button type="button" onclick="app.openDeepWorkoutModal('gym', ${dIdx}, 1, false, 'templates')" class="text-[10px] font-mono font-bold text-theme-main hover:underline cursor-pointer">+ Crear sesión / Repo</button>
-              </div>`;
+            : '';
 
           gymCardHtml = `
             <!-- Gimnasio -->
             <div class="today-habit-card p-3 rounded-xl subpanel-bg border space-y-2 flex flex-col justify-start h-full shadow-2xs">
               <!-- Tier 3: Micro-Botón (Pastilla Horizontal) -->
-              <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="app.openDeepWorkoutModal('gym', ${dIdx}, 1)" title="Clic para editar ejercicios, cargas y RPE">
+              <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="app.openDeepWorkoutModal('gym', ${dIdx}, 1)" title="Clic para editar ejercicios y cargas">
                 <div class="flex items-center gap-2 min-w-0">
                   <div class="vector-seal bg-theme-main text-white w-6 h-6 shadow-xs shrink-0 flex items-center justify-center">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5v14M18 5v14M2 9v6M22 9v6M6 12h12"/></svg>
@@ -988,7 +1009,10 @@
                     <span class="text-[10px] text-stone-500 dark:text-slate-400">Meta: ${w.goals.gymSessions} ses/sem</span>
                   </div>
                 </div>
-                <button type="button" onclick="app.openDeepWorkoutModal('gym', ${dIdx}, 1, false, 'templates')" class="px-2 py-1 rounded-lg panel-bg border border-theme/40 hover:border-theme-main text-[10px] font-mono font-bold text-theme-main shrink-0 cursor-pointer transition" title="Sesiones guardadas y repositorio de ejercicios">Sesiones</button>
+                <button type="button" onclick="app.openDeepWorkoutModal('gym', ${dIdx}, ${Math.max(1, day.gym.sessions || 1)})" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg panel-bg border border-theme/40 hover:border-theme-main text-[10px] font-mono font-bold text-theme-main shrink-0 cursor-pointer transition" title="Abrir Modo Profundo (ejercicios, cargas y series)">
+                  <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                  <span>Profundo</span>
+                </button>
               </div>
 
               <!-- Tier 1: Micro-detalles musculares del día -->
@@ -1001,22 +1025,21 @@
                 </span>
               </div>
 
-              <!-- Tier 2: Controles Estándar (Arquitectura uniforme 1ª..Nª) -->
-              <div class="today-tier-2-body space-y-1 flex-1 flex flex-col justify-start min-w-0">
+              <!-- Tier 2: Sesiones registradas + Gym Express inline (solo Extendido) -->
+              <div class="today-tier-2-body space-y-1.5 flex-1 flex flex-col justify-start min-w-0">
                 ${day.gym.sessions >= 1 ? (() => {
                   let rowsHtml = '';
                   for (let sIdx = 1; sIdx <= day.gym.sessions; sIdx++) {
                     const sObj = day.gym[`s${sIdx}`] || {};
                     const exCount = Array.isArray(sObj.exercises) ? sObj.exercises.length : 0;
                     rowsHtml += `
-                      <div class="grid grid-cols-[20px_minmax(0,1fr)_40px_auto] items-center gap-1 min-w-0 ${sIdx === 1 ? 'pt-1 border-t border-stone-200 dark:border-slate-700/40' : ''}">
+                      <div class="grid grid-cols-[20px_minmax(0,1fr)_auto] items-center gap-1 min-w-0 ${sIdx === 1 ? 'pt-1 border-t border-stone-200 dark:border-slate-700/40' : ''}">
                         <span class="text-[10px] font-mono font-bold text-stone-500 dark:text-slate-400 text-center">${sIdx}ª</span>
                         <select onchange="app.handleGymTypeSelection(${dIdx}, ${sIdx}, this.value)" class="w-full min-w-0 input-bg border rounded-lg px-1.5 py-1 text-[11px] outline-none truncate">
                           ${GYM_TYPES.map(t => `<option value="${t}" ${(sObj.type || '') === t ? 'selected' : ''}>${t}</option>`).join('')}
                         </select>
-                        <input type="number" min="1" max="10" step="1" placeholder="RPE" value="${sObj.rpe ?? ''}" oninput="app.setWorkoutInlineRpe('gym', ${dIdx}, ${sIdx}, this.value, false)" onchange="app.setWorkoutInlineRpe('gym', ${dIdx}, ${sIdx}, this.value, true)" class="w-full min-w-0 input-bg border rounded-lg px-1 py-1 text-center font-mono font-bold text-[11px] outline-none" title="RPE ${sIdx}ª sesión (1–10)" autocomplete="off" />
                         <div class="flex items-center gap-0.5 shrink-0">
-                          <button type="button" onclick="app.openDeepWorkoutModal('gym', ${dIdx}, ${sIdx})" class="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-[10px] font-mono font-bold text-theme-main transition cursor-pointer" title="Editar ${sIdx}ª sesión (ejercicios, músculos, RPE y PRs)">
+                          <button type="button" onclick="app.openDeepWorkoutModal('gym', ${dIdx}, ${sIdx})" class="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-[10px] font-mono font-bold text-theme-main transition cursor-pointer" title="Editar ${sIdx}ª sesión en Modo Profundo">
                             <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
                             ${exCount > 0 ? `<span>${exCount}</span>` : ''}
                           </button>
@@ -1026,18 +1049,17 @@
                     `;
                   }
                   return day.gym.sessions >= 3 ? `<div class="today-sessions-scroll max-h-[118px] overflow-y-auto pr-0.5 space-y-1">${rowsHtml}</div>` : rowsHtml;
-                })() : '<div class="text-[10.5px] text-stone-400 italic py-0.5 compact-hide">Sin entrenamiento registrado hoy</div>'}
-                ${quickTemplatesHtml}
+                })() : (isCompactMode ? '<div class="text-[10.5px] text-stone-400 italic py-0.5 compact-hide">Sin entrenamiento registrado hoy</div>' : '')}
+                ${gymInlineExpressHtml}
               </div>
 
               <!-- Footer Estándar / Rico -->
-              <div class="today-card-footer mt-auto pt-2 flex items-center justify-end gap-1.5 border-t border-stone-200/50 dark:border-slate-800/50">
-                <button onclick="app.cycleGymSessionCount(${dIdx})" class="px-3 py-1.5 rounded-lg ${day.gym.sessions > 0 ? 'bg-theme-main text-white font-bold border border-theme shadow-sm' : 'subpanel-bg border text-stone-600 dark:text-slate-400 font-semibold'} text-xs active:translate-y-0.5 transition cursor-pointer">
-                  ${day.gym.sessions === 0 ? '+ Registrar' : (day.gym.sessions === 1 ? '1 Sesión' : `${day.gym.sessions} Sesiones`)}
-                </button>
-                ${day.gym.sessions >= 2 ? `
-                  <button onclick="app.addExtraGymSession(${dIdx})" class="px-2 py-1.5 rounded-lg subpanel-bg border border-theme text-theme-main font-bold text-xs hover:bg-theme-soft active:translate-y-0.5 transition cursor-pointer" title="Añadir otra sesión">+</button>
-                ` : ''}
+              <div class="today-card-footer mt-auto pt-1.5 flex items-center justify-between gap-1.5 border-t border-stone-200/50 dark:border-slate-800/50 text-[10px]">
+                <span class="font-mono text-stone-500 dark:text-slate-400 truncate">${day.gym.sessions > 0 ? `${day.gym.sessions} ses. hoy` : 'Sin sesión hoy'}</span>
+                <div class="flex items-center gap-1 shrink-0">
+                  ${isCompactMode ? `<button onclick="app.cycleGymSessionCount(${dIdx})" class="px-2.5 py-1 rounded-lg ${day.gym.sessions > 0 ? 'bg-theme-main text-white font-bold border border-theme shadow-sm' : 'subpanel-bg border text-stone-600 dark:text-slate-400 font-semibold'} text-xs active:translate-y-0.5 transition cursor-pointer">${day.gym.sessions === 0 ? '+ Registrar' : (day.gym.sessions === 1 ? '1 Sesión' : `${day.gym.sessions} Sesiones`)}</button>` : ''}
+                  <button type="button" onclick="app.openDeepWorkoutModal('gym', ${dIdx}, ${Math.max(1, day.gym.sessions || 1)})" class="px-2 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-[10px] font-mono font-bold text-theme-main transition cursor-pointer">Profundo</button>
+                </div>
               </div>
             </div>
           `;
@@ -1055,11 +1077,92 @@
           else if (runTypeStr.includes('recuperación')) runFocusLabel = 'Recup. Activa';
           else if (day.run.s1?.custom) runFocusLabel = day.run.s1.custom;
 
+          const runDraft = (typeof app !== 'undefined' && typeof app._getInlineRunDraft === 'function')
+            ? app._getInlineRunDraft(dIdx)
+            : { effortType: 'base', km: '', durationMin: '', avgBpm: '' };
+          const runEffortItems = (typeof RUNNING_EFFORT_TYPES !== 'undefined' && Array.isArray(RUNNING_EFFORT_TYPES))
+            ? RUNNING_EFFORT_TYPES
+            : [
+                { key: 'easy', shortLabel: 'Suave', label: 'Suave / Regenerativo' },
+                { key: 'base', shortLabel: 'Base', label: 'Aeróbico / Base' },
+                { key: 'long', shortLabel: 'Larga', label: 'Tirada larga' },
+                { key: 'tempo', shortLabel: 'Tempo', label: 'Tempo / Umbral' },
+                { key: 'fartlek', shortLabel: 'Fartlek', label: 'Fartlek / Cambios' },
+                { key: 'intervals', shortLabel: 'Series', label: 'Series / Intervalos' },
+                { key: 'race', shortLabel: 'Cross', label: 'Competición / Cross' }
+              ];
+          const topRunPresets = (!isCompactMode && typeof app !== 'undefined' && typeof app.getDynamicRunPresets === 'function')
+            ? app.getDynamicRunPresets(2)
+            : [];
+          const runExpressPacePreview = (typeof formatRunningPace === 'function')
+            ? formatRunningPace(runDraft.km, runDraft.durationMin)
+            : '—';
+          const isStructRunEffort = ['intervals', 'fartlek', 'tempo'].includes(runDraft.effortType);
+
+          const runInlineExpressHtml = !isCompactMode
+            ? `<div id="todayRunExpressForm_${dIdx}" class="pt-1.5 mt-1 border-t border-stone-200/60 dark:border-slate-800/70 space-y-1.5 compact-hide">
+                ${topRunPresets.length > 0 ? `
+                  <div class="flex flex-wrap items-center gap-1">
+                    ${topRunPresets.map(p => `
+                      <button type="button" onclick="app.applyInlineRunPreset(${dIdx}, '${escapeHtml(p.id)}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-theme-soft border border-theme/45 hover:border-theme text-[10px] font-bold text-theme-main transition cursor-pointer" title="Aplicar preset ${escapeHtml(p.label)}">
+                        <span class="run-effort-dot w-1.5 h-1.5 rounded-full shrink-0" data-effort="${escapeHtml(p.effortType || 'base')}"></span>
+                        <span class="truncate max-w-[125px]">${escapeHtml(p.label)}</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                ` : ''}
+
+                <div class="flex flex-wrap gap-1" role="group" aria-label="Tipo de esfuerzo rápido">
+                  ${runEffortItems.map(eff => {
+                    const isSel = (runDraft.effortType || 'base') === eff.key;
+                    const shortTxt = eff.key === 'long' ? 'Larga' : (eff.key === 'race' ? 'Cross' : eff.shortLabel);
+                    return `
+                      <button type="button" onclick="app.setInlineRunEffort(${dIdx}, '${escapeHtml(eff.key)}')" data-effort="${escapeHtml(eff.key)}" class="run-effort-pill inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-bold transition cursor-pointer ${isSel ? 'run-effort-pill-active' : 'panel-bg border-stone-300/70 dark:border-slate-700 text-stone-600 dark:text-slate-300 hover:border-theme'}">
+                        <span class="run-effort-dot w-1.5 h-1.5 rounded-full shrink-0" data-effort="${escapeHtml(eff.key)}"></span>
+                        <span>${escapeHtml(shortTxt)}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+
+                ${isStructRunEffort ? `
+                  <div id="todayRunStructHint_${dIdx}" class="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-theme-accent-soft border border-theme-accent/40 text-[10px]">
+                    <span class="font-semibold text-theme-accent truncate">Sesión estructurada (${escapeHtml(runEffortItems.find(e => e.key === runDraft.effortType)?.shortLabel || runDraft.effortType)})</span>
+                    <button type="button" onclick="app.openInlineRunStructuredModal(${dIdx})" class="font-mono font-bold text-theme-accent hover:underline shrink-0 cursor-pointer">Configurar bloque →</button>
+                  </div>
+                ` : ''}
+
+                <div class="today-run-express-inputs grid grid-cols-4 gap-1 min-w-0">
+                  <div class="space-y-0.5 min-w-0">
+                    <label for="todayRunExpressKm_${dIdx}" class="text-[8.5px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Km</label>
+                    <input id="todayRunExpressKm_${dIdx}" type="number" step="0.1" min="0" value="${runDraft.km || ''}" placeholder="0.0" oninput="app.onInlineRunFieldInput(${dIdx})" class="w-full min-w-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-[11px] text-theme-main outline-none" autocomplete="off" />
+                  </div>
+                  <div class="space-y-0.5 min-w-0">
+                    <label for="todayRunExpressMin_${dIdx}" class="text-[8.5px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">Min</label>
+                    <input id="todayRunExpressMin_${dIdx}" type="number" step="0.5" min="0" value="${runDraft.durationMin || ''}" placeholder="0" oninput="app.onInlineRunFieldInput(${dIdx})" class="w-full min-w-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-[11px] outline-none" autocomplete="off" />
+                  </div>
+                  <div class="space-y-0.5 min-w-0">
+                    <label for="todayRunExpressBpm_${dIdx}" class="text-[8.5px] font-mono font-bold uppercase text-stone-500 dark:text-slate-400 block">BPM</label>
+                    <input id="todayRunExpressBpm_${dIdx}" type="number" step="1" min="40" max="230" value="${runDraft.avgBpm || ''}" placeholder="—" oninput="app.onInlineRunFieldInput(${dIdx})" class="w-full min-w-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-[11px] text-theme-accent outline-none" autocomplete="off" />
+                  </div>
+                  <div class="rounded-lg bg-theme-soft border border-theme/40 px-1 py-0.5 flex flex-col items-center justify-center min-w-0 text-center">
+                    <span class="text-[8px] font-mono uppercase text-stone-500 dark:text-slate-400 leading-none">Ritmo</span>
+                    <span id="todayRunExpressPace_${dIdx}" class="text-[10px] font-mono font-black text-theme-main truncate w-full leading-tight mt-0.5">${escapeHtml(runExpressPacePreview)}</span>
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-between gap-1.5 pt-0.5">
+                  <button type="button" onclick="app.openInlineRunStructuredModal(${dIdx})" class="px-2 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-[10px] font-mono font-bold text-theme-main transition cursor-pointer">Bloques / Profundo</button>
+                  <button type="button" id="todayRunExpressSaveBtn_${dIdx}" onclick="app.saveInlineRunExpress(${dIdx})" class="px-3 py-1 rounded-lg bg-theme-main text-white text-[11px] font-bold shadow-2xs hover:opacity-95 active:scale-95 transition cursor-pointer">Guardar</button>
+                </div>
+              </div>`
+            : '';
+
           runCardHtml = `
             <!-- Running -->
             <div class="today-habit-card p-3 rounded-xl subpanel-bg border space-y-2 flex flex-col justify-start h-full shadow-2xs">
               <!-- Tier 3: Micro-Botón (Pastilla Horizontal) -->
-              <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="app.openDeepWorkoutModal('run', ${dIdx}, 1)" title="Clic para editar esfuerzo, series, km, duración, ritmo, BPM y RPE">
+              <div class="today-tier-3-pill hidden items-center justify-between w-full h-full gap-2 cursor-pointer" onclick="app.openDeepWorkoutModal('run', ${dIdx}, 1)" title="Clic para editar esfuerzo, series, km, duración, ritmo y BPM">
                 <div class="flex items-center gap-2 min-w-0">
                   <div class="vector-seal bg-theme-main text-white w-6 h-6 shadow-xs shrink-0 flex items-center justify-center">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path></svg>
@@ -1076,16 +1179,20 @@
               </div>
 
               <!-- Header Estándar / Rico -->
-              <div class="today-card-header flex items-center justify-between">
-                <div class="flex items-center gap-2">
-                  <div class="vector-seal bg-theme-main text-white w-6 h-6 shadow-xs">
+              <div class="today-card-header flex items-center justify-between gap-1.5">
+                <div class="flex items-center gap-2 min-w-0">
+                  <div class="vector-seal bg-theme-main text-white w-6 h-6 shadow-xs shrink-0">
                     <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"></path></svg>
                   </div>
-                  <div>
-                    <span class="font-bold block text-xs">Running / Cardio</span>
+                  <div class="min-w-0">
+                    <span class="font-bold block text-xs truncate">Running / Cardio</span>
                     <span class="text-[10px] text-stone-500 dark:text-slate-400">Meta: ${w.goals.runKm} km/sem</span>
                   </div>
                 </div>
+                <button type="button" onclick="app.openInlineRunStructuredModal(${dIdx})" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg panel-bg border border-theme/40 hover:border-theme-main text-[10px] font-mono font-bold text-theme-main shrink-0 cursor-pointer transition" title="Abrir constructor multibloque y Modo Profundo">
+                  <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                  <span>Profundo</span>
+                </button>
               </div>
 
               <!-- Tier 1: Micro-detalles de sesión y acumulado semanal -->
@@ -1098,8 +1205,8 @@
                 </span>
               </div>
 
-              <!-- Tier 2: Controles Estándar (Arquitectura uniforme 1ª..Nª) -->
-              <div class="today-tier-2-body space-y-1 flex-1 flex flex-col justify-start min-w-0">
+              <!-- Tier 2: Sesiones registradas + Running Express inline (solo Extendido) -->
+              <div class="today-tier-2-body space-y-1.5 flex-1 flex flex-col justify-start min-w-0">
                 ${day.run.sessions >= 1 ? (() => {
                   let rowsHtml = '';
                   let totalDayKm = 0;
@@ -1114,55 +1221,47 @@
                     const dur = Number(sObj.durationMin) || 0;
                     const kmNum = Number(kmVal) || 0;
                     const bpm = Number(sObj.avgBpm) || 0;
+                    const paceBadge = (kmNum > 0 && dur > 0 && typeof formatRunningPace === 'function') ? formatRunningPace(kmNum, dur) : '';
                     const intSum = (sObj.intervals && sObj.intervals.enabled && typeof formatRunIntervalsSummary === 'function') ? formatRunIntervalsSummary(sObj.intervals) : '';
                     const tipParts = [`Editar ${sIdx}ª sesión (${effDef.label})`];
                     if (intSum) tipParts.push(intSum);
-                    if (kmNum > 0 && dur > 0 && typeof formatRunningPace === 'function') tipParts.push(formatRunningPace(kmNum, dur));
+                    if (paceBadge && paceBadge !== '—') tipParts.push(paceBadge);
                     if (bpm > 0) tipParts.push(`${bpm} bpm`);
-                    const hasStructuredMeta = Boolean(sObj.effortType || intSum || (sObj.rpe !== null && sObj.rpe !== undefined));
                     rowsHtml += `
-                      <div class="space-y-0.5 ${sIdx === 1 ? 'pt-1 border-t border-stone-200 dark:border-slate-700/40' : ''}">
-                        <div class="grid grid-cols-[20px_42px_minmax(0,1fr)_38px_auto] items-center gap-1 min-w-0">
-                          <span class="text-[10px] font-mono font-bold text-stone-500 dark:text-slate-400 text-center">${sIdx}ª</span>
-                          <input type="number" step="0.5" placeholder="Km" value="${kmVal}" oninput="app.setRunSessionKm(${dIdx}, ${sIdx}, this.value, false)" onchange="app.setRunSessionKm(${dIdx}, ${sIdx}, this.value, true)" class="w-full min-w-0 input-bg border rounded-lg px-1 py-1 text-center font-mono font-bold text-theme-main text-[11px] outline-none" title="Km ${sIdx}ª sesión" autocomplete="off" />
-                          <select onchange="app.setRunType(${dIdx}, ${sIdx}, this.value)" class="w-full min-w-0 input-bg border rounded-lg px-1 py-1 text-[11px] outline-none truncate">
-                            ${RUN_TYPES.map(t => `<option value="${t}" ${(sObj.type || '') === t ? 'selected' : ''}>${t}</option>`).join('')}
-                          </select>
-                          <input type="number" min="1" max="10" step="1" placeholder="RPE" value="${sObj.rpe ?? ''}" oninput="app.setWorkoutInlineRpe('run', ${dIdx}, ${sIdx}, this.value, false)" onchange="app.setWorkoutInlineRpe('run', ${dIdx}, ${sIdx}, this.value, true)" class="w-full min-w-0 input-bg border rounded-lg px-1 py-1 text-center font-mono font-bold text-[11px] outline-none" title="RPE ${sIdx}ª sesión (1–10)" autocomplete="off" />
-                          <div class="flex items-center gap-0.5 shrink-0">
-                            <button type="button" onclick="app.openDeepWorkoutModal('run', ${dIdx}, ${sIdx})" class="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-[10px] font-mono font-bold text-theme-main transition cursor-pointer" title="${escapeHtml(tipParts.join(' · '))}">
-                              <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-                            </button>
-                            <button type="button" onclick="app.deleteWorkoutSession(${dIdx}, 'run', ${sIdx})" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-200 dark:border-slate-700 hover:border-theme-negative hover:text-theme-negative text-stone-400 text-[11px] font-bold flex items-center justify-center transition cursor-pointer" title="Eliminar ${sIdx}ª sesión">×</button>
-                          </div>
+                      <div class="flex items-center justify-between gap-1.5 text-[10px] ${sIdx === 1 ? 'pt-1 border-t border-stone-200 dark:border-slate-700/40' : ''}">
+                        <div class="flex items-center gap-1 min-w-0 flex-wrap">
+                          <span class="font-mono font-bold text-stone-500 dark:text-slate-400">${sIdx}ª</span>
+                          <button type="button" onclick="app.openDeepWorkoutModal('run', ${dIdx}, ${sIdx})" class="run-effort-badge inline-flex items-center gap-1 px-1.5 py-0.2 rounded border font-bold cursor-pointer" data-effort="${escapeHtml(effKey)}" title="${escapeHtml(tipParts.join(' · '))}">
+                            <span class="run-effort-dot w-1.5 h-1.5 rounded-full" data-effort="${escapeHtml(effKey)}"></span>
+                            <span>${escapeHtml(effDef.shortLabel)}</span>
+                          </button>
+                          <strong class="font-mono text-theme-main">${kmNum > 0 ? kmNum + ' km' : '0 km'}</strong>
+                          ${paceBadge && paceBadge !== '—' ? `<span class="font-mono text-stone-500 dark:text-slate-400">· ${escapeHtml(paceBadge)}</span>` : ''}
+                          ${intSum ? `<span class="px-1 py-0.2 rounded subpanel-bg border border-theme/30 text-theme-main font-mono font-bold truncate max-w-[115px]">${escapeHtml(intSum)}</span>` : ''}
                         </div>
-                        ${hasStructuredMeta ? `
-                          <div class="flex flex-wrap items-center gap-1 pl-6 text-[9.5px] font-mono">
-                            <button type="button" onclick="app.openDeepWorkoutModal('run', ${dIdx}, ${sIdx})" class="run-effort-badge inline-flex items-center gap-1 px-1.5 py-0.2 rounded border font-bold cursor-pointer" data-effort="${escapeHtml(effKey)}">
-                              <span class="run-effort-dot w-1.5 h-1.5 rounded-full" data-effort="${escapeHtml(effKey)}"></span>
-                              <span>${escapeHtml(effDef.shortLabel)}</span>
-                            </button>
-                            ${intSum ? `<span class="px-1.5 py-0.2 rounded subpanel-bg border border-theme/30 text-theme-main font-bold truncate max-w-[140px]">${escapeHtml(intSum)}</span>` : ''}
-                            ${sObj.rpe ? `<span class="text-stone-500 dark:text-slate-400 font-bold">RPE ${sObj.rpe}</span>` : ''}
-                          </div>
-                        ` : ''}
+                        <div class="flex items-center gap-0.5 shrink-0">
+                          <button type="button" onclick="app.openDeepWorkoutModal('run', ${dIdx}, ${sIdx})" class="px-1.5 py-0.5 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-[10px] font-mono font-bold text-theme-main transition cursor-pointer" title="${escapeHtml(tipParts.join(' · '))}">
+                            <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                          </button>
+                          <button type="button" onclick="app.deleteWorkoutSession(${dIdx}, 'run', ${sIdx})" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-200 dark:border-slate-700 hover:border-theme-negative hover:text-theme-negative text-stone-400 text-[11px] font-bold flex items-center justify-center transition cursor-pointer" title="Eliminar ${sIdx}ª sesión">×</button>
+                        </div>
                       </div>
                     `;
                   }
                   const listBlock = day.run.sessions >= 3 ? `<div class="today-sessions-scroll max-h-[118px] overflow-y-auto pr-0.5 space-y-1">${rowsHtml}</div>` : rowsHtml;
                   const totalLine = day.run.sessions >= 2 ? `<div class="text-[10px] font-mono font-bold text-theme-main pt-0.5 text-right">Total: ${totalDayKm.toFixed(1)} km</div>` : '';
                   return listBlock + totalLine;
-                })() : '<div class="text-[10.5px] text-stone-400 italic py-0.5 compact-hide">Sin carrera registrada hoy</div>'}
+                })() : (isCompactMode ? '<div class="text-[10.5px] text-stone-400 italic py-0.5 compact-hide">Sin carrera registrada hoy</div>' : '')}
+                ${runInlineExpressHtml}
               </div>
 
               <!-- Footer Estándar / Rico -->
-              <div class="today-card-footer mt-auto pt-2 flex items-center justify-end gap-1.5 border-t border-stone-200/50 dark:border-slate-800/50">
-                <button onclick="app.cycleRunSessionCount(${dIdx})" class="px-3 py-1.5 rounded-lg ${day.run.sessions > 0 ? 'bg-theme-main text-white font-bold border border-theme shadow-sm' : 'subpanel-bg border text-stone-600 dark:text-slate-400 font-semibold'} text-xs active:translate-y-0.5 transition cursor-pointer">
-                  ${day.run.sessions === 0 ? '+ Registrar' : (day.run.sessions === 1 ? '1 Sesión' : `${day.run.sessions} Sesiones`)}
-                </button>
-                ${day.run.sessions >= 2 ? `
-                  <button onclick="app.addExtraRunSession(${dIdx})" class="px-2 py-1.5 rounded-lg subpanel-bg border border-theme text-theme-main font-bold text-xs hover:bg-theme-soft active:translate-y-0.5 transition cursor-pointer" title="Añadir otra sesión">+</button>
-                ` : ''}
+              <div class="today-card-footer mt-auto pt-1.5 flex items-center justify-between gap-1.5 border-t border-stone-200/50 dark:border-slate-800/50 text-[10px]">
+                <span class="font-mono text-stone-500 dark:text-slate-400 truncate">Sem: <strong class="text-theme-main">${m.runKmReal.toFixed(1)}/${w.goals.runKm} km</strong></span>
+                <div class="flex items-center gap-1 shrink-0">
+                  ${isCompactMode ? `<button onclick="app.cycleRunSessionCount(${dIdx})" class="px-2.5 py-1 rounded-lg ${day.run.sessions > 0 ? 'bg-theme-main text-white font-bold border border-theme shadow-sm' : 'subpanel-bg border text-stone-600 dark:text-slate-400 font-semibold'} text-xs active:translate-y-0.5 transition cursor-pointer">${day.run.sessions === 0 ? '+ Registrar' : (day.run.sessions === 1 ? '1 Sesión' : `${day.run.sessions} Sesiones`)}</button>` : ''}
+                  <button type="button" onclick="app.openInlineRunStructuredModal(${dIdx})" class="px-2 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme text-[10px] font-mono font-bold text-theme-main transition cursor-pointer">Bloques</button>
+                </div>
               </div>
             </div>
           `;
@@ -1672,8 +1771,6 @@
           }
         });
 
-        const todayContainerEl = document.getElementById('todayFocusContainer');
-
         let biometricsTodayCardHtml = '';
         if (enabled.biometrics !== false && typeof MetricsEngine !== 'undefined' && MetricsEngine.computeBiometricsSummary) {
           const dayIsoDate = MetricsEngine.getWeekDayIsoDate ? MetricsEngine.getWeekDayIsoDate(w.weekNum, dIdx, state) : todayIso;
@@ -1759,10 +1856,24 @@
           allTodayItems.push({ html: biometricsTodayCardHtml, weight: computeTodayCardWeight({ kind: 'biometrics', controlRows: 3, inputCount: 4, actionCount: 4 }) });
         }
         if (gymCardHtml) {
-          allTodayItems.push({ html: gymCardHtml, weight: computeTodayCardWeight({ kind: 'gym', hasSelectors: true, hasBreakdown: true }) });
+          allTodayItems.push({
+            html: gymCardHtml,
+            weight: computeTodayCardWeight(
+              isCompactMode
+                ? { kind: 'gym', hasSelectors: true, hasBreakdown: true }
+                : { kind: 'gym', controlRows: 2, inputCount: 1, actionCount: 4, hasSelectors: true, hasBreakdown: true }
+            )
+          });
         }
         if (runCardHtml) {
-          allTodayItems.push({ html: runCardHtml, weight: computeTodayCardWeight({ kind: 'run', hasSelectors: true, hasBreakdown: true }) });
+          allTodayItems.push({
+            html: runCardHtml,
+            weight: computeTodayCardWeight(
+              isCompactMode
+                ? { kind: 'run', hasSelectors: true, hasBreakdown: true }
+                : { kind: 'run', controlRows: 3, inputCount: 3, actionCount: 4, hasSelectors: true, hasBreakdown: true }
+            )
+          });
         }
         if (academicCardHtml) {
           allTodayItems.push({ html: academicCardHtml, weight: computeTodayCardWeight({ kind: 'academic', hasBreakdown: true }) });
@@ -5659,6 +5770,174 @@
           renderDailyHabits();
           renderHeaderAndKPIs();
           saveState();
+        },
+
+        saveInlineGymExpress(dIdx, typeOverride = null) {
+          if (typeof checkReadOnly === 'function' && !checkReadOnly()) return false;
+          if (typeof this.ensureEditableWeek === 'function') this.ensureEditableWeek();
+          const w = getActiveWeek();
+          const day = w && w.days && w.days[dIdx];
+          if (!day) return false;
+          const selEl = typeof document !== 'undefined' ? document.getElementById(`todayGymExpressType_${dIdx}`) : null;
+          const gymType = String(typeOverride || (selEl ? selEl.value : '') || 'Torso').trim() || 'Torso';
+          pushUndo('Gimnasio Express');
+          if (typeof playTickSound === 'function') playTickSound();
+          const next = Math.max(0, Number(day.gym.sessions) || 0) + 1;
+          day.gym.sessions = next;
+          day.gym[`s${next}`] = { type: gymType, custom: '', exercises: [], rpe: null, notes: '' };
+          if (typeof renderDomains === 'function') renderDomains(['habits', 'analytics', 'kpis'], { immediate: true });
+          else {
+            renderDailyHabits();
+            renderHeaderAndKPIs();
+          }
+          saveState();
+          this.showToast(`Sesión de Gimnasio (${gymType}) registrada.`, 'success', 2200);
+          return true;
+        },
+
+        _getInlineRunDraft(dIdx) {
+          this._inlineRunDrafts = this._inlineRunDrafts || {};
+          if (!this._inlineRunDrafts[dIdx]) {
+            this._inlineRunDrafts[dIdx] = { effortType: 'base', km: '', durationMin: '', avgBpm: '' };
+          }
+          return this._inlineRunDrafts[dIdx];
+        },
+
+        onInlineRunFieldInput(dIdx, silent = false) {
+          const draft = this._getInlineRunDraft(dIdx);
+          if (typeof document !== 'undefined') {
+            const kmEl = document.getElementById(`todayRunExpressKm_${dIdx}`);
+            const minEl = document.getElementById(`todayRunExpressMin_${dIdx}`);
+            const bpmEl = document.getElementById(`todayRunExpressBpm_${dIdx}`);
+            if (kmEl) draft.km = kmEl.value;
+            if (minEl) draft.durationMin = minEl.value;
+            if (bpmEl) draft.avgBpm = bpmEl.value;
+            if (!silent) {
+              const paceEl = document.getElementById(`todayRunExpressPace_${dIdx}`);
+              if (paceEl) {
+                const k = parseFloat(String(draft.km || '0').replace(',', '.')) || 0;
+                const m = parseFloat(String(draft.durationMin || '0').replace(',', '.')) || 0;
+                paceEl.textContent = (typeof formatRunningPace === 'function') ? formatRunningPace(k, m) : '—';
+              }
+            }
+          }
+          return draft;
+        },
+
+        setInlineRunEffort(dIdx, effortKey) {
+          this.onInlineRunFieldInput(dIdx, true);
+          const draft = this._getInlineRunDraft(dIdx);
+          draft.effortType = String(effortKey || 'base');
+          renderTodayFocusCard(dIdx);
+          if (typeof applyTodayGridRowClosure === 'function') applyTodayGridRowClosure();
+        },
+
+        applyInlineRunPreset(dIdx, presetId) {
+          const dynamicList = (typeof this.getDynamicRunPresets === 'function') ? this.getDynamicRunPresets(12) : [];
+          const baseList = (typeof RUNNING_PRESETS !== 'undefined' && Array.isArray(RUNNING_PRESETS)) ? RUNNING_PRESETS : [];
+          const p = dynamicList.find(it => it && it.id === presetId) || baseList.find(it => it && it.id === presetId);
+          if (!p) return;
+          if (p.intervals && p.intervals.enabled) {
+            const w = getActiveWeek();
+            const day = w && w.days && w.days[dIdx];
+            const curSess = day && day.run ? Math.max(0, Number(day.run.sessions) || 0) : 0;
+            const s1 = day && day.run && day.run.s1;
+            const targetSessIdx = (curSess === 0 || (curSess === 1 && !(Number(s1?.km) > 0) && !(Number(s1?.durationMin) > 0)))
+              ? 1
+              : (curSess + 1);
+            this.openDeepWorkoutModal('run', dIdx, targetSessIdx);
+            this.applyRunPreset(presetId);
+            return;
+          }
+          const draft = this._getInlineRunDraft(dIdx);
+          draft.effortType = p.effortType || 'base';
+          draft.km = p.km ? String(p.km) : '';
+          draft.durationMin = p.durationMin ? String(p.durationMin) : '';
+          draft.avgBpm = '';
+          renderTodayFocusCard(dIdx);
+          if (typeof applyTodayGridRowClosure === 'function') applyTodayGridRowClosure();
+        },
+
+        openInlineRunStructuredModal(dIdx) {
+          this.onInlineRunFieldInput(dIdx, true);
+          const draft = this._getInlineRunDraft(dIdx);
+          const w = getActiveWeek();
+          const day = w && w.days && w.days[dIdx];
+          const curSess = day && day.run ? Math.max(0, Number(day.run.sessions) || 0) : 0;
+          const hasDraftVals = (parseFloat(String(draft.km || '0').replace(',', '.')) > 0)
+            || (parseFloat(String(draft.durationMin || '0').replace(',', '.')) > 0)
+            || (draft.effortType && draft.effortType !== 'base');
+          const targetSessIdx = (curSess > 0 && hasDraftVals) ? (curSess + 1) : Math.max(1, curSess || 1);
+          this.openDeepWorkoutModal('run', dIdx, targetSessIdx);
+          if (this._deepWorkoutDraft) {
+            const kmNum = parseFloat(String(draft.km || '0').replace(',', '.')) || 0;
+            const minNum = parseFloat(String(draft.durationMin || '0').replace(',', '.')) || 0;
+            const bpmNum = parseInt(String(draft.avgBpm || '0'), 10) || 0;
+            if (kmNum > 0) this._deepWorkoutDraft.km = kmNum;
+            if (minNum > 0) this._deepWorkoutDraft.durationMin = minNum;
+            if (bpmNum > 0) this._deepWorkoutDraft.avgBpm = bpmNum;
+            if (draft.effortType && draft.effortType !== 'base') {
+              this.setDeepRunEffortType(draft.effortType);
+            } else {
+              this._renderDeepWorkoutModalBody();
+            }
+          }
+        },
+
+        saveInlineRunExpress(dIdx, payloadOverride = null) {
+          if (typeof checkReadOnly === 'function' && !checkReadOnly()) return false;
+          if (typeof this.ensureEditableWeek === 'function') this.ensureEditableWeek();
+          const w = getActiveWeek();
+          const day = w && w.days && w.days[dIdx];
+          if (!day) return false;
+          if (!payloadOverride) this.onInlineRunFieldInput(dIdx, true);
+          const draft = this._getInlineRunDraft(dIdx);
+          const src = payloadOverride || draft;
+          const effKey = String(src.effortType || 'base');
+          const km = Math.max(0, parseFloat(String(src.km ?? '0').replace(',', '.')) || 0);
+          const durationMin = Math.max(0, parseFloat(String(src.durationMin ?? '0').replace(',', '.')) || 0);
+          const avgBpm = Math.max(0, parseInt(String(src.avgBpm ?? '0'), 10) || 0);
+          if (km <= 0 && durationMin <= 0) {
+            this.showToast('Introduce distancia (km) o duración (min) para guardar.', 'warning', 2200);
+            return false;
+          }
+          const effMeta = (typeof this._getRunEffortMeta === 'function')
+            ? this._getRunEffortMeta(effKey)
+            : { key: effKey, shortLabel: effKey, legacyType: 'Rodaje' };
+          const normIv = (typeof normalizeRunIntervals === 'function')
+            ? normalizeRunIntervals({ enabled: false }, effMeta.key)
+            : { enabled: false, warmupKm: 0, cooldownKm: 0, manualKmOverride: false, blocks: [] };
+          pushUndo('Running Express');
+          if (typeof playTickSound === 'function') playTickSound();
+          const next = Math.max(0, Number(day.run.sessions) || 0) + 1;
+          day.run.sessions = next;
+          day.run[`s${next}`] = {
+            type: effMeta.legacyType || 'Rodaje',
+            effortType: effMeta.key,
+            km: Number(km.toFixed(2)),
+            durationMin: Number(durationMin.toFixed(1)),
+            avgBpm: avgBpm > 0 ? Math.round(avgBpm) : null,
+            rpe: null,
+            notes: '',
+            intervals: normIv,
+            custom: ''
+          };
+          let sumKm = 0;
+          for (let i = 1; i <= day.run.sessions; i++) {
+            const sItem = day.run[`s${i}`];
+            sumKm += (typeof getRunSessionEffectiveKm === 'function') ? getRunSessionEffectiveKm(sItem) : (Number(sItem?.km) || 0);
+          }
+          day.run.km = Number(sumKm.toFixed(2));
+          if (this._inlineRunDrafts) delete this._inlineRunDrafts[dIdx];
+          if (typeof renderDomains === 'function') renderDomains(['habits', 'analytics', 'kpis'], { immediate: true });
+          else {
+            renderDailyHabits();
+            renderHeaderAndKPIs();
+          }
+          saveState();
+          const paceTxt = (typeof formatRunningPace === 'function') ? formatRunningPace(km, durationMin) : '';
+          this.showToast(`Running (${effMeta.shortLabel} · ${km.toFixed(1)} km${paceTxt && paceTxt !== '—' ? ` · ${paceTxt}` : ''}) guardado.`, 'success', 2400);
+          return true;
         },
 
         handleGymTypeSelection(dayIdx, sIdx, val) {
