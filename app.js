@@ -5846,6 +5846,24 @@
           }
         },
 
+        alignStartDateToCurrentWeek() {
+          const curWk = Math.max(1, Number(state.currentWeek) || 1);
+          const now = new Date();
+          const dayOffset = (now.getDay() + 6) % 7;
+          const thisMonday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOffset);
+          const week1Monday = new Date(thisMonday.getFullYear(), thisMonday.getMonth(), thisMonday.getDate() - (curWk - 1) * 7);
+          const newStart = (typeof toLocalYMD === 'function')
+            ? toLocalYMD(week1Monday)
+            : `${week1Monday.getFullYear()}-${String(week1Monday.getMonth() + 1).padStart(2, '0')}-${String(week1Monday.getDate()).padStart(2, '0')}`;
+          pushUndo('Alinear semana actual a hoy');
+          state.startDate = newStart;
+          state.viewingWeek = curWk;
+          saveState();
+          renderApp();
+          const range = (typeof getWeekDateRange === 'function') ? getWeekDateRange(curWk) : null;
+          this.showToast(`Semana ${curWk} alineada a hoy${range ? ` (${range.label})` : ''}.`, 'success', 3200);
+        },
+
         // Gimnasio: botón variable (0 -> 1 -> 2 -> 0) y soporte +2 sesiones
         cycleGymSessionCount(dayIdx) {
           this.ensureEditableWeek();
