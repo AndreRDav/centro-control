@@ -4459,9 +4459,14 @@
               <p class="text-xs text-stone-500 dark:text-slate-400">Calcula cuántas faltas te quedan por asignatura restando festivos y faltas acumuladas, con semáforo de alerta en tiempo real.</p>
             </div>
           </div>
-          <button onclick="app.addNewSubjectPrompt()" class="px-3.5 py-1.5 rounded-xl bg-theme-main hover:opacity-95 text-white font-semibold text-xs flex items-center gap-1.5 shadow-md border border-theme active:translate-y-0.5 transition">
-            <span>+</span> Añadir Asignatura
-          </button>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="app.recoverSubjectsAndScheduleFromActiveWeek()" class="px-3 py-1.5 rounded-xl subpanel-bg border border-theme/40 hover:border-theme text-theme-main font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer" title="Importa a tu plantilla y colchón las asignaturas y clases registradas en la semana actual">
+              <span>Recuperar desde esta semana</span>
+            </button>
+            <button onclick="app.addNewSubjectPrompt()" class="px-3.5 py-1.5 rounded-xl bg-theme-main hover:opacity-95 text-white font-semibold text-xs flex items-center gap-1.5 shadow-md border border-theme active:translate-y-0.5 transition cursor-pointer">
+              <span>+</span> Añadir Asignatura
+            </button>
+          </div>
         </div>
 
         <div id="subjectRulesCardsGrid" class="grid gap-2.5 text-xs" style="grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));"></div>
@@ -5479,17 +5484,17 @@
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="platform-bridge.js?v=3.0.0-rc.1-6e15de86"></script>
-  <script src="state-sync.js?v=3.0.0-rc.1-6e15de86"></script>
-  <script src="widgets-registry.js?v=3.0.0-rc.1-6e15de86"></script>
-  <script src="polymorphic-cards.js?v=3.0.0-rc.1-6e15de86"></script>
-  <script src="workspaces.js?v=3.0.0-rc.1-6e15de86"></script>
-  <script src="grid-engine.js?v=3.0.0-rc.1-6e15de86"></script>
-  <script src="metrics-engine.js?v=3.0.0-rc.1-6e15de86"></script>
-  <script src="analytics-charts.js?v=3.0.0-rc.1-6e15de86"></script>
-  <script src="lists-calendar.js?v=3.0.0-rc.1-6e15de86"></script>
-  <script src="finance-module.js?v=3.0.0-rc.1-6e15de86"></script>
-  <script src="app.js?v=3.0.0-rc.1-6e15de86"></script>
+  <script src="platform-bridge.js?v=3.0.0-rc.1-bc551790"></script>
+  <script src="state-sync.js?v=3.0.0-rc.1-bc551790"></script>
+  <script src="widgets-registry.js?v=3.0.0-rc.1-bc551790"></script>
+  <script src="polymorphic-cards.js?v=3.0.0-rc.1-bc551790"></script>
+  <script src="workspaces.js?v=3.0.0-rc.1-bc551790"></script>
+  <script src="grid-engine.js?v=3.0.0-rc.1-bc551790"></script>
+  <script src="metrics-engine.js?v=3.0.0-rc.1-bc551790"></script>
+  <script src="analytics-charts.js?v=3.0.0-rc.1-bc551790"></script>
+  <script src="lists-calendar.js?v=3.0.0-rc.1-bc551790"></script>
+  <script src="finance-module.js?v=3.0.0-rc.1-bc551790"></script>
+  <script src="app.js?v=3.0.0-rc.1-bc551790"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->

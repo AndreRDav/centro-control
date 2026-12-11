@@ -11416,6 +11416,64 @@
           saveState();
         },
 
+        recoverSubjectsAndScheduleFromActiveWeek() {
+          const w = typeof getActiveWeek === 'function' ? getActiveWeek() : null;
+          if (!w || !Array.isArray(w.days)) {
+            this.showToast('No hay semana activa para recuperar asignaturas.', 'warning');
+            return;
+          }
+          pushUndo('Recuperar asignaturas de semana activa');
+          if (!state.subjectRules || typeof state.subjectRules !== 'object') state.subjectRules = {};
+          if (!Array.isArray(state.scheduleTemplate) || state.scheduleTemplate.length !== 7) {
+            state.scheduleTemplate = [[], [], [], [], [], [], []];
+          }
+          let addedSubjects = 0;
+          let addedClasses = 0;
+
+          w.days.forEach((day, dIdx) => {
+            const attList = Array.isArray(day?.attendance) ? day.attendance : [];
+            if (!Array.isArray(state.scheduleTemplate[dIdx])) state.scheduleTemplate[dIdx] = [];
+            attList.forEach((cls, cIdx) => {
+              const subj = String(cls?.subject || '').trim();
+              if (!subj) return;
+              if (!state.subjectRules[subj]) {
+                state.subjectRules[subj] = {
+                  totalClasses: 30,
+                  holidaysCount: 0,
+                  targetPct: 85,
+                  mode: 'percent',
+                  maxAbsences: 3,
+                  countedTypes: ['T', 'P', 'G'],
+                  initialAbsences: 0
+                };
+                addedSubjects++;
+              }
+              const cType = cls.type || 'T';
+              const cTime = cls.time || '09:00 - 11:00';
+              const exists = state.scheduleTemplate[dIdx].some(
+                it => it && it.subject === subj && (it.type || 'T') === cType && (it.time || '') === cTime
+              );
+              if (!exists) {
+                state.scheduleTemplate[dIdx].push({
+                  id: cls.id || `cls_rec_${dIdx}_${cIdx}_${Date.now().toString(36)}`,
+                  subject: subj,
+                  type: cType,
+                  time: cTime
+                });
+                addedClasses++;
+              }
+            });
+          });
+
+          saveState();
+          renderApp();
+          if (addedSubjects === 0 && addedClasses === 0) {
+            this.showToast('Tu plantilla y colchón ya tenían todas las asignaturas de esta semana.', 'info');
+          } else {
+            this.showToast(`Recuperadas ${addedSubjects} asignaturas y ${addedClasses} clases desde la semana #${w.weekNum}.`, 'success', 3400);
+          }
+        },
+
         async deleteSubjectPrompt(sub) {
           const ok = await this.showConfirm({
             title: 'Eliminar asignatura',
