@@ -1,6 +1,6 @@
 // Service Worker para Centro de Control PWA
 // Gestiona el ciclo de vida, caché offline y notificación de actualizaciones instantáneas
-const CACHE_NAME = 'centro-control-v3.0.0-rc.1-bc551790';
+const CACHE_NAME = 'centro-control-v3.0.0-rc.1-f78ffffb';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -22,8 +22,8 @@ const ASSETS_TO_CACHE = [
   // __VITE_COMPILED_ASSETS__
   './assets/apple-touch-icon-b25xu-DT.png',
   './assets/icon-192-Bovvj0sF.png',
-  './assets/index-DNm6sIBd.js',
-  './assets/index-oY2t9315.css',
+  './assets/index-CL5vq4pP.css',
+  './assets/index-THmHC7nU.js',
   './assets/jetbrains-mono-cyrillic-400-normal-BEIGL1Tu.woff2',
   './assets/jetbrains-mono-cyrillic-400-normal-ugxPyKxw.woff',
   './assets/jetbrains-mono-cyrillic-500-normal-DJqRU3vO.woff',
@@ -173,13 +173,13 @@ const ASSETS_TO_CACHE = [
   './assets/plus-jakarta-sans-vietnamese-700-normal-CV6qDkkj.woff2',
   './assets/plus-jakarta-sans-vietnamese-800-normal-BkoGl_sr.woff',
   './assets/plus-jakarta-sans-vietnamese-800-normal-CxbopLd3.woff2',
-  './assets/web-bMffB6Be.js',
-  './assets/web-BRTRktAH.js',
-  './assets/web-BwrSY4l-.js',
-  './assets/web-C2CTUTUz.js',
-  './assets/web-CwdhnFPK.js',
-  './assets/web-CWpVH4Mj.js',
-  './assets/web-CxLNiJpx.js',
+  './assets/web-8wP8tKrg.js',
+  './assets/web-B9hq23G7.js',
+  './assets/web-Cmg3I6Sy.js',
+  './assets/web-CregtKSp.js',
+  './assets/web-D2G0ouWo.js',
+  './assets/web-DuP3tEnc.js',
+  './assets/web-Dv54TDCP.js',
   // __END_VITE_COMPILED_ASSETS__
 ];
 

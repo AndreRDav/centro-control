@@ -1363,6 +1363,11 @@
           renderDailyExpenseChart(w, totalSpend);
         }
 
+        // Análisis Interactivo de Finanzas por Categoría y Concepto
+        if (typeof app !== 'undefined' && typeof app.renderFinanceAnalysisPanel === 'function') {
+          app.renderFinanceAnalysisPanel();
+        }
+
         // Analítica Gastos Hormiga por Categoría y Concepto (solo sobre gastos regulares en límite semanal)
         const antTh = Number(s.antThreshold) || 5.0;
         const regularExps = weekExps.filter(e => e && !e.excludeFromWeeklyLimit);

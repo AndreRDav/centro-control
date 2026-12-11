@@ -1610,6 +1610,395 @@
         };
       }
 
+      // ========================================================
+      // ANÁLISIS DE FINANZAS POR CATEGORÍA Y CONCEPTO (FUNCIONES PURAS)
+      // ========================================================
+      function normalizeFinanceText(raw) {
+        return String(raw || '')
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .replace(/\s+/g, ' ')
+          .trim();
+      }
+
+      function _cleanFinanceCategoryLabel(raw, fallback = 'Otros') {
+        const cleaned = (typeof stripCategoryEmoji === 'function')
+          ? stripCategoryEmoji(raw)
+          : String(raw || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim();
+        return String(cleaned || '').trim() || fallback;
+      }
+
+      function _parseFinanceTxDate(tx) {
+        if (!tx || typeof tx !== 'object') return null;
+        if (tx.dateObj instanceof Date && !isNaN(tx.dateObj.getTime())) {
+          return new Date(tx.dateObj.getFullYear(), tx.dateObj.getMonth(), tx.dateObj.getDate(), 12, 0, 0, 0);
+        }
+        const raw = tx.date || tx.chargedAt || tx.timestamp;
+        if (raw instanceof Date && !isNaN(raw.getTime())) {
+          return new Date(raw.getFullYear(), raw.getMonth(), raw.getDate(), 12, 0, 0, 0);
+        }
+        if (typeof raw === 'string') {
+          const ymd = raw.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+          if (ymd) {
+            return new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3]), 12, 0, 0, 0);
+          }
+          const d = new Date(raw);
+          if (!isNaN(d.getTime())) {
+            return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0, 0);
+          }
+        } else if (typeof raw === 'number' && Number.isFinite(raw)) {
+          const d = new Date(raw);
+          if (!isNaN(d.getTime())) {
+            return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0, 0);
+          }
+        }
+        return null;
+      }
+
+      function collectFinanceTransactions(st, refDate = new Date()) {
+        const refState = st || (typeof state !== 'undefined' ? state : {});
+        const now = refDate instanceof Date ? new Date(refDate.getTime()) : new Date();
+        const curYear = now.getFullYear();
+        const curMonth1 = now.getMonth() + 1;
+        const curMonthKey = `${curYear}-${String(curMonth1).padStart(2, '0')}`;
+        const list = [];
+
+        // 1. Gastos variables por semana (state.weeks[*].expenses)
+        const weeksObj = (refState && refState.weeks && typeof refState.weeks === 'object') ? refState.weeks : {};
+        Object.values(weeksObj).forEach((wk) => {
+          if (!wk || !Array.isArray(wk.expenses)) return;
+          const wkNum = Number(wk.weekNum) || 1;
+          wk.expenses.forEach((exp, idx) => {
+            if (!exp) return;
+            const amt = Math.abs(Number(exp.amount) || 0);
+            if (!(amt > 0)) return;
+            let dObj = null;
+            if (typeof resolveExpenseDate === 'function') {
+              dObj = resolveExpenseDate(exp, wk, refState);
+            } else {
+              const rng = getWeekDateRange(wkNum, refState);
+              const dIdx = Math.max(0, Math.min(6, parseInt(exp.dayIndex, 10) || 0));
+              if (rng && rng.start instanceof Date) {
+                dObj = new Date(rng.start.getFullYear(), rng.start.getMonth(), rng.start.getDate() + dIdx, 12, 0, 0, 0);
+              } else {
+                dObj = _parseFinanceTxDate(exp) || new Date(curYear, curMonth1 - 1, now.getDate(), 12, 0, 0, 0);
+              }
+            }
+            const cat = _cleanFinanceCategoryLabel(exp.category, 'Otros');
+            const concept = String(exp.concept || exp.description || cat).trim() || cat;
+            list.push({
+              id: String(exp.id || `wexp_${wkNum}_${idx}`),
+              date: toLocalYMD(dObj),
+              dateObj: dObj,
+              amount: Number(amt.toFixed(2)),
+              type: 'expense',
+              category: cat,
+              concept,
+              source: 'week_expense',
+              weekNum: wkNum,
+              dayIndex: parseInt(exp.dayIndex, 10) || 0,
+              excludeFromWeeklyLimit: Boolean(exp.excludeFromWeeklyLimit)
+            });
+          });
+        });
+
+        // 2. Recibos fijos cargados (fixedChargeHistory + monthlyFixedItems pagados del mes actual sin duplicar)
+        const seenFixedKeys = new Set();
+        (Array.isArray(refState.fixedChargeHistory) ? refState.fixedChargeHistory : []).forEach((fc, idx) => {
+          if (!fc) return;
+          const amt = Math.abs(Number(fc.amount) || 0);
+          if (!(amt > 0)) return;
+          const mk = typeof fc.month === 'string' && /^\d{4}-\d{2}$/.test(fc.month) ? fc.month : curMonthKey;
+          if (fc.fixedId) seenFixedKeys.add(`${mk}_${fc.fixedId}`);
+          let dObj = _parseFinanceTxDate({ date: fc.chargedAt });
+          if (!dObj) {
+            const [y, m] = mk.split('-').map(Number);
+            dObj = new Date(y, (m || 1) - 1, 1, 12, 0, 0, 0);
+          }
+          const cat = _cleanFinanceCategoryLabel(fc.category, 'Fijos');
+          const concept = String(fc.name || fc.concept || 'Recibo fijo').trim() || 'Recibo fijo';
+          list.push({
+            id: String(fc.id || `fchg_${mk}_${idx}`),
+            date: toLocalYMD(dObj),
+            dateObj: dObj,
+            amount: Number(amt.toFixed(2)),
+            type: 'expense',
+            category: cat,
+            concept,
+            source: 'fixed',
+            weekNum: null,
+            dayIndex: (dObj.getDay() + 6) % 7,
+            excludeFromWeeklyLimit: true
+          });
+        });
+
+        (Array.isArray(refState.monthlyFixedItems) ? refState.monthlyFixedItems : []).forEach((it) => {
+          if (!it || it.paused || !it.paid) return;
+          const dueOk = (typeof isFixedDueInMonth === 'function')
+            ? isFixedDueInMonth(it, curYear, curMonth1)
+            : true;
+          if (!dueOk) return;
+          const key = `${curMonthKey}_${it.id}`;
+          if (seenFixedKeys.has(key)) return;
+          const amt = Math.abs(Number(it.amount) || 0);
+          if (!(amt > 0)) return;
+          seenFixedKeys.add(key);
+          const dueDay = Math.max(1, Math.min(28, parseInt(it.dueDay, 10) || 1));
+          const dObj = new Date(curYear, curMonth1 - 1, dueDay, 12, 0, 0, 0);
+          const cat = _cleanFinanceCategoryLabel(it.category, 'Fijos');
+          const concept = String(it.name || 'Recibo fijo').trim() || 'Recibo fijo';
+          list.push({
+            id: `fitem_${curMonthKey}_${it.id}`,
+            date: toLocalYMD(dObj),
+            dateObj: dObj,
+            amount: Number(amt.toFixed(2)),
+            type: 'expense',
+            category: cat,
+            concept,
+            source: 'fixed',
+            weekNum: null,
+            dayIndex: (dObj.getDay() + 6) % 7,
+            excludeFromWeeklyLimit: true
+          });
+        });
+
+        // 3. Ingresos mensuales (base + extras en state.monthlyIncomes y fallback del mes actual)
+        const monthlyIncomes = (refState && refState.monthlyIncomes && typeof refState.monthlyIncomes === 'object')
+          ? refState.monthlyIncomes
+          : {};
+        const fallbackBase = Number(refState && refState.financeSettings && refState.financeSettings.monthlyIncome) || 0;
+        const incomeMonthKeys = new Set(Object.keys(monthlyIncomes).filter(k => /^\d{4}-\d{2}$/.test(k)));
+        if (fallbackBase > 0) incomeMonthKeys.add(curMonthKey);
+
+        incomeMonthKeys.forEach((mk) => {
+          const entry = monthlyIncomes[mk];
+          const [y, m] = mk.split('-').map(Number);
+          const hasCustomBase = Boolean(entry && entry.base !== undefined && entry.base !== null && entry.base !== '');
+          const baseAmt = hasCustomBase ? (Number(entry.base) || 0) : (mk === curMonthKey ? fallbackBase : 0);
+          if (baseAmt > 0) {
+            const dObj = new Date(y, m - 1, 1, 12, 0, 0, 0);
+            list.push({
+              id: `inc_base_${mk}`,
+              date: toLocalYMD(dObj),
+              dateObj: dObj,
+              amount: Number(baseAmt.toFixed(2)),
+              type: 'income',
+              category: 'Ingresos',
+              concept: 'Ingreso base mensual',
+              source: 'income_base',
+              weekNum: null,
+              dayIndex: (dObj.getDay() + 6) % 7,
+              excludeFromWeeklyLimit: false
+            });
+          }
+          const extras = (entry && Array.isArray(entry.extras)) ? entry.extras : [];
+          extras.forEach((ex, idx) => {
+            if (!ex) return;
+            const amt = Math.abs(Number(ex.amount) || 0);
+            if (!(amt > 0)) return;
+            const dObj = _parseFinanceTxDate({ date: ex.date }) || new Date(y, m - 1, 1, 12, 0, 0, 0);
+            const concept = String(ex.concept || ex.title || 'Ingreso extra').trim() || 'Ingreso extra';
+            const cat = _cleanFinanceCategoryLabel(ex.category, 'Ingresos Extra');
+            list.push({
+              id: String(ex.id || `inc_ext_${mk}_${idx}`),
+              date: toLocalYMD(dObj),
+              dateObj: dObj,
+              amount: Number(amt.toFixed(2)),
+              type: 'income',
+              category: cat,
+              concept,
+              source: 'income_extra',
+              weekNum: null,
+              dayIndex: (dObj.getDay() + 6) % 7,
+              excludeFromWeeklyLimit: false
+            });
+          });
+        });
+
+        list.sort((a, b) => (b.dateObj ? b.dateObj.getTime() : 0) - (a.dateObj ? a.dateObj.getTime() : 0));
+        return list;
+      }
+
+      function filterFinanceTransactions(transactions, opts = {}) {
+        const list = Array.isArray(transactions) ? transactions : [];
+        const cfg = (opts && typeof opts === 'object') ? opts : {};
+        const period = ['week', 'month', 'last30', 'all'].includes(cfg.period) ? cfg.period : 'all';
+        const type = ['expense', 'income', 'all'].includes(cfg.type) ? cfg.type : 'all';
+        const normCategory = cfg.category && cfg.category !== 'all' ? normalizeFinanceText(cfg.category) : '';
+        const normExactConcept = cfg.exactConceptKey ? normalizeFinanceText(cfg.exactConceptKey) : '';
+        const normConceptQuery = cfg.conceptQuery ? normalizeFinanceText(cfg.conceptQuery) : '';
+        const refNow = cfg.refDate instanceof Date ? new Date(cfg.refDate.getTime()) : new Date();
+        const activeWeekNum = cfg.activeWeekNum !== undefined && cfg.activeWeekNum !== null ? Number(cfg.activeWeekNum) : null;
+
+        let rangeStart = null;
+        let rangeEnd = null;
+        if (period === 'week') {
+          if (cfg.weekRange && cfg.weekRange.start instanceof Date && cfg.weekRange.end instanceof Date) {
+            rangeStart = new Date(cfg.weekRange.start.getFullYear(), cfg.weekRange.start.getMonth(), cfg.weekRange.start.getDate(), 0, 0, 0, 0);
+            rangeEnd = new Date(cfg.weekRange.end.getFullYear(), cfg.weekRange.end.getMonth(), cfg.weekRange.end.getDate(), 23, 59, 59, 999);
+          } else {
+            const off = (refNow.getDay() + 6) % 7;
+            rangeStart = new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate() - off, 0, 0, 0, 0);
+            rangeEnd = new Date(rangeStart.getFullYear(), rangeStart.getMonth(), rangeStart.getDate() + 6, 23, 59, 59, 999);
+          }
+        } else if (period === 'month') {
+          rangeStart = new Date(refNow.getFullYear(), refNow.getMonth(), 1, 0, 0, 0, 0);
+          rangeEnd = new Date(refNow.getFullYear(), refNow.getMonth() + 1, 0, 23, 59, 59, 999);
+        } else if (period === 'last30') {
+          rangeEnd = new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate(), 23, 59, 59, 999);
+          rangeStart = new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate() - 29, 0, 0, 0, 0);
+        }
+
+        return list.filter((tx) => {
+          if (!tx || typeof tx !== 'object') return false;
+          const txType = tx.type === 'income' ? 'income' : 'expense';
+          if (type !== 'all' && txType !== type) return false;
+
+          if (period !== 'all') {
+            if (period === 'week' && activeWeekNum !== null && tx.weekNum !== null && tx.weekNum !== undefined) {
+              if (Number(tx.weekNum) !== activeWeekNum) return false;
+            } else {
+              const dObj = _parseFinanceTxDate(tx);
+              if (!dObj) return false;
+              if (rangeStart && dObj < rangeStart) return false;
+              if (rangeEnd && dObj > rangeEnd) return false;
+            }
+          }
+
+          if (normCategory) {
+            const txCatNorm = normalizeFinanceText(_cleanFinanceCategoryLabel(tx.category, txType === 'income' ? 'Ingresos' : 'Otros'));
+            if (txCatNorm !== normCategory) return false;
+          }
+
+          const rawConcept = tx.concept !== undefined ? tx.concept : (tx.description || '');
+          const txConceptNorm = normalizeFinanceText(rawConcept);
+          if (normExactConcept) {
+            if (txConceptNorm !== normExactConcept) return false;
+          } else if (normConceptQuery) {
+            if (!txConceptNorm.includes(normConceptQuery)) return false;
+          }
+
+          return true;
+        });
+      }
+
+      function analyzeFinancesByCategory(transactions) {
+        const list = Array.isArray(transactions) ? transactions : [];
+        const groups = new Map();
+        let grandTotal = 0;
+
+        list.forEach((tx) => {
+          if (!tx || typeof tx !== 'object') return;
+          const amt = Math.abs(Number(tx.amount) || 0);
+          if (!(amt > 0)) return;
+          const fallbackCat = tx.type === 'income' ? 'Ingresos' : 'Otros';
+          const label = _cleanFinanceCategoryLabel(tx.category, fallbackCat);
+          const key = normalizeFinanceText(label) || 'otros';
+          grandTotal += amt;
+          if (!groups.has(key)) {
+            groups.set(key, { key, labels: new Map(), total: 0, count: 0 });
+          }
+          const g = groups.get(key);
+          g.total += amt;
+          g.count += 1;
+          g.labels.set(label, (g.labels.get(label) || 0) + 1);
+        });
+
+        const rows = [];
+        groups.forEach((g) => {
+          let bestLabel = 'Otros';
+          let bestFreq = -1;
+          g.labels.forEach((freq, lbl) => {
+            if (freq > bestFreq || (freq === bestFreq && lbl.length > bestLabel.length)) {
+              bestFreq = freq;
+              bestLabel = lbl;
+            }
+          });
+          const total = Number(g.total.toFixed(2));
+          const avg = Number((g.total / g.count).toFixed(2));
+          const pct = grandTotal > 0 ? Number(((g.total / grandTotal) * 100).toFixed(1)) : 0;
+          rows.push({
+            category: bestLabel,
+            total,
+            count: g.count,
+            avg,
+            pct
+          });
+        });
+
+        rows.sort((a, b) => b.total - a.total || b.count - a.count || a.category.localeCompare(b.category, 'es'));
+        return rows;
+      }
+
+      function analyzeFinancesByConcept(transactions) {
+        const list = Array.isArray(transactions) ? transactions : [];
+        const groups = new Map();
+        let grandTotal = 0;
+
+        list.forEach((tx) => {
+          if (!tx || typeof tx !== 'object') return;
+          const amt = Math.abs(Number(tx.amount) || 0);
+          if (!(amt > 0)) return;
+          const rawLabel = String(tx.concept !== undefined ? tx.concept : (tx.description || '')).replace(/\s+/g, ' ').trim();
+          const displayCandidate = rawLabel || 'Sin concepto';
+          const key = normalizeFinanceText(displayCandidate) || 'sin concepto';
+          const fallbackCat = tx.type === 'income' ? 'Ingresos' : 'Otros';
+          const catLabel = _cleanFinanceCategoryLabel(tx.category, fallbackCat);
+
+          grandTotal += amt;
+          if (!groups.has(key)) {
+            groups.set(key, { key, labels: new Map(), catTotals: new Map(), total: 0, count: 0 });
+          }
+          const g = groups.get(key);
+          g.total += amt;
+          g.count += 1;
+          g.labels.set(displayCandidate, (g.labels.get(displayCandidate) || 0) + 1);
+          g.catTotals.set(catLabel, (g.catTotals.get(catLabel) || 0) + amt);
+        });
+
+        const scoreLabelLegibility = (lbl) => {
+          let score = 0;
+          if (/^[A-ZÁÉÍÓÚÑ]/.test(lbl)) score += 2;
+          if (/[áéíóúñÁÉÍÓÚÑ]/.test(lbl)) score += 1;
+          if (lbl !== lbl.toUpperCase()) score += 1;
+          return score;
+        };
+
+        const rows = [];
+        groups.forEach((g) => {
+          let bestLabel = g.key;
+          let bestFreq = -1;
+          let bestLeg = -1;
+          g.labels.forEach((freq, lbl) => {
+            const leg = scoreLabelLegibility(lbl);
+            if (freq > bestFreq || (freq === bestFreq && leg > bestLeg)) {
+              bestFreq = freq;
+              bestLeg = leg;
+              bestLabel = lbl;
+            }
+          });
+          const categories = Array.from(g.catTotals.entries())
+            .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es'))
+            .map(([catName]) => catName);
+          const total = Number(g.total.toFixed(2));
+          const avg = Number((g.total / g.count).toFixed(2));
+          const pct = grandTotal > 0 ? Number(((g.total / grandTotal) * 100).toFixed(1)) : 0;
+          rows.push({
+            key: g.key,
+            label: bestLabel,
+            total,
+            count: g.count,
+            avg,
+            pct,
+            categories
+          });
+        });
+
+        rows.sort((a, b) => b.total - a.total || b.count - a.count || a.label.localeCompare(b.label, 'es'));
+        return rows;
+      }
+
 if (typeof window !== 'undefined') {
   window.getAutoWeeklyBudgetBreakdown = getAutoWeeklyBudgetBreakdown;
   window.recalculateCascadeFromWeek = recalculateCascadeFromWeek;
@@ -1621,5 +2010,10 @@ if (typeof window !== 'undefined') {
   window.resolveRunEffortType = resolveRunEffortType;
   window.getRunSessionEffectiveKm = getRunSessionEffectiveKm;
   window.computeRunningPhysiologyProfile = computeRunningPhysiologyProfile;
-  window.MetricsEngine = { getActiveWeek, getWeekEnabledModules, getAutoWeeklyBudgetBreakdown, calculateAutoWeeklyBudget, parseNumericExpression, getWeekDateRange, isWeekOverdue, getHabitDayCompletionRatio, isCustomHabitDoneOnDay, calculateWeekMetrics, calculateStreaks, evalNutritionStatus, evalSleepRangeStatus, getWeekDayIsoDate, getScoreColor, renderProgressCell, formatHoursToHMin, computeBiometricsSummary, buildTodayTimeline, computeFocusStats, recalculateCascadeFromWeek, computeExecutiveSummary, parsePaceToSecPerKm, formatSecPerKmPace, calculateRunIntervalsMetrics, formatRunIntervalsSummary, resolveRunEffortType, getRunSessionEffectiveKm, computeRunningPhysiologyProfile };
+  window.normalizeFinanceText = normalizeFinanceText;
+  window.collectFinanceTransactions = collectFinanceTransactions;
+  window.filterFinanceTransactions = filterFinanceTransactions;
+  window.analyzeFinancesByCategory = analyzeFinancesByCategory;
+  window.analyzeFinancesByConcept = analyzeFinancesByConcept;
+  window.MetricsEngine = { getActiveWeek, getWeekEnabledModules, getAutoWeeklyBudgetBreakdown, calculateAutoWeeklyBudget, parseNumericExpression, getWeekDateRange, isWeekOverdue, getHabitDayCompletionRatio, isCustomHabitDoneOnDay, calculateWeekMetrics, calculateStreaks, evalNutritionStatus, evalSleepRangeStatus, getWeekDayIsoDate, getScoreColor, renderProgressCell, formatHoursToHMin, computeBiometricsSummary, buildTodayTimeline, computeFocusStats, recalculateCascadeFromWeek, computeExecutiveSummary, parsePaceToSecPerKm, formatSecPerKmPace, calculateRunIntervalsMetrics, formatRunIntervalsSummary, resolveRunEffortType, getRunSessionEffectiveKm, computeRunningPhysiologyProfile, normalizeFinanceText, collectFinanceTransactions, filterFinanceTransactions, analyzeFinancesByCategory, analyzeFinancesByConcept };
 }

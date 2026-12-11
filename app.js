@@ -12740,6 +12740,338 @@
           if (typeof renderFinanceTimeExplorer === 'function') renderFinanceTimeExplorer(getActiveWeek());
           if (typeof saveUiOnly === 'function') saveUiOnly();
         },
+
+        _getFinanceAnalysisState() {
+          if (!state.ui) state.ui = {};
+          if (!state.ui.finAnalysis || typeof state.ui.finAnalysis !== 'object') {
+            state.ui.finAnalysis = {
+              period: 'month',
+              type: 'expense',
+              category: '',
+              conceptQuery: '',
+              exactConceptKey: '',
+              exactConceptLabel: ''
+            };
+          }
+          const fa = state.ui.finAnalysis;
+          if (!['week', 'month', 'last30', 'all'].includes(fa.period)) fa.period = 'month';
+          if (!['expense', 'income', 'all'].includes(fa.type)) fa.type = 'expense';
+          if (typeof fa.category !== 'string') fa.category = '';
+          if (typeof fa.conceptQuery !== 'string') fa.conceptQuery = '';
+          if (typeof fa.exactConceptKey !== 'string') fa.exactConceptKey = '';
+          if (typeof fa.exactConceptLabel !== 'string') fa.exactConceptLabel = '';
+          return fa;
+        },
+
+        setFinanceAnalysisPeriod(period) {
+          const fa = this._getFinanceAnalysisState();
+          fa.period = ['week', 'month', 'last30', 'all'].includes(period) ? period : 'month';
+          this.renderFinanceAnalysisPanel();
+          if (typeof saveUiOnly === 'function') saveUiOnly();
+        },
+
+        setFinanceAnalysisType(type) {
+          const fa = this._getFinanceAnalysisState();
+          fa.type = ['expense', 'income', 'all'].includes(type) ? type : 'expense';
+          fa.category = '';
+          fa.exactConceptKey = '';
+          fa.exactConceptLabel = '';
+          this.renderFinanceAnalysisPanel();
+          if (typeof saveUiOnly === 'function') saveUiOnly();
+        },
+
+        onFinanceAnalysisConceptInput(val) {
+          const fa = this._getFinanceAnalysisState();
+          fa.conceptQuery = String(val || '');
+          fa.exactConceptKey = '';
+          fa.exactConceptLabel = '';
+          this.renderFinanceAnalysisPanel({ preserveInput: true });
+        },
+
+        clearFinanceAnalysisConcept() {
+          const fa = this._getFinanceAnalysisState();
+          fa.conceptQuery = '';
+          fa.exactConceptKey = '';
+          fa.exactConceptLabel = '';
+          const inp = document.getElementById('tab3FinConceptSearchInput');
+          if (inp) {
+            inp.value = '';
+            inp.focus();
+          }
+          this.renderFinanceAnalysisPanel({ preserveInput: true });
+        },
+
+        toggleFinanceAnalysisCategory(catName) {
+          const fa = this._getFinanceAnalysisState();
+          const clean = String(catName || '').trim();
+          const normCur = typeof normalizeFinanceText === 'function' ? normalizeFinanceText(fa.category) : fa.category.toLowerCase();
+          const normNext = typeof normalizeFinanceText === 'function' ? normalizeFinanceText(clean) : clean.toLowerCase();
+          fa.category = (normCur && normCur === normNext) ? '' : clean;
+          this.renderFinanceAnalysisPanel();
+        },
+
+        toggleFinanceAnalysisConcept(conceptKey, conceptLabel = '') {
+          const fa = this._getFinanceAnalysisState();
+          const cleanKey = String(conceptKey || '').trim();
+          if (fa.exactConceptKey && fa.exactConceptKey === cleanKey) {
+            fa.exactConceptKey = '';
+            fa.exactConceptLabel = '';
+          } else {
+            fa.exactConceptKey = cleanKey;
+            fa.exactConceptLabel = String(conceptLabel || cleanKey).trim();
+          }
+          this.renderFinanceAnalysisPanel();
+        },
+
+        resetFinanceAnalysisFilters() {
+          const fa = this._getFinanceAnalysisState();
+          fa.category = '';
+          fa.conceptQuery = '';
+          fa.exactConceptKey = '';
+          fa.exactConceptLabel = '';
+          const inp = document.getElementById('tab3FinConceptSearchInput');
+          if (inp) inp.value = '';
+          this.renderFinanceAnalysisPanel();
+        },
+
+        renderFinanceAnalysisPanel(opts = {}) {
+          if (typeof document === 'undefined') return;
+          const root = document.getElementById('tab3FinanceAnalysisBlock');
+          if (!root) return;
+          if (typeof collectFinanceTransactions !== 'function' || typeof filterFinanceTransactions !== 'function') return;
+
+          const fa = this._getFinanceAnalysisState();
+          const now = new Date();
+          const activeWk = typeof getActiveWeek === 'function' ? getActiveWeek() : null;
+          const activeWkNum = activeWk ? Number(activeWk.weekNum) : (Number(state.viewingWeek || state.currentWeek) || 1);
+          const weekRange = typeof getWeekDateRange === 'function' ? getWeekDateRange(activeWkNum, state) : null;
+
+          // 1. Estado visual de botones Periodo / Tipo y campo de búsqueda
+          root.querySelectorAll('.fin-analysis-period-btn').forEach(btn => {
+            const act = btn.getAttribute('data-fin-period') === fa.period;
+            btn.className = act
+              ? 'fin-analysis-period-btn px-2.5 py-1 rounded-lg bg-theme-main text-white shadow-xs transition cursor-pointer'
+              : 'fin-analysis-period-btn px-2.5 py-1 rounded-lg text-stone-600 dark:text-slate-300 hover:bg-theme-soft transition cursor-pointer';
+          });
+          root.querySelectorAll('.fin-analysis-type-btn').forEach(btn => {
+            const act = btn.getAttribute('data-fin-type') === fa.type;
+            btn.className = act
+              ? 'fin-analysis-type-btn px-2.5 py-1 rounded-lg bg-theme-accent text-white shadow-xs transition cursor-pointer'
+              : 'fin-analysis-type-btn px-2.5 py-1 rounded-lg text-stone-600 dark:text-slate-300 hover:bg-theme-soft transition cursor-pointer';
+          });
+
+          const searchInp = document.getElementById('tab3FinConceptSearchInput');
+          if (searchInp && !opts.preserveInput && document.activeElement !== searchInp) {
+            searchInp.value = fa.conceptQuery;
+          }
+          const clearBtn = document.getElementById('tab3FinConceptClearBtn');
+          if (clearBtn) {
+            clearBtn.classList.toggle('hidden', !(fa.conceptQuery && fa.conceptQuery.trim().length > 0));
+          }
+
+          // 2. Filtrado multinivel para drill-down fluido
+          const allTx = collectFinanceTransactions(state, now);
+          const baseOpts = {
+            period: fa.period,
+            type: fa.type,
+            refDate: now,
+            weekRange,
+            activeWeekNum: fa.period === 'week' ? activeWkNum : null
+          };
+
+          const txForCategories = filterFinanceTransactions(allTx, {
+            ...baseOpts,
+            conceptQuery: fa.conceptQuery,
+            exactConceptKey: fa.exactConceptKey
+          });
+          const txForConcepts = filterFinanceTransactions(allTx, {
+            ...baseOpts,
+            category: fa.category,
+            conceptQuery: fa.conceptQuery
+          });
+          const txFiltered = filterFinanceTransactions(allTx, {
+            ...baseOpts,
+            category: fa.category,
+            conceptQuery: fa.conceptQuery,
+            exactConceptKey: fa.exactConceptKey
+          });
+
+          const byCategory = typeof analyzeFinancesByCategory === 'function' ? analyzeFinancesByCategory(txForCategories) : [];
+          const byConcept = typeof analyzeFinancesByConcept === 'function' ? analyzeFinancesByConcept(txForConcepts) : [];
+
+          // 3. Resumen instantáneo (Total €, Nº movimientos, Media €)
+          const sumTotal = Number(txFiltered.reduce((acc, t) => acc + (Number(t.amount) || 0), 0).toFixed(2));
+          const sumCount = txFiltered.length;
+          const sumAvg = sumCount > 0 ? Number((sumTotal / sumCount).toFixed(2)) : 0;
+
+          const sumTotalEl = document.getElementById('tab3FinSumTotal');
+          const sumCountEl = document.getElementById('tab3FinSumCount');
+          const sumAvgEl = document.getElementById('tab3FinSumAvg');
+          if (sumTotalEl) sumTotalEl.textContent = `${sumTotal.toFixed(2)} €`;
+          if (sumCountEl) sumCountEl.textContent = String(sumCount);
+          if (sumAvgEl) sumAvgEl.textContent = `${sumAvg.toFixed(2)} €`;
+
+          // 4. Chips de filtros activos + botón Limpiar todo
+          const activeBarEl = document.getElementById('tab3FinActiveFiltersBar');
+          if (activeBarEl) {
+            const hasCat = Boolean(fa.category);
+            const hasExact = Boolean(fa.exactConceptKey);
+            const hasQuery = Boolean(fa.conceptQuery && fa.conceptQuery.trim());
+            if (!hasCat && !hasExact && !hasQuery) {
+              activeBarEl.classList.add('hidden');
+              activeBarEl.classList.remove('flex');
+              activeBarEl.innerHTML = '';
+            } else {
+              activeBarEl.classList.remove('hidden');
+              activeBarEl.classList.add('flex');
+              const chips = [];
+              if (hasCat) {
+                chips.push(`
+                  <button type="button" data-cat="${escapeHtml(fa.category)}" onclick="app.toggleFinanceAnalysisCategory(this.getAttribute('data-cat'))" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main font-bold text-[11px] cursor-pointer hover:opacity-90 transition">
+                    <span>Categoría: ${escapeHtml(fa.category)}</span>
+                    <span class="font-mono text-[10px]">✕</span>
+                  </button>
+                `);
+              }
+              if (hasExact) {
+                chips.push(`
+                  <button type="button" data-ckey="${escapeHtml(fa.exactConceptKey)}" onclick="app.toggleFinanceAnalysisConcept(this.getAttribute('data-ckey'))" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-theme-accent-soft border border-theme-accent/50 text-theme-accent font-bold text-[11px] cursor-pointer hover:opacity-90 transition">
+                    <span>Concepto: ${escapeHtml(fa.exactConceptLabel || fa.exactConceptKey)}</span>
+                    <span class="font-mono text-[10px]">✕</span>
+                  </button>
+                `);
+              } else if (hasQuery) {
+                chips.push(`
+                  <button type="button" onclick="app.clearFinanceAnalysisConcept()" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-theme-accent-soft border border-theme-accent/50 text-theme-accent font-bold text-[11px] cursor-pointer hover:opacity-90 transition">
+                    <span>Buscando: "${escapeHtml(fa.conceptQuery.trim())}"</span>
+                    <span class="font-mono text-[10px]">✕</span>
+                  </button>
+                `);
+              }
+              activeBarEl.innerHTML = `
+                <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <span class="text-[10px] font-mono uppercase text-stone-500 dark:text-slate-400">Filtros activos:</span>
+                  ${chips.join('')}
+                </div>
+                <button type="button" onclick="app.resetFinanceAnalysisFilters()" class="px-2.5 py-1 rounded-lg panel-bg border border-theme/40 hover:border-theme-accent text-[10.5px] font-bold text-stone-700 dark:text-slate-200 hover:text-theme-accent transition cursor-pointer shrink-0">Limpiar todo</button>
+              `;
+            }
+          }
+
+          // 5. Render Bloque "Por Categoría" interactivo
+          const catListEl = document.getElementById('tab3FinByCategoryList');
+          if (catListEl) {
+            const normActiveCat = typeof normalizeFinanceText === 'function' ? normalizeFinanceText(fa.category) : fa.category.toLowerCase();
+            if (byCategory.length === 0) {
+              catListEl.innerHTML = `<div class="py-5 text-center text-stone-500 dark:text-slate-400 text-xs italic">Sin movimientos en este filtro.</div>`;
+            } else {
+              catListEl.innerHTML = byCategory.map((item) => {
+                const isSelected = Boolean(normActiveCat && (typeof normalizeFinanceText === 'function' ? normalizeFinanceText(item.category) : item.category.toLowerCase()) === normActiveCat);
+                const barColor = typeof getCategoryColor === 'function' ? getCategoryColor(item.category) : 'var(--theme-700)';
+                const catSvg = typeof renderCategoryIcon === 'function' ? renderCategoryIcon(item.category, 'w-3.5 h-3.5 text-theme-main shrink-0') : '';
+                const barW = Math.max(3, Math.min(100, item.pct));
+                return `
+                  <button type="button" data-cat="${escapeHtml(item.category)}" onclick="app.toggleFinanceAnalysisCategory(this.getAttribute('data-cat'))" aria-pressed="${isSelected ? 'true' : 'false'}" class="w-full text-left p-2 rounded-xl panel-bg border border-stone-200/80 dark:border-slate-800 hover:border-theme transition space-y-1.5 cursor-pointer ${isSelected ? 'fin-analysis-row-active' : ''}">
+                    <div class="flex items-center justify-between gap-2 min-w-0">
+                      <span class="flex items-center gap-1.5 min-w-0 font-bold text-stone-900 dark:text-white">
+                        <span class="w-2 h-2 rounded-full shrink-0" style="background-color: ${barColor}"></span>
+                        ${catSvg}
+                        <span class="truncate">${escapeHtml(item.category)}</span>
+                        <span class="font-mono text-[9.5px] font-semibold text-stone-500 dark:text-slate-400 shrink-0">(${item.count})</span>
+                      </span>
+                      <span class="font-mono text-[11px] font-extrabold text-theme-main shrink-0">
+                        ${item.total.toFixed(2)} € <span class="text-[9.5px] font-bold text-stone-500 dark:text-slate-400">· ${item.pct.toFixed(1)}%</span>
+                      </span>
+                    </div>
+                    <div class="h-1.5 w-full rounded-full bg-stone-200 dark:bg-slate-900 overflow-hidden border border-stone-300/60 dark:border-slate-800">
+                      <div class="h-full rounded-full transition-all duration-300" style="width: ${barW}%; background-color: ${barColor}"></div>
+                    </div>
+                  </button>
+                `;
+              }).join('');
+            }
+          }
+
+          // 6. Render Bloque "Por Concepto" (Top Conceptos agrupados)
+          const conceptListEl = document.getElementById('tab3FinByConceptList');
+          const conceptHintEl = document.getElementById('tab3FinConceptCountHint');
+          if (conceptHintEl) conceptHintEl.textContent = `${byConcept.length} ${byConcept.length === 1 ? 'concepto' : 'conceptos'}`;
+          if (conceptListEl) {
+            if (byConcept.length === 0) {
+              conceptListEl.innerHTML = `<div class="py-5 text-center text-stone-500 dark:text-slate-400 text-xs italic">No se encontraron conceptos para este filtro.</div>`;
+            } else {
+              conceptListEl.innerHTML = byConcept.slice(0, 20).map((item, idx) => {
+                const isSelected = Boolean(fa.exactConceptKey && fa.exactConceptKey === item.key);
+                const mainCat = item.categories && item.categories[0] ? item.categories[0] : 'Otros';
+                const extraCats = item.categories && item.categories.length > 1 ? ` +${item.categories.length - 1}` : '';
+                return `
+                  <button type="button" data-ckey="${escapeHtml(item.key)}" data-clabel="${escapeHtml(item.label)}" onclick="app.toggleFinanceAnalysisConcept(this.getAttribute('data-ckey'), this.getAttribute('data-clabel'))" aria-pressed="${isSelected ? 'true' : 'false'}" class="w-full text-left p-2 rounded-xl panel-bg border border-stone-200/80 dark:border-slate-800 hover:border-theme transition flex items-center justify-between gap-2 cursor-pointer min-w-0 ${isSelected ? 'fin-analysis-row-active' : ''}">
+                    <div class="flex items-center gap-2 min-w-0 flex-1">
+                      <span class="catalog-idx w-5 shrink-0 font-mono text-[10px]">${String(idx + 1).padStart(2, '0')}</span>
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                          <span class="font-bold text-stone-900 dark:text-white truncate">${escapeHtml(item.label)}</span>
+                          <span class="px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-theme-soft text-theme-main border border-theme/30 shrink-0">×${item.count}</span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9.5px] font-mono text-stone-500 dark:text-slate-400">
+                          <span class="truncate max-w-[140px]">${escapeHtml(mainCat)}${extraCats}</span>
+                          <span>Media: ${item.avg.toFixed(2)} €</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="text-right font-mono shrink-0">
+                      <div class="font-extrabold text-theme-accent text-[11.5px]">${item.total.toFixed(2)} €</div>
+                      <div class="text-[9.5px] text-stone-500 dark:text-slate-400 font-bold">${item.pct.toFixed(1)}%</div>
+                    </div>
+                  </button>
+                `;
+              }).join('');
+            }
+          }
+
+          // 7. Render Listado de Movimientos Filtrados
+          const txHeaderEl = document.getElementById('tab3FinTransactionsHeader');
+          const txTotalEl = document.getElementById('tab3FinTransactionsTotal');
+          const txListEl = document.getElementById('tab3FinTransactionsList');
+          const periodLabels = { week: 'Semana', month: 'Mes', last30: 'Últimos 30 días', all: 'Histórico completo' };
+          if (txHeaderEl) txHeaderEl.textContent = `Movimientos filtrados · ${periodLabels[fa.period] || fa.period} (${sumCount})`;
+          if (txTotalEl) txTotalEl.textContent = `${sumTotal.toFixed(2)} €`;
+          if (txListEl) {
+            if (txFiltered.length === 0) {
+              txListEl.innerHTML = `<div class="py-4 text-center text-stone-500 dark:text-slate-400 text-xs italic">Ningún movimiento coincide con los filtros seleccionados.</div>`;
+            } else {
+              txListEl.innerHTML = txFiltered.slice(0, 60).map((tx) => {
+                const isInc = tx.type === 'income';
+                const dObj = tx.dateObj instanceof Date ? tx.dateObj : null;
+                const dLabel = dObj
+                  ? `${String(dObj.getDate()).padStart(2, '0')}/${String(dObj.getMonth() + 1).padStart(2, '0')}`
+                  : String(tx.date || '').slice(5).split('-').reverse().join('/');
+                const tagHtml = isInc
+                  ? `<span class="px-1.5 py-0.2 rounded font-mono text-[8.5px] font-bold bg-theme-positive-soft text-theme-positive shrink-0">Ingreso</span>`
+                  : (tx.source === 'fixed'
+                    ? `<span class="px-1.5 py-0.2 rounded font-mono text-[8.5px] font-bold bg-theme-soft text-theme-main shrink-0">Fijo</span>`
+                    : (tx.excludeFromWeeklyLimit
+                      ? `<span class="px-1.5 py-0.2 rounded font-mono text-[8.5px] font-bold bg-theme-accent-soft text-theme-accent shrink-0">Puntual</span>`
+                      : ''));
+                return `
+                  <div class="hairline-row flex items-center justify-between gap-2 py-1.5 px-2 rounded-lg panel-bg border border-stone-200/70 dark:border-slate-800/80 text-xs min-w-0">
+                    <div class="flex items-center gap-2 min-w-0 flex-1">
+                      <span class="font-mono text-[10px] font-bold text-stone-500 dark:text-slate-400 shrink-0">${escapeHtml(dLabel)}</span>
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                          <span class="font-bold text-stone-900 dark:text-white truncate">${escapeHtml(tx.concept)}</span>
+                          ${tagHtml}
+                        </div>
+                        <span class="text-[9.5px] text-stone-500 dark:text-slate-400 truncate block">${escapeHtml(tx.category)}</span>
+                      </div>
+                    </div>
+                    <span class="font-mono font-extrabold shrink-0 ${isInc ? 'text-theme-positive' : 'text-theme-main'}">${isInc ? '+' : '−'}${Number(tx.amount).toFixed(2)} €</span>
+                  </div>
+                `;
+              }).join('');
+            }
+          }
+        },
         onTab3InlineDayChange(val) {
           const dIdx = parseInt(val, 10);
           if (!isNaN(dIdx) && dIdx >= 0 && dIdx <= 6) {

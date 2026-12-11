@@ -32,8 +32,8 @@
     })();
   </script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script type="module" crossorigin src="./assets/index-DNm6sIBd.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-oY2t9315.css">
+  <script type="module" crossorigin src="./assets/index-THmHC7nU.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CL5vq4pP.css">
 </head>
 <body class="min-h-screen text-slate-100 antialiased selection:bg-theme-main selection:text-white transition-colors duration-200">
   <!-- BARRA FIJA STICKY MODO EDICIÓN DE TABLERO 12xH (SIEMPRE VISIBLE AL HACER SCROLL) -->
@@ -4788,6 +4788,106 @@
 
         <!-- Inspector / Detalle del Periodo o Día Seleccionado -->
         <div id="tab3DailyDayDetailBox" class="p-3 rounded-xl subpanel-bg border space-y-2"></div>
+
+        <!-- ANÁLISIS INTERACTIVO POR CATEGORÍA Y CONCEPTO CON FILTROS COMBINABLES -->
+        <div id="tab3FinanceAnalysisBlock" class="pt-4 mt-2 border-t border-theme/25 space-y-3 min-w-0">
+          <!-- Cabecera -->
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="vector-seal bg-theme-main text-white shadow-xs shrink-0">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              </div>
+              <div class="min-w-0">
+                <h3 class="text-sm sm:text-base font-serif font-bold tracking-tight truncate">Análisis por Categoría y <span class="italic font-normal">Concepto</span></h3>
+                <p class="text-[11px] text-stone-500 dark:text-slate-400">Combina periodo, tipo, categoría y buscador de concepto con desglose interactivo.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Barra de filtros combinables -->
+          <div id="tab3FinAnalysisFilterBar" class="p-2.5 rounded-xl subpanel-bg border border-theme/25 space-y-2.5 min-w-0">
+            <div class="fin-analysis-controls flex flex-wrap items-center justify-between gap-2 min-w-0">
+              <!-- Periodo -->
+              <div id="tab3FinPeriodBar" class="inline-flex flex-wrap items-center gap-1 panel-bg p-1 rounded-xl border border-theme/25 font-bold text-[11px]" role="group" aria-label="Periodo de análisis">
+                <button type="button" data-fin-period="week" onclick="app.setFinanceAnalysisPeriod('week')" class="fin-analysis-period-btn px-2.5 py-1 rounded-lg transition cursor-pointer">Semana</button>
+                <button type="button" data-fin-period="month" onclick="app.setFinanceAnalysisPeriod('month')" class="fin-analysis-period-btn px-2.5 py-1 rounded-lg transition cursor-pointer">Mes</button>
+                <button type="button" data-fin-period="last30" onclick="app.setFinanceAnalysisPeriod('last30')" class="fin-analysis-period-btn px-2.5 py-1 rounded-lg transition cursor-pointer">30 días</button>
+                <button type="button" data-fin-period="all" onclick="app.setFinanceAnalysisPeriod('all')" class="fin-analysis-period-btn px-2.5 py-1 rounded-lg transition cursor-pointer">Todo</button>
+              </div>
+
+              <!-- Tipo -->
+              <div id="tab3FinTypeBar" class="inline-flex items-center gap-1 panel-bg p-1 rounded-xl border border-theme/25 font-bold text-[11px]" role="group" aria-label="Tipo de movimiento">
+                <button type="button" data-fin-type="expense" onclick="app.setFinanceAnalysisType('expense')" class="fin-analysis-type-btn px-2.5 py-1 rounded-lg transition cursor-pointer">Gastos</button>
+                <button type="button" data-fin-type="income" onclick="app.setFinanceAnalysisType('income')" class="fin-analysis-type-btn px-2.5 py-1 rounded-lg transition cursor-pointer">Ingresos</button>
+                <button type="button" data-fin-type="all" onclick="app.setFinanceAnalysisType('all')" class="fin-analysis-type-btn px-2.5 py-1 rounded-lg transition cursor-pointer">Todos</button>
+              </div>
+            </div>
+
+            <!-- Buscador en tiempo real por Concepto + Resumen instantáneo -->
+            <div class="fin-analysis-search-row flex flex-col sm:flex-row items-stretch sm:items-center gap-2 min-w-0">
+              <div class="relative flex-1 min-w-0">
+                <svg class="w-3.5 h-3.5 text-stone-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input id="tab3FinConceptSearchInput" type="text" placeholder="Buscar por concepto (ej. Mercadona, café, gasolina...)" oninput="app.onFinanceAnalysisConceptInput(this.value)" class="w-full min-w-0 input-bg border border-theme/30 focus:border-theme-main rounded-xl pl-8 pr-8 py-1.5 text-xs outline-none transition" autocomplete="off" />
+                <button id="tab3FinConceptClearBtn" type="button" onclick="app.clearFinanceAnalysisConcept()" class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full subpanel-bg hover:bg-theme-soft text-stone-500 dark:text-slate-300 hover:text-theme-main flex items-center justify-center text-[11px] font-bold cursor-pointer transition" title="Limpiar búsqueda" aria-label="Limpiar búsqueda">✕</button>
+              </div>
+
+              <!-- Resumen instantáneo (Total €, Nº movimientos, Media €) -->
+              <div id="tab3FinInstantSummary" class="grid grid-cols-3 gap-1.5 shrink-0 font-mono">
+                <div class="px-2.5 py-1 rounded-lg panel-bg border border-theme/25 text-center min-w-0">
+                  <span class="text-[8.5px] uppercase text-stone-500 dark:text-slate-400 block leading-none">Total</span>
+                  <strong id="tab3FinSumTotal" class="text-[11.5px] font-extrabold text-theme-main block leading-tight mt-0.5 truncate">0.00 €</strong>
+                </div>
+                <div class="px-2.5 py-1 rounded-lg panel-bg border border-theme/25 text-center min-w-0">
+                  <span class="text-[8.5px] uppercase text-stone-500 dark:text-slate-400 block leading-none">Mov.</span>
+                  <strong id="tab3FinSumCount" class="text-[11.5px] font-extrabold text-stone-900 dark:text-white block leading-tight mt-0.5 truncate">0</strong>
+                </div>
+                <div class="px-2.5 py-1 rounded-lg panel-bg border border-theme/25 text-center min-w-0">
+                  <span class="text-[8.5px] uppercase text-stone-500 dark:text-slate-400 block leading-none">Media</span>
+                  <strong id="tab3FinSumAvg" class="text-[11.5px] font-extrabold text-theme-accent block leading-tight mt-0.5 truncate">0.00 €</strong>
+                </div>
+              </div>
+            </div>
+
+            <!-- Chips de filtros activos + Limpiar todo -->
+            <div id="tab3FinActiveFiltersBar" class="hidden flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-theme/20"></div>
+          </div>
+
+          <!-- Dos columnas adaptables al contenedor: Por Categoría | Por Concepto -->
+          <div class="fin-analysis-grid grid gap-3 min-w-0">
+            <!-- Bloque Por Categoría interactivo -->
+            <div class="p-3 rounded-xl subpanel-bg border border-theme/20 space-y-2 min-w-0 flex flex-col">
+              <div class="flex items-center justify-between gap-2 border-b border-theme/15 pb-1.5">
+                <span class="font-bold text-stone-800 dark:text-slate-100 flex items-center gap-1.5 min-w-0 truncate">
+                  <svg class="w-3.5 h-3.5 text-theme-main shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                  <span class="truncate">Por Categoría</span>
+                </span>
+                <span class="text-[10px] font-mono text-stone-500 dark:text-slate-400 shrink-0">Clic para filtrar</span>
+              </div>
+              <div id="tab3FinByCategoryList" class="space-y-1.5 max-h-64 overflow-y-auto pr-0.5"></div>
+            </div>
+
+            <!-- Bloque Por Concepto (Top Conceptos agrupados) -->
+            <div class="p-3 rounded-xl subpanel-bg border border-theme/20 space-y-2 min-w-0 flex flex-col">
+              <div class="flex items-center justify-between gap-2 border-b border-theme/15 pb-1.5">
+                <span class="font-bold text-stone-800 dark:text-slate-100 flex items-center gap-1.5 min-w-0 truncate">
+                  <svg class="w-3.5 h-3.5 text-theme-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+                  <span class="truncate">Por Concepto (Top)</span>
+                </span>
+                <span id="tab3FinConceptCountHint" class="text-[10px] font-mono text-stone-500 dark:text-slate-400 shrink-0">0 conceptos</span>
+              </div>
+              <div id="tab3FinByConceptList" class="space-y-1.5 max-h-64 overflow-y-auto pr-0.5"></div>
+            </div>
+          </div>
+
+          <!-- Listado de movimientos filtrados -->
+          <div class="p-3 rounded-xl subpanel-bg border border-theme/20 space-y-2 min-w-0">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-theme/15 pb-1.5">
+              <span id="tab3FinTransactionsHeader" class="font-bold text-stone-800 dark:text-slate-100">Movimientos filtrados (0)</span>
+              <span id="tab3FinTransactionsTotal" class="font-mono text-[11px] font-bold text-theme-main">0.00 €</span>
+            </div>
+            <div id="tab3FinTransactionsList" class="space-y-1 max-h-56 overflow-y-auto pr-0.5"></div>
+          </div>
+        </div>
       </div>
 
       <!-- ANALÍTICA DE GASTOS HORMIGA MEJORADA (POR CATEGORÍA Y CONCEPTO) -->
@@ -5484,17 +5584,17 @@
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="platform-bridge.js?v=3.0.0-rc.1-bc551790"></script>
-  <script src="state-sync.js?v=3.0.0-rc.1-bc551790"></script>
-  <script src="widgets-registry.js?v=3.0.0-rc.1-bc551790"></script>
-  <script src="polymorphic-cards.js?v=3.0.0-rc.1-bc551790"></script>
-  <script src="workspaces.js?v=3.0.0-rc.1-bc551790"></script>
-  <script src="grid-engine.js?v=3.0.0-rc.1-bc551790"></script>
-  <script src="metrics-engine.js?v=3.0.0-rc.1-bc551790"></script>
-  <script src="analytics-charts.js?v=3.0.0-rc.1-bc551790"></script>
-  <script src="lists-calendar.js?v=3.0.0-rc.1-bc551790"></script>
-  <script src="finance-module.js?v=3.0.0-rc.1-bc551790"></script>
-  <script src="app.js?v=3.0.0-rc.1-bc551790"></script>
+  <script src="platform-bridge.js?v=3.0.0-rc.1-f78ffffb"></script>
+  <script src="state-sync.js?v=3.0.0-rc.1-f78ffffb"></script>
+  <script src="widgets-registry.js?v=3.0.0-rc.1-f78ffffb"></script>
+  <script src="polymorphic-cards.js?v=3.0.0-rc.1-f78ffffb"></script>
+  <script src="workspaces.js?v=3.0.0-rc.1-f78ffffb"></script>
+  <script src="grid-engine.js?v=3.0.0-rc.1-f78ffffb"></script>
+  <script src="metrics-engine.js?v=3.0.0-rc.1-f78ffffb"></script>
+  <script src="analytics-charts.js?v=3.0.0-rc.1-f78ffffb"></script>
+  <script src="lists-calendar.js?v=3.0.0-rc.1-f78ffffb"></script>
+  <script src="finance-module.js?v=3.0.0-rc.1-f78ffffb"></script>
+  <script src="app.js?v=3.0.0-rc.1-f78ffffb"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->
