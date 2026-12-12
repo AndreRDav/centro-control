@@ -1072,7 +1072,8 @@
                 tab3FixedExpensesCard: { col: 1, colSpan: 5, row: 17, minRows: 5, manualRows: null, rowSpan: 8, name: 'Gastos Fijos' },
                 tab3ExpensesTableCard: { col: 6, colSpan: 7, row: 17, minRows: 5, manualRows: null, rowSpan: 8, name: 'Tabla de Gastos' },
                 tab3ExpenseChartsSection: { col: 1, colSpan: 12, row: 25, minRows: 7, manualRows: null, rowSpan: 10, name: 'Evolución y Dinámica de Gastos' },
-                tab3AntExpensesCard: { col: 1, colSpan: 12, row: 35, minRows: 5, manualRows: null, rowSpan: 8, name: 'Analítica de Gastos Hormiga' }
+                tab3FinanceAnalysisCard: { col: 1, colSpan: 12, row: 35, minRows: 6, manualRows: null, rowSpan: 9, name: 'Análisis por Categoría y Concepto' },
+                tab3AntExpensesCard: { col: 1, colSpan: 12, row: 44, minRows: 5, manualRows: null, rowSpan: 8, name: 'Analítica de Gastos Hormiga' }
               },
               tab4: {
                 tab4StudyAuditSection: { col: 1, colSpan: 12, row: 1, minRows: 5, manualRows: null, rowSpan: 8, name: 'Auditoría de Estudio' },
@@ -1085,7 +1086,7 @@
             mobile: {
               tab1: ['todayFocusContainer', 'interactiveListsPanel', 'tab1RecentExpensesBar', 'notesMiniCalendarPanel'],
               tab2: ['tab2ModularHabitsSection', 'tab2ScheduleSection', 'tab2AttendanceRulesSection'],
-              tab3: ['tab3BudgetConfigCard', 'tab3SavingsGoalsCard', 'tab3PiggyCard', 'tab3ExpensesTableCard', 'tab3FixedExpensesCard', 'tab3ExpenseChartsSection', 'tab3AntExpensesCard'],
+              tab3: ['tab3BudgetConfigCard', 'tab3SavingsGoalsCard', 'tab3PiggyCard', 'tab3ExpensesTableCard', 'tab3FixedExpensesCard', 'tab3ExpenseChartsSection', 'tab3FinanceAnalysisCard', 'tab3AntExpensesCard'],
               tab4: ['tab4StudyAuditSection', 'tab4CustomHabitsSection', 'tab4AnatomyCard', 'tab4RunningRadarCard', 'tab4EvolutionSection']
             }
           }

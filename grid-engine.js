@@ -155,6 +155,7 @@ var GridEngine = {
             tab3FixedExpensesCard: 4,
             tab3ExpensesTableCard: 4,
             tab3ExpenseChartsSection: 6,
+            tab3FinanceAnalysisCard: 6,
             tab3AntExpensesCard: 4,
             tab4StudyAuditSection: 4,
             tab4CustomHabitsSection: 4,
@@ -457,7 +458,8 @@ var GridEngine = {
               tab3FixedExpensesCard: { col: 1, colSpan: 5, row: 17, minRows: 5, manualRows: null, rowSpan: 8, name: 'Gastos Fijos' },
               tab3ExpensesTableCard: { col: 6, colSpan: 7, row: 17, minRows: 5, manualRows: null, rowSpan: 8, name: 'Tabla de Gastos' },
               tab3ExpenseChartsSection: { col: 1, colSpan: 12, row: 25, minRows: 7, manualRows: null, rowSpan: 10, name: 'Evolución y Dinámica de Gastos' },
-              tab3AntExpensesCard: { col: 1, colSpan: 12, row: 35, minRows: 5, manualRows: null, rowSpan: 8, name: 'Analítica de Gastos Hormiga' }
+              tab3FinanceAnalysisCard: { col: 1, colSpan: 12, row: 35, minRows: 6, manualRows: null, rowSpan: 9, name: 'Análisis por Categoría y Concepto' },
+              tab3AntExpensesCard: { col: 1, colSpan: 12, row: 44, minRows: 5, manualRows: null, rowSpan: 8, name: 'Analítica de Gastos Hormiga' }
             },
             tab4: {
               tab4StudyAuditSection: { col: 1, colSpan: 12, row: 1, minRows: 5, manualRows: null, rowSpan: 8, name: 'Auditoría de Estudio' },
@@ -1284,6 +1286,13 @@ var GridEngine = {
                 <div class="rounded-xl border border-theme/25 subpanel-bg p-2 flex items-center justify-center text-[10px] font-mono font-bold text-stone-500">Auditoría Anual</div>
               </div>
             `;
+          } else if (cardId === 'tab3FinanceAnalysisCard') {
+            innerSchema = `
+              <div class="grid grid-cols-2 gap-2 w-full flex-1 min-h-0">
+                <div class="rounded-xl border border-theme/25 bg-theme-soft/35 p-2 flex items-center justify-center text-[10px] font-mono font-bold text-theme-main">Por Categoría</div>
+                <div class="rounded-xl border border-theme/25 subpanel-bg p-2 flex items-center justify-center text-[10px] font-mono font-bold text-stone-500">Por Concepto &amp; Filtros</div>
+              </div>
+            `;
           } else {
             innerSchema = `
               <div class="w-full flex-1 min-h-0 rounded-xl border border-theme/20 bg-theme-soft/20 p-2 flex items-center justify-center gap-2.5">
@@ -2005,6 +2014,16 @@ var GridEngine = {
                   <div class="h-1.5 w-full rounded bg-theme-main/25"></div>
                 </div>
               `;
+            } else if (id === 'tab3FinanceAnalysisCard') {
+              return `
+                <div class="p-1.5 h-full flex flex-col justify-between gap-1">
+                  <div class="h-1.5 w-2/3 rounded bg-theme-main/50"></div>
+                  <div class="grid grid-cols-2 gap-1 flex-1">
+                    <div class="rounded bg-theme-soft/70 border border-theme/30 p-1 space-y-1"><div class="h-1 w-full rounded bg-theme-main/60"></div><div class="h-1 w-2/3 rounded bg-theme-main/35"></div></div>
+                    <div class="rounded bg-theme-soft/70 border border-theme/30 p-1 space-y-1"><div class="h-1 w-full rounded bg-theme-accent/60"></div><div class="h-1 w-3/4 rounded bg-theme-main/30"></div></div>
+                  </div>
+                </div>
+              `;
             } else if (id === 'topKpisWrapper') {
               return `
                 <div class="p-1.5 h-full flex flex-col justify-between gap-1">
@@ -2666,6 +2685,7 @@ var GridEngine = {
               if (widgetId === 'todayTimelineCard' && typeof app.renderTodayTimelineCard === 'function') app.renderTodayTimelineCard();
               if (widgetId === 'focusHistoryCard' && typeof app.renderFocusHistoryCard === 'function') app.renderFocusHistoryCard();
               if (widgetId === 'financeCashflowCard' && typeof app.renderFinanceCashflowCard === 'function') app.renderFinanceCashflowCard();
+              if (widgetId === 'tab3FinanceAnalysisCard' && typeof app.renderFinanceAnalysisPanel === 'function') app.renderFinanceAnalysisPanel();
             }
             // Si el cuadro también está configurado en el panel lateral, mantener una instancia clonada viva en el panel
             if (state.globalSidebar && Array.isArray(state.globalSidebar.widgets) && state.globalSidebar.widgets.includes(widgetId)) {
@@ -3460,6 +3480,9 @@ var GridEngine = {
             }
             if (!cardId || cardId === 'financeCashflowCard') {
               if (typeof app.renderFinanceCashflowCard === 'function') app.renderFinanceCashflowCard();
+            }
+            if (!cardId || cardId === 'tab3FinanceAnalysisCard') {
+              if (typeof app.renderFinanceAnalysisPanel === 'function') app.renderFinanceAnalysisPanel();
             }
             if (!cardId || cardId === 'focusHistoryCard') {
               if (typeof app.renderFocusHistoryCard === 'function') app.renderFocusHistoryCard();

@@ -32,8 +32,8 @@
     })();
   </script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script type="module" crossorigin src="./assets/index-THmHC7nU.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CL5vq4pP.css">
+  <script type="module" crossorigin src="./assets/index-CCTQHzWn.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-EKOxacNt.css">
 </head>
 <body class="min-h-screen text-slate-100 antialiased selection:bg-theme-main selection:text-white transition-colors duration-200">
   <!-- BARRA FIJA STICKY MODO EDICIÓN DE TABLERO 12xH (SIEMPRE VISIBLE AL HACER SCROLL) -->
@@ -4788,19 +4788,31 @@
 
         <!-- Inspector / Detalle del Periodo o Día Seleccionado -->
         <div id="tab3DailyDayDetailBox" class="p-3 rounded-xl subpanel-bg border space-y-2"></div>
+      </div>
 
-        <!-- ANÁLISIS INTERACTIVO POR CATEGORÍA Y CONCEPTO CON FILTROS COMBINABLES -->
-        <div id="tab3FinanceAnalysisBlock" class="pt-4 mt-2 border-t border-theme/25 space-y-3 min-w-0">
+      <!-- ANÁLISIS INTERACTIVO POR CATEGORÍA Y CONCEPTO CON FILTROS COMBINABLES (BLOQUE INDEPENDIENTE) -->
+      <div id="tab3FinanceAnalysisCard" class="editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-3.5 text-xs">
+        <div id="tab3FinanceAnalysisBlock" class="space-y-3 min-w-0">
           <!-- Cabecera -->
-          <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
             <div class="flex items-center gap-2 min-w-0">
               <div class="vector-seal bg-theme-main text-white shadow-xs shrink-0">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
               </div>
               <div class="min-w-0">
-                <h3 class="text-sm sm:text-base font-serif font-bold tracking-tight truncate">Análisis por Categoría y <span class="italic font-normal">Concepto</span></h3>
-                <p class="text-[11px] text-stone-500 dark:text-slate-400">Combina periodo, tipo, categoría y buscador de concepto con desglose interactivo.</p>
+                <h2 class="text-base sm:text-lg font-serif font-bold tracking-tight truncate">Análisis por Categoría y <span class="italic font-normal">Concepto</span></h2>
+                <p id="tab3FinAnalysisSubtitle" class="text-xs text-stone-500 dark:text-slate-400">Combina plazo concreto, tipo, categoría y buscador de concepto con desglose interactivo.</p>
               </div>
+            </div>
+            <!-- Navegador de plazo concreto (Semana / Mes / Año) -->
+            <div id="tab3FinPeriodNavigator" class="flex items-center gap-1 subpanel-bg border border-theme/25 px-1.5 py-1 rounded-xl font-mono text-[10.5px] shrink-0">
+              <button type="button" id="tab3FinPeriodPrevBtn" onclick="app.navFinanceAnalysisPeriod(-1)" class="px-1.5 py-0.5 rounded hover:bg-theme-soft text-stone-700 dark:text-slate-200 font-bold cursor-pointer" title="Plazo anterior" aria-label="Plazo anterior">◀</button>
+              <button type="button" id="tab3FinPeriodLabelBtn" onclick="app.openFinanceAnalysisPeriodPicker(event, this)" class="px-2 py-0.5 rounded font-bold text-theme-main hover:bg-theme-soft cursor-pointer whitespace-nowrap inline-flex items-center gap-1 transition" title="Elegir plazo concreto">
+                <span id="tab3FinPeriodLabelDisplay">Mes actual</span>
+                <span class="text-[9px] opacity-75">▾</span>
+              </button>
+              <button type="button" id="tab3FinPeriodNextBtn" onclick="app.navFinanceAnalysisPeriod(1)" class="px-1.5 py-0.5 rounded hover:bg-theme-soft text-stone-700 dark:text-slate-200 font-bold cursor-pointer" title="Plazo siguiente" aria-label="Plazo siguiente">▶</button>
+              <button type="button" id="tab3FinPeriodResetBtn" onclick="app.navFinanceAnalysisPeriod(0)" class="hidden ml-0.5 px-1.5 py-0.5 rounded bg-theme-soft border border-theme/30 text-theme-main hover:opacity-90 font-sans font-bold text-[10px] cursor-pointer" title="Volver al plazo actual">Actual</button>
             </div>
           </div>
 
@@ -4811,6 +4823,7 @@
               <div id="tab3FinPeriodBar" class="inline-flex flex-wrap items-center gap-1 panel-bg p-1 rounded-xl border border-theme/25 font-bold text-[11px]" role="group" aria-label="Periodo de análisis">
                 <button type="button" data-fin-period="week" onclick="app.setFinanceAnalysisPeriod('week')" class="fin-analysis-period-btn px-2.5 py-1 rounded-lg transition cursor-pointer">Semana</button>
                 <button type="button" data-fin-period="month" onclick="app.setFinanceAnalysisPeriod('month')" class="fin-analysis-period-btn px-2.5 py-1 rounded-lg transition cursor-pointer">Mes</button>
+                <button type="button" data-fin-period="year" onclick="app.setFinanceAnalysisPeriod('year')" class="fin-analysis-period-btn px-2.5 py-1 rounded-lg transition cursor-pointer">Año</button>
                 <button type="button" data-fin-period="last30" onclick="app.setFinanceAnalysisPeriod('last30')" class="fin-analysis-period-btn px-2.5 py-1 rounded-lg transition cursor-pointer">30 días</button>
                 <button type="button" data-fin-period="all" onclick="app.setFinanceAnalysisPeriod('all')" class="fin-analysis-period-btn px-2.5 py-1 rounded-lg transition cursor-pointer">Todo</button>
               </div>
@@ -5584,17 +5597,17 @@
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="platform-bridge.js?v=3.0.0-rc.1-f78ffffb"></script>
-  <script src="state-sync.js?v=3.0.0-rc.1-f78ffffb"></script>
-  <script src="widgets-registry.js?v=3.0.0-rc.1-f78ffffb"></script>
-  <script src="polymorphic-cards.js?v=3.0.0-rc.1-f78ffffb"></script>
-  <script src="workspaces.js?v=3.0.0-rc.1-f78ffffb"></script>
-  <script src="grid-engine.js?v=3.0.0-rc.1-f78ffffb"></script>
-  <script src="metrics-engine.js?v=3.0.0-rc.1-f78ffffb"></script>
-  <script src="analytics-charts.js?v=3.0.0-rc.1-f78ffffb"></script>
-  <script src="lists-calendar.js?v=3.0.0-rc.1-f78ffffb"></script>
-  <script src="finance-module.js?v=3.0.0-rc.1-f78ffffb"></script>
-  <script src="app.js?v=3.0.0-rc.1-f78ffffb"></script>
+  <script src="platform-bridge.js?v=3.0.0-rc.1-9c5aa8d2"></script>
+  <script src="state-sync.js?v=3.0.0-rc.1-9c5aa8d2"></script>
+  <script src="widgets-registry.js?v=3.0.0-rc.1-9c5aa8d2"></script>
+  <script src="polymorphic-cards.js?v=3.0.0-rc.1-9c5aa8d2"></script>
+  <script src="workspaces.js?v=3.0.0-rc.1-9c5aa8d2"></script>
+  <script src="grid-engine.js?v=3.0.0-rc.1-9c5aa8d2"></script>
+  <script src="metrics-engine.js?v=3.0.0-rc.1-9c5aa8d2"></script>
+  <script src="analytics-charts.js?v=3.0.0-rc.1-9c5aa8d2"></script>
+  <script src="lists-calendar.js?v=3.0.0-rc.1-9c5aa8d2"></script>
+  <script src="finance-module.js?v=3.0.0-rc.1-9c5aa8d2"></script>
+  <script src="app.js?v=3.0.0-rc.1-9c5aa8d2"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->

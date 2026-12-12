@@ -61,7 +61,8 @@ const WorkspacesManager = (function() {
         tab3FixedExpensesCard: { col: 1, colSpan: 4, row: 22, rowSpan: 5, isPinned: false, compact: false },
         tab3ExpensesTableCard: { col: 5, colSpan: 8, row: 22, rowSpan: 5, isPinned: false, compact: false },
         tab3ExpenseChartsSection: { col: 1, colSpan: 7, row: 27, rowSpan: 9, minRows: 8, idealRows: 9, isPinned: false, compact: false },
-        tab3AntExpensesCard: { col: 8, colSpan: 5, row: 27, rowSpan: 9, minRows: 6, idealRows: 9, isPinned: false, compact: false }
+        tab3AntExpensesCard: { col: 8, colSpan: 5, row: 27, rowSpan: 9, minRows: 6, idealRows: 9, isPinned: false, compact: false },
+        tab3FinanceAnalysisCard: { col: 1, colSpan: 12, row: 36, rowSpan: 9, minRows: 6, idealRows: 9, isPinned: false, compact: false }
       },
       sidebarWidgets: [],
       dockWidgets: []
@@ -127,7 +128,8 @@ const WorkspacesManager = (function() {
         tab3FixedExpensesCard: { col: 1, colSpan: 12, row: 25, rowSpan: 8, isPinned: false, compact: false },
         tab3ExpensesTableCard: { col: 1, colSpan: 12, row: 33, rowSpan: 8, isPinned: false, compact: false },
         tab3ExpenseChartsSection: { col: 1, colSpan: 12, row: 41, rowSpan: 10, minRows: 9, idealRows: 10, isPinned: false, compact: false },
-        tab3AntExpensesCard: { col: 1, colSpan: 12, row: 51, rowSpan: 8, minRows: 7, idealRows: 8, isPinned: false, compact: false }
+        tab3FinanceAnalysisCard: { col: 1, colSpan: 12, row: 51, rowSpan: 9, minRows: 6, idealRows: 9, isPinned: false, compact: false },
+        tab3AntExpensesCard: { col: 1, colSpan: 12, row: 60, rowSpan: 8, minRows: 7, idealRows: 8, isPinned: false, compact: false }
       },
       sidebarWidgets: [],
       dockWidgets: []
@@ -343,7 +345,8 @@ const WorkspacesManager = (function() {
           order: 2,
           grid: {
             tab3ExpenseChartsSection: { col: 1, colSpan: 7, row: 1, rowSpan: 9, minRows: 8, idealRows: 9, isPinned: false, compact: false },
-            tab3AntExpensesCard: { col: 8, colSpan: 5, row: 1, rowSpan: 9, minRows: 7, idealRows: 9, isPinned: false, compact: false }
+            tab3AntExpensesCard: { col: 8, colSpan: 5, row: 1, rowSpan: 9, minRows: 7, idealRows: 9, isPinned: false, compact: false },
+            tab3FinanceAnalysisCard: { col: 1, colSpan: 12, row: 10, rowSpan: 9, minRows: 6, idealRows: 9, isPinned: false, compact: false }
           },
           sidebarWidgets: [],
           dockWidgets: []
@@ -571,6 +574,40 @@ const WorkspacesManager = (function() {
       Object.values(state.views.items || {}).forEach(v => {
         if (v && Array.isArray(v.workspaces)) migrateBudgetCardInList(v.workspaces);
       });
+
+      // Migración no destructiva única: añadir tab3FinanceAnalysisCard como bloque independiente en ventanas que ya tienen tab3ExpenseChartsSection
+      if (!state.views.financeAnalysisCardMigratedV1) {
+        const injectFinanceAnalysisCard = (wsList) => {
+          if (!Array.isArray(wsList)) return;
+          wsList.forEach(ws => {
+            if (!ws || !ws.grid || typeof ws.grid !== 'object') return;
+            if (ws.grid.tab3ExpenseChartsSection && !ws.grid.tab3FinanceAnalysisCard) {
+              let maxEndRow = 1;
+              Object.values(ws.grid).forEach(cfg => {
+                if (cfg && typeof cfg === 'object') {
+                  const endR = (Number(cfg.row) || 1) + (Number(cfg.rowSpan) || 6);
+                  if (endR > maxEndRow) maxEndRow = endR;
+                }
+              });
+              ws.grid.tab3FinanceAnalysisCard = {
+                col: 1,
+                colSpan: 12,
+                row: maxEndRow,
+                rowSpan: 9,
+                minRows: 6,
+                idealRows: 9,
+                isPinned: false,
+                compact: false
+              };
+            }
+          });
+        };
+        injectFinanceAnalysisCard(state.workspaces);
+        Object.values(state.views.items || {}).forEach(v => {
+          if (v && Array.isArray(v.workspaces)) injectFinanceAnalysisCard(v.workspaces);
+        });
+        state.views.financeAnalysisCardMigratedV1 = true;
+      }
     },
 
     syncActiveViewFolder() {
@@ -1256,6 +1293,7 @@ const WorkspacesManager = (function() {
       if (typeof app !== 'undefined') {
         try {
           if (mountedInWorkspace.has('financeCashflowCard') && typeof app.renderFinanceCashflowCard === 'function') app.renderFinanceCashflowCard();
+          if (mountedInWorkspace.has('tab3FinanceAnalysisCard') && typeof app.renderFinanceAnalysisPanel === 'function') app.renderFinanceAnalysisPanel();
           if (mountedInWorkspace.has('biometricsCheckinCard') && typeof app.renderBiometricsCheckinCard === 'function') app.renderBiometricsCheckinCard();
           if (mountedInWorkspace.has('todayTimelineCard') && typeof app.renderTodayTimelineCard === 'function') app.renderTodayTimelineCard();
           if (mountedInWorkspace.has('focusHistoryCard') && typeof app.renderFocusHistoryCard === 'function') app.renderFocusHistoryCard();

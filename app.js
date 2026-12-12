@@ -4200,6 +4200,7 @@
             isWidgetMountedInUI('tab3FixedExpensesCard') ||
             isWidgetMountedInUI('tab3ExpensesTableCard') ||
             isWidgetMountedInUI('tab3ExpenseChartsSection') ||
+            isWidgetMountedInUI('tab3FinanceAnalysisCard') ||
             isWidgetMountedInUI('tab3AntExpensesCard')
           ) {
             try { renderTab3(); } catch (e) { console.error('Error in renderTab3:', e); }
@@ -4258,6 +4259,9 @@
         }
         if (isWidgetMountedInUI('financeCashflowCard')) {
           try { app.renderFinanceCashflowCard(); } catch (e) { console.error('Error in renderFinanceCashflowCard:', e); }
+        }
+        if (isWidgetMountedInUI('tab3FinanceAnalysisCard')) {
+          try { app.renderFinanceAnalysisPanel(); } catch (e) { console.error('Error in renderFinanceAnalysisPanel:', e); }
         }
         if (applyLayout && window.GridEngine && typeof window.GridEngine.applyGridLayout === 'function') {
           try { window.GridEngine.applyGridLayout(); } catch (e) {}
@@ -12746,6 +12750,9 @@
           if (!state.ui.finAnalysis || typeof state.ui.finAnalysis !== 'object') {
             state.ui.finAnalysis = {
               period: 'month',
+              selectedMonth: '',
+              selectedYear: null,
+              selectedWeekNum: null,
               type: 'expense',
               category: '',
               conceptQuery: '',
@@ -12754,7 +12761,10 @@
             };
           }
           const fa = state.ui.finAnalysis;
-          if (!['week', 'month', 'last30', 'all'].includes(fa.period)) fa.period = 'month';
+          if (!['week', 'month', 'year', 'last30', 'all'].includes(fa.period)) fa.period = 'month';
+          if (typeof fa.selectedMonth !== 'string' || (fa.selectedMonth && !/^\d{4}-\d{2}$/.test(fa.selectedMonth))) fa.selectedMonth = '';
+          if (fa.selectedYear !== null && (!Number.isFinite(Number(fa.selectedYear)) || Number(fa.selectedYear) < 1970)) fa.selectedYear = null;
+          if (fa.selectedWeekNum !== null && (!Number.isFinite(Number(fa.selectedWeekNum)) || Number(fa.selectedWeekNum) < 1)) fa.selectedWeekNum = null;
           if (!['expense', 'income', 'all'].includes(fa.type)) fa.type = 'expense';
           if (typeof fa.category !== 'string') fa.category = '';
           if (typeof fa.conceptQuery !== 'string') fa.conceptQuery = '';
@@ -12763,11 +12773,300 @@
           return fa;
         },
 
+        _resolveFinanceAnalysisPeriodContext(fa, now = new Date()) {
+          const monthsFull = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+          const activeWk = typeof getActiveWeek === 'function' ? getActiveWeek() : null;
+          const defaultWkNum = activeWk ? Number(activeWk.weekNum) : (Number(state.viewingWeek || state.currentWeek) || 1);
+          const curYear = now.getFullYear();
+          const curMonthKey = `${curYear}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+          if (fa.period === 'week') {
+            const wkNum = (fa.selectedWeekNum && Number(fa.selectedWeekNum) >= 1) ? Math.floor(Number(fa.selectedWeekNum)) : defaultWkNum;
+            const weekRange = typeof getWeekDateRange === 'function' ? getWeekDateRange(wkNum, state) : null;
+            const rangePart = (weekRange && weekRange.label) ? ` · ${weekRange.label}` : '';
+            return {
+              canStep: true,
+              isCurrent: wkNum === defaultWkNum,
+              label: `Sem. #${wkNum}${rangePart}`,
+              shortLabel: `Sem. #${wkNum}`,
+              wkNum,
+              weekRange,
+              filterOpts: { period: 'week', weekRange, activeWeekNum: wkNum }
+            };
+          }
+          if (fa.period === 'month') {
+            const mk = (fa.selectedMonth && /^\d{4}-\d{2}$/.test(fa.selectedMonth)) ? fa.selectedMonth : curMonthKey;
+            const [y, m1] = mk.split('-').map(Number);
+            const mName = monthsFull[(m1 || 1) - 1] || monthsFull[0];
+            return {
+              canStep: true,
+              isCurrent: mk === curMonthKey,
+              label: `${mName} ${y}`,
+              shortLabel: `${mName} ${y}`,
+              monthKey: mk,
+              year: y,
+              month1: m1,
+              filterOpts: { period: 'month', targetMonth: mk }
+            };
+          }
+          if (fa.period === 'year') {
+            const yr = (fa.selectedYear && Number(fa.selectedYear) >= 1970) ? Math.floor(Number(fa.selectedYear)) : curYear;
+            return {
+              canStep: true,
+              isCurrent: yr === curYear,
+              label: `Año ${yr}`,
+              shortLabel: `${yr}`,
+              year: yr,
+              filterOpts: { period: 'year', targetYear: yr }
+            };
+          }
+          if (fa.period === 'last30') {
+            return {
+              canStep: false,
+              isCurrent: true,
+              label: 'Últimos 30 días',
+              shortLabel: 'Últimos 30 días',
+              filterOpts: { period: 'last30' }
+            };
+          }
+          return {
+            canStep: false,
+            isCurrent: true,
+            label: 'Histórico completo',
+            shortLabel: 'Histórico completo',
+            filterOpts: { period: 'all' }
+          };
+        },
+
+        closeFinanceAnalysisPeriodPicker() {
+          if (typeof document === 'undefined') return;
+          const existing = document.getElementById('ccFinAnalysisPeriodPopover');
+          if (existing) existing.remove();
+          if (this._finPeriodPickerCleanup) {
+            try { this._finPeriodPickerCleanup(); } catch (_) {}
+            this._finPeriodPickerCleanup = null;
+          }
+        },
+
         setFinanceAnalysisPeriod(period) {
           const fa = this._getFinanceAnalysisState();
-          fa.period = ['week', 'month', 'last30', 'all'].includes(period) ? period : 'month';
+          const next = ['week', 'month', 'year', 'last30', 'all'].includes(period) ? period : 'month';
+          fa.period = next;
+          this.closeFinanceAnalysisPeriodPicker();
           this.renderFinanceAnalysisPanel();
           if (typeof saveUiOnly === 'function') saveUiOnly();
+        },
+
+        navFinanceAnalysisPeriod(delta) {
+          const fa = this._getFinanceAnalysisState();
+          const d = parseInt(delta, 10) || 0;
+          const now = new Date();
+          this.closeFinanceAnalysisPeriodPicker();
+
+          if (d === 0) {
+            if (fa.period === 'month') fa.selectedMonth = '';
+            else if (fa.period === 'year') fa.selectedYear = null;
+            else if (fa.period === 'week') fa.selectedWeekNum = null;
+          } else {
+            const ctx = this._resolveFinanceAnalysisPeriodContext(fa, now);
+            if (fa.period === 'month') {
+              const dt = new Date(ctx.year, (ctx.month1 || 1) - 1 + d, 1);
+              fa.selectedMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+            } else if (fa.period === 'year') {
+              fa.selectedYear = Math.max(1970, (ctx.year || now.getFullYear()) + d);
+            } else if (fa.period === 'week') {
+              fa.selectedWeekNum = Math.max(1, (ctx.wkNum || 1) + d);
+            }
+          }
+          this.renderFinanceAnalysisPanel();
+          if (typeof saveUiOnly === 'function') saveUiOnly();
+        },
+
+        selectFinanceAnalysisConcretePeriod(periodType, value) {
+          const fa = this._getFinanceAnalysisState();
+          if (periodType === 'month' && typeof value === 'string' && /^\d{4}-\d{2}$/.test(value)) {
+            fa.period = 'month';
+            fa.selectedMonth = value;
+          } else if (periodType === 'year' && Number.isFinite(Number(value))) {
+            fa.period = 'year';
+            fa.selectedYear = Math.max(1970, Math.floor(Number(value)));
+          } else if (periodType === 'week' && Number.isFinite(Number(value))) {
+            fa.period = 'week';
+            fa.selectedWeekNum = Math.max(1, Math.floor(Number(value)));
+          }
+          this.closeFinanceAnalysisPeriodPicker();
+          this.renderFinanceAnalysisPanel();
+          if (typeof saveUiOnly === 'function') saveUiOnly();
+        },
+
+        openFinanceAnalysisPeriodPicker(event, anchorEl, pickerYearOverride = null) {
+          if (event) event.stopPropagation();
+          if (typeof document === 'undefined') return;
+          const fa = this._getFinanceAnalysisState();
+          if (!['week', 'month', 'year'].includes(fa.period)) return;
+
+          const existing = document.getElementById('ccFinAnalysisPeriodPopover');
+          if (existing && pickerYearOverride === null) {
+            this.closeFinanceAnalysisPeriodPicker();
+            return;
+          }
+          this.closeFinanceAnalysisPeriodPicker();
+
+          const now = new Date();
+          const ctx = this._resolveFinanceAnalysisPeriodContext(fa, now);
+          const allTx = typeof collectFinanceTransactions === 'function' ? collectFinanceTransactions(state, now) : [];
+          const btn = anchorEl || document.getElementById('tab3FinPeriodLabelBtn');
+
+          const pop = document.createElement('div');
+          pop.id = 'ccFinAnalysisPeriodPopover';
+          pop.setAttribute('role', 'dialog');
+          pop.setAttribute('aria-label', 'Selector de plazo concreto');
+          pop.className = 'fixed z-[9999] w-64 panel-bg border border-theme/40 rounded-2xl shadow-2xl p-3 space-y-2.5 text-xs';
+
+          if (fa.period === 'month') {
+            const monthsShort = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+            const viewYear = (pickerYearOverride !== null && Number.isFinite(Number(pickerYearOverride)))
+              ? Math.floor(Number(pickerYearOverride))
+              : (ctx.year || now.getFullYear());
+            const activeMonths = new Set();
+            allTx.forEach(tx => {
+              if (tx && typeof tx.date === 'string' && tx.date.length >= 7) activeMonths.add(tx.date.slice(0, 7));
+            });
+            const curMk = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            pop.innerHTML = `
+              <div class="flex items-center justify-between border-b border-theme/20 pb-2">
+                <button type="button" onclick="app.openFinanceAnalysisPeriodPicker(event, document.getElementById('tab3FinPeriodLabelBtn'), ${viewYear - 1})" class="px-2 py-0.5 rounded-lg subpanel-bg hover:bg-theme-soft font-mono font-bold text-stone-700 dark:text-slate-200 cursor-pointer" title="Año anterior">◀</button>
+                <span class="font-mono font-extrabold text-sm text-stone-900 dark:text-white">${viewYear}</span>
+                <button type="button" onclick="app.openFinanceAnalysisPeriodPicker(event, document.getElementById('tab3FinPeriodLabelBtn'), ${viewYear + 1})" class="px-2 py-0.5 rounded-lg subpanel-bg hover:bg-theme-soft font-mono font-bold text-stone-700 dark:text-slate-200 cursor-pointer" title="Año siguiente">▶</button>
+              </div>
+              <div class="grid grid-cols-3 gap-1.5">
+                ${monthsShort.map((mLabel, idx) => {
+                  const mk = `${viewYear}-${String(idx + 1).padStart(2, '0')}`;
+                  const isSel = mk === ctx.monthKey;
+                  const isNow = mk === curMk;
+                  const hasData = activeMonths.has(mk);
+                  return `
+                    <button type="button" onclick="app.selectFinanceAnalysisConcretePeriod('month', '${mk}')" class="relative px-2 py-1.5 rounded-xl font-bold text-[11px] transition cursor-pointer border ${isSel ? 'bg-theme-main text-white border-theme-main shadow-xs' : (isNow ? 'bg-theme-soft text-theme-main border-theme/40 hover:opacity-90' : 'subpanel-bg border-theme/15 text-stone-700 dark:text-slate-200 hover:border-theme')}">
+                      <span>${mLabel}</span>
+                      ${hasData ? `<span class="absolute top-1 right-1 w-1.5 h-1.5 rounded-full ${isSel ? 'bg-white' : 'bg-theme-accent'}" title="Con movimientos"></span>` : ''}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+              <div class="flex items-center justify-between pt-1.5 border-t border-theme/20">
+                <button type="button" onclick="app.navFinanceAnalysisPeriod(0)" class="px-2.5 py-1 rounded-lg bg-theme-soft border border-theme/30 text-theme-main font-bold text-[10.5px] hover:opacity-90 cursor-pointer">Mes actual</button>
+                <button type="button" onclick="app.closeFinanceAnalysisPeriodPicker()" class="px-2 py-1 rounded-lg text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white font-bold text-[10.5px] cursor-pointer">Cerrar</button>
+              </div>
+            `;
+          } else if (fa.period === 'week') {
+            const activeWk = typeof getActiveWeek === 'function' ? getActiveWeek() : null;
+            const curWkNum = activeWk ? Number(activeWk.weekNum) : (Number(state.viewingWeek || state.currentWeek) || 1);
+            const wkNumsSet = new Set([curWkNum, ctx.wkNum]);
+            Object.keys(state.weeks || {}).forEach(k => {
+              const n = parseInt(k, 10);
+              if (n >= 1) wkNumsSet.add(n);
+            });
+            for (let k = Math.max(1, curWkNum - 5); k <= curWkNum; k++) wkNumsSet.add(k);
+            const wkNums = Array.from(wkNumsSet).sort((a, b) => b - a);
+
+            pop.innerHTML = `
+              <div class="flex items-center justify-between border-b border-theme/20 pb-1.5">
+                <span class="font-bold text-stone-800 dark:text-slate-100">Elegir semana</span>
+                <span class="font-mono text-[10px] text-stone-500 dark:text-slate-400">${wkNums.length} disp.</span>
+              </div>
+              <div class="space-y-1 max-h-56 overflow-y-auto pr-0.5">
+                ${wkNums.map((wn) => {
+                  const rng = typeof getWeekDateRange === 'function' ? getWeekDateRange(wn, state) : null;
+                  const wkObj = state.weeks && state.weeks[wn];
+                  const expCount = wkObj && Array.isArray(wkObj.expenses) ? wkObj.expenses.length : 0;
+                  const isSel = wn === ctx.wkNum;
+                  return `
+                    <button type="button" onclick="app.selectFinanceAnalysisConcretePeriod('week', ${wn})" class="w-full text-left px-2.5 py-1.5 rounded-xl border transition flex items-center justify-between gap-2 cursor-pointer ${isSel ? 'bg-theme-main text-white border-theme-main shadow-xs' : 'subpanel-bg border-theme/15 text-stone-700 dark:text-slate-200 hover:border-theme'}">
+                      <div class="min-w-0">
+                        <div class="font-mono font-bold text-[11px]">Sem. #${wn}${wn === curWkNum ? ' · Actual' : ''}</div>
+                        ${rng && rng.label ? `<div class="text-[9.5px] opacity-80 truncate">${escapeHtml(rng.label)}</div>` : ''}
+                      </div>
+                      <span class="font-mono text-[10px] font-bold shrink-0 ${isSel ? 'text-white' : 'text-theme-main'}">${expCount} mov.</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+              <div class="flex items-center justify-between pt-1.5 border-t border-theme/20">
+                <button type="button" onclick="app.navFinanceAnalysisPeriod(0)" class="px-2.5 py-1 rounded-lg bg-theme-soft border border-theme/30 text-theme-main font-bold text-[10.5px] hover:opacity-90 cursor-pointer">Semana actual</button>
+                <button type="button" onclick="app.closeFinanceAnalysisPeriodPicker()" class="px-2 py-1 rounded-lg text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white font-bold text-[10.5px] cursor-pointer">Cerrar</button>
+              </div>
+            `;
+          } else if (fa.period === 'year') {
+            const curYr = now.getFullYear();
+            const yrCount = new Map();
+            allTx.forEach(tx => {
+              if (tx && typeof tx.date === 'string' && /^\d{4}/.test(tx.date)) {
+                const y = Number(tx.date.slice(0, 4));
+                yrCount.set(y, (yrCount.get(y) || 0) + 1);
+              }
+            });
+            for (let y = curYr - 2; y <= curYr + 1; y++) {
+              if (!yrCount.has(y)) yrCount.set(y, 0);
+            }
+            if (!yrCount.has(ctx.year)) yrCount.set(ctx.year, 0);
+            const years = Array.from(yrCount.keys()).sort((a, b) => b - a);
+            pop.innerHTML = `
+              <div class="flex items-center justify-between border-b border-theme/20 pb-1.5">
+                <span class="font-bold text-stone-800 dark:text-slate-100">Elegir año</span>
+              </div>
+              <div class="grid grid-cols-2 gap-1.5">
+                ${years.map((y) => {
+                  const isSel = y === ctx.year;
+                  const cnt = yrCount.get(y) || 0;
+                  return `
+                    <button type="button" onclick="app.selectFinanceAnalysisConcretePeriod('year', ${y})" class="px-2.5 py-2 rounded-xl border transition text-left cursor-pointer ${isSel ? 'bg-theme-main text-white border-theme-main shadow-xs' : 'subpanel-bg border-theme/15 text-stone-700 dark:text-slate-200 hover:border-theme'}">
+                      <div class="font-mono font-extrabold text-xs">${y}</div>
+                      <div class="font-mono text-[9.5px] opacity-80">${cnt} mov.</div>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+              <div class="flex items-center justify-between pt-1.5 border-t border-theme/20">
+                <button type="button" onclick="app.navFinanceAnalysisPeriod(0)" class="px-2.5 py-1 rounded-lg bg-theme-soft border border-theme/30 text-theme-main font-bold text-[10.5px] hover:opacity-90 cursor-pointer">Año actual</button>
+                <button type="button" onclick="app.closeFinanceAnalysisPeriodPicker()" class="px-2 py-1 rounded-lg text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white font-bold text-[10.5px] cursor-pointer">Cerrar</button>
+              </div>
+            `;
+          }
+
+          document.body.appendChild(pop);
+
+          // Posicionamiento anclado con getBoundingClientRect() y ajuste a los bordes del viewport
+          if (btn && typeof btn.getBoundingClientRect === 'function') {
+            const rect = btn.getBoundingClientRect();
+            const popW = pop.offsetWidth || 256;
+            const popH = pop.offsetHeight || 220;
+            let left = rect.right - popW;
+            if (left < 10) left = Math.max(10, rect.left);
+            if (left + popW > window.innerWidth - 10) left = Math.max(10, window.innerWidth - popW - 10);
+            let top = rect.bottom + 6;
+            if (top + popH > window.innerHeight - 10) {
+              top = Math.max(10, rect.top - popH - 6);
+            }
+            pop.style.left = `${Math.round(left)}px`;
+            pop.style.top = `${Math.round(top)}px`;
+          }
+
+          const onOutside = (ev) => {
+            if (!pop.contains(ev.target) && (!btn || !btn.contains(ev.target))) {
+              this.closeFinanceAnalysisPeriodPicker();
+            }
+          };
+          const onKey = (ev) => {
+            if (ev.key === 'Escape') this.closeFinanceAnalysisPeriodPicker();
+          };
+          setTimeout(() => {
+            document.addEventListener('pointerdown', onOutside);
+            document.addEventListener('keydown', onKey);
+          }, 0);
+          this._finPeriodPickerCleanup = () => {
+            document.removeEventListener('pointerdown', onOutside);
+            document.removeEventListener('keydown', onKey);
+          };
         },
 
         setFinanceAnalysisType(type) {
@@ -12836,17 +13135,15 @@
 
         renderFinanceAnalysisPanel(opts = {}) {
           if (typeof document === 'undefined') return;
-          const root = document.getElementById('tab3FinanceAnalysisBlock');
+          const root = document.getElementById('tab3FinanceAnalysisCard') || document.getElementById('tab3FinanceAnalysisBlock');
           if (!root) return;
           if (typeof collectFinanceTransactions !== 'function' || typeof filterFinanceTransactions !== 'function') return;
 
           const fa = this._getFinanceAnalysisState();
           const now = new Date();
-          const activeWk = typeof getActiveWeek === 'function' ? getActiveWeek() : null;
-          const activeWkNum = activeWk ? Number(activeWk.weekNum) : (Number(state.viewingWeek || state.currentWeek) || 1);
-          const weekRange = typeof getWeekDateRange === 'function' ? getWeekDateRange(activeWkNum, state) : null;
+          const periodCtx = this._resolveFinanceAnalysisPeriodContext(fa, now);
 
-          // 1. Estado visual de botones Periodo / Tipo y campo de búsqueda
+          // 1. Estado visual de botones Periodo / Tipo, navegador de plazo concreto y campo de búsqueda
           root.querySelectorAll('.fin-analysis-period-btn').forEach(btn => {
             const act = btn.getAttribute('data-fin-period') === fa.period;
             btn.className = act
@@ -12860,6 +13157,16 @@
               : 'fin-analysis-type-btn px-2.5 py-1 rounded-lg text-stone-600 dark:text-slate-300 hover:bg-theme-soft transition cursor-pointer';
           });
 
+          const navBox = document.getElementById('tab3FinPeriodNavigator');
+          const navLabelEl = document.getElementById('tab3FinPeriodLabelDisplay');
+          const navResetBtn = document.getElementById('tab3FinPeriodResetBtn');
+          if (navBox) {
+            navBox.classList.toggle('hidden', !periodCtx.canStep);
+            navBox.classList.toggle('flex', periodCtx.canStep);
+          }
+          if (navLabelEl) navLabelEl.textContent = periodCtx.label;
+          if (navResetBtn) navResetBtn.classList.toggle('hidden', Boolean(periodCtx.isCurrent));
+
           const searchInp = document.getElementById('tab3FinConceptSearchInput');
           if (searchInp && !opts.preserveInput && document.activeElement !== searchInp) {
             searchInp.value = fa.conceptQuery;
@@ -12872,11 +13179,9 @@
           // 2. Filtrado multinivel para drill-down fluido
           const allTx = collectFinanceTransactions(state, now);
           const baseOpts = {
-            period: fa.period,
+            ...periodCtx.filterOpts,
             type: fa.type,
-            refDate: now,
-            weekRange,
-            activeWeekNum: fa.period === 'week' ? activeWkNum : null
+            refDate: now
           };
 
           const txForCategories = filterFinanceTransactions(allTx, {
@@ -13033,8 +13338,7 @@
           const txHeaderEl = document.getElementById('tab3FinTransactionsHeader');
           const txTotalEl = document.getElementById('tab3FinTransactionsTotal');
           const txListEl = document.getElementById('tab3FinTransactionsList');
-          const periodLabels = { week: 'Semana', month: 'Mes', last30: 'Últimos 30 días', all: 'Histórico completo' };
-          if (txHeaderEl) txHeaderEl.textContent = `Movimientos filtrados · ${periodLabels[fa.period] || fa.period} (${sumCount})`;
+          if (txHeaderEl) txHeaderEl.textContent = `Movimientos filtrados · ${periodCtx.label} (${sumCount})`;
           if (txTotalEl) txTotalEl.textContent = `${sumTotal.toFixed(2)} €`;
           if (txListEl) {
             if (txFiltered.length === 0) {

@@ -1823,12 +1823,13 @@
       function filterFinanceTransactions(transactions, opts = {}) {
         const list = Array.isArray(transactions) ? transactions : [];
         const cfg = (opts && typeof opts === 'object') ? opts : {};
-        const period = ['week', 'month', 'last30', 'all'].includes(cfg.period) ? cfg.period : 'all';
+        const period = ['week', 'month', 'year', 'last30', 'all'].includes(cfg.period) ? cfg.period : 'all';
         const type = ['expense', 'income', 'all'].includes(cfg.type) ? cfg.type : 'all';
         const normCategory = cfg.category && cfg.category !== 'all' ? normalizeFinanceText(cfg.category) : '';
         const normExactConcept = cfg.exactConceptKey ? normalizeFinanceText(cfg.exactConceptKey) : '';
         const normConceptQuery = cfg.conceptQuery ? normalizeFinanceText(cfg.conceptQuery) : '';
         const refNow = cfg.refDate instanceof Date ? new Date(cfg.refDate.getTime()) : new Date();
+        const periodOffset = parseInt(cfg.periodOffset, 10) || 0;
         const activeWeekNum = cfg.activeWeekNum !== undefined && cfg.activeWeekNum !== null ? Number(cfg.activeWeekNum) : null;
 
         let rangeStart = null;
@@ -1839,12 +1840,26 @@
             rangeEnd = new Date(cfg.weekRange.end.getFullYear(), cfg.weekRange.end.getMonth(), cfg.weekRange.end.getDate(), 23, 59, 59, 999);
           } else {
             const off = (refNow.getDay() + 6) % 7;
-            rangeStart = new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate() - off, 0, 0, 0, 0);
+            rangeStart = new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate() - off + (periodOffset * 7), 0, 0, 0, 0);
             rangeEnd = new Date(rangeStart.getFullYear(), rangeStart.getMonth(), rangeStart.getDate() + 6, 23, 59, 59, 999);
           }
         } else if (period === 'month') {
-          rangeStart = new Date(refNow.getFullYear(), refNow.getMonth(), 1, 0, 0, 0, 0);
-          rangeEnd = new Date(refNow.getFullYear(), refNow.getMonth() + 1, 0, 23, 59, 59, 999);
+          const tm = typeof cfg.targetMonth === 'string' ? cfg.targetMonth.trim().match(/^(\d{4})-(\d{2})$/) : null;
+          if (tm) {
+            const y = Number(tm[1]);
+            const m0 = Number(tm[2]) - 1;
+            rangeStart = new Date(y, m0, 1, 0, 0, 0, 0);
+            rangeEnd = new Date(y, m0 + 1, 0, 23, 59, 59, 999);
+          } else {
+            const baseM = new Date(refNow.getFullYear(), refNow.getMonth() + periodOffset, 1);
+            rangeStart = new Date(baseM.getFullYear(), baseM.getMonth(), 1, 0, 0, 0, 0);
+            rangeEnd = new Date(baseM.getFullYear(), baseM.getMonth() + 1, 0, 23, 59, 59, 999);
+          }
+        } else if (period === 'year') {
+          const parsedYr = Number(cfg.targetYear);
+          const yr = (Number.isFinite(parsedYr) && parsedYr >= 1970) ? Math.floor(parsedYr) : (refNow.getFullYear() + periodOffset);
+          rangeStart = new Date(yr, 0, 1, 0, 0, 0, 0);
+          rangeEnd = new Date(yr, 11, 31, 23, 59, 59, 999);
         } else if (period === 'last30') {
           rangeEnd = new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate(), 23, 59, 59, 999);
           rangeStart = new Date(refNow.getFullYear(), refNow.getMonth(), refNow.getDate() - 29, 0, 0, 0, 0);
