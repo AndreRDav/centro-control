@@ -5295,6 +5295,10 @@ let lastLocalEditAt = 0;
             const fallbackDateKey = `${baseDate.getFullYear()}-${String(baseDate.getMonth() + 1).padStart(2, '0')}-${String(baseDate.getDate()).padStart(2, '0')}`;
             const dateKey = String(act.dateKey || fallbackDateKey).slice(0, 10);
             if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return;
+            const resolvedWaterDay = resolveDateKeyToWeekAndDay(dateKey, st, baseDate);
+            if (resolvedWaterDay && resolvedWaterDay.weekNum !== null) {
+              touchedWeeksSet.add(resolvedWaterDay.weekNum);
+            }
             if (!st.biometrics || typeof st.biometrics !== 'object') {
               st.biometrics = { targetWeightKg: null, dailyWaterGoalL: 2.5, dailySleepGoalH: 8.0, logs: {} };
             }
@@ -5302,34 +5306,39 @@ let lastLocalEditAt = 0;
               st.biometrics.logs = {};
             }
             if (!st.biometrics.logs[dateKey] || typeof st.biometrics.logs[dateKey] !== 'object') {
-              st.biometrics.logs[dateKey] = { date: dateKey, weightKg: null, sleepHours: null, sleepQuality: null, waterL: 0, energyLevel: null };
+              st.biometrics.logs[dateKey] = { date: dateKey, weightKg: null, sleepHours: null, sleepQuality: null, waterL: 0, energyLevel: null, updatedAt: 0 };
             }
             const log = st.biometrics.logs[dateKey];
             const curL = Number(log.waterL) || 0;
             const targetWaterMl = Number(act.targetWaterMl);
+            const actTs = Number(act.ts) || 0;
+            const opKey = `add_water_250:${dateKey}:${actTs}:${Number(act.deltaMl) || 250}:${Number.isFinite(targetWaterMl) ? targetWaterMl : ''}`;
+            let seen = null;
+            if (_appliedWidgetWaterOps) {
+              seen = _appliedWidgetWaterOps.get(st);
+              if (!seen) {
+                seen = new Set();
+                _appliedWidgetWaterOps.set(st, seen);
+              }
+              if (seen.has(opKey)) return;
+            }
+            const deltaL = Math.max(0.05, (Number(act.deltaMl) || 250) / 1000);
+            let nextL = curL;
             if (Number.isFinite(targetWaterMl) && targetWaterMl > 0) {
               const targetL = Math.max(0, Math.min(10, Number((targetWaterMl / 1000).toFixed(2))));
               if (targetL > curL + 0.001) {
-                log.waterL = targetL;
-                applied += 1;
+                nextL = targetL;
+              } else if (actTs > 0 && actTs > (Number(log.updatedAt) || 0)) {
+                nextL = Math.max(0, Math.min(10, Number((curL + deltaL).toFixed(2))));
               }
             } else {
-              const opKey = `add_water_250:${dateKey}:${Number(act.ts) || 0}:${Number(act.deltaMl) || 250}`;
-              if (_appliedWidgetWaterOps) {
-                let seen = _appliedWidgetWaterOps.get(st);
-                if (!seen) {
-                  seen = new Set();
-                  _appliedWidgetWaterOps.set(st, seen);
-                }
-                if (seen.has(opKey)) return;
-                seen.add(opKey);
-              }
-              const deltaL = Math.max(0.05, (Number(act.deltaMl) || 250) / 1000);
-              const nextL = Math.max(0, Math.min(10, Number((curL + deltaL).toFixed(2))));
-              if (nextL > curL + 0.001) {
-                log.waterL = nextL;
-                applied += 1;
-              }
+              nextL = Math.max(0, Math.min(10, Number((curL + deltaL).toFixed(2))));
+            }
+            if (seen) seen.add(opKey);
+            if (nextL > curL + 0.001) {
+              log.waterL = nextL;
+              log.updatedAt = Math.max(Number(log.updatedAt) || 0, actTs || Date.now());
+              applied += 1;
             }
             return;
           }
@@ -5419,29 +5428,46 @@ let lastLocalEditAt = 0;
         };
       }
 
+      function publishNativeWidgetSnapshotNow() {
+        if (typeof window === 'undefined' || !window.PlatformBridge) return Promise.resolve(false);
+        if (_widgetSnapshotDebounceTimer) {
+          clearTimeout(_widgetSnapshotDebounceTimer);
+          _widgetSnapshotDebounceTimer = null;
+        }
+        try {
+          const fallbackWk = (typeof getActiveWeek === 'function') ? getActiveWeek() : {};
+          const now = new Date();
+          const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+          const resolvedToday = resolveDateKeyToWeekAndDay(todayKey, state, now);
+          const todayWkNum = (resolvedToday && resolvedToday.weekNum !== null && state?.weeks?.[resolvedToday.weekNum])
+            ? resolvedToday.weekNum
+            : state?.currentWeek;
+          const currentWk = (state && state.weeks && state.weeks[todayWkNum]) ? state.weeks[todayWkNum] : ((state && state.weeks && state.weeks[state.currentWeek]) ? state.weeks[state.currentWeek] : fallbackWk);
+          const metricsObj = (typeof calculateWeekMetrics === 'function') ? calculateWeekMetrics(currentWk) : {};
+          const finObj = (typeof computeFinancialSummary === 'function') ? computeFinancialSummary(state, currentWk) : {};
+          const palObj = (typeof ACCENT_PALETTES !== 'undefined' && state?.themePalette) ? ACCENT_PALETTES[state.themePalette] : null;
+          if (typeof window.PlatformBridge.buildWidgetSnapshot === 'function' && typeof window.PlatformBridge.publishWidgetSnapshot === 'function') {
+            const snapshot = window.PlatformBridge.buildWidgetSnapshot(state, metricsObj, finObj, palObj, now);
+            window.PlatformBridge.publishWidgetSnapshot(snapshot);
+          }
+          if (typeof window.PlatformBridge.buildNativeWidgetSnapshot === 'function' && typeof window.PlatformBridge.syncNativeWidgetSnapshot === 'function') {
+            const nativeSnap = window.PlatformBridge.buildNativeWidgetSnapshot(state, metricsObj, finObj, palObj, now);
+            return Promise.resolve(window.PlatformBridge.syncNativeWidgetSnapshot(nativeSnap));
+          }
+        } catch (_) {}
+        return Promise.resolve(false);
+      }
+
       function scheduleWidgetSnapshotPublish() {
         if (typeof window === 'undefined' || !window.PlatformBridge) return;
         if (_widgetSnapshotDebounceTimer) clearTimeout(_widgetSnapshotDebounceTimer);
         _widgetSnapshotDebounceTimer = setTimeout(() => {
           _widgetSnapshotDebounceTimer = null;
-          try {
-            const fallbackWk = (typeof getActiveWeek === 'function') ? getActiveWeek() : {};
-            const currentWk = (state && state.weeks && state.weeks[state.currentWeek]) ? state.weeks[state.currentWeek] : fallbackWk;
-            const metricsObj = (typeof calculateWeekMetrics === 'function') ? calculateWeekMetrics(currentWk) : {};
-            const finObj = (typeof computeFinancialSummary === 'function') ? computeFinancialSummary(state, currentWk) : {};
-            const palObj = (typeof ACCENT_PALETTES !== 'undefined' && state?.themePalette) ? ACCENT_PALETTES[state.themePalette] : null;
-            if (typeof window.PlatformBridge.buildWidgetSnapshot === 'function' && typeof window.PlatformBridge.publishWidgetSnapshot === 'function') {
-              const snapshot = window.PlatformBridge.buildWidgetSnapshot(state, metricsObj, finObj, palObj);
-              window.PlatformBridge.publishWidgetSnapshot(snapshot);
-            }
-            if (typeof window.PlatformBridge.buildNativeWidgetSnapshot === 'function' && typeof window.PlatformBridge.syncNativeWidgetSnapshot === 'function') {
-              const nativeSnap = window.PlatformBridge.buildNativeWidgetSnapshot(state, metricsObj, finObj, palObj);
-              window.PlatformBridge.syncNativeWidgetSnapshot(nativeSnap);
-            }
-          } catch (_) {}
-        }, 350);
+          publishNativeWidgetSnapshotNow();
+        }, 250);
       }
       if (typeof window !== 'undefined') {
+        window.publishNativeWidgetSnapshotNow = publishNativeWidgetSnapshotNow;
         window.scheduleWidgetSnapshotPublish = scheduleWidgetSnapshotPublish;
         window.resolveDateKeyToWeekAndDay = resolveDateKeyToWeekAndDay;
         window.applyPendingWidgetActionsToState = applyPendingWidgetActionsToState;

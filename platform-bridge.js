@@ -414,13 +414,23 @@
 
     const dayNames = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
     const monthShort = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-    const todayIdx = (now.getDay() + 6) % 7;
     const dateKey = toLocalIsoDate(now);
-    const dayLabel = dayNames[todayIdx] || 'Hoy';
-    const dateLabel = `${now.getDate()} ${monthShort[now.getMonth()] || ''}`.trim();
+    const fallbackTodayIdx = (now.getDay() + 6) % 7;
 
     const weeks = st.weeks && typeof st.weeks === 'object' ? st.weeks : {};
-    const curWeekNum = Number(st.currentWeek) || 1;
+    let curWeekNum = Number(st.currentWeek) || 1;
+    let todayIdx = fallbackTodayIdx;
+    if (globalScope && typeof globalScope.resolveDateKeyToWeekAndDay === 'function') {
+      try {
+        const resolvedToday = globalScope.resolveDateKeyToWeekAndDay(dateKey, st, now);
+        if (resolvedToday && resolvedToday.weekNum !== null && weeks[resolvedToday.weekNum] && resolvedToday.dayIdx >= 0 && resolvedToday.dayIdx <= 6) {
+          curWeekNum = Number(resolvedToday.weekNum);
+          todayIdx = resolvedToday.dayIdx;
+        }
+      } catch (_) {}
+    }
+    const dayLabel = dayNames[todayIdx] || 'Hoy';
+    const dateLabel = `${now.getDate()} ${monthShort[now.getMonth()] || ''}`.trim();
     const activeWeek = weeks[curWeekNum] || {};
     const dayData = (Array.isArray(activeWeek.days) && activeWeek.days[todayIdx]) ? activeWeek.days[todayIdx] : {};
     const weekCustomHabits = (activeWeek.customHabitsData && typeof activeWeek.customHabitsData === 'object') ? activeWeek.customHabitsData : {};
@@ -607,7 +617,7 @@
     const todaySpent = Number(todaySpentRaw.toFixed(2));
     const todaySpentLabel = fmtEuroShort(todaySpent);
 
-    // Agua diaria y calorías
+    // Agua diaria y calorías (siempre del día real de hoy dateKey, nunca de selectedFocusDay ni biometricsSelectedDate)
     const bioLogs = st.biometrics && st.biometrics.logs && typeof st.biometrics.logs === 'object' ? st.biometrics.logs : {};
     const bioToday = bioLogs[dateKey] && typeof bioLogs[dateKey] === 'object' ? bioLogs[dateKey] : {};
     const waterL = Math.max(0, Number(bioToday.waterL) || 0);
@@ -621,6 +631,7 @@
     const waterLabel = `${fmtWaterNum(waterMl)}/${fmtWaterNum(waterGoalMl)}L`;
     const kcalToday = Math.max(0, Math.round(Number(dayData.nutritionKcal) || 0));
     const kcalGoal = Math.max(0, Math.round(Number(activeWeek.goals?.nutri?.kcal) || 0));
+    const focusTodaySummary = studyDoneToday > 0 ? formatHoursClean(studyDoneToday) : '';
 
     // Etiqueta limpia de Pomodoro (sin decimales)
     let pomodoroTimeLabel = '25m';
@@ -764,6 +775,7 @@
       runSummary,
       gymWeekSummary,
       sportSummary,
+      weeklyBudget,
       budgetRemaining,
       budgetRemainingLabel,
       todaySpent,
@@ -773,6 +785,7 @@
       waterLabel,
       kcalToday,
       kcalGoal,
+      focusTodaySummary,
       pomodoroRunning: Boolean(pomo.isRunning),
       pomodoroSubject: truncateStr(pomo.selectedSubject || 'Estudio General', 28),
       pomodoroTimeLabel,

@@ -5075,7 +5075,11 @@
               }
               if (typeof renderHeaderAndKPIs === 'function') renderHeaderAndKPIs();
               if (typeof updateHeaderDailyProgress === 'function') updateHeaderDailyProgress();
-              if (typeof this.renderBiometricsCard === 'function') this.renderBiometricsCard();
+              if (typeof this.renderBiometricsCheckinCard === 'function') this.renderBiometricsCheckinCard();
+              if (typeof renderTodayFocusCard === 'function') {
+                const focusDay = (state.ui && typeof state.ui.selectedFocusDay === 'number') ? state.ui.selectedFocusDay : ((new Date().getDay() + 6) % 7);
+                renderTodayFocusCard(focusDay);
+              }
               if (typeof this.renderTodayTimelineCard === 'function') this.renderTodayTimelineCard();
               if (typeof renderLists === 'function') renderLists();
               if (window.WidgetsRegistry && typeof window.WidgetsRegistry.syncAllClones === 'function') {
@@ -5084,8 +5088,12 @@
             } catch (_) {}
             if (typeof saveState === 'function') saveState();
             if (typeof triggerHaptic === 'function') triggerHaptic('success');
-          } else if (result.processed > 0 && typeof window !== 'undefined' && typeof window.scheduleWidgetSnapshotPublish === 'function') {
-            window.scheduleWidgetSnapshotPublish();
+          } else if (result.processed > 0 && typeof window !== 'undefined') {
+            if (typeof window.publishNativeWidgetSnapshotNow === 'function') {
+              window.publishNativeWidgetSnapshotNow();
+            } else if (typeof window.scheduleWidgetSnapshotPublish === 'function') {
+              window.scheduleWidgetSnapshotPublish();
+            }
           }
           return result;
         },
@@ -5212,7 +5220,18 @@
                 this.handleWidgetLaunchIntent(route);
               }
             }
-            if (typeof window !== 'undefined' && typeof window.scheduleWidgetSnapshotPublish === 'function') {
+            // Re-sincronización inmediata (sin debounce) para igualar al milímetro la app y todos los widgets
+            if (typeof window !== 'undefined' && typeof window.publishNativeWidgetSnapshotNow === 'function') {
+              await window.publishNativeWidgetSnapshotNow();
+            } else if (typeof pb.buildNativeWidgetSnapshot === 'function' && typeof pb.syncNativeWidgetSnapshot === 'function') {
+              const now = new Date();
+              const curWk = (state && state.weeks && state.weeks[state.currentWeek]) ? state.weeks[state.currentWeek] : (typeof getActiveWeek === 'function' ? getActiveWeek() : {});
+              const mObj = typeof calculateWeekMetrics === 'function' ? calculateWeekMetrics(curWk) : {};
+              const fObj = typeof computeFinancialSummary === 'function' ? computeFinancialSummary(state, curWk) : {};
+              const palObj = (typeof ACCENT_PALETTES !== 'undefined' && state?.themePalette) ? ACCENT_PALETTES[state.themePalette] : null;
+              const snap = pb.buildNativeWidgetSnapshot(state, mObj, fObj, palObj, now);
+              await pb.syncNativeWidgetSnapshot(snap);
+            } else if (typeof window !== 'undefined' && typeof window.scheduleWidgetSnapshotPublish === 'function') {
               window.scheduleWidgetSnapshotPublish();
             }
           } catch (_) {
