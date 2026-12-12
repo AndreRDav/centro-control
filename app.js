@@ -7025,21 +7025,81 @@
           }
         },
 
-        openEditExpenseModal(id) {
-          const w = getActiveWeek();
-          const exp = w.expenses.find(e => e.id === id);
-          if (!exp) return;
-          document.getElementById('editExpenseId').value = exp.id;
-          document.getElementById('editExpenseConcept').value = exp.concept || '';
-          document.getElementById('editExpenseAmount').value = exp.amount || '';
+        _findExpenseLocation(id, weekNum = null, fallbackIdx = null) {
+          const tryWeek = (wk) => {
+            if (!wk || !Array.isArray(wk.expenses)) return null;
+            let idx = wk.expenses.findIndex(e => e && String(e.id) === String(id));
+            if (idx === -1 && fallbackIdx !== null && fallbackIdx !== undefined && wk.expenses[fallbackIdx]) {
+              idx = fallbackIdx;
+            }
+            return idx !== -1 ? { wk, idx, exp: wk.expenses[idx] } : null;
+          };
+          if (weekNum !== null && weekNum !== undefined && state.weeks && state.weeks[weekNum]) {
+            const hit = tryWeek(state.weeks[weekNum]);
+            if (hit) return hit;
+          }
+          const activeHit = tryWeek(getActiveWeek());
+          if (activeHit) return activeHit;
+          for (const wk of Object.values(state.weeks || {})) {
+            const hit = tryWeek(wk);
+            if (hit) return hit;
+          }
+          return null;
+        },
 
-          const expCleanCat = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(exp.category || '') : (exp.category || '');
+        _configureEditExpenseModalFields(mode, titleText) {
+          const titleEl = document.getElementById('editExpenseModalTitle');
+          const conceptWrap = document.getElementById('editExpenseConceptWrap');
+          const amountWrap = document.getElementById('editExpenseAmountWrap');
+          const dayWrap = document.getElementById('editExpenseDayWrap');
+          const catWrap = document.getElementById('editExpenseCategoryWrap');
+          const exclWrap = document.getElementById('editExpenseExcludeWrap');
+          if (titleEl) titleEl.textContent = titleText || 'Editar Gasto de la Semana';
+          const isWeekExp = mode === 'week_expense';
+          const isFixed = mode === 'fixed';
+          const isBaseInc = mode === 'income_base';
+          if (conceptWrap) conceptWrap.classList.toggle('hidden', isBaseInc);
+          if (dayWrap) dayWrap.classList.toggle('hidden', !isWeekExp);
+          if (amountWrap) amountWrap.classList.toggle('col-span-2', !isWeekExp);
+          if (catWrap) catWrap.classList.toggle('hidden', !(isWeekExp || isFixed));
+          if (exclWrap) exclWrap.classList.toggle('hidden', !isWeekExp);
+        },
+
+        _populateEditExpenseCategories(selectedCat) {
           const catSelect = document.getElementById('editExpenseCategory');
-          catSelect.innerHTML = (state.financeSettings.customCategories || []).map(c => {
-            const cleanN = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(c.name) : c.name;
-            const isSel = cleanN.toLowerCase() === expCleanCat.toLowerCase();
+          if (!catSelect) return;
+          const cleanTarget = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(selectedCat || '') : (selectedCat || '');
+          const cats = (state.financeSettings.customCategories || []).map(c =>
+            (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(c.name) : c.name
+          );
+          const hasTarget = cleanTarget && cats.some(c => c.toLowerCase() === cleanTarget.toLowerCase());
+          const allCats = hasTarget || !cleanTarget ? cats : [cleanTarget, ...cats];
+          catSelect.innerHTML = allCats.map(cleanN => {
+            const isSel = cleanN.toLowerCase() === cleanTarget.toLowerCase();
             return `<option value="${escapeHtml(cleanN)}" ${isSel ? 'selected' : ''}>${escapeHtml(cleanN)}</option>`;
           }).join('');
+        },
+
+        openEditExpenseModal(id, weekNum = null, fallbackIdx = null) {
+          const loc = this._findExpenseLocation(id, weekNum, fallbackIdx);
+          if (!loc) return;
+          const { wk, exp } = loc;
+          this._editFinanceTxCtx = {
+            source: 'week_expense',
+            id: exp.id || id,
+            weekNum: wk.weekNum,
+            sourceIdx: loc.idx
+          };
+          const activeWk = getActiveWeek();
+          const title = (activeWk && Number(wk.weekNum) !== Number(activeWk.weekNum))
+            ? `Editar Gasto · Sem. #${wk.weekNum}`
+            : 'Editar Gasto de la Semana';
+          this._configureEditExpenseModalFields('week_expense', title);
+
+          document.getElementById('editExpenseId').value = exp.id || '';
+          document.getElementById('editExpenseConcept').value = exp.concept || '';
+          document.getElementById('editExpenseAmount').value = exp.amount || '';
+          this._populateEditExpenseCategories(exp.category || 'Otros');
 
           const daySelect = document.getElementById('editExpenseDay');
           daySelect.innerHTML = DAYS.map((d, i) => `
@@ -7053,38 +7113,102 @@
         },
 
         saveEditedExpense() {
-          const id = document.getElementById('editExpenseId').value;
+          const ctx = this._editFinanceTxCtx || { source: 'week_expense', id: document.getElementById('editExpenseId').value };
           const concept = document.getElementById('editExpenseConcept').value.trim();
           const amt = parseNumericExpression(document.getElementById('editExpenseAmount')?.value);
+
+          if (ctx.source === 'income_base') {
+            if (isNaN(amt) || amt < 0) return this.showToast('Introduce un importe válido.', 'error');
+            const mk = ctx.monthKey;
+            if (!mk) return;
+            pushUndo('Editar ingreso base');
+            if (!state.monthlyIncomes || typeof state.monthlyIncomes !== 'object') state.monthlyIncomes = {};
+            const nowMk = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+            if (!state.monthlyIncomes[mk]) state.monthlyIncomes[mk] = { base: Number(amt.toFixed(2)), extras: [] };
+            else state.monthlyIncomes[mk].base = Number(amt.toFixed(2));
+            if (mk === nowMk && state.financeSettings) state.financeSettings.monthlyIncome = Number(amt.toFixed(2));
+            this._editFinanceTxCtx = null;
+            app.closeModal('modalEditExpense');
+            renderApp();
+            saveState();
+            return;
+          }
+
+          if (!concept || isNaN(amt) || amt <= 0) return this.showToast('Introduce un importe válido y concepto.', 'error');
+
+          if (ctx.source === 'fixed') {
+            const cat = document.getElementById('editExpenseCategory')?.value || 'Fijos';
+            pushUndo('Editar recibo fijo');
+            const nowMk = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+            if (ctx.sourceKind === 'history' && Array.isArray(state.fixedChargeHistory)) {
+              const rec = state.fixedChargeHistory.find((h, i) =>
+                h && ((ctx.rawId && String(h.id) === String(ctx.rawId)) || (ctx.fixedId && h.fixedId === ctx.fixedId && h.month === ctx.monthKey) || i === ctx.sourceIdx)
+              );
+              if (rec) {
+                rec.name = concept;
+                rec.amount = Number(amt.toFixed(2));
+                rec.category = cat;
+              }
+            }
+            if ((ctx.sourceKind === 'item' || ctx.monthKey === nowMk) && ctx.fixedId && Array.isArray(state.monthlyFixedItems)) {
+              const item = state.monthlyFixedItems.find(it => it && String(it.id) === String(ctx.fixedId));
+              if (item) {
+                item.name = concept;
+                item.amount = Number(amt.toFixed(2));
+                item.category = cat;
+              }
+            }
+            this._editFinanceTxCtx = null;
+            app.closeModal('modalEditExpense');
+            renderApp();
+            saveState();
+            return;
+          }
+
+          if (ctx.source === 'income_extra') {
+            const entry = state.monthlyIncomes && state.monthlyIncomes[ctx.monthKey];
+            if (entry && Array.isArray(entry.extras)) {
+              const rec = entry.extras.find((ex, i) => ex && ((ctx.rawId && String(ex.id) === String(ctx.rawId)) || i === ctx.sourceIdx));
+              if (rec) {
+                pushUndo('Editar ingreso extra');
+                rec.concept = concept;
+                rec.amount = Number(amt.toFixed(2));
+              }
+            }
+            this._editFinanceTxCtx = null;
+            app.closeModal('modalEditExpense');
+            renderApp();
+            saveState();
+            return;
+          }
+
+          const id = ctx.id || document.getElementById('editExpenseId').value;
           const cat = document.getElementById('editExpenseCategory').value;
           const dayIdx = parseInt(document.getElementById('editExpenseDay').value, 10);
           const excludeFromWeeklyLimit = Boolean(document.getElementById('editExpenseExcludeWeekly')?.checked);
 
-          if (!concept || isNaN(amt) || amt <= 0) return this.showToast('Introduce un importe válido y concepto.', 'error');
-
           pushUndo('Editar gasto');
-          const w = getActiveWeek();
-          const exp = w.expenses.find(e => e.id === id);
-          if (exp) {
-            exp.concept = concept;
-            exp.amount = amt;
-            exp.category = cat;
-            exp.dayIndex = dayIdx;
-            exp.excludeFromWeeklyLimit = excludeFromWeeklyLimit;
+          const loc = this._findExpenseLocation(id, ctx.weekNum, ctx.sourceIdx);
+          if (loc && loc.exp) {
+            loc.exp.concept = concept;
+            loc.exp.amount = amt;
+            loc.exp.category = cat;
+            loc.exp.dayIndex = dayIdx;
+            loc.exp.excludeFromWeeklyLimit = excludeFromWeeklyLimit;
             if (!state.dictionary.frequentConcepts.includes(concept)) state.dictionary.frequentConcepts.push(concept);
           }
+          this._editFinanceTxCtx = null;
           app.closeModal('modalEditExpense');
           renderApp();
           saveState();
         },
 
-        deleteExpense(id) {
-          const w = getActiveWeek();
-          const idx = w.expenses.findIndex(e => e.id === id);
-          if (idx !== -1) {
+        deleteExpense(id, weekNum = null, fallbackIdx = null) {
+          const loc = this._findExpenseLocation(id, weekNum, fallbackIdx);
+          if (loc) {
             pushUndo('Eliminar gasto');
-            lastDeletedItem = { type: 'expense', item: w.expenses[idx] };
-            w.expenses.splice(idx, 1);
+            lastDeletedItem = { type: 'expense', item: loc.exp };
+            loc.wk.expenses.splice(loc.idx, 1);
             showUndoToast('Gasto eliminado.');
             renderApp();
             saveState();
@@ -13133,6 +13257,112 @@
           this.renderFinanceAnalysisPanel();
         },
 
+        editFinanceAnalysisTx(txIdx) {
+          const list = Array.isArray(this._finAnalysisLastFilteredTx) ? this._finAnalysisLastFilteredTx : [];
+          const tx = list[Number(txIdx)];
+          if (!tx) return;
+
+          if (tx.source === 'week_expense') {
+            this.openEditExpenseModal(tx.rawId || tx.id, tx.weekNum, tx.sourceIdx);
+            return;
+          }
+
+          if (tx.source === 'fixed') {
+            this._editFinanceTxCtx = {
+              source: 'fixed',
+              id: tx.id,
+              rawId: tx.rawId || '',
+              fixedId: tx.fixedId || '',
+              monthKey: tx.monthKey || '',
+              sourceKind: tx.sourceKind || 'history',
+              sourceIdx: tx.sourceIdx
+            };
+            this._configureEditExpenseModalFields('fixed', `Editar Recibo Fijo${tx.monthKey ? ' · ' + tx.monthKey : ''}`);
+            document.getElementById('editExpenseId').value = tx.id || '';
+            document.getElementById('editExpenseConcept').value = tx.concept || '';
+            document.getElementById('editExpenseAmount').value = tx.amount || '';
+            this._populateEditExpenseCategories(tx.category || 'Fijos');
+            ModalHost.open('modalEditExpense');
+            return;
+          }
+
+          if (tx.source === 'income_extra') {
+            this._editFinanceTxCtx = {
+              source: 'income_extra',
+              id: tx.id,
+              rawId: tx.rawId || '',
+              monthKey: tx.monthKey || '',
+              sourceIdx: tx.sourceIdx
+            };
+            this._configureEditExpenseModalFields('income_extra', `Editar Ingreso Extra${tx.monthKey ? ' · ' + tx.monthKey : ''}`);
+            document.getElementById('editExpenseId').value = tx.id || '';
+            document.getElementById('editExpenseConcept').value = tx.concept || '';
+            document.getElementById('editExpenseAmount').value = tx.amount || '';
+            ModalHost.open('modalEditExpense');
+            return;
+          }
+
+          if (tx.source === 'income_base') {
+            this._editFinanceTxCtx = {
+              source: 'income_base',
+              id: tx.id,
+              monthKey: tx.monthKey || ''
+            };
+            this._configureEditExpenseModalFields('income_base', `Editar Ingreso Base${tx.monthKey ? ' · ' + tx.monthKey : ''}`);
+            document.getElementById('editExpenseId').value = tx.id || '';
+            document.getElementById('editExpenseConcept').value = tx.concept || 'Ingreso base mensual';
+            document.getElementById('editExpenseAmount').value = tx.amount || '';
+            ModalHost.open('modalEditExpense');
+          }
+        },
+
+        deleteFinanceAnalysisTx(txIdx) {
+          const list = Array.isArray(this._finAnalysisLastFilteredTx) ? this._finAnalysisLastFilteredTx : [];
+          const tx = list[Number(txIdx)];
+          if (!tx) return;
+
+          if (tx.source === 'week_expense') {
+            this.deleteExpense(tx.rawId || tx.id, tx.weekNum, tx.sourceIdx);
+            return;
+          }
+
+          if (tx.source === 'fixed') {
+            pushUndo('Eliminar cargo fijo');
+            const nowMk = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+            if (Array.isArray(state.fixedChargeHistory)) {
+              state.fixedChargeHistory = state.fixedChargeHistory.filter((h, i) => {
+                if (!h) return false;
+                if (tx.rawId && String(h.id) === String(tx.rawId)) return false;
+                if (tx.fixedId && h.fixedId === tx.fixedId && h.month === tx.monthKey) return false;
+                if (tx.sourceKind === 'history' && i === tx.sourceIdx && !tx.rawId && !tx.fixedId) return false;
+                return true;
+              });
+            }
+            if (tx.monthKey === nowMk && tx.fixedId && Array.isArray(state.monthlyFixedItems)) {
+              const item = state.monthlyFixedItems.find(it => it && String(it.id) === String(tx.fixedId));
+              if (item) item.paid = false;
+            }
+            showUndoToast('Cargo fijo eliminado.');
+            renderApp();
+            saveState();
+            return;
+          }
+
+          if (tx.source === 'income_extra') {
+            const entry = state.monthlyIncomes && state.monthlyIncomes[tx.monthKey];
+            if (entry && Array.isArray(entry.extras)) {
+              const idx = entry.extras.findIndex((ex, i) => ex && ((tx.rawId && String(ex.id) === String(tx.rawId)) || i === tx.sourceIdx));
+              if (idx !== -1) {
+                pushUndo('Eliminar ingreso extra');
+                entry.extras.splice(idx, 1);
+                showUndoToast('Ingreso extra eliminado.');
+                renderApp();
+                saveState();
+              }
+            }
+          }
+        },
+
         renderFinanceAnalysisPanel(opts = {}) {
           if (typeof document === 'undefined') return;
           const root = document.getElementById('tab3FinanceAnalysisCard') || document.getElementById('tab3FinanceAnalysisBlock');
@@ -13334,17 +13564,19 @@
             }
           }
 
-          // 7. Render Listado de Movimientos Filtrados
+          // 7. Render Listado de Movimientos Filtrados (con edición y borrado directo)
           const txHeaderEl = document.getElementById('tab3FinTransactionsHeader');
           const txTotalEl = document.getElementById('tab3FinTransactionsTotal');
           const txListEl = document.getElementById('tab3FinTransactionsList');
+          const visibleTx = txFiltered.slice(0, 60);
+          this._finAnalysisLastFilteredTx = visibleTx;
           if (txHeaderEl) txHeaderEl.textContent = `Movimientos filtrados · ${periodCtx.label} (${sumCount})`;
           if (txTotalEl) txTotalEl.textContent = `${sumTotal.toFixed(2)} €`;
           if (txListEl) {
-            if (txFiltered.length === 0) {
+            if (visibleTx.length === 0) {
               txListEl.innerHTML = `<div class="py-4 text-center text-stone-500 dark:text-slate-400 text-xs italic">Ningún movimiento coincide con los filtros seleccionados.</div>`;
             } else {
-              txListEl.innerHTML = txFiltered.slice(0, 60).map((tx) => {
+              txListEl.innerHTML = visibleTx.map((tx, idx) => {
                 const isInc = tx.type === 'income';
                 const dObj = tx.dateObj instanceof Date ? tx.dateObj : null;
                 const dLabel = dObj
@@ -13357,9 +13589,10 @@
                     : (tx.excludeFromWeeklyLimit
                       ? `<span class="px-1.5 py-0.2 rounded font-mono text-[8.5px] font-bold bg-theme-accent-soft text-theme-accent shrink-0">Puntual</span>`
                       : ''));
+                const canDelete = tx.source !== 'income_base';
                 return `
-                  <div class="hairline-row flex items-center justify-between gap-2 py-1.5 px-2 rounded-lg panel-bg border border-stone-200/70 dark:border-slate-800/80 text-xs min-w-0">
-                    <div class="flex items-center gap-2 min-w-0 flex-1">
+                  <div class="hairline-row flex items-center justify-between gap-2 py-1.5 px-2 rounded-lg panel-bg border border-stone-200/70 dark:border-slate-800/80 hover:border-theme/40 transition text-xs min-w-0">
+                    <div class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer" onclick="app.editFinanceAnalysisTx(${idx})" title="Clic para editar movimiento">
                       <span class="font-mono text-[10px] font-bold text-stone-500 dark:text-slate-400 shrink-0">${escapeHtml(dLabel)}</span>
                       <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-1.5 min-w-0">
@@ -13369,7 +13602,13 @@
                         <span class="text-[9.5px] text-stone-500 dark:text-slate-400 truncate block">${escapeHtml(tx.category)}</span>
                       </div>
                     </div>
-                    <span class="font-mono font-extrabold shrink-0 ${isInc ? 'text-theme-positive' : 'text-theme-main'}">${isInc ? '+' : '−'}${Number(tx.amount).toFixed(2)} €</span>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                      <span class="font-mono font-extrabold ${isInc ? 'text-theme-positive' : 'text-theme-main'}">${isInc ? '+' : '−'}${Number(tx.amount).toFixed(2)} €</span>
+                      <button type="button" onclick="event.stopPropagation(); app.editFinanceAnalysisTx(${idx})" class="p-1 rounded-md subpanel-bg border border-theme/20 text-stone-600 dark:text-slate-300 hover:text-theme-main hover:border-theme transition cursor-pointer" title="Editar movimiento" aria-label="Editar movimiento">
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                      </button>
+                      ${canDelete ? `<button type="button" onclick="event.stopPropagation(); app.deleteFinanceAnalysisTx(${idx})" class="p-1 rounded-md subpanel-bg border border-theme/20 text-stone-600 dark:text-slate-300 hover:text-theme-negative hover:border-theme-negative/40 transition cursor-pointer text-[10.5px] leading-none font-bold" title="Eliminar movimiento" aria-label="Eliminar movimiento">✕</button>` : ''}
+                    </div>
                   </div>
                 `;
               }).join('');

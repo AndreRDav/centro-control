@@ -1689,6 +1689,8 @@
             const concept = String(exp.concept || exp.description || cat).trim() || cat;
             list.push({
               id: String(exp.id || `wexp_${wkNum}_${idx}`),
+              rawId: exp.id ? String(exp.id) : '',
+              sourceIdx: idx,
               date: toLocalYMD(dObj),
               dateObj: dObj,
               amount: Number(amt.toFixed(2)),
@@ -1720,6 +1722,11 @@
           const concept = String(fc.name || fc.concept || 'Recibo fijo').trim() || 'Recibo fijo';
           list.push({
             id: String(fc.id || `fchg_${mk}_${idx}`),
+            rawId: fc.id ? String(fc.id) : '',
+            fixedId: fc.fixedId ? String(fc.fixedId) : '',
+            monthKey: mk,
+            sourceKind: 'history',
+            sourceIdx: idx,
             date: toLocalYMD(dObj),
             dateObj: dObj,
             amount: Number(amt.toFixed(2)),
@@ -1750,6 +1757,10 @@
           const concept = String(it.name || 'Recibo fijo').trim() || 'Recibo fijo';
           list.push({
             id: `fitem_${curMonthKey}_${it.id}`,
+            rawId: String(it.id),
+            fixedId: String(it.id),
+            monthKey: curMonthKey,
+            sourceKind: 'item',
             date: toLocalYMD(dObj),
             dateObj: dObj,
             amount: Number(amt.toFixed(2)),
@@ -1780,6 +1791,7 @@
             const dObj = new Date(y, m - 1, 1, 12, 0, 0, 0);
             list.push({
               id: `inc_base_${mk}`,
+              monthKey: mk,
               date: toLocalYMD(dObj),
               dateObj: dObj,
               amount: Number(baseAmt.toFixed(2)),
@@ -1802,6 +1814,9 @@
             const cat = _cleanFinanceCategoryLabel(ex.category, 'Ingresos Extra');
             list.push({
               id: String(ex.id || `inc_ext_${mk}_${idx}`),
+              rawId: ex.id ? String(ex.id) : '',
+              monthKey: mk,
+              sourceIdx: idx,
               date: toLocalYMD(dObj),
               dateObj: dObj,
               amount: Number(amt.toFixed(2)),
