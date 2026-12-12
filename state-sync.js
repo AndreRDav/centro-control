@@ -5336,8 +5336,22 @@ let lastLocalEditAt = 0;
             }
             if (seen) seen.add(opKey);
             if (nextL > curL + 0.001) {
+              const stamp = Math.max(Number(log.updatedAt) || 0, actTs || Date.now());
               log.waterL = nextL;
-              log.updatedAt = Math.max(Number(log.updatedAt) || 0, actTs || Date.now());
+              log.updatedAt = stamp;
+              // Si la fecha real de hoy difiere de la fecha mapeada a currentWeek (desfase de startDate), reflejar también ahí para que Hoy y Pulso Biométrico muestren exactamente el mismo valor
+              if (dateKey === fallbackDateKey && typeof getWeekDayIsoDate === 'function') {
+                const curWkNum = Number(st.currentWeek) || 1;
+                const todayDIdx = (baseDate.getDay() + 6) % 7;
+                const wkTodayKey = getWeekDayIsoDate(curWkNum, todayDIdx, st);
+                if (wkTodayKey && wkTodayKey !== dateKey && /^\d{4}-\d{2}-\d{2}$/.test(wkTodayKey)) {
+                  if (!st.biometrics.logs[wkTodayKey] || typeof st.biometrics.logs[wkTodayKey] !== 'object') {
+                    st.biometrics.logs[wkTodayKey] = { date: wkTodayKey, weightKg: null, sleepHours: null, sleepQuality: null, waterL: 0, energyLevel: null, updatedAt: 0 };
+                  }
+                  st.biometrics.logs[wkTodayKey].waterL = nextL;
+                  st.biometrics.logs[wkTodayKey].updatedAt = stamp;
+                }
+              }
               applied += 1;
             }
             return;

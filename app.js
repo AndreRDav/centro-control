@@ -18223,10 +18223,38 @@
           else if (field === 'energy') log.energy = val !== null ? Math.max(1, Math.min(5, Math.round(val))) : null;
 
           log.updatedAt = Date.now();
+          // Mantener sincronizada la clave real de hoy si el usuario registra agua desde Hoy con startDate desfasado
+          if (field === 'waterL') {
+            const nowDt = new Date();
+            const realTodayIso = (typeof toLocalYMD === 'function')
+              ? toLocalYMD(nowDt)
+              : `${nowDt.getFullYear()}-${String(nowDt.getMonth() + 1).padStart(2, '0')}-${String(nowDt.getDate()).padStart(2, '0')}`;
+            const curWkNum = Number(state.currentWeek) || 1;
+            const realTodayIdx = (nowDt.getDay() + 6) % 7;
+            const wkTodayIso = (typeof MetricsEngine !== 'undefined' && typeof MetricsEngine.getWeekDayIsoDate === 'function')
+              ? MetricsEngine.getWeekDayIsoDate(curWkNum, realTodayIdx, state)
+              : realTodayIso;
+            if (targetDateStr === wkTodayIso && realTodayIso !== targetDateStr) {
+              if (!state.biometrics.logs[realTodayIso]) {
+                state.biometrics.logs[realTodayIso] = { date: realTodayIso, weightKg: null, sleepHours: null, sleepQuality: null, waterL: null, energy: null, note: '', updatedAt: log.updatedAt };
+              }
+              state.biometrics.logs[realTodayIso].waterL = log.waterL;
+              state.biometrics.logs[realTodayIso].updatedAt = log.updatedAt;
+            } else if (targetDateStr === realTodayIso && wkTodayIso && wkTodayIso !== realTodayIso) {
+              if (!state.biometrics.logs[wkTodayIso]) {
+                state.biometrics.logs[wkTodayIso] = { date: wkTodayIso, weightKg: null, sleepHours: null, sleepQuality: null, waterL: null, energy: null, note: '', updatedAt: log.updatedAt };
+              }
+              state.biometrics.logs[wkTodayIso].waterL = log.waterL;
+              state.biometrics.logs[wkTodayIso].updatedAt = log.updatedAt;
+            }
+          }
           if (typeof triggerHaptic === 'function') triggerHaptic('light');
           this.renderBiometricsCheckinCard();
           renderDomains(['habits', 'analytics', 'kpis'], { immediate: true });
           saveState();
+          if (field === 'waterL' && typeof window !== 'undefined' && typeof window.publishNativeWidgetSnapshotNow === 'function') {
+            window.publishNativeWidgetSnapshotNow();
+          }
         },
 
         setBiometricsEditDate(isoStr) {
@@ -22609,6 +22637,9 @@
               }
             },
             onPause: () => {
+              if (typeof window !== 'undefined' && typeof window.publishNativeWidgetSnapshotNow === 'function') {
+                window.publishNativeWidgetSnapshotNow();
+              }
               if (window.PlatformBridge && typeof window.PlatformBridge.writeMirrorBackup === 'function') {
                 window.PlatformBridge.writeMirrorBackup(state, true);
               }

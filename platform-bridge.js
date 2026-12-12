@@ -617,9 +617,26 @@
     const todaySpent = Number(todaySpentRaw.toFixed(2));
     const todaySpentLabel = fmtEuroShort(todaySpent);
 
-    // Agua diaria y calorías (siempre del día real de hoy dateKey, nunca de selectedFocusDay ni biometricsSelectedDate)
+    // Agua diaria y calorías (reconciliando día real del dispositivo y día de la semana activa si startDate tuviera desfase)
     const bioLogs = st.biometrics && st.biometrics.logs && typeof st.biometrics.logs === 'object' ? st.biometrics.logs : {};
-    const bioToday = bioLogs[dateKey] && typeof bioLogs[dateKey] === 'object' ? bioLogs[dateKey] : {};
+    const weekTodayIso = (globalScope && typeof globalScope.getWeekDayIsoDate === 'function')
+      ? globalScope.getWeekDayIsoDate(curWeekNum, todayIdx, st)
+      : dateKey;
+    const bioReal = bioLogs[dateKey] && typeof bioLogs[dateKey] === 'object' ? bioLogs[dateKey] : null;
+    const bioWeek = (weekTodayIso && weekTodayIso !== dateKey && bioLogs[weekTodayIso] && typeof bioLogs[weekTodayIso] === 'object')
+      ? bioLogs[weekTodayIso]
+      : null;
+    let bioToday = bioReal || bioWeek || {};
+    if (bioReal && bioWeek) {
+      const realTs = Number(bioReal.updatedAt) || 0;
+      const weekTs = Number(bioWeek.updatedAt) || 0;
+      const realW = (bioReal.waterL !== null && bioReal.waterL !== undefined) ? Number(bioReal.waterL) : -1;
+      const weekW = (bioWeek.waterL !== null && bioWeek.waterL !== undefined) ? Number(bioWeek.waterL) : -1;
+      if (weekTs > realTs && weekW >= 0) bioToday = bioWeek;
+      else if (realTs > weekTs && realW >= 0) bioToday = bioReal;
+      else if (weekW > realW) bioToday = bioWeek;
+      else bioToday = bioReal;
+    }
     const waterL = Math.max(0, Number(bioToday.waterL) || 0);
     const waterGoalL = Math.max(0.5, Number(st.biometrics?.dailyWaterGoalL) || 2.5);
     const waterMl = Math.round(waterL * 1000);
