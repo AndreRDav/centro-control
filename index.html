@@ -32,8 +32,8 @@
     })();
   </script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script type="module" crossorigin src="./assets/index-CT-xN0x6.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CJnbtGpr.css">
+  <script type="module" crossorigin src="./assets/index-OadefE82.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-B0j9AHY_.css">
 </head>
 <body class="min-h-screen text-slate-100 antialiased selection:bg-theme-main selection:text-white transition-colors duration-200">
   <!-- BARRA FIJA STICKY MODO EDICIÓN DE TABLERO 12xH (SIEMPRE VISIBLE AL HACER SCROLL) -->
@@ -1605,8 +1605,12 @@
         <input id="editListItemTitle" type="text" placeholder="Título de la tarea o carpeta..." class="w-full input-bg border rounded-xl px-3 py-2 text-sm font-bold focus:border-theme outline-none" autocomplete="off" />
       </div>
       <div class="space-y-1">
-        <label class="block text-slate-300 font-semibold">Nota o Descripción Adicional:</label>
+        <label class="block text-stone-700 dark:text-slate-300 font-semibold">Nota o Descripción Adicional:</label>
         <textarea id="editListItemNote" rows="2" placeholder="Detalles, enlaces, instrucciones..." class="w-full input-bg border rounded-xl px-3 py-2 text-xs focus:border-theme outline-none resize-none"></textarea>
+      </div>
+      <div id="editListItemSubjectRow" class="hidden space-y-1">
+        <label for="editListItemSubject" class="block text-stone-700 dark:text-slate-300 font-semibold">Asignatura (Opcional):</label>
+        <select id="editListItemSubject" class="w-full input-bg border border-theme/30 focus:border-theme-main rounded-xl px-3 py-2 text-xs font-semibold text-stone-900 dark:text-slate-100 outline-none cursor-pointer"></select>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div class="space-y-1">
@@ -4099,6 +4103,9 @@
             <button id="listSearchClearBtn" type="button" onclick="app.clearListSearch()" class="hidden absolute right-2 w-4 h-4 rounded-full subpanel-bg text-stone-500 hover:text-stone-900 dark:hover:text-white flex items-center justify-center text-[10px] font-bold cursor-pointer" title="Limpiar búsqueda">✕</button>
           </div>
 
+          <!-- Tira compacta de filtro por asignatura (Notas y Entregas, 1 sola línea con scroll horizontal suave) -->
+          <div id="listSubjectFilterBar" class="hidden flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5 text-[10.5px]" role="group" aria-label="Filtrar por asignatura"></div>
+
           <!-- Barra de Ordenación y Controles de Plegado de Árbol -->
           <div class="flex flex-wrap items-center justify-between gap-1 text-[10px] text-stone-500 dark:text-slate-400">
             <div class="flex items-center gap-2">
@@ -4217,6 +4224,12 @@
                   <span>Paquete</span>
                 </label>
               </div>
+            </div>
+            <div id="newListItemSubjectRow" class="hidden flex items-center gap-1.5 text-[10.5px]">
+              <label for="newListItemSubject" class="text-stone-500 dark:text-slate-400 shrink-0 font-semibold">Asignatura:</label>
+              <select id="newListItemSubject" class="flex-1 min-w-0 input-bg border border-theme/25 focus:border-theme-main rounded-lg px-2 py-1 text-[10.5px] font-semibold text-stone-800 dark:text-slate-100 outline-none cursor-pointer">
+                <option value="">General / Sin asignatura</option>
+              </select>
             </div>
             <div>
               <input id="newListItemNote" type="text" placeholder="Nota / descripción adicional (opcional)..." onkeydown="if(event.key==='Enter'){event.preventDefault();event.stopPropagation();app.addNewListItem(this);}" class="w-full input-bg border rounded-lg px-2 py-1 text-[11px] text-stone-500 dark:text-slate-400 focus:text-stone-800 dark:focus:text-slate-200 outline-none" autocomplete="off" />
@@ -5651,17 +5664,17 @@
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="platform-bridge.js?v=3.0.0-rc.1-4bdcc85f"></script>
-  <script src="state-sync.js?v=3.0.0-rc.1-4bdcc85f"></script>
-  <script src="widgets-registry.js?v=3.0.0-rc.1-4bdcc85f"></script>
-  <script src="polymorphic-cards.js?v=3.0.0-rc.1-4bdcc85f"></script>
-  <script src="workspaces.js?v=3.0.0-rc.1-4bdcc85f"></script>
-  <script src="grid-engine.js?v=3.0.0-rc.1-4bdcc85f"></script>
-  <script src="metrics-engine.js?v=3.0.0-rc.1-4bdcc85f"></script>
-  <script src="analytics-charts.js?v=3.0.0-rc.1-4bdcc85f"></script>
-  <script src="lists-calendar.js?v=3.0.0-rc.1-4bdcc85f"></script>
-  <script src="finance-module.js?v=3.0.0-rc.1-4bdcc85f"></script>
-  <script src="app.js?v=3.0.0-rc.1-4bdcc85f"></script>
+  <script src="platform-bridge.js?v=3.0.0-rc.1-10537258"></script>
+  <script src="state-sync.js?v=3.0.0-rc.1-10537258"></script>
+  <script src="widgets-registry.js?v=3.0.0-rc.1-10537258"></script>
+  <script src="polymorphic-cards.js?v=3.0.0-rc.1-10537258"></script>
+  <script src="workspaces.js?v=3.0.0-rc.1-10537258"></script>
+  <script src="grid-engine.js?v=3.0.0-rc.1-10537258"></script>
+  <script src="metrics-engine.js?v=3.0.0-rc.1-10537258"></script>
+  <script src="analytics-charts.js?v=3.0.0-rc.1-10537258"></script>
+  <script src="lists-calendar.js?v=3.0.0-rc.1-10537258"></script>
+  <script src="finance-module.js?v=3.0.0-rc.1-10537258"></script>
+  <script src="app.js?v=3.0.0-rc.1-10537258"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->

@@ -3399,9 +3399,20 @@
           scopeTotal += displayedHrs;
 
           const safeSub = escapeHtml(sub);
-          const subArg = sub.replace(/'/g, "\\'");
+          const subArg = sub.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
           const archivedTag = isArchivedSub
             ? `<span class="px-1.5 py-0.5 rounded-md bg-theme-soft border border-theme/30 text-theme-main font-mono font-bold text-[9px] uppercase tracking-wider shrink-0">Archivada</span>`
+            : '';
+          const subNotesInfo = (sub !== 'Estudio General' && typeof countListItemsForSubject === 'function')
+            ? countListItemsForSubject(state, sub, ['notas', 'entregas'])
+            : { total: 0, notas: 0, entregas: 0 };
+          const notesCountLabel = subNotesInfo.notas > 0 && subNotesInfo.entregas > 0
+            ? `${subNotesInfo.notas}n · ${subNotesInfo.entregas}e`
+            : (subNotesInfo.notas > 0
+              ? `${subNotesInfo.notas} ${subNotesInfo.notas === 1 ? 'nota' : 'notas'}`
+              : `${subNotesInfo.entregas} ${subNotesInfo.entregas === 1 ? 'entrega' : 'entregas'}`);
+          const notesJumpBtn = subNotesInfo.total > 0
+            ? `<button type="button" data-subject-notes-jump="${safeSub}" onclick="event.stopPropagation(); app.openNotesForSubject('${subArg}')" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-theme-soft border border-theme/35 hover:bg-theme-main hover:text-white text-theme-main font-mono font-bold text-[9.5px] transition cursor-pointer shrink-0" title="Abrir notas vinculadas a ${safeSub}"><svg class="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg><span>${notesCountLabel}</span></button>`
             : '';
 
           return `
@@ -3416,9 +3427,12 @@
                   <button type="button" onclick="app.openSubjectActionsMenu(event, '${subArg}')" oncontextmenu="app.openSubjectActionsMenu(event, '${subArg}'); return false;" class="w-5 h-5 rounded subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-[10px] transition shadow-xs" title="Más opciones">•••</button>
                 </div>
               </div>
-              <div class="flex items-center justify-between text-[10px] text-stone-500 dark:text-slate-400">
-                <span>Semana: <strong class="text-stone-800 dark:text-slate-200 font-mono">${formatHoursToHMin(curWeekHrs)}</strong></span>
-                <span>Histórico: <strong class="text-theme-positive dark:text-theme-positive font-mono">${formatHoursToHMin(curGlobalHrs)}</strong></span>
+              <div class="flex flex-wrap items-center justify-between gap-1 text-[10px] text-stone-500 dark:text-slate-400">
+                <div class="flex items-center gap-2">
+                  <span>Semana: <strong class="text-stone-800 dark:text-slate-200 font-mono">${formatHoursToHMin(curWeekHrs)}</strong></span>
+                  <span>Histórico: <strong class="text-theme-positive dark:text-theme-positive font-mono">${formatHoursToHMin(curGlobalHrs)}</strong></span>
+                </div>
+                ${notesJumpBtn}
               </div>
               <div class="flex items-center justify-between gap-1 pt-1.5 border-t border-stone-200/60 dark:border-slate-800/80">
                 <div class="flex items-center gap-1">
@@ -3465,7 +3479,15 @@
                   const subChips = (Array.isArray(t.subjects) ? t.subjects : []).map(sub => {
                     const subHrs = formatHoursToHMin(sub.studyHours || 0);
                     const subAtt = (sub.attendancePct !== null && sub.attendancePct !== undefined) ? ` · ${Math.round(sub.attendancePct)}%` : '';
-                    return `<span class="px-2 py-0.5 rounded-lg panel-bg border border-stone-200/80 dark:border-slate-700/80 text-[10px] font-medium text-stone-700 dark:text-slate-300"><strong class="text-stone-900 dark:text-white">${escapeHtml(sub.name)}</strong> <span class="font-mono text-theme-main">${subHrs}${subAtt}</span></span>`;
+                    const subName = String(sub.name || '').trim();
+                    const subNotes = (subName && typeof countListItemsForSubject === 'function')
+                      ? countListItemsForSubject(state, subName, ['notas', 'entregas'])
+                      : { total: 0 };
+                    if (subNotes.total > 0) {
+                      const jsSub = subName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                      return `<button type="button" onclick="app.openNotesForSubject('${jsSub}')" class="px-2 py-0.5 rounded-lg panel-bg border border-theme/35 hover:border-theme-main text-[10px] font-medium text-stone-700 dark:text-slate-300 transition cursor-pointer inline-flex items-center gap-1" title="Ver ${subNotes.total} apunte(s) de ${escapeHtml(subName)}"><strong class="text-stone-900 dark:text-white">${escapeHtml(subName)}</strong> <span class="font-mono text-theme-main">${subHrs}${subAtt}</span> <span class="font-mono text-[9px] text-theme-accent font-bold">· ${subNotes.total}n ↗</span></button>`;
+                    }
+                    return `<span class="px-2 py-0.5 rounded-lg panel-bg border border-stone-200/80 dark:border-slate-700/80 text-[10px] font-medium text-stone-700 dark:text-slate-300"><strong class="text-stone-900 dark:text-white">${escapeHtml(subName)}</strong> <span class="font-mono text-theme-main">${subHrs}${subAtt}</span></span>`;
                   }).join('');
                   const safeTermId = String(t.id || '').replace(/'/g, "\\'");
                   return `
@@ -9347,6 +9369,74 @@
           if (typeof renderListsTree === 'function') renderListsTree();
         },
 
+        setListSubjectFilter(subjectVal) {
+          if (!state.ui) state.ui = {};
+          const next = (typeof subjectVal === 'string' && subjectVal.trim()) ? subjectVal.trim() : '__all__';
+          state.ui.listSubjectFilter = next;
+          const activeSubs = (typeof getActiveSubjectsList === 'function') ? getActiveSubjectsList(state) : [];
+          if (activeSubs.includes(next)) {
+            state.ui.pendingNoteSubject = next;
+          }
+          if (typeof renderListsTree === 'function') renderListsTree();
+          if (typeof saveUiOnly === 'function') saveUiOnly();
+        },
+
+        openNotesForSubject(subjectName, preferredTab = null) {
+          const cleanSub = (typeof normalizeSubjectTag === 'function')
+            ? normalizeSubjectTag(subjectName)
+            : String(subjectName || '').trim();
+          if (!cleanSub) return;
+          if (!state.ui) state.ui = {};
+
+          // Elegir pestaña: notas por defecto, o entregas si solo tiene entregas
+          let targetTab = (preferredTab === 'entregas' || preferredTab === 'notas') ? preferredTab : 'notas';
+          if (!preferredTab && typeof countListItemsForSubject === 'function') {
+            const counts = countListItemsForSubject(state, cleanSub, ['notas', 'entregas']);
+            if (counts.notas === 0 && counts.entregas > 0) targetTab = 'entregas';
+          }
+
+          state.ui.listTab = targetTab;
+          state.ui.listSubjectFilter = cleanSub;
+          const activeSubs = (typeof getActiveSubjectsList === 'function') ? getActiveSubjectsList(state) : [];
+          if (activeSubs.includes(cleanSub)) {
+            state.ui.pendingNoteSubject = cleanSub;
+          }
+
+          if (typeof renderListsTree === 'function') renderListsTree();
+
+          const panel = document.getElementById('interactiveListsPanel');
+          const inSidebar = panel && panel.closest('#workspaceSidebar, #globalSidebarBody, #sidebarWidgetsContainer');
+          const inGrid = panel && panel.closest('#tab1MainGrid, #widgetsMainGrid');
+          if (inSidebar) {
+            if (!state.globalSidebar) state.globalSidebar = { isOpen: true, width: 320, boxStates: {}, widgets: [] };
+            if (!state.globalSidebar.boxStates) state.globalSidebar.boxStates = {};
+            const prevBox = state.globalSidebar.boxStates.interactiveListsPanel || { collapsed: true, size: 'auto', heightPx: null };
+            const wasCollapsed = prevBox.collapsed !== false;
+            state.globalSidebar.boxStates.interactiveListsPanel = Object.assign({}, prevBox, { collapsed: false });
+            if (wasCollapsed && window.WorkspacesManager && typeof window.WorkspacesManager.mountActiveWorkspace === 'function') {
+              window.WorkspacesManager.mountActiveWorkspace({ skipGridApply: true });
+              if (typeof renderListsTree === 'function') renderListsTree();
+            } else {
+              const shell = document.querySelector('.sidebar-box-shell[data-sb-widget="interactiveListsPanel"]');
+              if (shell) shell.setAttribute('data-sb-collapsed', 'false');
+            }
+            if (typeof this.toggleSidebar === 'function') {
+              this.toggleSidebar(true);
+            }
+            setTimeout(() => {
+              const targetPanel = document.getElementById('interactiveListsPanel');
+              if (targetPanel) targetPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }, 80);
+          } else if (inGrid) {
+            setTimeout(() => {
+              panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 80);
+          } else if (typeof this.openDockSidebar === 'function') {
+            this.openDockSidebar('interactiveListsPanel');
+          }
+          if (typeof saveUiOnly === 'function') saveUiOnly();
+        },
+
         clearListSearch() {
           if (!state.ui) state.ui = {};
           state.ui.listSearchQuery = '';
@@ -9509,12 +9599,16 @@
           const noteEl = q('#newListItemNote');
           const pinEl = q('#newListItemPinned');
           const contEl = q('#newListItemIsContainer');
+          const subEl = q('#newListItemSubject');
 
           const date = dateEl ? dateEl.value : '';
           const time = (timeEl?.value || '').trim();
           const note = (noteEl?.value || '').trim();
           const isPinned = !!pinEl?.checked;
           const isContainer = !!contEl?.checked;
+          const classesActive = (typeof isAcademicClassesActive === 'function') ? isAcademicClassesActive(state) : true;
+          const rawSubject = ((cat === 'notas' || cat === 'entregas') && classesActive && subEl) ? subEl.value : '';
+          const subject = (typeof normalizeSubjectTag === 'function') ? normalizeSubjectTag(rawSubject) : String(rawSubject || '').trim();
 
           if (!state.lists || typeof state.lists !== 'object') state.lists = { entregas: [], notas: [], compras: [], objetivos: [] };
           if (!Array.isArray(state.lists[cat])) state.lists[cat] = [];
@@ -9524,6 +9618,9 @@
             id: 'it_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
             title,
             note: note || '',
+            subject: subject || '',
+            archivedTermId: null,
+            archivedTermLabel: '',
             date: date || null,
             time: time || null,
             pinned: isPinned,
@@ -9540,6 +9637,9 @@
           if (pinEl) pinEl.checked = false;
           if (contEl) contEl.checked = false;
           if (typeof renderListsTree === 'function') renderListsTree();
+          if (typeof renderTab4 === 'function' && (cat === 'notas' || cat === 'entregas') && subject) {
+            try { renderTab4(); } catch (_) {}
+          }
           if (window.WidgetsRegistry) {
             if (typeof window.WidgetsRegistry.syncWidgetClones === 'function') {
               try { window.WidgetsRegistry.syncWidgetClones('interactiveListsPanel'); } catch (_) {}
@@ -9572,6 +9672,38 @@
           document.getElementById('editListItemDate').value = it.date || '';
           if (document.getElementById('editListItemTime')) document.getElementById('editListItemTime').value = it.time || '';
 
+          const editSubRow = document.getElementById('editListItemSubjectRow');
+          const editSubSel = document.getElementById('editListItemSubject');
+          if (editSubRow && editSubSel) {
+            const supportsSubject = (cat === 'notas' || cat === 'entregas');
+            const activeSubs = (typeof getActiveSubjectsList === 'function') ? getActiveSubjectsList(state) : [];
+            const classesActive = (typeof isAcademicClassesActive === 'function') ? isAcademicClassesActive(state) : true;
+            const subInfo = (typeof getListNoteSubjectStatus === 'function')
+              ? getListNoteSubjectStatus(it, state)
+              : { subject: String(it.subject || '').trim(), isArchived: Boolean(it.archivedTermId), termLabel: String(it.archivedTermLabel || '').trim() };
+            const shouldShow = supportsSubject && ((classesActive && activeSubs.length > 0) || Boolean(subInfo.subject));
+            editSubRow.classList.toggle('hidden', !shouldShow);
+            if (shouldShow) {
+              const opts = [`<option value="">General / Sin asignatura</option>`];
+              const seenNorm = new Set();
+              const normFn = (typeof normalizeFinanceText === 'function') ? normalizeFinanceText : (s) => String(s || '').toLowerCase();
+              if (classesActive) {
+                activeSubs.forEach(sub => {
+                  seenNorm.add(normFn(sub));
+                  opts.push(`<option value="${escapeHtml(sub)}">${escapeHtml(sub)}</option>`);
+                });
+              }
+              if (subInfo.subject && !seenNorm.has(normFn(subInfo.subject))) {
+                const archNote = subInfo.termLabel ? `Archivada · ${subInfo.termLabel}` : 'Archivada';
+                opts.push(`<option value="${escapeHtml(subInfo.subject)}">${escapeHtml(subInfo.subject)} (${escapeHtml(archNote)})</option>`);
+              }
+              editSubSel.innerHTML = opts.join('');
+              editSubSel.value = subInfo.subject || '';
+            } else {
+              editSubSel.value = '';
+            }
+          }
+
           const pinBox = document.getElementById('editListItemPinned')?.closest('label');
           const contBox = document.getElementById('editListItemIsContainer')?.closest('label');
           if (found.parent) {
@@ -9600,6 +9732,22 @@
             found.node.note = document.getElementById('editListItemNote').value.trim();
             found.node.date = document.getElementById('editListItemDate').value || null;
             found.node.time = (document.getElementById('editListItemTime')?.value || '').trim() || null;
+            const editSubSel = document.getElementById('editListItemSubject');
+            if ((cat === 'notas' || cat === 'entregas') && editSubSel) {
+              const prevSub = (typeof normalizeSubjectTag === 'function') ? normalizeSubjectTag(found.node.subject) : String(found.node.subject || '').trim();
+              const nextSub = (typeof normalizeSubjectTag === 'function') ? normalizeSubjectTag(editSubSel.value) : String(editSubSel.value || '').trim();
+              found.node.subject = nextSub;
+              const activeSubs = (typeof getActiveSubjectsList === 'function') ? getActiveSubjectsList(state) : [];
+              const normFn = (typeof normalizeFinanceText === 'function') ? normalizeFinanceText : (s) => String(s || '').toLowerCase();
+              const isNextActive = Boolean(nextSub && activeSubs.some(s => normFn(s) === normFn(nextSub)));
+              if (!nextSub || isNextActive) {
+                found.node.archivedTermId = null;
+                found.node.archivedTermLabel = '';
+              } else if (normFn(prevSub) !== normFn(nextSub)) {
+                found.node.archivedTermId = null;
+                found.node.archivedTermLabel = '';
+              }
+            }
             if (!found.parent) {
               found.node.pinned = document.getElementById('editListItemPinned').checked;
               found.node.isContainer = document.getElementById('editListItemIsContainer').checked;
@@ -9607,6 +9755,9 @@
           }
           app.closeModal('modalEditListItem');
           renderListsTree();
+          if (typeof renderTab4 === 'function' && (cat === 'notas' || cat === 'entregas')) {
+            try { renderTab4(); } catch (_) {}
+          }
           saveState();
         },
 
@@ -16544,6 +16695,22 @@
           if (!Array.isArray(state.archivedTerms)) state.archivedTerms = [];
           state.archivedTerms.push(summary);
 
+          // Etiquetar notas/entregas vinculadas a las asignaturas del cuatrimestre archivado (sin borrar ninguna)
+          if (typeof tagListItemsForArchivedTerm === 'function') {
+            const termSubjectNames = new Set();
+            (Array.isArray(summary.subjects) ? summary.subjects : []).forEach(sub => {
+              const nm = typeof sub === 'string' ? sub : (sub && (sub.name || sub.subject));
+              if (nm) termSubjectNames.add(nm);
+            });
+            Object.keys(state.subjectRules || {}).forEach(s => { if (s) termSubjectNames.add(s); });
+            if (Array.isArray(state.scheduleTemplate)) {
+              state.scheduleTemplate.forEach(day => {
+                if (Array.isArray(day)) day.forEach(c => { if (c && c.subject) termSubjectNames.add(c.subject); });
+              });
+            }
+            tagListItemsForArchivedTerm(state, Array.from(termSubjectNames), summary.id, summary.name);
+          }
+
           // Limpiar horario semanal y reglas activas (colchón) para el nuevo periodo
           state.scheduleTemplate = [[], [], [], [], [], [], []];
           state.subjectRules = {};
@@ -16634,6 +16801,12 @@
           }
 
           state.archivedTerms.splice(idx, 1);
+
+          // Re-enlazar automáticamente las notas/entregas de este cuatrimestre con las asignaturas activas restauradas
+          if (typeof untagListItemsForReactivatedTerm === 'function') {
+            const restoredNames = (typeof getActiveSubjectsList === 'function') ? getActiveSubjectsList(state) : Object.keys(state.subjectRules || {});
+            untagListItemsForReactivatedTerm(state, term.id, restoredNames);
+          }
 
           if (window.WorkspacesManager && typeof window.WorkspacesManager.mountActiveWorkspace === 'function') {
             window.WorkspacesManager.mountActiveWorkspace();

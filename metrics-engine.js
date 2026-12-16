@@ -2244,6 +2244,194 @@
         };
       }
 
+      // ========================================================
+      // ASOCIACIÓN DE NOTAS Y ENTREGAS CON ASIGNATURAS Y CUATRIMESTRES
+      // ========================================================
+      function normalizeSubjectTag(raw) {
+        if (typeof raw !== 'string') return '';
+        const cleaned = raw.trim().replace(/\s+/g, ' ');
+        if (!cleaned) return '';
+        const low = normalizeFinanceText(cleaned);
+        if (low === 'general' || low === 'sin asignatura' || low === 'estudio general') return '';
+        return cleaned;
+      }
+
+      function getActiveSubjectsList(st) {
+        const ref = st || (typeof state !== 'undefined' ? state : null);
+        const set = new Set();
+        if (ref && ref.subjectRules && typeof ref.subjectRules === 'object') {
+          Object.keys(ref.subjectRules).forEach(k => {
+            const clean = normalizeSubjectTag(k);
+            if (clean) set.add(clean);
+          });
+        }
+        if (ref && Array.isArray(ref.scheduleTemplate)) {
+          ref.scheduleTemplate.forEach(day => {
+            if (!Array.isArray(day)) return;
+            day.forEach(cls => {
+              const clean = normalizeSubjectTag(cls && cls.subject);
+              if (clean) set.add(clean);
+            });
+          });
+        }
+        return Array.from(set).sort((a, b) => a.localeCompare(b, 'es'));
+      }
+
+      function getListNoteSubjectStatus(node, st) {
+        const ref = st || (typeof state !== 'undefined' ? state : null);
+        const subject = normalizeSubjectTag(node && node.subject);
+        if (!subject) {
+          return { subject: '', normKey: '', isArchived: false, termId: null, termLabel: '' };
+        }
+        const normKey = normalizeFinanceText(subject);
+        const activeList = getActiveSubjectsList(ref);
+        const activeKeys = new Set(activeList.map(s => normalizeFinanceText(s)));
+        const isInActive = activeKeys.has(normKey);
+
+        let termId = (node && typeof node.archivedTermId === 'string' && node.archivedTermId.trim())
+          ? node.archivedTermId.trim()
+          : null;
+        let termLabel = (node && typeof node.archivedTermLabel === 'string') ? node.archivedTermLabel.trim() : '';
+
+        if (isInActive && !termId) {
+          return { subject, normKey, isArchived: false, termId: null, termLabel: '' };
+        }
+
+        const archivedTerms = (ref && Array.isArray(ref.archivedTerms)) ? ref.archivedTerms : [];
+        let matchedTerm = null;
+        if (termId) {
+          matchedTerm = archivedTerms.find(t => t && String(t.id) === termId) || null;
+        }
+        if (!matchedTerm && !isInActive) {
+          for (let i = archivedTerms.length - 1; i >= 0; i--) {
+            const t = archivedTerms[i];
+            if (!t || !Array.isArray(t.subjects)) continue;
+            const hasSub = t.subjects.some(sub => {
+              const nm = typeof sub === 'string' ? sub : (sub && (sub.name || sub.subject));
+              return normalizeFinanceText(nm || '') === normKey;
+            });
+            if (hasSub) {
+              matchedTerm = t;
+              break;
+            }
+          }
+        }
+        if (matchedTerm) {
+          if (!termId) termId = matchedTerm.id || null;
+          if (!termLabel) termLabel = matchedTerm.name || '';
+        }
+
+        const isArchived = Boolean(termId || (!isInActive && (matchedTerm || !isAcademicClassesActive(ref))));
+        return { subject, normKey, isArchived, termId, termLabel };
+      }
+
+      function filterListNodesBySubject(nodes, subjectFilter, st) {
+        const list = Array.isArray(nodes) ? nodes : [];
+        const filterVal = (typeof subjectFilter === 'string' && subjectFilter.trim()) ? subjectFilter.trim() : '__all__';
+        const ref = st || (typeof state !== 'undefined' ? state : null);
+
+        const matchesSelf = (node) => {
+          const info = getListNoteSubjectStatus(node, ref);
+          if (filterVal === '__all__') {
+            return !info.isArchived;
+          }
+          if (filterVal === '__general__') {
+            return !info.subject;
+          }
+          if (filterVal === '__archived__') {
+            return info.isArchived;
+          }
+          const targetNorm = normalizeFinanceText(filterVal);
+          return Boolean(info.normKey && info.normKey === targetNorm);
+        };
+
+        const matchesTree = (node) => {
+          if (!node) return false;
+          if (matchesSelf(node)) return true;
+          if (Array.isArray(node.children) && node.children.length > 0) {
+            return node.children.some(ch => matchesTree(ch));
+          }
+          return false;
+        };
+
+        return list.filter(n => matchesTree(n));
+      }
+
+      function countListItemsForSubject(st, subjectName, cats = ['notas', 'entregas']) {
+        const ref = st || (typeof state !== 'undefined' ? state : null);
+        const targetNorm = normalizeFinanceText(normalizeSubjectTag(subjectName));
+        if (!targetNorm || !ref || !ref.lists) return { total: 0, notas: 0, entregas: 0 };
+        const res = { total: 0, notas: 0, entregas: 0 };
+        const scan = (arr, catKey) => {
+          if (!Array.isArray(arr)) return;
+          arr.forEach(n => {
+            if (!n) return;
+            const nNorm = normalizeFinanceText(normalizeSubjectTag(n.subject));
+            if (nNorm === targetNorm) {
+              res.total++;
+              if (catKey === 'notas') res.notas++;
+              if (catKey === 'entregas') res.entregas++;
+            }
+            if (Array.isArray(n.children) && n.children.length > 0) {
+              scan(n.children, catKey);
+            }
+          });
+        };
+        (Array.isArray(cats) ? cats : ['notas', 'entregas']).forEach(catKey => {
+          scan(ref.lists[catKey], catKey);
+        });
+        return res;
+      }
+
+      function tagListItemsForArchivedTerm(st, subjectNames, termId, termLabel) {
+        const ref = st || (typeof state !== 'undefined' ? state : null);
+        if (!ref || !ref.lists || !termId) return 0;
+        const normSet = new Set((Array.isArray(subjectNames) ? subjectNames : []).map(s => normalizeFinanceText(normalizeSubjectTag(s))).filter(Boolean));
+        if (normSet.size === 0) return 0;
+        let tagged = 0;
+        const walk = (arr) => {
+          if (!Array.isArray(arr)) return;
+          arr.forEach(n => {
+            if (!n) return;
+            const nNorm = normalizeFinanceText(normalizeSubjectTag(n.subject));
+            if (nNorm && normSet.has(nNorm) && !n.archivedTermId) {
+              n.archivedTermId = String(termId);
+              n.archivedTermLabel = String(termLabel || '');
+              tagged++;
+            }
+            if (Array.isArray(n.children) && n.children.length > 0) walk(n.children);
+          });
+        };
+        ['notas', 'entregas'].forEach(catKey => walk(ref.lists[catKey]));
+        return tagged;
+      }
+
+      function untagListItemsForReactivatedTerm(st, termId, restoredSubjectNames = []) {
+        const ref = st || (typeof state !== 'undefined' ? state : null);
+        if (!ref || !ref.lists) return 0;
+        const normSet = new Set((Array.isArray(restoredSubjectNames) ? restoredSubjectNames : []).map(s => normalizeFinanceText(normalizeSubjectTag(s))).filter(Boolean));
+        let restored = 0;
+        const walk = (arr) => {
+          if (!Array.isArray(arr)) return;
+          arr.forEach(n => {
+            if (!n) return;
+            const nNorm = normalizeFinanceText(normalizeSubjectTag(n.subject));
+            const matchesTerm = Boolean(termId && n.archivedTermId && String(n.archivedTermId) === String(termId));
+            const matchesSubject = Boolean(nNorm && normSet.has(nNorm));
+            if (matchesTerm || matchesSubject) {
+              if (n.archivedTermId || n.archivedTermLabel) {
+                n.archivedTermId = null;
+                n.archivedTermLabel = '';
+                restored++;
+              }
+            }
+            if (Array.isArray(n.children) && n.children.length > 0) walk(n.children);
+          });
+        };
+        ['notas', 'entregas'].forEach(catKey => walk(ref.lists[catKey]));
+        return restored;
+      }
+
 if (typeof window !== 'undefined') {
   window.isAcademicClassesActive = isAcademicClassesActive;
   window.buildArchivedTermSummary = buildArchivedTermSummary;
@@ -2267,5 +2455,12 @@ if (typeof window !== 'undefined') {
   window.analyzeFinancesByCategory = analyzeFinancesByCategory;
   window.analyzeFinancesByConcept = analyzeFinancesByConcept;
   window.isHabitScheduledOnDay = isHabitScheduledOnDay;
-  window.MetricsEngine = { getActiveWeek, getWeekEnabledModules, isAcademicClassesActive, buildArchivedTermSummary, isHabitScheduledOnDay, getAutoWeeklyBudgetBreakdown, calculateAutoWeeklyBudget, parseNumericExpression, getWeekDateRange, isWeekOverdue, getHabitDayCompletionRatio, isCustomHabitDoneOnDay, calculateWeekMetrics, calculateStreaks, evalNutritionStatus, evalSleepRangeStatus, getWeekDayIsoDate, getScoreColor, renderProgressCell, formatHoursToHMin, formatHoursToHHMM, parseTimeInputToHours, isTimeUnitHabit, computeBiometricsSummary, buildTodayTimeline, computeFocusStats, recalculateCascadeFromWeek, computeExecutiveSummary, parsePaceToSecPerKm, formatSecPerKmPace, calculateRunIntervalsMetrics, formatRunIntervalsSummary, resolveRunEffortType, getRunSessionEffectiveKm, computeRunningPhysiologyProfile, normalizeFinanceText, collectFinanceTransactions, filterFinanceTransactions, analyzeFinancesByCategory, analyzeFinancesByConcept };
+  window.normalizeSubjectTag = normalizeSubjectTag;
+  window.getActiveSubjectsList = getActiveSubjectsList;
+  window.getListNoteSubjectStatus = getListNoteSubjectStatus;
+  window.filterListNodesBySubject = filterListNodesBySubject;
+  window.countListItemsForSubject = countListItemsForSubject;
+  window.tagListItemsForArchivedTerm = tagListItemsForArchivedTerm;
+  window.untagListItemsForReactivatedTerm = untagListItemsForReactivatedTerm;
+  window.MetricsEngine = { getActiveWeek, getWeekEnabledModules, isAcademicClassesActive, buildArchivedTermSummary, isHabitScheduledOnDay, getAutoWeeklyBudgetBreakdown, calculateAutoWeeklyBudget, parseNumericExpression, getWeekDateRange, isWeekOverdue, getHabitDayCompletionRatio, isCustomHabitDoneOnDay, calculateWeekMetrics, calculateStreaks, evalNutritionStatus, evalSleepRangeStatus, getWeekDayIsoDate, getScoreColor, renderProgressCell, formatHoursToHMin, formatHoursToHHMM, parseTimeInputToHours, isTimeUnitHabit, computeBiometricsSummary, buildTodayTimeline, computeFocusStats, recalculateCascadeFromWeek, computeExecutiveSummary, parsePaceToSecPerKm, formatSecPerKmPace, calculateRunIntervalsMetrics, formatRunIntervalsSummary, resolveRunEffortType, getRunSessionEffectiveKm, computeRunningPhysiologyProfile, normalizeFinanceText, collectFinanceTransactions, filterFinanceTransactions, analyzeFinancesByCategory, analyzeFinancesByConcept, normalizeSubjectTag, getActiveSubjectsList, getListNoteSubjectStatus, filterListNodesBySubject, countListItemsForSubject, tagListItemsForArchivedTerm, untagListItemsForReactivatedTerm };
 }

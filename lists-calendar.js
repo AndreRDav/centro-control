@@ -861,9 +861,157 @@
         const normFn = (typeof normalizeSearchText === 'function')
           ? normalizeSearchText
           : (s) => String(s || '').toLowerCase();
-        const selfMatch = normFn(`${node.title || ''} ${node.note || ''}`).includes(searchQ);
+        const selfMatch = normFn(`${node.title || ''} ${node.note || ''} ${node.subject || ''} ${node.archivedTermLabel || ''}`).includes(searchQ);
         if (selfMatch) return true;
         return Array.isArray(node.children) && node.children.some(ch => _nodeMatchesListSearch(ch, searchQ));
+      }
+
+      function renderListSubjectBadge(node, cat) {
+        if (!node || (cat !== 'notas' && cat !== 'entregas')) return '';
+        const info = (typeof getListNoteSubjectStatus === 'function')
+          ? getListNoteSubjectStatus(node, state)
+          : { subject: String(node.subject || '').trim(), isArchived: Boolean(node.archivedTermId), termLabel: String(node.archivedTermLabel || '').trim() };
+        if (!info.subject) return '';
+        const safeSub = escapeHtml(info.subject);
+        const jsSub = info.subject.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const archSuffix = info.isArchived
+          ? `<span class="opacity-75 font-mono text-[8.5px]">· ${info.termLabel ? escapeHtml(info.termLabel) : 'Arch.'}</span>`
+          : '';
+        const badgeCls = info.isArchived
+          ? 'panel-bg border border-theme/30 text-stone-600 dark:text-slate-300 hover:border-theme-main'
+          : 'bg-theme-soft border border-theme/40 text-theme-main hover:bg-theme-main hover:text-white';
+        const titleTxt = info.isArchived
+          ? `Asignatura archivada${info.termLabel ? ' (' + info.termLabel + ')' : ''} — clic para filtrar`
+          : `Asignatura: ${info.subject} — clic para filtrar`;
+        return `<button type="button" data-note-subject-badge="${safeSub}" data-archived="${info.isArchived ? 'true' : 'false'}" onclick="event.stopPropagation(); app.setListSubjectFilter('${jsSub}')" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md font-bold text-[9.5px] leading-none transition cursor-pointer shrink-0 max-w-[165px] ${badgeCls}" title="${escapeHtml(titleTxt)}"><svg class="w-2.5 h-2.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg><span class="truncate">${safeSub}</span>${archSuffix}</button>`;
+      }
+
+      function syncListSubjectControls(cat, rawItems) {
+        const supportsSubject = (cat === 'notas' || cat === 'entregas');
+        const filterBar = document.getElementById('listSubjectFilterBar');
+        const subjectRow = document.getElementById('newListItemSubjectRow');
+        const subjectSelect = document.getElementById('newListItemSubject');
+        const activeSubjects = (typeof getActiveSubjectsList === 'function') ? getActiveSubjectsList(state) : [];
+        const classesActive = (typeof isAcademicClassesActive === 'function') ? isAcademicClassesActive(state) : true;
+
+        // 1. Selector compacto de asignatura en formulario de creación
+        if (subjectRow && subjectSelect) {
+          const showCreateSelector = supportsSubject && classesActive && activeSubjects.length > 0;
+          subjectRow.classList.toggle('hidden', !showCreateSelector);
+          if (showCreateSelector) {
+            const curFilter = (state.ui && typeof state.ui.listSubjectFilter === 'string') ? state.ui.listSubjectFilter : '__all__';
+            const prevVal = subjectSelect.value || '';
+            const optsHtml = `<option value="">General / Sin asignatura</option>` + activeSubjects.map(sub => {
+              return `<option value="${escapeHtml(sub)}">${escapeHtml(sub)}</option>`;
+            }).join('');
+            if (subjectSelect.innerHTML !== optsHtml) subjectSelect.innerHTML = optsHtml;
+            const preferredVal = (state.ui && typeof state.ui.pendingNoteSubject === 'string' && activeSubjects.includes(state.ui.pendingNoteSubject))
+              ? state.ui.pendingNoteSubject
+              : (activeSubjects.includes(prevVal) ? prevVal : (activeSubjects.includes(curFilter) ? curFilter : ''));
+            subjectSelect.value = preferredVal;
+            if (state.ui && state.ui.pendingNoteSubject) state.ui.pendingNoteSubject = '';
+          } else {
+            subjectSelect.value = '';
+          }
+        }
+
+        // 2. Tira compacta de chips de filtro por asignatura (debajo del buscador)
+        if (!filterBar) return;
+        if (!supportsSubject) {
+          filterBar.classList.add('hidden');
+          filterBar.innerHTML = '';
+          return;
+        }
+
+        const normFn = (typeof normalizeFinanceText === 'function')
+          ? normalizeFinanceText
+          : (s) => String(s || '').trim().toLowerCase();
+
+        // Contar nodos por asignatura activa, general y archivadas
+        const activeNormMap = new Map();
+        activeSubjects.forEach(s => activeNormMap.set(normFn(s), s));
+        const activeCounts = new Map();
+        const archivedSubjectsMap = new Map(); // normKey -> { label, count }
+        let generalCount = 0;
+        let archivedCount = 0;
+        let visibleDefaultCount = 0;
+
+        const scanForChips = (arr) => {
+          if (!Array.isArray(arr)) return;
+          arr.forEach(n => {
+            if (!n) return;
+            const info = (typeof getListNoteSubjectStatus === 'function')
+              ? getListNoteSubjectStatus(n, state)
+              : { subject: String(n.subject || '').trim(), normKey: normFn(n.subject || ''), isArchived: Boolean(n.archivedTermId) };
+            if (!info.subject) {
+              generalCount++;
+              visibleDefaultCount++;
+            } else if (info.isArchived) {
+              archivedCount++;
+              if (!archivedSubjectsMap.has(info.normKey)) {
+                archivedSubjectsMap.set(info.normKey, { label: info.subject, count: 0 });
+              }
+              archivedSubjectsMap.get(info.normKey).count++;
+            } else {
+              visibleDefaultCount++;
+              const canon = activeNormMap.get(info.normKey) || info.subject;
+              activeCounts.set(canon, (activeCounts.get(canon) || 0) + 1);
+            }
+          });
+        };
+        scanForChips(rawItems);
+
+        const hasAnySubjectContext = (classesActive && activeSubjects.length > 0) || activeCounts.size > 0 || archivedCount > 0;
+        if (!hasAnySubjectContext) {
+          filterBar.classList.add('hidden');
+          filterBar.innerHTML = '';
+          return;
+        }
+
+        const curFilter = (state.ui && typeof state.ui.listSubjectFilter === 'string' && state.ui.listSubjectFilter)
+          ? state.ui.listSubjectFilter
+          : '__all__';
+        const curFilterNorm = normFn(curFilter);
+
+        const chips = [];
+        const makeChip = (value, label, count, opts = {}) => {
+          const isSelected = (value === curFilter) || (value !== '__all__' && value !== '__general__' && value !== '__archived__' && curFilterNorm === normFn(value));
+          const jsVal = String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+          const cls = isSelected
+            ? 'bg-theme-main text-white border-theme-main shadow-2xs'
+            : (opts.archived
+              ? 'panel-bg text-stone-600 dark:text-slate-300 border-theme/30 hover:border-theme-main'
+              : 'subpanel-bg text-stone-700 dark:text-slate-200 border-theme/25 hover:border-theme-main');
+          const countHtml = (typeof count === 'number' && count > 0)
+            ? `<span class="font-mono text-[9px] ${isSelected ? 'opacity-90' : 'text-stone-400 dark:text-slate-400'}">${count}</span>`
+            : '';
+          const archDot = opts.archived
+            ? `<span class="text-[8.5px] font-mono ${isSelected ? 'opacity-90' : 'text-theme-accent'}">Arch.</span>`
+            : '';
+          return `<button type="button" data-list-subject-chip="${escapeHtml(value)}" aria-pressed="${isSelected ? 'true' : 'false'}" onclick="app.setListSubjectFilter('${jsVal}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-bold whitespace-nowrap shrink-0 transition cursor-pointer ${cls}"><span>${escapeHtml(label)}</span>${archDot}${countHtml}</button>`;
+        };
+
+        chips.push(makeChip('__all__', 'Todas', visibleDefaultCount));
+        chips.push(makeChip('__general__', 'General', generalCount));
+
+        // Asignaturas activas (solo si Modo Lectivo activo o si ya tienen ítems)
+        const activeToShow = classesActive ? activeSubjects : Array.from(activeCounts.keys());
+        activeToShow.forEach(sub => {
+          chips.push(makeChip(sub, sub, activeCounts.get(sub) || 0));
+        });
+
+        // Asignaturas archivadas con notas/entregas (accesibles incluso en Modo sin clases)
+        if (archivedCount > 0) {
+          chips.push(makeChip('__archived__', 'Archivadas', archivedCount, { archived: false }));
+          Array.from(archivedSubjectsMap.values())
+            .sort((a, b) => a.label.localeCompare(b.label, 'es'))
+            .forEach(entry => {
+              chips.push(makeChip(entry.label, entry.label, entry.count, { archived: true }));
+            });
+        }
+
+        filterBar.classList.remove('hidden');
+        filterBar.innerHTML = chips.join('');
       }
 
       function renderSubnotesTree(children, cat, depth = 1, searchQ = '') {
@@ -915,6 +1063,7 @@
                       </button>
                       <div class="flex-1 min-w-0 flex flex-wrap items-center gap-1.5">
                         <span ondblclick="event.stopPropagation(); app.startInlineRenameListNode(event, '${cat}', '${sub.id}')" title="Doble clic para renombrar" class="${isSubDone ? 'line-through text-stone-400 dark:text-slate-500' : 'text-stone-800 dark:text-slate-200 font-semibold'} break-words">${escapeHtml(sub.title)}</span>
+                        ${renderListSubjectBadge(sub, cat)}
                         ${(sub.date || sub.time) ? getUrgencyBadge(sub.date, sub.time, isSubDone) : ''}
                         ${hasSubs ? `
                           <button type="button" onclick="app.toggleCollapseListNode('${cat}', '${sub.id}')" class="text-[9px] px-1.5 py-0.2 rounded-full font-mono font-bold ${allDone ? 'bg-theme-accent text-white' : (isCollapsed ? 'bg-theme-warning-soft text-theme-warning dark:text-theme-warning border border-theme-warning' : 'bg-theme-soft text-theme-main border border-theme')} shrink-0 hover:scale-105 transition" title="${isCollapsed ? 'Plegado. Clic para desplegar' : 'Desplegado. Clic para plegar'}">
@@ -986,6 +1135,10 @@
         }
 
         let rawItems = [...(state.lists[cat] || [])];
+        syncListSubjectControls(cat, rawItems);
+        const activeSubjectFilter = ((cat === 'notas' || cat === 'entregas') && state.ui && typeof state.ui.listSubjectFilter === 'string' && state.ui.listSubjectFilter)
+          ? state.ui.listSubjectFilter
+          : '__all__';
 
         // Manejo de Barra de Filtro Activo desde Avisos/Hitos
         const filterBar = document.getElementById('listFilterActiveBar');
@@ -1013,13 +1166,19 @@
 
         // Separar elementos activos vs completados
         let activeItems = rawItems.filter(it => it.isContainer || (!it.done && it.status !== 'done' && it.status !== 'completed'));
-        const completedItems = rawItems.filter(it => !it.isContainer && (it.done === true || it.status === 'done' || it.status === 'completed'));
+        let completedItems = rawItems.filter(it => !it.isContainer && (it.done === true || it.status === 'done' || it.status === 'completed'));
+
+        if ((cat === 'notas' || cat === 'entregas') && typeof filterListNodesBySubject === 'function') {
+          activeItems = filterListNodesBySubject(activeItems, activeSubjectFilter, state);
+          completedItems = filterListNodesBySubject(completedItems, activeSubjectFilter, state);
+        }
 
         if (filteredIdsSet) {
           activeItems = activeItems.filter(it => nodeMatchesFilter(it));
         }
         if (searchQ) {
           activeItems = activeItems.filter(it => _nodeMatchesListSearch(it, searchQ));
+          completedItems = completedItems.filter(it => _nodeMatchesListSearch(it, searchQ));
         }
 
         // Ordenación de activos: Pinned arriba primero, luego por criterio elegido
@@ -1037,9 +1196,15 @@
 
         const container = document.getElementById('listItemsTree');
         if (activeItems.length === 0) {
-          container.innerHTML = searchQ
-            ? `<div class="py-5 px-3 text-center space-y-2"><span class="text-stone-400 text-[11px] block">Sin resultados para "${escapeHtml(rawSearch.trim())}".</span><button type="button" onclick="app.clearListSearch()" class="px-3 py-1.5 rounded-xl bg-theme-soft border border-theme text-theme-main text-[11px] font-bold hover:opacity-90 transition cursor-pointer">Limpiar búsqueda</button></div>`
-            : `<div class="py-5 px-3 text-center space-y-2"><span class="text-slate-400 text-[11px] block">No hay tareas o elementos activos en esta lista.</span><button type="button" onclick="const el=document.getElementById('newListItemInput'); if(el){el.focus();}" class="px-3 py-1.5 rounded-xl bg-theme-soft border border-theme text-theme-main text-[11px] font-bold hover:opacity-90 transition cursor-pointer">+ Añadir primer elemento</button></div>`;
+          const isSubjectFiltered = (cat === 'notas' || cat === 'entregas') && activeSubjectFilter && activeSubjectFilter !== '__all__';
+          if (searchQ) {
+            container.innerHTML = `<div class="py-5 px-3 text-center space-y-2"><span class="text-stone-400 text-[11px] block">Sin resultados para "${escapeHtml(rawSearch.trim())}"${isSubjectFiltered ? ' en este filtro de asignatura' : ''}.</span><div class="flex items-center justify-center gap-1.5"><button type="button" onclick="app.clearListSearch()" class="px-3 py-1.5 rounded-xl bg-theme-soft border border-theme text-theme-main text-[11px] font-bold hover:opacity-90 transition cursor-pointer">Limpiar búsqueda</button>${isSubjectFiltered ? `<button type="button" onclick="app.setListSubjectFilter('__all__')" class="px-3 py-1.5 rounded-xl subpanel-bg border border-theme/30 text-stone-700 dark:text-slate-200 text-[11px] font-bold hover:border-theme transition cursor-pointer">Ver todas</button>` : ''}</div></div>`;
+          } else if (isSubjectFiltered) {
+            const emptySubLabel = activeSubjectFilter === '__general__' ? 'General' : (activeSubjectFilter === '__archived__' ? 'Archivadas' : activeSubjectFilter);
+            container.innerHTML = `<div class="py-5 px-3 text-center space-y-2"><span class="text-stone-400 text-[11px] block">Sin elementos activos en "${escapeHtml(emptySubLabel)}".</span><button type="button" onclick="app.setListSubjectFilter('__all__')" class="px-3 py-1.5 rounded-xl bg-theme-soft border border-theme text-theme-main text-[11px] font-bold hover:opacity-90 transition cursor-pointer">Ver todas</button></div>`;
+          } else {
+            container.innerHTML = `<div class="py-5 px-3 text-center space-y-2"><span class="text-slate-400 text-[11px] block">No hay tareas o elementos activos en esta lista.</span><button type="button" onclick="const el=document.getElementById('newListItemInput'); if(el){el.focus();}" class="px-3 py-1.5 rounded-xl bg-theme-soft border border-theme text-theme-main text-[11px] font-bold hover:opacity-90 transition cursor-pointer">+ Añadir primer elemento</button></div>`;
+          }
         } else {
           const normFn = (typeof normalizeSearchText === 'function')
             ? normalizeSearchText
@@ -1082,6 +1247,7 @@
                       </span>
                       <div class="flex-1 min-w-0 flex flex-wrap items-center gap-1 cursor-pointer" onclick="app.toggleCollapseListNode('${cat}', '${item.id}')">
                         <span ondblclick="event.stopPropagation(); app.startInlineRenameListNode(event, '${cat}', '${item.id}')" title="Doble clic para renombrar" class="font-extrabold text-stone-900 dark:text-white text-[13px] break-words min-w-0">${escapeHtml(item.title)}</span>
+                        ${renderListSubjectBadge(item, cat)}
                         ${isPinned ? `<span class="inline-flex items-center text-theme-warning shrink-0" title="Nota fijada"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg></span>` : ''}
                         ${(item.date || item.time) ? getUrgencyBadge(item.date, item.time, allDone) : ''}
                       </div>
@@ -1145,6 +1311,7 @@
                     <div class="flex-1 min-w-0">
                       <div class="flex flex-wrap items-center gap-1.5">
                         <span ondblclick="event.stopPropagation(); app.startInlineRenameListNode(event, '${cat}', '${item.id}')" title="Doble clic para renombrar" class="font-bold text-stone-900 dark:text-white break-words">${escapeHtml(item.title)}</span>
+                        ${renderListSubjectBadge(item, cat)}
                         ${isPinned ? `<span class="inline-flex items-center text-theme-warning shrink-0" title="Nota fijada"><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z"/></svg></span>` : ''}
                         ${(item.date || item.time) ? getUrgencyBadge(item.date, item.time, isItemDone) : ''}
                         ${hasChildren ? `
@@ -1202,9 +1369,10 @@
                     <button onclick="app.toggleListItemStatus('${cat}', '${item.id}')" class="w-4 h-4 rounded-md flex items-center justify-center bg-theme-main border border-theme-main text-white shrink-0 hover:opacity-90 transition" title="Restaurar tarea">
                       <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
                     </button>
-                    <div class="truncate line-through text-slate-500 flex-1">
-                      <span class="font-medium">${item.title}</span>
-                      ${(item.date || item.time) ? `<span class="text-[10px] ml-1 opacity-70">(${[item.date, item.time].filter(Boolean).join(' ')})</span>` : ''}
+                    <div class="truncate line-through text-slate-500 flex-1 flex items-center gap-1.5 min-w-0">
+                      <span class="font-medium truncate">${escapeHtml(item.title)}</span>
+                      ${renderListSubjectBadge(item, cat)}
+                      ${(item.date || item.time) ? `<span class="text-[10px] ml-0.5 opacity-70 shrink-0">(${[item.date, item.time].filter(Boolean).join(' ')})</span>` : ''}
                     </div>
                   </div>
                   <div class="flex items-center gap-1">

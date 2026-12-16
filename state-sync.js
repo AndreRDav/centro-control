@@ -4042,19 +4042,22 @@ let lastLocalEditAt = 0;
           s.lastFixedResetMonth = currentMonth;
         }
 
-        // Sanitización profunda de listas y subtareas
+        // Sanitización profunda y recursiva de listas, notas, entregas y subnotas (incluyendo asignatura y periodo archivado)
+        const sanitizeListNodeRecursive = (node) => {
+          if (!node || typeof node !== 'object') return;
+          if (node.pinned === undefined) node.pinned = false;
+          if (node.note === undefined) node.note = '';
+          if (node.isContainer === undefined) node.isContainer = false;
+          if (node.done === undefined) node.done = (node.status === 'done' || node.status === 'completed');
+          node.subject = typeof node.subject === 'string' ? node.subject.trim().replace(/\s+/g, ' ') : '';
+          node.archivedTermId = (typeof node.archivedTermId === 'string' && node.archivedTermId.trim()) ? node.archivedTermId.trim() : null;
+          node.archivedTermLabel = typeof node.archivedTermLabel === 'string' ? node.archivedTermLabel.trim() : '';
+          if (!Array.isArray(node.children)) node.children = [];
+          node.children.forEach(child => sanitizeListNodeRecursive(child));
+        };
         ['entregas', 'notas', 'compras', 'objetivos'].forEach(cat => {
           if (!Array.isArray(s.lists[cat])) s.lists[cat] = [];
-          s.lists[cat].forEach(it => {
-            if (it.pinned === undefined) it.pinned = false;
-            if (it.note === undefined) it.note = '';
-            if (it.isContainer === undefined) it.isContainer = false;
-            if (!Array.isArray(it.children)) it.children = [];
-            it.children.forEach(child => {
-              if (child.done === undefined) child.done = false;
-              if (child.note === undefined) child.note = '';
-            });
-          });
+          s.lists[cat].forEach(it => sanitizeListNodeRecursive(it));
         });
         
         if (!s.weeks || Object.keys(s.weeks).length === 0) {
@@ -4412,20 +4415,20 @@ let lastLocalEditAt = 0;
             mergedNode.children = mergeTreeNodesRecursive(lNode.children, cNode.children, lastSnapshotIdsSet, ctx, baseNodesMap);
           }
 
-          // Auto-rellenar campos vacíos en uno de los extremos o resolver en 3 vías
-          ['date', 'time', 'note'].forEach(field => {
+          // Auto-rellenar campos vacíos en uno de los extremos o resolver en 3 vías (incluye asignatura y periodo archivado)
+          ['date', 'time', 'note', 'subject', 'archivedTermId', 'archivedTermLabel'].forEach(field => {
             const lv = lNode[field] || '';
             const cv = cNode[field] || '';
             const bv = bNode ? (bNode[field] || '') : undefined;
             const tw = resolveThreeWayField(lv, cv, bv, (a, b) => a === b);
             if (tw.status === 'cloud') {
-              mergedNode[field] = cv;
+              mergedNode[field] = field === 'archivedTermId' ? (cv || null) : cv;
               ctx.autoFilledCount++;
             } else if (tw.status === 'local') {
               ctx.localContributedCount++;
             } else if (tw.status === 'no_base') {
               if (!lv && cv) {
-                mergedNode[field] = cv;
+                mergedNode[field] = field === 'archivedTermId' ? (cv || null) : cv;
                 ctx.autoFilledCount++;
               } else if (lv && !cv) {
                 ctx.localContributedCount++;
