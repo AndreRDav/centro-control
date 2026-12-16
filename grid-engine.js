@@ -713,19 +713,28 @@ var GridEngine = {
 
           if (isDesktop) {
             const isReadMode = !this.isBoardEditMode();
-            const layoutIds = Object.keys(layout);
+            const layoutIds = Object.keys(layout).filter(id => {
+              const el = document.getElementById(id);
+              if (el && el.closest && el.closest('#widgetsPool')) return false;
+              if (isReadMode && window.WorkspacesManager && typeof window.WorkspacesManager.isWidgetHiddenByAcademicMode === 'function' && window.WorkspacesManager.isWidgetHiddenByAcademicMode(id)) {
+                return false;
+              }
+              return true;
+            });
+            const activeLayout = {};
+            layoutIds.forEach(id => { activeLayout[id] = layout[id]; });
 
             // Paso previo en modo lectura: detectar huérfanas antes de medir para que el ancho 12c reduzca filas naturales
             const preOrphanFullWidth = new Set();
             if (isReadMode) {
               layoutIds.forEach(id => {
-                const c = layout[id];
+                const c = activeLayout[id];
                 if (!c || c.manualColSpan || c.isPinned || (c.colSpan || 12) >= 12) return;
                 const rStart = c.row || 1;
                 const rEnd = rStart + (c.rowSpan || c.minRows || 4);
                 const hasNeighbor = layoutIds.some(otherId => {
                   if (otherId === id) return false;
-                  const o = layout[otherId];
+                  const o = activeLayout[otherId];
                   if (!o) return false;
                   const oStart = o.row || 1;
                   const oEnd = oStart + (o.rowSpan || o.minRows || 4);
@@ -784,13 +793,13 @@ var GridEngine = {
 
             // Re-compactar por gravedad automáticamente cuando cambie la altura de cualquier tarjeta
             if (rowSpanChanged && !this._isDraggingOrResizing) {
-              this.packLayoutVertically(layout);
+              this.packLayoutVertically(activeLayout);
             } else {
-              this.resolveGridCollisions(layout, null);
+              this.resolveGridCollisions(activeLayout, null);
             }
 
             // Nivelación armónica por bandas, cierre de borde inferior y relleno de huérfanas (fuera de Modo Diseño)
-            const balancedExtras = this.balanceGridRows(layout, isReadMode);
+            const balancedExtras = this.balanceGridRows(activeLayout, isReadMode);
 
             layoutIds.forEach(id => {
               const el = document.getElementById(id);
@@ -837,7 +846,15 @@ var GridEngine = {
           } else {
             // MÓVIL Y TABLETA (<1024px): respetar ws.mobileOrder o el orden por filas (row, col) del workspace activo
             const ws = window.WorkspacesManager ? window.WorkspacesManager.getActiveWorkspace() : null;
-            const layoutIds = Object.keys(layout);
+            const isReadMob = !this.isBoardEditMode();
+            const layoutIds = Object.keys(layout).filter(id => {
+              const el = document.getElementById(id);
+              if (el && el.closest && el.closest('#widgetsPool')) return false;
+              if (isReadMob && window.WorkspacesManager && typeof window.WorkspacesManager.isWidgetHiddenByAcademicMode === 'function' && window.WorkspacesManager.isWidgetHiddenByAcademicMode(id)) {
+                return false;
+              }
+              return true;
+            });
             const savedMobOrder = (ws && Array.isArray(ws.mobileOrder)) ? ws.mobileOrder.filter(id => layout[id]) : [];
             const sortedFallback = layoutIds
               .filter(id => !savedMobOrder.includes(id))
@@ -1123,6 +1140,9 @@ var GridEngine = {
               }
             }
 
+            if (window.WorkspacesManager && typeof window.WorkspacesManager.mountActiveWorkspace === 'function') {
+              try { window.WorkspacesManager.mountActiveWorkspace(); } catch (e) { console.warn('mountActiveWorkspace on enter edit:', e); }
+            }
             try { this.resolveGridCollisions(tabKey, null); } catch (e) { console.warn('resolveGridCollisions:', e); }
             try { this.applyGridLayout(tabKey); } catch (e) { console.warn('applyGridLayout:', e); }
             try { this.renderBoardEditHandles(tabKey); } catch (e) { console.warn('renderBoardEditHandles:', e); }

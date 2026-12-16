@@ -1139,6 +1139,10 @@
         savingsGoals: [],
         carryOverToCurrent: 0.00,
         deletedBaseModules: [],
+        academicMode: 'classes', // 'classes' | 'no_classes'
+        academicTermStartWeek: 1,
+        academicTermStartDate: null,
+        archivedTerms: [],
         enabledModules: {
           gym: true,
           run: true,
@@ -3565,6 +3569,81 @@ let lastLocalEditAt = 0;
         });
         s.enabledModules = cleanEnabled;
 
+        const rawAcadMode = (loaded && typeof loaded === 'object') ? loaded.academicMode : undefined;
+        if (rawAcadMode === 'no_classes' || rawAcadMode === 'classes') {
+          s.academicMode = rawAcadMode;
+          if (rawAcadMode === 'no_classes') s.enabledModules.academic = false;
+        } else {
+          s.academicMode = s.enabledModules.academic === false ? 'no_classes' : 'classes';
+        }
+        const parsedTermStartWeek = parseInt(s.academicTermStartWeek, 10);
+        s.academicTermStartWeek = (Number.isFinite(parsedTermStartWeek) && parsedTermStartWeek >= 1) ? parsedTermStartWeek : 1;
+        s.academicTermStartDate = (typeof s.academicTermStartDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.academicTermStartDate.trim()))
+          ? s.academicTermStartDate.trim()
+          : null;
+        if (!Array.isArray(s.archivedTerms)) s.archivedTerms = [];
+        const seenTermIds = new Set();
+        s.archivedTerms = s.archivedTerms
+          .filter(t => t && typeof t === 'object')
+          .map((t, idx) => {
+            const id = String(t.id || `term_${idx + 1}`).trim();
+            if (!id || seenTermIds.has(id)) return null;
+            seenTermIds.add(id);
+            const name = String(t.name || `Cuatrimestre ${idx + 1}`).trim() || `Cuatrimestre ${idx + 1}`;
+            const startWeek = Math.max(1, parseInt(t.startWeek, 10) || 1);
+            const endWeek = Math.max(startWeek, parseInt(t.endWeek, 10) || startWeek);
+            const attPresent = Math.max(0, parseInt(t.attPresent, 10) || 0);
+            const attTotal = Math.max(0, parseInt(t.attTotal, 10) || 0);
+            const attendancePct = (t.attendancePct !== null && t.attendancePct !== undefined && !isNaN(Number(t.attendancePct)))
+              ? Math.max(0, Math.min(100, Number(Number(t.attendancePct).toFixed(1))))
+              : (attTotal > 0 ? Number(((attPresent / attTotal) * 100).toFixed(1)) : null);
+            const totalStudyHours = Number((Number(t.totalStudyHours) || 0).toFixed(2));
+            const rawSubjects = Array.isArray(t.subjects) ? t.subjects : [];
+            const seenSub = new Set();
+            const subjects = rawSubjects
+              .map(sub => {
+                if (typeof sub === 'string') {
+                  const n = sub.trim();
+                  if (!n || seenSub.has(n)) return null;
+                  seenSub.add(n);
+                  return { name: n, studyHours: 0, attPresent: 0, attTotal: 0, attAbsent: 0, attendancePct: null };
+                }
+                if (!sub || typeof sub !== 'object') return null;
+                const n = String(sub.name || sub.subject || '').trim();
+                if (!n || seenSub.has(n)) return null;
+                seenSub.add(n);
+                const sp = Math.max(0, parseInt(sub.attPresent, 10) || 0);
+                const st = Math.max(0, parseInt(sub.attTotal, 10) || 0);
+                const sa = Math.max(0, parseInt(sub.attAbsent, 10) || 0);
+                return {
+                  name: n,
+                  studyHours: Number((Number(sub.studyHours) || 0).toFixed(2)),
+                  attPresent: sp,
+                  attTotal: st,
+                  attAbsent: sa,
+                  attendancePct: (sub.attendancePct !== null && sub.attendancePct !== undefined && !isNaN(Number(sub.attendancePct)))
+                    ? Math.max(0, Math.min(100, Number(Number(sub.attendancePct).toFixed(1))))
+                    : (st > 0 ? Number(((sp / st) * 100).toFixed(1)) : null)
+                };
+              })
+              .filter(Boolean);
+            return {
+              id,
+              name,
+              archivedAt: Number(t.archivedAt) || Date.now(),
+              startWeek,
+              endWeek,
+              startDate: (typeof t.startDate === 'string' && t.startDate.trim()) ? t.startDate.trim() : null,
+              endDate: (typeof t.endDate === 'string' && t.endDate.trim()) ? t.endDate.trim() : null,
+              attPresent,
+              attTotal,
+              attendancePct,
+              totalStudyHours,
+              subjects
+            };
+          })
+          .filter(Boolean);
+
         if (!Array.isArray(s.deletedBaseModules)) s.deletedBaseModules = [];
         const seenDelBase = new Set();
         s.deletedBaseModules = s.deletedBaseModules.filter(k => {
@@ -5093,6 +5172,34 @@ let lastLocalEditAt = 0;
             .map(normalizeRunningTemplateItem)
             .filter(Boolean);
           autoFilledCount += rTplMerge.autoAddedFromCloud;
+        }
+        // Fusión de cuatrimestres archivados y estado de periodo académico
+        if (Array.isArray(cloudSt.archivedTerms) && cloudSt.archivedTerms.length > 0) {
+          const termsMerge = mergeByIdCollection(merged.archivedTerms || [], cloudSt.archivedTerms, null);
+          merged.archivedTerms = termsMerge.items.sort((a, b) => (Number(a.archivedAt) || 0) - (Number(b.archivedAt) || 0));
+          autoFilledCount += termsMerge.autoAddedFromCloud;
+        }
+        const locTermStart = Math.max(1, parseInt(merged.academicTermStartWeek, 10) || 1);
+        const cldTermStart = Math.max(1, parseInt(cloudSt.academicTermStartWeek, 10) || 1);
+        if (cldTermStart > locTermStart) {
+          merged.academicTermStartWeek = cldTermStart;
+          if (cloudSt.academicTermStartDate) merged.academicTermStartDate = cloudSt.academicTermStartDate;
+          autoFilledCount++;
+        } else {
+          merged.academicTermStartWeek = locTermStart;
+          if (!merged.academicTermStartDate && cloudSt.academicTermStartDate) {
+            merged.academicTermStartDate = cloudSt.academicTermStartDate;
+            autoFilledCount++;
+          }
+        }
+        if (cloudSt.academicMode === 'no_classes' || cloudSt.academicMode === 'classes') {
+          const bMode = baseSt ? baseSt.academicMode : undefined;
+          const twMode = resolveThreeWayField(merged.academicMode || 'classes', cloudSt.academicMode, bMode, (a, b) => a === b);
+          if (twMode.status === 'cloud') {
+            merged.academicMode = cloudSt.academicMode;
+            if (merged.enabledModules) merged.enabledModules.academic = (cloudSt.academicMode === 'classes');
+            autoFilledCount++;
+          }
         } else {
           merged.runningTemplates = (merged.runningTemplates || []).filter(item => item && !delRunTplSet.has(item.id));
         }

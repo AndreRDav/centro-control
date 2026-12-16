@@ -32,8 +32,8 @@
     })();
   </script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script type="module" crossorigin src="./assets/index-CCTQHzWn.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-EKOxacNt.css">
+  <script type="module" crossorigin src="./assets/index-Bi0h01dK.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BPw9wMkJ.css">
 </head>
 <body class="min-h-screen text-slate-100 antialiased selection:bg-theme-main selection:text-white transition-colors duration-200">
   <!-- BARRA FIJA STICKY MODO EDICIÓN DE TABLERO 12xH (SIEMPRE VISIBLE AL HACER SCROLL) -->
@@ -3828,7 +3828,7 @@
           </div>
 
           <!-- 03. Asistencia a Clase -->
-          <div onclick="event.stopPropagation(); app.openKpi3AttendanceModal()" class="kpi-slim-card p-2 sm:p-2.5 rounded-xl subpanel-bg border border-theme/40 hover:border-theme-main flex flex-col justify-between gap-1.5 transition cursor-pointer shadow-2xs group" title="Haz clic para ver registro de asistencia a clases">
+          <div id="kpiSlimAttendanceCard" onclick="event.stopPropagation(); app.openKpi3AttendanceModal()" class="kpi-slim-card p-2 sm:p-2.5 rounded-xl subpanel-bg border border-theme/40 hover:border-theme-main flex flex-col justify-between gap-1.5 transition cursor-pointer shadow-2xs group" title="Haz clic para ver registro de asistencia a clases">
             <div class="flex items-center justify-between">
               <span class="text-[10px] font-bold text-stone-500 dark:text-slate-400 uppercase tracking-wider">Asistencia</span>
               <span class="catalog-idx font-mono text-[9.5px] text-theme-main">03</span>
@@ -4314,6 +4314,32 @@
             <!-- Toggles generados dinámicamente -->
           </div>
         </div>
+
+        <!-- CONTROL DE PERIODO ACADÉMICO (MODO LECTIVO / SIN CLASES + ARCHIVAR CUATRIMESTRE) -->
+        <div id="academicModeControlBar" class="p-3 rounded-xl subpanel-bg border border-theme/30 flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="vector-seal bg-theme-main text-white w-6 h-6 shadow-xs shrink-0">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="font-bold text-[11px] text-stone-800 dark:text-slate-200 uppercase tracking-wider">Periodo Académico</span>
+                <span id="academicArchivedTermsBadge" class="hidden px-2 py-0.5 rounded-full bg-theme-soft border border-theme/40 text-theme-main font-mono font-bold text-[10px]">0 archivados</span>
+              </div>
+              <span id="academicModeHintText" class="text-[10px] text-stone-500 dark:text-slate-400 block">En Modo sin clases se ocultan Asistencia, Horario y Colchón sin alterar tu Score.</span>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <div class="inline-flex items-center rounded-xl p-0.5 border border-theme/40 panel-bg text-[11px] font-bold">
+              <button type="button" id="btnAcademicModeClasses" onclick="app.setAcademicMode('classes')" aria-pressed="true" class="px-2.5 py-1 rounded-lg transition cursor-pointer bg-theme-main text-white shadow-xs">Modo Lectivo</button>
+              <button type="button" id="btnAcademicModeNoClasses" onclick="app.setAcademicMode('no_classes')" aria-pressed="false" class="px-2.5 py-1 rounded-lg transition cursor-pointer text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white">Modo sin clases</button>
+            </div>
+            <button type="button" id="btnOpenArchiveTerm" onclick="app.openArchiveTermModal()" class="px-3 py-1.5 rounded-xl subpanel-bg border border-theme/40 hover:border-theme text-theme-main font-bold text-[11px] flex items-center gap-1.5 transition cursor-pointer shadow-2xs" title="Guarda un resumen del cuatrimestre actual y limpia el horario conservando el histórico de estudio">
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
+              <span>Archivar cuatrimestre</span>
+            </button>
+          </div>
+        </div>
         
         <div class="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
           <!-- Bloque Físico & Asistencia: 3 Metas Compactas (7 Cols) -->
@@ -4349,7 +4375,7 @@
             </div>
 
             <!-- Académico -->
-            <div class="col-span-2 sm:col-span-1 p-3 rounded-xl subpanel-bg border space-y-1.5 flex flex-col justify-between">
+            <div id="goalAcademicCardBox" class="col-span-2 sm:col-span-1 p-3 rounded-xl subpanel-bg border space-y-1.5 flex flex-col justify-between transition">
               <div class="space-y-1">
                 <span class="font-bold text-stone-800 dark:text-slate-300 flex items-center gap-1.5">
                   <div class="vector-seal bg-theme-main text-white w-5 h-5 shadow-xs"><svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11"></path></svg></div>
@@ -4464,6 +4490,9 @@
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="app.openArchiveTermModal()" class="px-3 py-1.5 rounded-xl subpanel-bg border border-theme/40 hover:border-theme text-theme-main font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer" title="Archiva este cuatrimestre conservando las asignaturas en el histórico y reinicia el colchón para el siguiente">
+              <span>Archivar cuatrimestre</span>
+            </button>
             <button type="button" onclick="app.recoverSubjectsAndScheduleFromActiveWeek()" class="px-3 py-1.5 rounded-xl subpanel-bg border border-theme/40 hover:border-theme text-theme-main font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer" title="Importa a tu plantilla y colchón las asignaturas y clases registradas en la semana actual">
               <span>Recuperar desde esta semana</span>
             </button>
@@ -5001,6 +5030,9 @@
         </div>
         <div id="tab4StudySubjectsGrid" class="grid gap-2.5" style="grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));">
           <!-- Tarjetas de estudio generadas dinámicamente -->
+        </div>
+        <div id="tab4ArchivedTermsBox" class="hidden pt-2.5 border-t border-stone-200/70 dark:border-slate-800/80 space-y-2">
+          <!-- Cuatrimestres archivados generados dinámicamente -->
         </div>
       </div>
 
@@ -5557,7 +5589,7 @@
             <input id="newVistaNameInput" type="text" placeholder="Nueva vista personalizada..." class="flex-1 min-w-[140px] input-bg border rounded-xl px-2.5 py-1.5 text-xs outline-none focus:border-theme-main" />
             <select id="newVistaBaseSelect" class="input-bg border rounded-xl px-2 py-1.5 text-xs outline-none cursor-pointer">
               <option value="current">Clonar vista actual</option>
-              <option value="base">Desde Base · Esencial (3v)</option>
+              <option value="base">Desde Base · Esencial (4v)</option>
               <option value="student">Desde Estudiante Pro (3v)</option>
               <option value="athlete">Desde Deportista Total (3v)</option>
               <option value="finance">Desde Finanzas 360 (3v)</option>
@@ -5598,23 +5630,69 @@
   </div>
 
 
+  <!-- MODAL ARCHIVAR CUATRIMESTRE (CIERRE DE PERIODO ACADÉMICO) -->
+  <div id="modalArchiveTerm" role="dialog" aria-modal="true" aria-labelledby="modalArchiveTermTitle" onclick="if(event.target===this)app.closeModal('modalArchiveTerm')" class="fixed inset-0 z-[10010] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="editorial-card panel-bg border border-theme/40 rounded-3xl w-full max-w-lg shadow-2xl p-5 sm:p-6 space-y-4 max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between border-b pb-3 border-stone-200 dark:border-slate-800 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="vector-seal bg-theme-accent text-white shadow-xs">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="21 8 21 21 3 21 3 8"/><rect x="1" y="3" width="22" height="5"/><line x1="10" y1="12" x2="14" y2="12"/></svg>
+          </div>
+          <div>
+            <h3 id="modalArchiveTermTitle" class="font-serif font-bold text-base sm:text-lg text-stone-900 dark:text-white flex items-center gap-1.5">
+              <span>Archivar</span> <em class="italic font-normal">Cuatrimestre</em>
+            </h3>
+            <p class="text-[11px] text-stone-500 dark:text-slate-400">Guarda el cierre de asistencia y estudio sin perder ningún dato histórico.</p>
+          </div>
+        </div>
+        <button type="button" onclick="app.closeModal('modalArchiveTerm')" class="w-8 h-8 rounded-xl subpanel-bg border flex items-center justify-center text-stone-400 hover:text-stone-800 dark:hover:text-white transition cursor-pointer" aria-label="Cerrar">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto space-y-3.5 pr-1 text-xs">
+        <div class="space-y-1">
+          <label for="archiveTermNameInput" class="block text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Nombre del periodo</label>
+          <input id="archiveTermNameInput" type="text" placeholder="Ej. Cuatrimestre 1 · 2026/27" class="w-full input-bg border border-theme/40 focus:border-theme-main rounded-xl px-3 py-2 text-xs font-semibold outline-none" />
+        </div>
+
+        <div id="archiveTermPreviewBox" class="p-3.5 rounded-2xl subpanel-bg border border-theme/30 space-y-2">
+          <!-- Vista previa del resumen del cuatrimestre -->
+        </div>
+
+        <label class="flex items-start gap-2.5 p-3 rounded-xl subpanel-bg border border-stone-200/80 dark:border-slate-800/80 cursor-pointer">
+          <input id="archiveTermEnableNoClassesChk" type="checkbox" checked class="mt-0.5 rounded border-theme text-theme-main focus:ring-0 cursor-pointer" />
+          <span class="text-[11px] text-stone-700 dark:text-slate-300 leading-snug">
+            <strong class="block text-stone-900 dark:text-white">Activar Modo sin clases tras archivar</strong>
+            Oculta Asistencia, Horario y Colchón hasta el próximo cuatrimestre y excluye las clases del Score.
+          </span>
+        </label>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-2 border-t border-stone-200 dark:border-slate-800 shrink-0">
+        <button type="button" onclick="app.closeModal('modalArchiveTerm')" class="px-4 py-2 rounded-xl subpanel-bg border text-xs font-bold text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white transition cursor-pointer">Cancelar</button>
+        <button type="button" onclick="app.confirmArchiveCurrentTerm()" class="px-4 py-2 rounded-xl bg-theme-accent text-white text-xs font-bold shadow-md hover:opacity-95 active:scale-[0.99] transition cursor-pointer">Archivar cuatrimestre</button>
+      </div>
+    </div>
+  </div>
+
   <!-- POOL DE WIDGETS CENTRALIZADO (SINGLE-DOM REGISTRY) -->
   <div id="widgetsPool" style="display:none;" aria-hidden="true"></div>
 
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="platform-bridge.js?v=3.0.0-rc.1-bad2c3f2"></script>
-  <script src="state-sync.js?v=3.0.0-rc.1-bad2c3f2"></script>
-  <script src="widgets-registry.js?v=3.0.0-rc.1-bad2c3f2"></script>
-  <script src="polymorphic-cards.js?v=3.0.0-rc.1-bad2c3f2"></script>
-  <script src="workspaces.js?v=3.0.0-rc.1-bad2c3f2"></script>
-  <script src="grid-engine.js?v=3.0.0-rc.1-bad2c3f2"></script>
-  <script src="metrics-engine.js?v=3.0.0-rc.1-bad2c3f2"></script>
-  <script src="analytics-charts.js?v=3.0.0-rc.1-bad2c3f2"></script>
-  <script src="lists-calendar.js?v=3.0.0-rc.1-bad2c3f2"></script>
-  <script src="finance-module.js?v=3.0.0-rc.1-bad2c3f2"></script>
-  <script src="app.js?v=3.0.0-rc.1-bad2c3f2"></script>
+  <script src="platform-bridge.js?v=3.0.0-rc.1-c9dab7d6"></script>
+  <script src="state-sync.js?v=3.0.0-rc.1-c9dab7d6"></script>
+  <script src="widgets-registry.js?v=3.0.0-rc.1-c9dab7d6"></script>
+  <script src="polymorphic-cards.js?v=3.0.0-rc.1-c9dab7d6"></script>
+  <script src="workspaces.js?v=3.0.0-rc.1-c9dab7d6"></script>
+  <script src="grid-engine.js?v=3.0.0-rc.1-c9dab7d6"></script>
+  <script src="metrics-engine.js?v=3.0.0-rc.1-c9dab7d6"></script>
+  <script src="analytics-charts.js?v=3.0.0-rc.1-c9dab7d6"></script>
+  <script src="lists-calendar.js?v=3.0.0-rc.1-c9dab7d6"></script>
+  <script src="finance-module.js?v=3.0.0-rc.1-c9dab7d6"></script>
+  <script src="app.js?v=3.0.0-rc.1-c9dab7d6"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->

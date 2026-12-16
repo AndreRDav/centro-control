@@ -270,10 +270,11 @@
         else kpi1Card.classList.remove('gold-glow');
 
         const batteryData = [];
+        const academicActive = (typeof isAcademicClassesActive === 'function') ? isAcademicClassesActive(w) : Boolean(enabled.academic && state?.academicMode !== 'no_classes');
         if (enabled.gym) batteryData.push({ id: 'gym', name: 'Gimnasio', icon: 'dumbbell', pct: m.gymPct });
         if (enabled.run) batteryData.push({ id: 'run', name: 'Running', icon: 'run', pct: m.runPct });
         if (enabled.study) batteryData.push({ id: 'study', name: 'Estudio', icon: 'book', pct: m.studyPct });
-        if (enabled.academic) batteryData.push({ id: 'academic', name: 'Clases', icon: 'graduation-cap', pct: m.attPct });
+        if (academicActive && m.attEvaluated !== false) batteryData.push({ id: 'academic', name: 'Clases', icon: 'graduation-cap', pct: m.attPct });
         if (enabled.nutri) batteryData.push({ id: 'nutri', name: 'Nutrición', icon: 'apple', pct: m.nutriPct });
         if (enabled.budget) batteryData.push({ id: 'budget', name: 'Presupuesto', icon: 'wallet', pct: m.finPct });
         activeHabits.forEach(h => {
@@ -343,7 +344,21 @@
           `;
         }).join('');
 
-        // KPI 3
+        // KPI 3 (oculto automáticamente en Modo sin clases para mantener parrilla equilibrada de 3 columnas)
+        const kpiCard3El = document.getElementById('kpiCard3');
+        const kpiSlimAttCard = document.getElementById('kpiSlimAttendanceCard');
+        const kpiGridContainerEl = document.getElementById('kpiGridContainer');
+        const kpisSlimGridEl = document.getElementById('kpisSlimGrid');
+        if (kpiCard3El) kpiCard3El.classList.toggle('hidden', !academicActive);
+        if (kpiSlimAttCard) kpiSlimAttCard.classList.toggle('hidden', !academicActive);
+        if (kpiGridContainerEl) {
+          kpiGridContainerEl.classList.toggle('lg:grid-cols-3', !academicActive);
+          kpiGridContainerEl.classList.toggle('lg:grid-cols-4', academicActive);
+        }
+        if (kpisSlimGridEl) {
+          kpisSlimGridEl.classList.toggle('lg:grid-cols-3', !academicActive);
+          kpisSlimGridEl.classList.toggle('lg:grid-cols-4', academicActive);
+        }
         let pCount = 0, hCount = 0, aCount = 0, pendCount = 0;
         w.days.forEach(d => {
           (d.attendance || []).forEach(c => {
@@ -432,7 +447,7 @@
         }
         const attCount = document.getElementById('kpiSlimAttendanceCount');
         if (attCount) {
-          const totalClases = (m.classesTotal !== undefined) ? m.classesTotal : (m.classesDone || 0);
+          const totalClases = (m.attTotal !== undefined) ? m.attTotal : ((m.classesTotal !== undefined) ? m.classesTotal : (m.classesDone || 0));
           attCount.textContent = `${totalClases} ${totalClases === 1 ? 'clase' : 'clases'}`;
         }
 
@@ -3052,10 +3067,51 @@
       }
 
       // RENDER PESTAÑA 2: METAS Y HORARIO
+      function renderAcademicModeControls() {
+        const isNoClasses = (state && (state.academicMode === 'no_classes' || (state.enabledModules && state.enabledModules.academic === false)));
+        const btnClasses = document.getElementById('btnAcademicModeClasses');
+        const btnNoClasses = document.getElementById('btnAcademicModeNoClasses');
+        const hintEl = document.getElementById('academicModeHintText');
+        const badgeEl = document.getElementById('academicArchivedTermsBadge');
+        const attGoalBox = document.getElementById('goalAcademicCardBox');
+
+        if (btnClasses) {
+          btnClasses.setAttribute('aria-pressed', isNoClasses ? 'false' : 'true');
+          btnClasses.className = isNoClasses
+            ? 'px-2.5 py-1 rounded-lg transition cursor-pointer text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white'
+            : 'px-2.5 py-1 rounded-lg transition cursor-pointer bg-theme-main text-white shadow-xs';
+        }
+        if (btnNoClasses) {
+          btnNoClasses.setAttribute('aria-pressed', isNoClasses ? 'true' : 'false');
+          btnNoClasses.className = isNoClasses
+            ? 'px-2.5 py-1 rounded-lg transition cursor-pointer bg-theme-accent text-white shadow-xs'
+            : 'px-2.5 py-1 rounded-lg transition cursor-pointer text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white';
+        }
+        if (hintEl) {
+          const termStartW = Math.max(1, parseInt(state && state.academicTermStartWeek, 10) || 1);
+          hintEl.textContent = isNoClasses
+            ? 'Modo sin clases activo: Asistencia, Horario y Colchón ocultos y excluidos del Score.'
+            : `Modo lectivo activo (colchón contabilizado desde Sem #${termStartW}).`;
+        }
+        if (badgeEl) {
+          const count = Array.isArray(state && state.archivedTerms) ? state.archivedTerms.length : 0;
+          if (count > 0) {
+            badgeEl.textContent = `${count} ${count === 1 ? 'archivado' : 'archivados'}`;
+            badgeEl.classList.remove('hidden');
+          } else {
+            badgeEl.classList.add('hidden');
+          }
+        }
+        if (attGoalBox) {
+          attGoalBox.classList.toggle('opacity-50', isNoClasses);
+        }
+      }
+
       function renderTab2() {
         const w = getActiveWeek();
         const g = state.goalsTemplate;
         const enabled = Object.assign({ gym: true, run: true, study: true, academic: true, nutri: true, biometrics: true, budget: true }, state.enabledModules || {});
+        renderAcademicModeControls();
 
         // Renderizar toggles de módulos nativos + hábitos personalizados (filtrando cualquier entrada vacía o huérfana)
         const togglesContainer = document.getElementById('modularTogglesRow');
@@ -3257,14 +3313,18 @@
       function calculateSubjectCushion(subject) {
         const rule = state.subjectRules[subject] || { ruleType: 'percent', minPercent: 85, fixedMaxFails: 3 };
         const termWeeks = state.goalsTemplate.academic?.termWeeks || 15;
+        const termStartWeek = Math.max(1, parseInt(state.academicTermStartWeek, 10) || 1);
         let sessionsPerWeek = 0;
-        state.scheduleTemplate.forEach(day => {
-          day.forEach(c => { if (c.subject === subject) sessionsPerWeek++; });
+        (state.scheduleTemplate || []).forEach(day => {
+          (day || []).forEach(c => { if (c && c.subject === subject) sessionsPerWeek++; });
         });
         const totalBase = sessionsPerWeek * termWeeks;
         let holidaysTotal = 0, absentTotal = 0;
-        Object.values(state.weeks).forEach(wk => {
-          wk.days.forEach(d => {
+        Object.values(state.weeks || {}).forEach(wk => {
+          if (!wk) return;
+          const wn = parseInt(wk.weekNum, 10) || 1;
+          if (wn < termStartWeek) return;
+          (wk.days || []).forEach(d => {
             (d.attendance || []).forEach(c => {
               if (c.subject === subject) {
                 if (c.status === 'holiday') holidaysTotal++;
@@ -3280,7 +3340,7 @@
         return { realTotalClasses, maxAllowed, absentTotal: realAbsentTotal, cushion: maxAllowed - realAbsentTotal, rule };
       }
 
-      function getAllRegisteredSubjects() {
+      function getAllRegisteredSubjects(options = {}) {
         const set = new Set();
         set.add('Estudio General');
         if (state.subjectRules) {
@@ -3297,6 +3357,25 @@
         if (w && w.studyBySubject) {
           Object.keys(w.studyBySubject).forEach(s => { if (s) set.add(s); });
         }
+        if (!options.activeOnly) {
+          Object.values(state.weeks || {}).forEach(wk => {
+            if (wk && wk.studyBySubject && typeof wk.studyBySubject === 'object') {
+              Object.keys(wk.studyBySubject).forEach(s => {
+                if (s && (Number(wk.studyBySubject[s]) || 0) > 0) set.add(s);
+              });
+            }
+          });
+          if (Array.isArray(state.archivedTerms)) {
+            state.archivedTerms.forEach(term => {
+              if (term && Array.isArray(term.subjects)) {
+                term.subjects.forEach(sub => {
+                  const n = typeof sub === 'string' ? sub.trim() : String(sub && (sub.name || sub.subject) || '').trim();
+                  if (n) set.add(n);
+                });
+              }
+            });
+          }
+        }
         return Array.from(set);
       }
 
@@ -3305,24 +3384,48 @@
         const badge = document.getElementById('tab4StudyTotalBadge');
         if (!grid) return;
 
+        const activeSubjectSet = new Set();
+        if (state.subjectRules) Object.keys(state.subjectRules).forEach(s => { if (s) activeSubjectSet.add(s); });
+        if (Array.isArray(state.scheduleTemplate)) {
+          state.scheduleTemplate.forEach(day => {
+            if (Array.isArray(day)) day.forEach(c => { if (c && c.subject) activeSubjectSet.add(c.subject); });
+          });
+        }
+
         const subjects = getAllRegisteredSubjects();
         const w = getActiveWeek();
         const allWeeks = Object.values(state.weeks || {});
 
         let scopeTotal = 0;
-        const cardsHtml = subjects.map(sub => {
+        const visibleSubjects = subjects.filter(sub => {
+          const isArchivedSub = !activeSubjectSet.has(sub) && sub !== 'Estudio General';
+          if (isWeek && isArchivedSub) {
+            const curWeekHrs = (w && w.studyBySubject) ? (Number(w.studyBySubject[sub]) || 0) : 0;
+            return curWeekHrs > 0;
+          }
+          return true;
+        });
+
+        const cardsHtml = visibleSubjects.map(sub => {
           const curWeekHrs = (w && w.studyBySubject) ? (Number(w.studyBySubject[sub]) || 0) : 0;
           const curGlobalHrs = allWeeks.reduce((acc, wk) => acc + ((wk && wk.studyBySubject) ? (Number(wk.studyBySubject[sub]) || 0) : 0), 0);
           const displayedHrs = isWeek ? curWeekHrs : curGlobalHrs;
+          const isArchivedSub = !activeSubjectSet.has(sub) && sub !== 'Estudio General';
           scopeTotal += displayedHrs;
 
           const safeSub = escapeHtml(sub);
           const subArg = sub.replace(/'/g, "\\'");
+          const archivedTag = isArchivedSub
+            ? `<span class="px-1.5 py-0.5 rounded-md bg-theme-soft border border-theme/30 text-theme-main font-mono font-bold text-[9px] uppercase tracking-wider shrink-0">Archivada</span>`
+            : '';
 
           return `
-            <div data-subject-id="${subArg}" oncontextmenu="app.openSubjectActionsMenu(event, '${subArg}'); return false;" class="p-3 rounded-xl subpanel-bg border border-stone-200/80 dark:border-slate-800/80 space-y-2 text-xs hover:border-theme transition shadow-xs cursor-pointer">
+            <div data-subject-id="${subArg}" data-subject-archived="${isArchivedSub ? 'true' : 'false'}" oncontextmenu="app.openSubjectActionsMenu(event, '${subArg}'); return false;" class="p-3 rounded-xl subpanel-bg border border-stone-200/80 dark:border-slate-800/80 space-y-2 text-xs hover:border-theme transition shadow-xs cursor-pointer">
               <div class="flex items-center justify-between gap-1">
-                <span class="font-bold text-stone-900 dark:text-white truncate text-xs" title="${safeSub}">${safeSub}</span>
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="font-bold text-stone-900 dark:text-white truncate text-xs" title="${safeSub}">${safeSub}</span>
+                  ${archivedTag}
+                </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <button type="button" onclick="app.promptSetSubjectStudyHours('${subArg}')" class="font-mono font-black text-sm text-theme-main dark:text-theme-main hover:underline cursor-pointer" title="Editar cifra exacta manualmente">${formatHoursToHMin(displayedHrs)}</button>
                   <button type="button" onclick="app.openSubjectActionsMenu(event, '${subArg}')" oncontextmenu="app.openSubjectActionsMenu(event, '${subArg}'); return false;" class="w-5 h-5 rounded subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-[10px] transition shadow-xs" title="Más opciones">•••</button>
@@ -3351,6 +3454,54 @@
 
         grid.innerHTML = cardsHtml;
         if (badge) badge.textContent = formatHoursToHMin(scopeTotal);
+
+        const archivedBox = document.getElementById('tab4ArchivedTermsBox');
+        if (archivedBox) {
+          const terms = Array.isArray(state.archivedTerms) ? state.archivedTerms : [];
+          if (terms.length === 0) {
+            archivedBox.classList.add('hidden');
+            archivedBox.innerHTML = '';
+          } else {
+            archivedBox.classList.remove('hidden');
+            const orderedTerms = terms.slice().reverse();
+            archivedBox.innerHTML = `
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Cuatrimestres Archivados (${terms.length})</span>
+                <span class="text-[10px] text-stone-400 dark:text-slate-500">Resumen cerrado por periodo</span>
+              </div>
+              <div class="grid gap-2" style="grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));">
+                ${orderedTerms.map(t => {
+                  const attText = (t.attendancePct !== null && t.attendancePct !== undefined)
+                    ? `${Math.round(t.attendancePct)}% (${t.attPresent}/${t.attTotal})`
+                    : 'Sin clases';
+                  const dateRangeText = (t.startDate && t.endDate)
+                    ? `${t.startDate} → ${t.endDate}`
+                    : `Sem #${t.startWeek} – #${t.endWeek}`;
+                  const subChips = (Array.isArray(t.subjects) ? t.subjects : []).map(sub => {
+                    const subHrs = formatHoursToHMin(sub.studyHours || 0);
+                    const subAtt = (sub.attendancePct !== null && sub.attendancePct !== undefined) ? ` · ${Math.round(sub.attendancePct)}%` : '';
+                    return `<span class="px-2 py-0.5 rounded-lg panel-bg border border-stone-200/80 dark:border-slate-700/80 text-[10px] font-medium text-stone-700 dark:text-slate-300"><strong class="text-stone-900 dark:text-white">${escapeHtml(sub.name)}</strong> <span class="font-mono text-theme-main">${subHrs}${subAtt}</span></span>`;
+                  }).join('');
+                  return `
+                    <div class="p-3 rounded-xl subpanel-bg border border-theme/25 space-y-2 text-xs">
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                          <div class="font-serif font-bold text-stone-900 dark:text-white truncate">${escapeHtml(t.name)}</div>
+                          <div class="text-[10px] font-mono text-stone-500 dark:text-slate-400">${escapeHtml(dateRangeText)}</div>
+                        </div>
+                        <div class="text-right shrink-0">
+                          <div class="font-mono font-bold text-theme-main text-[11px]">${formatHoursToHMin(t.totalStudyHours || 0)}</div>
+                          <div class="font-mono text-[10px] text-stone-500 dark:text-slate-400">Asist: ${escapeHtml(attText)}</div>
+                        </div>
+                      </div>
+                      ${subChips ? `<div class="flex flex-wrap gap-1 pt-1 border-t border-stone-200/60 dark:border-slate-800/80">${subChips}</div>` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `;
+          }
+        }
       }
 
       function renderCustomHabitEvolutionPanel() {
@@ -3720,7 +3871,7 @@
             actionFn: "app.closeModal('modalKpi1Blocks'); app.openSubjectStudyStatsModal();"
           });
         }
-        if (enabled.academic) {
+        if (enabled.academic && m.attEvaluated !== false) {
           allPillars.push({
             id: 'att',
             name: 'Asistencia Clases',
@@ -14192,7 +14343,7 @@
           if (enabled.gym) areaScores.push({ name: 'Gimnasio', pct: Math.round(m.gymPct) });
           if (enabled.run) areaScores.push({ name: 'Running', pct: Math.round(m.runPct) });
           if (enabled.study) areaScores.push({ name: 'Estudio', pct: Math.round(m.studyPct) });
-          if (enabled.academic) areaScores.push({ name: 'Asistencia', pct: Math.round(m.attPct) });
+          if (enabled.academic && m.attEvaluated !== false) areaScores.push({ name: 'Asistencia', pct: Math.round(m.attPct) });
           if (enabled.nutri) areaScores.push({ name: 'Nutrición', pct: Math.round(m.nutriPct) });
           areaScores.sort((a, b) => b.pct - a.pct);
           const strongest = areaScores[0] || null;
@@ -16029,6 +16180,9 @@
           }
           const nextVal = !state.enabledModules[moduleKey];
           state.enabledModules[moduleKey] = nextVal;
+          if (moduleKey === 'academic') {
+            state.academicMode = nextVal ? 'classes' : 'no_classes';
+          }
 
           // Impactar también en la semana activa actual para reflejo inmediato en el presente
           const curWk = state.weeks[state.currentWeek];
@@ -16048,11 +16202,188 @@
             viewWk.enabledModules[moduleKey] = nextVal;
           }
 
+          if (moduleKey === 'academic' && window.WorkspacesManager && typeof window.WorkspacesManager.mountActiveWorkspace === 'function') {
+            window.WorkspacesManager.mountActiveWorkspace();
+          }
           renderTab2();
           renderDailyHabits();
           renderHeaderAndKPIs();
           saveState();
           this.showToast(`Módulo ${nextVal ? 'activado' : 'pausado'}.`, 'info');
+        },
+
+        setAcademicMode(mode) {
+          const nextMode = (mode === 'no_classes') ? 'no_classes' : 'classes';
+          const isLectivo = nextMode === 'classes';
+          if (typeof pushUndo === 'function') {
+            pushUndo(isLectivo ? 'Activar Modo Lectivo' : 'Activar Modo sin clases');
+          }
+          state.academicMode = nextMode;
+          if (!state.enabledModules || typeof state.enabledModules !== 'object') {
+            state.enabledModules = { gym: true, run: true, study: true, academic: isLectivo, nutri: true, biometrics: true, budget: true };
+          } else {
+            state.enabledModules.academic = isLectivo;
+          }
+          const curWk = state.weeks && state.weeks[state.currentWeek];
+          if (curWk && !curWk.isClosed) {
+            if (!curWk.enabledModules || typeof curWk.enabledModules !== 'object') {
+              curWk.enabledModules = Object.assign({}, state.enabledModules);
+            }
+            curWk.enabledModules.academic = isLectivo;
+          }
+          const viewWk = state.weeks && state.weeks[state.viewingWeek];
+          if (viewWk && viewWk !== curWk && !viewWk.isClosed && viewWk.weekNum > state.currentWeek) {
+            if (!viewWk.enabledModules || typeof viewWk.enabledModules !== 'object') {
+              viewWk.enabledModules = Object.assign({}, state.enabledModules);
+            }
+            viewWk.enabledModules.academic = isLectivo;
+          }
+          if (window.WorkspacesManager && typeof window.WorkspacesManager.mountActiveWorkspace === 'function') {
+            window.WorkspacesManager.mountActiveWorkspace();
+          }
+          if (typeof renderApp === 'function') renderApp();
+          if (typeof saveState === 'function') saveState();
+          if (typeof this.showToast === 'function') {
+            this.showToast(
+              isLectivo
+                ? 'Modo Lectivo activado: Horario, Asistencia y Colchón visibles.'
+                : 'Modo sin clases activado: bloques de clases ocultos y excluidos del Score.',
+              'info'
+            );
+          }
+          return nextMode;
+        },
+
+        openArchiveTermModal() {
+          const modal = document.getElementById('modalArchiveTerm');
+          if (!modal) return;
+          const summary = (typeof buildArchivedTermSummary === 'function')
+            ? buildArchivedTermSummary(state)
+            : { name: `Cuatrimestre ${(state.archivedTerms?.length || 0) + 1}`, startWeek: state.academicTermStartWeek || 1, endWeek: state.currentWeek || 1, attPresent: 0, attTotal: 0, attendancePct: null, totalStudyHours: 0, subjects: [] };
+          const nameInp = document.getElementById('archiveTermNameInput');
+          if (nameInp) nameInp.value = summary.name;
+          const chk = document.getElementById('archiveTermEnableNoClassesChk');
+          if (chk) chk.checked = true;
+          const preview = document.getElementById('archiveTermPreviewBox');
+          if (preview) {
+            const attStr = (summary.attendancePct !== null && summary.attendancePct !== undefined)
+              ? `${Math.round(summary.attendancePct)}% (${summary.attPresent}/${summary.attTotal})`
+              : 'Sin registros';
+            const rangeStr = (summary.startDate && summary.endDate)
+              ? `${summary.startDate} → ${summary.endDate} (Sem #${summary.startWeek}–#${summary.endWeek})`
+              : `Sem #${summary.startWeek} – #${summary.endWeek}`;
+            const subListHtml = (summary.subjects && summary.subjects.length > 0)
+              ? summary.subjects.map(s => `<span class="px-2 py-0.5 rounded-lg panel-bg border border-stone-200/80 dark:border-slate-700 text-[10px] font-medium">${escapeHtml(s.name)} <strong class="font-mono text-theme-main">${formatHoursToHMin(s.studyHours || 0)}</strong></span>`).join('')
+              : `<span class="text-[10px] text-stone-400">Sin asignaturas registradas en la plantilla actual.</span>`;
+            preview.innerHTML = `
+              <div class="grid grid-cols-3 gap-2 text-center">
+                <div class="p-2 rounded-xl panel-bg border border-stone-200/70 dark:border-slate-800">
+                  <div class="text-[9.5px] uppercase tracking-wider text-stone-400 font-bold">Estudio</div>
+                  <div class="font-mono font-black text-sm text-theme-main">${formatHoursToHMin(summary.totalStudyHours || 0)}</div>
+                </div>
+                <div class="p-2 rounded-xl panel-bg border border-stone-200/70 dark:border-slate-800">
+                  <div class="text-[9.5px] uppercase tracking-wider text-stone-400 font-bold">Asistencia</div>
+                  <div class="font-mono font-black text-sm text-stone-900 dark:text-white">${escapeHtml(attStr)}</div>
+                </div>
+                <div class="p-2 rounded-xl panel-bg border border-stone-200/70 dark:border-slate-800">
+                  <div class="text-[9.5px] uppercase tracking-wider text-stone-400 font-bold">Asignaturas</div>
+                  <div class="font-mono font-black text-sm text-stone-900 dark:text-white">${(summary.subjects || []).length}</div>
+                </div>
+              </div>
+              <div class="text-[10px] font-mono text-stone-500 dark:text-slate-400">Periodo detectado: ${escapeHtml(rangeStr)}</div>
+              <div class="flex flex-wrap gap-1 pt-1">${subListHtml}</div>
+              <p class="text-[10px] text-stone-500 dark:text-slate-400 leading-relaxed pt-1 border-t border-stone-200/60 dark:border-slate-800/80">Se limpiarán el Horario Semanal y el Colchón para empezar de cero el próximo cuatrimestre. Todas tus horas de estudio e historial de semanas previas permanecen intactos en <strong>Auditoría de Estudio (Histórico)</strong>.</p>
+            `;
+          }
+          if (typeof ModalHost !== 'undefined' && ModalHost && typeof ModalHost.open === 'function') {
+            ModalHost.open('modalArchiveTerm', { initialFocus: '#archiveTermNameInput' });
+          } else {
+            modal.classList.remove('hidden');
+          }
+        },
+
+        confirmArchiveCurrentTerm() {
+          const nameInp = document.getElementById('archiveTermNameInput');
+          const chk = document.getElementById('archiveTermEnableNoClassesChk');
+          const termName = nameInp ? String(nameInp.value || '').trim() : '';
+          const enableNoClasses = chk ? !!chk.checked : true;
+          this.archiveCurrentTerm({ name: termName || undefined, enableNoClasses });
+          this.closeModal('modalArchiveTerm');
+        },
+
+        archiveCurrentTerm(options = {}) {
+          if (typeof pushUndo === 'function') pushUndo('Archivar cuatrimestre');
+          const curWkNum = Math.max(1, parseInt(state.currentWeek, 10) || 1);
+          const summary = (typeof buildArchivedTermSummary === 'function')
+            ? buildArchivedTermSummary(state, { name: options.name, endWeek: curWkNum })
+            : {
+                id: `term_${Date.now().toString(36)}`,
+                name: options.name || `Cuatrimestre ${(state.archivedTerms?.length || 0) + 1}`,
+                archivedAt: Date.now(),
+                startWeek: Math.max(1, parseInt(state.academicTermStartWeek, 10) || 1),
+                endWeek: curWkNum,
+                startDate: state.academicTermStartDate || null,
+                endDate: null,
+                attPresent: 0,
+                attTotal: 0,
+                attendancePct: null,
+                totalStudyHours: 0,
+                subjects: []
+              };
+
+          if (!Array.isArray(state.archivedTerms)) state.archivedTerms = [];
+          state.archivedTerms.push(summary);
+
+          // Limpiar horario semanal y reglas activas (colchón) para el nuevo periodo
+          state.scheduleTemplate = [[], [], [], [], [], [], []];
+          state.subjectRules = {};
+
+          // En la semana actual abierta, retirar solo clases pendientes (conservando historial ya marcado)
+          const curWk = state.weeks && state.weeks[curWkNum];
+          let curWkHasRecordedAtt = false;
+          if (curWk && !curWk.isClosed && Array.isArray(curWk.days)) {
+            curWk.days.forEach(d => {
+              if (d && Array.isArray(d.attendance)) {
+                d.attendance = d.attendance.filter(c => {
+                  const keep = c && c.status && c.status !== 'pending';
+                  if (keep) curWkHasRecordedAtt = true;
+                  return keep;
+                });
+              }
+            });
+          }
+
+          // Fijar el inicio del nuevo cuatrimestre para que el Colchón de Faltas no arrastre faltas pasadas
+          const nowD = new Date();
+          const pad2 = n => String(n).padStart(2, '0');
+          state.academicTermStartWeek = curWkHasRecordedAtt ? (curWkNum + 1) : curWkNum;
+          state.academicTermStartDate = `${nowD.getFullYear()}-${pad2(nowD.getMonth() + 1)}-${pad2(nowD.getDate())}`;
+
+          if (state.pomodoro && state.pomodoro.subject && state.pomodoro.subject !== 'Estudio General') {
+            state.pomodoro.subject = 'Estudio General';
+          }
+
+          if (options.enableNoClasses !== false) {
+            state.academicMode = 'no_classes';
+            if (!state.enabledModules || typeof state.enabledModules !== 'object') state.enabledModules = {};
+            state.enabledModules.academic = false;
+            if (curWk && !curWk.isClosed) {
+              if (!curWk.enabledModules || typeof curWk.enabledModules !== 'object') {
+                curWk.enabledModules = Object.assign({}, state.enabledModules);
+              }
+              curWk.enabledModules.academic = false;
+            }
+          }
+
+          if (window.WorkspacesManager && typeof window.WorkspacesManager.mountActiveWorkspace === 'function') {
+            window.WorkspacesManager.mountActiveWorkspace();
+          }
+          if (typeof renderApp === 'function') renderApp();
+          if (typeof saveState === 'function') saveState();
+          if (typeof this.showToast === 'function') {
+            this.showToast(`Cuatrimestre "${summary.name}" archivado. Tus horas históricas siguen disponibles.`, 'success', 4000);
+          }
+          return summary;
         },
 
         async deleteBaseModule(moduleKey, moduleLabel) {
@@ -16481,12 +16812,16 @@
             const chk = document.getElementById('areaToggle_' + key);
             if (chk) state.enabledModules[key] = !!chk.checked;
           });
+          state.academicMode = state.enabledModules.academic === false ? 'no_classes' : 'classes';
           const curWk = state.weeks && state.weeks[state.currentWeek];
           if (curWk) {
             curWk.enabledModules = Object.assign({}, curWk.enabledModules || {}, state.enabledModules);
           }
           state.activeAreasSetupDone = true;
           this.closeModal('modalActiveAreas');
+          if (window.WorkspacesManager && typeof window.WorkspacesManager.mountActiveWorkspace === 'function') {
+            window.WorkspacesManager.mountActiveWorkspace();
+          }
           renderApp();
           saveState();
           this.showToast('Áreas activas actualizadas sin perder ningún dato.', 'success');
@@ -16520,6 +16855,7 @@
             { id: 'act_design', title: 'Activar / Salir de Modo Diseño', meta: 'Atajo E', action: () => this.toggleBoardEdit() },
             { id: 'act_pomo', title: 'Escenario de Foco Pomodoro', meta: 'Atajo Z', action: () => this.openFocusStage() },
             { id: 'act_areas', title: 'Configurar Áreas Activas', meta: 'Módulos y densidad', action: () => this.openActiveAreasModal() },
+            { id: 'act_archive_term', title: 'Archivar cuatrimestre / Modo sin clases', meta: 'Periodo académico', action: () => this.openArchiveTermModal() },
             { id: 'act_vistas', title: 'Gestor de Vistas y Perfiles', meta: 'Carpetas y dispositivos', action: () => this.openDeviceProfilesModal() },
             { id: 'act_sync', title: 'Sincronizar con Google Drive', meta: 'Nube', action: () => this.refreshAppAndSync() },
             { id: 'act_sidebar', title: 'Abrir / Cerrar Panel Lateral', meta: 'Atajo B', action: () => this.toggleSidebar() },

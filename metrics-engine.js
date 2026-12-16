@@ -7,10 +7,23 @@
 
       function getWeekEnabledModules(w = getActiveWeek()) {
         const fallback = Object.assign({ gym: true, run: true, study: true, academic: true, nutri: true, biometrics: true, budget: true }, state?.enabledModules || {});
-        if (w && w.enabledModules && typeof w.enabledModules === 'object') {
-          return Object.assign({}, fallback, w.enabledModules);
+        const res = (w && w.enabledModules && typeof w.enabledModules === 'object')
+          ? Object.assign({}, fallback, w.enabledModules)
+          : Object.assign({}, fallback);
+        if (typeof state !== 'undefined' && state && state.academicMode === 'no_classes' && !(w && w.isClosed)) {
+          res.academic = false;
         }
-        return Object.assign({}, fallback);
+        return res;
+      }
+
+      function isAcademicClassesActive(w = getActiveWeek(), refState = null) {
+        const st = refState || (typeof state !== 'undefined' ? state : null);
+        const fallback = Object.assign({ gym: true, run: true, study: true, academic: true, nutri: true, biometrics: true, budget: true }, (st && st.enabledModules) || {});
+        const eff = (w && w.enabledModules && typeof w.enabledModules === 'object')
+          ? Object.assign({}, fallback, w.enabledModules)
+          : Object.assign({}, fallback);
+        if (st && st.academicMode === 'no_classes' && !(w && w.isClosed)) return false;
+        return eff.academic !== false;
       }
 
       function getAutoWeeklyBudgetBreakdown(refState, monthKey) {
@@ -218,17 +231,21 @@
         const studyGoal = Math.max(1, (w.studyHoursPlan || []).reduce((a, b) => a + Number(b), 0) || 15);
         const studyPct = (studyReal / studyGoal) * 100;
 
-        // 4. Asistencia
+        // 4. Asistencia (excluida del Score en Modo sin clases o semanas con 0 clases para evitar 100% artificial)
+        const academicActive = isAcademicClassesActive(w);
         let attPresent = 0, attTotal = 0;
-        w.days.forEach(d => {
-          (d.attendance || []).forEach(c => {
-            if (c.status !== 'holiday') {
-              attTotal++;
-              if (c.status === 'present') attPresent++;
-            }
+        if (academicActive) {
+          (w.days || []).forEach(d => {
+            (d.attendance || []).forEach(c => {
+              if (c.status !== 'holiday') {
+                attTotal++;
+                if (c.status === 'present') attPresent++;
+              }
+            });
           });
-        });
-        const attPct = attTotal > 0 ? (attPresent / attTotal) * 100 : 100;
+        }
+        const attEvaluated = academicActive && attTotal > 0;
+        const attPct = attTotal > 0 ? (attPresent / attTotal) * 100 : (academicActive ? 100 : 0);
 
         // 5. Nutrición
         let nutriPoints = 0;
@@ -321,7 +338,7 @@
           evaluatedScores.push(Math.min(100, studyPct));
           if (studyPct >= 100) blocksMetCount++;
         }
-        if (enabled.academic) {
+        if (attEvaluated) {
           const reqAtt = w.goals.academic?.attMinPercent || 85;
           evaluatedScores.push(Math.min(100, attPct));
           if (attPct >= reqAtt) blocksMetCount++;
@@ -354,7 +371,7 @@
           gymReal, gymGoal, gymPct,
           runKmReal, runKmGoal, runPct,
           studyReal, studyGoal, studyPct,
-          attPresent, attTotal, attPct,
+          attPresent, attTotal, attPct, attEvaluated, academicActive,
           nutriSuccess, nutriGoal, nutriPct,
           spent, spentInLimit, spentExcluded, spentTotal, budget, finPct,
           customHabitsPct,
@@ -371,7 +388,7 @@
           if (streaks.gym === (currentWkNum - 1 - w) && m.gymPct >= 100) streaks.gym++;
           if (streaks.run === (currentWkNum - 1 - w) && m.runPct >= 100) streaks.run++;
           if (streaks.study === (currentWkNum - 1 - w) && m.studyPct >= 100) streaks.study++;
-          if (streaks.att === (currentWkNum - 1 - w) && m.attPct >= (wk.goals.academic?.attMinPercent || 85)) streaks.att++;
+          if (streaks.att === (currentWkNum - 1 - w) && m.attEvaluated && m.attPct >= (wk.goals.academic?.attMinPercent || 85)) streaks.att++;
           if (streaks.nutri === (currentWkNum - 1 - w) && m.nutriPct >= 100) streaks.nutri++;
           if (streaks.fin === (currentWkNum - 1 - w) && m.finPct >= 100) streaks.fin++;
         }
@@ -2096,7 +2113,110 @@
         return rows;
       }
 
+      function buildArchivedTermSummary(refState = null, options = {}) {
+        const st = refState || (typeof state !== 'undefined' ? state : {});
+        const curWeekNum = Math.max(1, parseInt(st.currentWeek, 10) || 1);
+        const startWeek = Math.max(1, parseInt(options.startWeek ?? st.academicTermStartWeek, 10) || 1);
+        const endWeek = Math.max(startWeek, parseInt(options.endWeek, 10) || curWeekNum);
+
+        const subjectMap = new Map();
+        const ensureSub = (name) => {
+          const clean = String(name || '').trim();
+          if (!clean) return null;
+          if (!subjectMap.has(clean)) {
+            subjectMap.set(clean, { name: clean, studyHours: 0, attPresent: 0, attTotal: 0, attAbsent: 0, attendancePct: null });
+          }
+          return subjectMap.get(clean);
+        };
+
+        if (st.subjectRules && typeof st.subjectRules === 'object') {
+          Object.keys(st.subjectRules).forEach(s => ensureSub(s));
+        }
+        if (Array.isArray(st.scheduleTemplate)) {
+          st.scheduleTemplate.forEach(day => {
+            if (Array.isArray(day)) day.forEach(c => { if (c && c.subject) ensureSub(c.subject); });
+          });
+        }
+
+        let attPresent = 0;
+        let attTotal = 0;
+        let totalStudyHours = 0;
+
+        Object.values(st.weeks || {}).forEach(wk => {
+          if (!wk) return;
+          const wn = parseInt(wk.weekNum, 10) || 1;
+          if (wn < startWeek || wn > endWeek) return;
+          if (wk.studyBySubject && typeof wk.studyBySubject === 'object') {
+            Object.entries(wk.studyBySubject).forEach(([subName, hrs]) => {
+              const h = Number(hrs) || 0;
+              if (h <= 0) return;
+              totalStudyHours += h;
+              if (subName !== 'Estudio General') {
+                const entry = ensureSub(subName);
+                if (entry) entry.studyHours += h;
+              }
+            });
+          } else if (Array.isArray(wk.studyRealHours)) {
+            totalStudyHours += wk.studyRealHours.reduce((a, b) => a + (Number(b) || 0), 0);
+          }
+
+          (wk.days || []).forEach(d => {
+            (d && d.attendance || []).forEach(c => {
+              if (!c || !c.subject) return;
+              const entry = ensureSub(c.subject);
+              if (c.status === 'present' || c.status === 'absent') {
+                attTotal++;
+                if (entry) entry.attTotal++;
+                if (c.status === 'present') {
+                  attPresent++;
+                  if (entry) entry.attPresent++;
+                } else if (entry) {
+                  entry.attAbsent++;
+                }
+              }
+            });
+          });
+        });
+
+        const subjects = Array.from(subjectMap.values()).map(s => ({
+          name: s.name,
+          studyHours: Number(s.studyHours.toFixed(2)),
+          attPresent: s.attPresent,
+          attTotal: s.attTotal,
+          attAbsent: s.attAbsent,
+          attendancePct: s.attTotal > 0 ? Number(((s.attPresent / s.attTotal) * 100).toFixed(1)) : null
+        })).sort((a, b) => (b.studyHours - a.studyHours) || (b.attTotal - a.attTotal) || a.name.localeCompare(b.name, 'es'));
+
+        const nowDate = new Date();
+        const pad2 = n => String(n).padStart(2, '0');
+        const todayIso = `${nowDate.getFullYear()}-${pad2(nowDate.getMonth() + 1)}-${pad2(nowDate.getDate())}`;
+        let startDate = st.academicTermStartDate || null;
+        if (!startDate && typeof getWeekDayIsoDate === 'function') {
+          try { startDate = getWeekDayIsoDate(startWeek, 0, st); } catch (_) {}
+        }
+        const endDate = (typeof options.endDate === 'string' && options.endDate.trim()) ? options.endDate.trim() : todayIso;
+        const termIdx = (Array.isArray(st.archivedTerms) ? st.archivedTerms.length : 0) + 1;
+        const name = String(options.name || `Cuatrimestre ${termIdx} · ${nowDate.getFullYear()}`).trim() || `Cuatrimestre ${termIdx}`;
+
+        return {
+          id: options.id || `term_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          name,
+          archivedAt: Number(options.archivedAt) || Date.now(),
+          startWeek,
+          endWeek,
+          startDate,
+          endDate,
+          attPresent,
+          attTotal,
+          attendancePct: attTotal > 0 ? Number(((attPresent / attTotal) * 100).toFixed(1)) : null,
+          totalStudyHours: Number(totalStudyHours.toFixed(2)),
+          subjects
+        };
+      }
+
 if (typeof window !== 'undefined') {
+  window.isAcademicClassesActive = isAcademicClassesActive;
+  window.buildArchivedTermSummary = buildArchivedTermSummary;
   window.formatHoursToHMin = formatHoursToHMin;
   window.formatHoursToHHMM = formatHoursToHHMM;
   window.parseTimeInputToHours = parseTimeInputToHours;
@@ -2116,5 +2236,5 @@ if (typeof window !== 'undefined') {
   window.filterFinanceTransactions = filterFinanceTransactions;
   window.analyzeFinancesByCategory = analyzeFinancesByCategory;
   window.analyzeFinancesByConcept = analyzeFinancesByConcept;
-  window.MetricsEngine = { getActiveWeek, getWeekEnabledModules, getAutoWeeklyBudgetBreakdown, calculateAutoWeeklyBudget, parseNumericExpression, getWeekDateRange, isWeekOverdue, getHabitDayCompletionRatio, isCustomHabitDoneOnDay, calculateWeekMetrics, calculateStreaks, evalNutritionStatus, evalSleepRangeStatus, getWeekDayIsoDate, getScoreColor, renderProgressCell, formatHoursToHMin, formatHoursToHHMM, parseTimeInputToHours, isTimeUnitHabit, computeBiometricsSummary, buildTodayTimeline, computeFocusStats, recalculateCascadeFromWeek, computeExecutiveSummary, parsePaceToSecPerKm, formatSecPerKmPace, calculateRunIntervalsMetrics, formatRunIntervalsSummary, resolveRunEffortType, getRunSessionEffectiveKm, computeRunningPhysiologyProfile, normalizeFinanceText, collectFinanceTransactions, filterFinanceTransactions, analyzeFinancesByCategory, analyzeFinancesByConcept };
+  window.MetricsEngine = { getActiveWeek, getWeekEnabledModules, isAcademicClassesActive, buildArchivedTermSummary, getAutoWeeklyBudgetBreakdown, calculateAutoWeeklyBudget, parseNumericExpression, getWeekDateRange, isWeekOverdue, getHabitDayCompletionRatio, isCustomHabitDoneOnDay, calculateWeekMetrics, calculateStreaks, evalNutritionStatus, evalSleepRangeStatus, getWeekDayIsoDate, getScoreColor, renderProgressCell, formatHoursToHMin, formatHoursToHHMM, parseTimeInputToHours, isTimeUnitHabit, computeBiometricsSummary, buildTodayTimeline, computeFocusStats, recalculateCascadeFromWeek, computeExecutiveSummary, parsePaceToSecPerKm, formatSecPerKmPace, calculateRunIntervalsMetrics, formatRunIntervalsSummary, resolveRunEffortType, getRunSessionEffectiveKm, computeRunningPhysiologyProfile, normalizeFinanceText, collectFinanceTransactions, filterFinanceTransactions, analyzeFinancesByCategory, analyzeFinancesByConcept };
 }

@@ -153,6 +153,8 @@ const WorkspacesManager = (function() {
     }
   ];
 
+  const ACADEMIC_ONLY_WIDGET_IDS = new Set(['tab2ScheduleSection', 'tab2AttendanceRulesSection']);
+
   // ========================================================
   // PLANTILLAS DE VISTAS PREDETERMINADAS ("CARPETAS")
   // ========================================================
@@ -160,7 +162,7 @@ const WorkspacesManager = (function() {
     base: {
       id: 'base',
       name: 'Base · Esencial',
-      description: '3 ventanas equilibradas: Hoy limpio sin scroll, Agenda/Enfoque emparejados y Finanzas + Metas.',
+      description: '4 ventanas equilibradas: Hoy ligero, Agenda y Listas, Finanzas completas y Rendimiento + Metas.',
       iconSvg: ICONS.calendar,
       isBuiltIn: true,
       templateKey: 'base',
@@ -180,35 +182,58 @@ const WorkspacesManager = (function() {
         },
         {
           id: 'ws-base-2',
-          name: 'Agenda y Enfoque',
+          name: 'Agenda y Listas',
           iconSvg: ICONS.list,
           order: 2,
           grid: {
-            notesMiniCalendarPanel: { col: 1, colSpan: 6, row: 1, rowSpan: 8, isPinned: false, compact: false },
-            focusHistoryCard: { col: 7, colSpan: 6, row: 1, rowSpan: 8, isPinned: false, compact: false },
-            biometricsCheckinCard: { col: 1, colSpan: 12, row: 9, rowSpan: 7, isPinned: false, compact: false }
+            todayTimelineCard: { col: 1, colSpan: 6, row: 1, rowSpan: 8, isPinned: false, compact: false },
+            notesMiniCalendarPanel: { col: 7, colSpan: 6, row: 1, rowSpan: 8, isPinned: false, compact: false },
+            interactiveListsPanel: { col: 1, colSpan: 7, row: 9, rowSpan: 8, isPinned: false, compact: false },
+            focusHistoryCard: { col: 8, colSpan: 5, row: 9, rowSpan: 8, isPinned: false, compact: false }
           },
           sidebarWidgets: [],
           dockWidgets: []
         },
         {
           id: 'ws-base-3',
-          name: 'Finanzas y Metas',
+          name: 'Finanzas',
           iconSvg: ICONS.finance,
           order: 3,
           grid: {
             tab1RecentExpensesBar: { col: 1, colSpan: 12, row: 1, rowSpan: 4, isPinned: false, compact: false },
             financeCashflowCard: { col: 1, colSpan: 12, row: 5, rowSpan: 6, isPinned: false, compact: false },
-            tab3SavingsGoalsCard: { col: 1, colSpan: 12, row: 11, rowSpan: 5, isPinned: false, compact: false },
+            tab3PiggyCard: { col: 1, colSpan: 6, row: 11, rowSpan: 5, isPinned: false, compact: false },
+            tab3SavingsGoalsCard: { col: 7, colSpan: 6, row: 11, rowSpan: 5, isPinned: false, compact: false },
             tab3FixedExpensesCard: { col: 1, colSpan: 5, row: 16, rowSpan: 6, isPinned: false, compact: false },
             tab3ExpensesTableCard: { col: 6, colSpan: 7, row: 16, rowSpan: 6, isPinned: false, compact: false },
-            tab2ModularHabitsSection: { col: 1, colSpan: 12, row: 22, rowSpan: 8, isPinned: false, compact: false }
+            tab3FinanceAnalysisCard: { col: 1, colSpan: 12, row: 22, rowSpan: 9, isPinned: false, compact: false },
+            tab3ExpenseChartsSection: { col: 1, colSpan: 7, row: 31, rowSpan: 8, isPinned: false, compact: false },
+            tab3AntExpensesCard: { col: 8, colSpan: 5, row: 31, rowSpan: 8, isPinned: false, compact: false }
+          },
+          sidebarWidgets: [],
+          dockWidgets: []
+        },
+        {
+          id: 'ws-base-4',
+          name: 'Rendimiento y Metas',
+          iconSvg: ICONS.stats,
+          order: 4,
+          grid: {
+            biometricsCheckinCard: { col: 1, colSpan: 12, row: 1, rowSpan: 7, isPinned: false, compact: false },
+            tab4CustomHabitsSection: { col: 1, colSpan: 12, row: 8, rowSpan: 7, isPinned: false, compact: false },
+            tab4AnatomyCard: { col: 1, colSpan: 6, row: 15, rowSpan: 8, isPinned: false, compact: false },
+            tab4RunningRadarCard: { col: 7, colSpan: 6, row: 15, rowSpan: 8, isPinned: false, compact: false },
+            tab4StudyAuditSection: { col: 1, colSpan: 12, row: 23, rowSpan: 7, isPinned: false, compact: false },
+            tab4EvolutionSection: { col: 1, colSpan: 12, row: 30, rowSpan: 10, isPinned: false, compact: false },
+            tab2ModularHabitsSection: { col: 1, colSpan: 12, row: 40, rowSpan: 8, isPinned: false, compact: false },
+            tab2ScheduleSection: { col: 1, colSpan: 8, row: 48, rowSpan: 10, isPinned: false, compact: false },
+            tab2AttendanceRulesSection: { col: 9, colSpan: 4, row: 48, rowSpan: 10, isPinned: false, compact: false }
           },
           sidebarWidgets: [],
           dockWidgets: []
         }
       ],
-      globalSidebar: { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: ['todayTimelineCard', 'interactiveListsPanel'] },
+      globalSidebar: { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: [] },
       globalDock: { widgets: ['dockPomoPill', 'dockExpensePill', 'interactiveListsPanel'] }
     },
     student: {
@@ -607,6 +632,44 @@ const WorkspacesManager = (function() {
           if (v && Array.isArray(v.workspaces)) injectFinanceAnalysisCard(v.workspaces);
         });
         state.views.financeAnalysisCardMigratedV1 = true;
+      }
+
+      // Migración no destructiva única: actualizar la vista Predeterminado (base) a 4 pestañas equilibradas sin tocar vistas personalizadas
+      if (!state.views.baseFourTabsMigratedV1) {
+        const freshBase = buildViewObjectFromTemplate('base');
+        const prevBase = state.views.items && state.views.items.base;
+        const isLegacyBuiltInBase = !prevBase || (
+          prevBase.isBuiltIn !== false &&
+          Array.isArray(prevBase.workspaces) &&
+          prevBase.workspaces.length <= 3 &&
+          prevBase.workspaces.every(w => w && typeof w.id === 'string' && w.id.startsWith('ws-base-'))
+        );
+        if (isLegacyBuiltInBase) {
+          state.views.items.base = freshBase;
+          if (state.views.activeViewId === 'base') {
+            const curWs = Array.isArray(state.workspaces) ? state.workspaces : [];
+            const activeIsLegacyBase = curWs.length === 0 || (
+              curWs.length <= 3 && curWs.every(w => w && typeof w.id === 'string' && w.id.startsWith('ws-base-'))
+            );
+            if (activeIsLegacyBase) {
+              const prevActiveWsId = state.activeWorkspaceId;
+              state.workspaces = JSON.parse(JSON.stringify(freshBase.workspaces));
+              state.activeWorkspaceId = state.workspaces.some(w => w.id === prevActiveWsId)
+                ? prevActiveWsId
+                : (state.workspaces[0] ? state.workspaces[0].id : 'ws-base-1');
+              const prevSbOpen = Boolean(state.globalSidebar && state.globalSidebar.isOpen);
+              const prevSbPos = (state.globalSidebar && state.globalSidebar.position) || 'left';
+              const prevSbW = (state.globalSidebar && state.globalSidebar.width) || 320;
+              state.globalSidebar = Object.assign(
+                JSON.parse(JSON.stringify(freshBase.globalSidebar || { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: [] })),
+                { isOpen: prevSbOpen, position: prevSbPos, width: prevSbW }
+              );
+              state.views.items.base.activeWorkspaceId = state.activeWorkspaceId;
+              state.views.items.base.globalSidebar = JSON.parse(JSON.stringify(state.globalSidebar));
+            }
+          }
+        }
+        state.views.baseFourTabsMigratedV1 = true;
       }
     },
 
@@ -1128,6 +1191,13 @@ const WorkspacesManager = (function() {
       mobileBar.innerHTML = buttonsHtml + quickBtnHtml + viewBtnHtml;
     },
 
+    isWidgetHiddenByAcademicMode(widgetId) {
+      if (!ACADEMIC_ONLY_WIDGET_IDS.has(widgetId)) return false;
+      if (typeof state === 'undefined' || !state) return false;
+      if (state.ui && state.ui.isBoardEditMode) return false;
+      return state.academicMode === 'no_classes' || (state.enabledModules && state.enabledModules.academic === false);
+    },
+
     // Monta los widgets de la ventana activa en el grid principal mediante Reparenting
     mountActiveWorkspace(opts = {}) {
       if (typeof window !== 'undefined' && window.AnalyticsCharts && typeof window.AnalyticsCharts.hideTooltip === 'function') {
@@ -1149,8 +1219,9 @@ const WorkspacesManager = (function() {
       // Filtrar siempre cualquier subpanel legado como weekTableContainer
       if (activeWidgets.weekTableContainer) delete activeWidgets.weekTableContainer;
 
-      const activeIds = Object.keys(activeWidgets);
-      const sidebarWidgets = (state.globalSidebar && Array.isArray(state.globalSidebar.widgets)) ? state.globalSidebar.widgets : [];
+      const activeIds = Object.keys(activeWidgets).filter(id => !this.isWidgetHiddenByAcademicMode(id));
+      const sidebarWidgets = ((state.globalSidebar && Array.isArray(state.globalSidebar.widgets)) ? state.globalSidebar.widgets : [])
+        .filter(id => !this.isWidgetHiddenByAcademicMode(id));
       const dockWidgets = (ws && ws.dockWidgets) ? ws.dockWidgets : [];
       const mountedInWorkspace = new Set([...activeIds, ...sidebarWidgets]);
 
