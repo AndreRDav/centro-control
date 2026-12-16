@@ -1086,7 +1086,7 @@ var GridEngine = {
           }
         },
 
-        toggleBoardEdit(tabKey) {
+        toggleBoardEdit(tabKey, opts = {}) {
           tabKey = tabKey || ('tab' + (state.activeTab || 1));
           if (!state.ui) state.ui = {};
           state.ui.isBoardEditMode = !state.ui.isBoardEditMode;
@@ -1182,8 +1182,10 @@ var GridEngine = {
               });
             }
             try { this.renderDockWidgets(); } catch (e) { console.warn('renderDockWidgets:', e); }
-            if (typeof saveState === 'function') saveState();
-            this.safeToast('Diseño del tablero guardado con éxito.', 'success');
+            if (!opts.skipSave && typeof saveState === 'function') saveState();
+            if (!opts.silentExit) {
+              this.safeToast('Diseño del tablero guardado con éxito.', 'success');
+            }
           }
         },
 
@@ -1686,12 +1688,16 @@ var GridEngine = {
             sidebar.classList.add('sidebar-open');
             document.body.classList.add('sidebar-view-open');
           }
-          const sidebarContainer = document.getElementById('sidebarWidgetsContainer');
-          if (sidebarContainer && window.WidgetsRegistry) {
-            if (ws.grid && ws.grid[cardId] && window.WidgetsRegistry.mountWidgetClone) {
-              window.WidgetsRegistry.mountWidgetClone(cardId, sidebarContainer, 'sidebar');
-            } else {
-              window.WidgetsRegistry.mountWidget(cardId, sidebarContainer);
+          if (window.WorkspacesManager && typeof window.WorkspacesManager.mountActiveWorkspace === 'function') {
+            window.WorkspacesManager.mountActiveWorkspace();
+          } else {
+            const sidebarContainer = document.getElementById('sidebarWidgetsContainer');
+            if (sidebarContainer && window.WidgetsRegistry) {
+              if (ws.grid && ws.grid[cardId] && window.WidgetsRegistry.mountWidgetClone) {
+                window.WidgetsRegistry.mountWidgetClone(cardId, sidebarContainer, 'sidebar');
+              } else {
+                window.WidgetsRegistry.mountWidget(cardId, sidebarContainer);
+              }
             }
           }
           this.compactGrid(ws.grid, false);
@@ -3686,7 +3692,7 @@ var GridEngine = {
           this.compactGrid(tabKey);
           this.applyGridLayout(tabKey);
           if (this.isBoardEditMode()) {
-            this.toggleBoardEdit(tabKey);
+            this.toggleBoardEdit(tabKey, { silentExit: true, skipSave: true });
           }
           if (window.WorkspacesManager && window.WorkspacesManager.syncActiveViewFolder) {
             window.WorkspacesManager.syncActiveViewFolder();
@@ -3705,16 +3711,15 @@ var GridEngine = {
             }
             this._preEditLayoutSnapshot = null;
           }
-          if (window.WorkspacesManager) {
+          const tabKey = 'tab' + (state.activeTab || 1);
+          if (this.isBoardEditMode()) {
+            this.toggleBoardEdit(tabKey, { silentExit: true, skipSave: true });
+          } else if (window.WorkspacesManager) {
             try {
               window.WorkspacesManager.syncActiveViewFolder();
               window.WorkspacesManager.mountActiveWorkspace();
             } catch (_) {}
-          }
-          const tabKey = 'tab' + (state.activeTab || 1);
-          this.applyGridLayout(tabKey);
-          if (this.isBoardEditMode()) {
-            this.toggleBoardEdit(tabKey);
+            this.applyGridLayout(tabKey);
           }
           if (typeof saveState === 'function') saveState();
           this.safeToast('Diseño restablecido a la configuración previa.', 'info');

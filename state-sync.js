@@ -2973,6 +2973,9 @@ let lastLocalEditAt = 0;
         } else if (typeof renderApp === 'function') {
           try { renderApp(); } catch (rErr) { console.warn('Error en renderApp tras descarga:', rErr); }
         }
+        if (typeof app !== 'undefined' && typeof app.renderBiometricsCheckinCard === 'function') {
+          try { app.renderBiometricsCheckinCard(); } catch (_) {}
+        }
         if (typeof app !== 'undefined' && app.applyGridLayout) {
           try { app.applyGridLayout(); } catch (_) {}
         }
@@ -2985,15 +2988,25 @@ let lastLocalEditAt = 0;
         return { success: true, action: 'downloaded', timestamp: cloudTimestamp };
       }
 
-      async function _syncGdriveCloudCore(allowPull = false, forceUpload = false, forceDownload = false, isSilentBackground = false, isRetryAfterRefresh = false) {
+      let _queuedGdriveSync = null;
+
+      async function _syncGdriveCloudCore(allowPull = false, forceUpload = false, forceDownload = false, isSilentBackground = false, isRetryAfterRefresh = false, bypassThrottle = false) {
         if (isGdriveSyncing || isDriveRequestActive) {
-          logDriveDebug('Sincronización rechazada: ya hay una petición en curso.');
-          return { success: false, reason: 'already_syncing' };
+          logDriveDebug('Sincronización en curso: encolando resincronización coalescida al terminar.');
+          const prev = _queuedGdriveSync || { allowPull: false, forceUpload: false, forceDownload: false, isSilentBackground: true, bypassThrottle: false };
+          _queuedGdriveSync = {
+            allowPull: prev.allowPull || Boolean(allowPull),
+            forceUpload: prev.forceUpload || Boolean(forceUpload),
+            forceDownload: prev.forceDownload || Boolean(forceDownload),
+            isSilentBackground: prev.isSilentBackground && Boolean(isSilentBackground),
+            bypassThrottle: prev.bypassThrottle || Boolean(bypassThrottle)
+          };
+          return { success: false, reason: 'already_syncing', queued: true };
         }
 
-        // Throttling en segundo plano: no más de 1 petición cada 5 segundos (omitido en reintento tras refresh)
+        // Throttling en segundo plano: no más de 1 petición cada 5 segundos (omitido en reintento, flush explícito o acciones manuales)
         const now = Date.now();
-        if (!isRetryAfterRefresh && !forceDownload && !forceUpload && (now - lastDriveSyncTimestamp < 5000)) {
+        if (!isRetryAfterRefresh && !bypassThrottle && !forceDownload && !forceUpload && (now - lastDriveSyncTimestamp < 5000)) {
           return { success: false, reason: 'throttled' };
         }
 
@@ -3247,6 +3260,9 @@ let lastLocalEditAt = 0;
                       if (typeof window !== 'undefined' && typeof window.renderApp === 'function') {
                         try { window.renderApp(); } catch (_) {}
                       }
+                      if (typeof app !== 'undefined' && typeof app.renderBiometricsCheckinCard === 'function') {
+                        try { app.renderBiometricsCheckinCard(); } catch (_) {}
+                      }
                       if (!isSilentBackground && window.renderSystemToast) {
                         window.renderSystemToast('Cambios de ambos dispositivos combinados sin conflictos.', 'success', 3000);
                       }
@@ -3358,15 +3374,22 @@ let lastLocalEditAt = 0;
         } finally {
           isGdriveSyncing = false;
           isDriveRequestActive = false;
+          if (_queuedGdriveSync) {
+            const nextSync = _queuedGdriveSync;
+            _queuedGdriveSync = null;
+            Promise.resolve().then(() => {
+              syncGdriveCloud(nextSync.allowPull, nextSync.forceUpload, nextSync.forceDownload, nextSync.isSilentBackground, nextSync.bypassThrottle);
+            }).catch(() => {});
+          }
         }
       }
 
-      async function syncGdriveCloud(allowPull = false, forceUpload = false, forceDownload = false, isSilentBackground = false) {
-        const res = await _syncGdriveCloudCore(allowPull, forceUpload, forceDownload, isSilentBackground, false);
+      async function syncGdriveCloud(allowPull = false, forceUpload = false, forceDownload = false, isSilentBackground = false, bypassThrottle = false) {
+        const res = await _syncGdriveCloudCore(allowPull, forceUpload, forceDownload, isSilentBackground, false, bypassThrottle);
         if (res && res.reason === 'token_expired' && isNativeGoogleAuthPlatform()) {
           const refreshed = await ensureGdriveToken(false, false);
           if (refreshed) {
-            return _syncGdriveCloudCore(allowPull, forceUpload, forceDownload, isSilentBackground, true);
+            return _syncGdriveCloudCore(allowPull, forceUpload, forceDownload, isSilentBackground, true, true);
           }
           handleDrive401(false);
         }
@@ -3377,8 +3400,23 @@ let lastLocalEditAt = 0;
         if (!gdriveUserEmail || !canAutoSyncGdrive()) return;
         if (gdriveDebounceTimer) clearTimeout(gdriveDebounceTimer);
         gdriveDebounceTimer = setTimeout(() => {
-          syncGdriveCloud(false);
-        }, 3000);
+          gdriveDebounceTimer = null;
+          syncGdriveCloud(true, false, false, true, true);
+        }, 2500);
+      }
+
+      function flushPendingGdriveSync(options = {}) {
+        const force = Boolean(options && options.force);
+        const allowPull = (options && options.allowPull !== undefined) ? Boolean(options.allowPull) : true;
+        const hasPendingTimer = Boolean(gdriveDebounceTimer);
+        if (gdriveDebounceTimer) {
+          clearTimeout(gdriveDebounceTimer);
+          gdriveDebounceTimer = null;
+        }
+        if (!gdriveUserEmail || !canAutoSyncGdrive()) return Promise.resolve({ success: false, reason: 'cannot_auto_sync' });
+        const hasPending = hasPendingTimer || (typeof hasLocalPendingSync === 'function' && hasLocalPendingSync());
+        if (!force && !hasPending) return Promise.resolve({ success: false, reason: 'no_pending_changes' });
+        return syncGdriveCloud(allowPull, false, false, true, true);
       }
 
       function updateAutoSaveUI(isActive, isPending = false) {
@@ -5407,6 +5445,8 @@ let lastLocalEditAt = 0;
       window.saveUiOnly = saveUiOnly;
       window.applyCloudDownload = applyCloudDownload;
       window.syncGdriveCloud = syncGdriveCloud;
+      window.flushPendingGdriveSync = flushPendingGdriveSync;
+      window.handleAppFocusPull = handleAppFocusPull;
       window.ensureGdriveToken = ensureGdriveToken;
       window.hydrateNativeGoogleSession = hydrateNativeGoogleSession;
       window.getAndroidOAuthClientId = getAndroidOAuthClientId;
@@ -5770,29 +5810,32 @@ let lastLocalEditAt = 0;
         }
       }
 
-      // Escucha inteligente de pestaña activa para pull silencioso entre dispositivos (debounce 30s)
+      // Escucha unificada de foco para sincronización bidireccional silenciosa entre dispositivos (cooldown 8s, sin bloquear si hay cambios pendientes)
       let lastFocusPullTime = 0;
-      async function handleAppFocusPull() {
+      async function handleAppFocusPull(options = {}) {
+        const force = Boolean(options && options.force);
         const now = Date.now();
-        if (now - lastFocusPullTime < 30000) return;
+        const hasPending = typeof hasLocalPendingSync === 'function' && hasLocalPendingSync();
+        if (!force && !hasPending && (now - lastFocusPullTime < 8000)) return;
         lastFocusPullTime = now;
         try {
           if (typeof window !== 'undefined' && window.PlatformBridge && typeof window.PlatformBridge.isNative === 'function' && window.PlatformBridge.isNative() && window.app && typeof window.app.syncNativeWidgetBridgeState === 'function') {
             await window.app.syncNativeWidgetBridgeState();
           }
         } catch (_) {}
-        if (typeof hasLocalPendingSync === 'function' && hasLocalPendingSync()) return;
         if (typeof canAutoSyncGdrive === 'function' && canAutoSyncGdrive()) {
-          syncGdriveCloud(true, false, false, true);
+          if (gdriveDebounceTimer) {
+            clearTimeout(gdriveDebounceTimer);
+            gdriveDebounceTimer = null;
+          }
+          return syncGdriveCloud(true, false, false, true, hasPending || force);
         } else if (gdriveUserEmail) {
           updateGdriveUI();
         }
       }
-      window.addEventListener('focus', handleAppFocusPull);
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') {
-          handleAppFocusPull();
-        }
+      window.addEventListener('focus', () => { handleAppFocusPull(); });
+      window.addEventListener('pagehide', () => {
+        flushPendingGdriveSync();
       });
 
       // Escucha de reconexión para sincronización offline automática con Google Drive

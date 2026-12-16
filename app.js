@@ -5477,6 +5477,9 @@
             if (!(options && options.skipImmediatePublish) && typeof window !== 'undefined' && typeof window.publishNativeWidgetSnapshotNow === 'function') {
               window.publishNativeWidgetSnapshotNow();
             }
+            if (!(options && options.skipCloudFlush) && typeof window !== 'undefined' && typeof window.flushPendingGdriveSync === 'function') {
+              window.flushPendingGdriveSync({ force: true, allowPull: true });
+            }
             if (typeof triggerHaptic === 'function') triggerHaptic('success');
           } else if (result.processed > 0 && typeof window !== 'undefined') {
             if (typeof window.publishNativeWidgetSnapshotNow === 'function') {
@@ -19076,8 +19079,13 @@
           this.renderBiometricsCheckinCard();
           renderDomains(['habits', 'analytics', 'kpis'], { immediate: true });
           saveState();
-          if (field === 'waterL' && typeof window !== 'undefined' && typeof window.publishNativeWidgetSnapshotNow === 'function') {
-            window.publishNativeWidgetSnapshotNow();
+          if (field === 'waterL') {
+            if (typeof window !== 'undefined' && typeof window.publishNativeWidgetSnapshotNow === 'function') {
+              window.publishNativeWidgetSnapshotNow();
+            }
+            if (typeof window !== 'undefined' && typeof window.flushPendingGdriveSync === 'function') {
+              window.flushPendingGdriveSync({ force: true, allowPull: true });
+            }
           }
         },
 
@@ -19600,8 +19608,9 @@
           if (sub) sub.textContent = `${tl.dateStr} · Proyección en vivo`;
           if (badge) {
             const evCount = tl.timedItems.length;
+            const gapCount = tl.freeGaps.length;
             badge.textContent = showGaps
-              ? `${evCount} ${evCount === 1 ? 'evento' : 'eventos'} · ${tl.freeGaps.length} huecos`
+              ? `${evCount} ${evCount === 1 ? 'evento' : 'eventos'} · ${gapCount} ${gapCount === 1 ? 'hueco' : 'huecos'}`
               : `${evCount} ${evCount === 1 ? 'evento' : 'eventos'}`;
           }
           if (gapsBtn) {
@@ -23506,8 +23515,10 @@
               checkWeekRollover();
               const finishResume = () => {
                 renderHeaderAndKPIs();
-                if (gdriveUserEmail && !(typeof hasLocalPendingSync === 'function' && hasLocalPendingSync())) {
-                  syncGdriveCloud(true, false, false, true);
+                if (typeof window !== 'undefined' && typeof window.handleAppFocusPull === 'function') {
+                  window.handleAppFocusPull({ force: true });
+                } else if (gdriveUserEmail) {
+                  syncGdriveCloud(true, false, false, true, true);
                 }
               };
               if (typeof app !== 'undefined' && typeof app.syncNativeWidgetBridgeState === 'function') {
@@ -23519,6 +23530,9 @@
             onPause: () => {
               if (typeof window !== 'undefined' && typeof window.publishNativeWidgetSnapshotNow === 'function') {
                 window.publishNativeWidgetSnapshotNow();
+              }
+              if (typeof window !== 'undefined' && typeof window.flushPendingGdriveSync === 'function') {
+                window.flushPendingGdriveSync();
               }
               if (window.PlatformBridge && typeof window.PlatformBridge.writeMirrorBackup === 'function') {
                 window.PlatformBridge.writeMirrorBackup(state, true);
@@ -23611,6 +23625,12 @@
       });
 
       document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') {
+          if (typeof window !== 'undefined' && typeof window.flushPendingGdriveSync === 'function') {
+            window.flushPendingGdriveSync();
+          }
+          return;
+        }
         if (document.visibilityState === 'visible') {
           // Re-sincronizar el reloj del Pomodoro con el tiempo real transcurrido durante la inactividad / bloqueo
           if (state && state.pomo && state.pomo.isRunning) {
@@ -23620,8 +23640,10 @@
           checkWeekRollover();
           const afterWidgetDrain = () => {
             renderHeaderAndKPIs();
-            if (gdriveUserEmail && !(typeof hasLocalPendingSync === 'function' && hasLocalPendingSync())) {
-              syncGdriveCloud(true, false, false, true);
+            if (typeof window !== 'undefined' && typeof window.handleAppFocusPull === 'function') {
+              window.handleAppFocusPull({ force: true });
+            } else if (gdriveUserEmail) {
+              syncGdriveCloud(true, false, false, true, true);
             }
           };
           if (typeof app !== 'undefined' && typeof app.syncNativeWidgetBridgeState === 'function') {
