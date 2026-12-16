@@ -9371,11 +9371,15 @@
 
         setListSubjectFilter(subjectVal) {
           if (!state.ui) state.ui = {};
-          const next = (typeof subjectVal === 'string' && subjectVal.trim()) ? subjectVal.trim() : '__all__';
+          const rawNext = (typeof subjectVal === 'string' && subjectVal.trim()) ? subjectVal.trim() : '__all__';
+          const next = (rawNext === '__general__') ? '__all__' : rawNext;
           state.ui.listSubjectFilter = next;
           const activeSubs = (typeof getActiveSubjectsList === 'function') ? getActiveSubjectsList(state) : [];
           if (activeSubs.includes(next)) {
             state.ui.pendingNoteSubject = next;
+          } else if (next === '__all__') {
+            const subSel = document.getElementById('newListItemSubject');
+            if (subSel) subSel.value = '';
           }
           if (typeof renderListsTree === 'function') renderListsTree();
           if (typeof saveUiOnly === 'function') saveUiOnly();

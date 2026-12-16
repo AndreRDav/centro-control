@@ -968,14 +968,15 @@
           return;
         }
 
-        const curFilter = (state.ui && typeof state.ui.listSubjectFilter === 'string' && state.ui.listSubjectFilter)
+        const rawFilter = (state.ui && typeof state.ui.listSubjectFilter === 'string' && state.ui.listSubjectFilter)
           ? state.ui.listSubjectFilter
           : '__all__';
+        const curFilter = (rawFilter === '__general__') ? '__all__' : rawFilter;
         const curFilterNorm = normFn(curFilter);
 
         const chips = [];
         const makeChip = (value, label, count, opts = {}) => {
-          const isSelected = (value === curFilter) || (value !== '__all__' && value !== '__general__' && value !== '__archived__' && curFilterNorm === normFn(value));
+          const isSelected = (value === curFilter) || (value !== '__all__' && value !== '__archived__' && curFilterNorm === normFn(value));
           const jsVal = String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
           const cls = isSelected
             ? 'bg-theme-main text-white border-theme-main shadow-2xs'
@@ -991,8 +992,7 @@
           return `<button type="button" data-list-subject-chip="${escapeHtml(value)}" aria-pressed="${isSelected ? 'true' : 'false'}" onclick="app.setListSubjectFilter('${jsVal}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border font-bold whitespace-nowrap shrink-0 transition cursor-pointer ${cls}"><span>${escapeHtml(label)}</span>${archDot}${countHtml}</button>`;
         };
 
-        chips.push(makeChip('__all__', 'Todas', visibleDefaultCount));
-        chips.push(makeChip('__general__', 'General', generalCount));
+        chips.push(makeChip('__all__', 'General', visibleDefaultCount));
 
         // Asignaturas activas (solo si Modo Lectivo activo o si ya tienen ítems)
         const activeToShow = classesActive ? activeSubjects : Array.from(activeCounts.keys());
@@ -1136,9 +1136,10 @@
 
         let rawItems = [...(state.lists[cat] || [])];
         syncListSubjectControls(cat, rawItems);
-        const activeSubjectFilter = ((cat === 'notas' || cat === 'entregas') && state.ui && typeof state.ui.listSubjectFilter === 'string' && state.ui.listSubjectFilter)
+        const rawSubjectFilter = ((cat === 'notas' || cat === 'entregas') && state.ui && typeof state.ui.listSubjectFilter === 'string' && state.ui.listSubjectFilter)
           ? state.ui.listSubjectFilter
           : '__all__';
+        const activeSubjectFilter = (rawSubjectFilter === '__general__') ? '__all__' : rawSubjectFilter;
 
         // Manejo de Barra de Filtro Activo desde Avisos/Hitos
         const filterBar = document.getElementById('listFilterActiveBar');
@@ -1198,10 +1199,10 @@
         if (activeItems.length === 0) {
           const isSubjectFiltered = (cat === 'notas' || cat === 'entregas') && activeSubjectFilter && activeSubjectFilter !== '__all__';
           if (searchQ) {
-            container.innerHTML = `<div class="py-5 px-3 text-center space-y-2"><span class="text-stone-400 text-[11px] block">Sin resultados para "${escapeHtml(rawSearch.trim())}"${isSubjectFiltered ? ' en este filtro de asignatura' : ''}.</span><div class="flex items-center justify-center gap-1.5"><button type="button" onclick="app.clearListSearch()" class="px-3 py-1.5 rounded-xl bg-theme-soft border border-theme text-theme-main text-[11px] font-bold hover:opacity-90 transition cursor-pointer">Limpiar búsqueda</button>${isSubjectFiltered ? `<button type="button" onclick="app.setListSubjectFilter('__all__')" class="px-3 py-1.5 rounded-xl subpanel-bg border border-theme/30 text-stone-700 dark:text-slate-200 text-[11px] font-bold hover:border-theme transition cursor-pointer">Ver todas</button>` : ''}</div></div>`;
+            container.innerHTML = `<div class="py-5 px-3 text-center space-y-2"><span class="text-stone-400 text-[11px] block">Sin resultados para "${escapeHtml(rawSearch.trim())}"${isSubjectFiltered ? ' en este filtro de asignatura' : ''}.</span><div class="flex items-center justify-center gap-1.5"><button type="button" onclick="app.clearListSearch()" class="px-3 py-1.5 rounded-xl bg-theme-soft border border-theme text-theme-main text-[11px] font-bold hover:opacity-90 transition cursor-pointer">Limpiar búsqueda</button>${isSubjectFiltered ? `<button type="button" onclick="app.setListSubjectFilter('__all__')" class="px-3 py-1.5 rounded-xl subpanel-bg border border-theme/30 text-stone-700 dark:text-slate-200 text-[11px] font-bold hover:border-theme transition cursor-pointer">Ver General</button>` : ''}</div></div>`;
           } else if (isSubjectFiltered) {
-            const emptySubLabel = activeSubjectFilter === '__general__' ? 'General' : (activeSubjectFilter === '__archived__' ? 'Archivadas' : activeSubjectFilter);
-            container.innerHTML = `<div class="py-5 px-3 text-center space-y-2"><span class="text-stone-400 text-[11px] block">Sin elementos activos en "${escapeHtml(emptySubLabel)}".</span><button type="button" onclick="app.setListSubjectFilter('__all__')" class="px-3 py-1.5 rounded-xl bg-theme-soft border border-theme text-theme-main text-[11px] font-bold hover:opacity-90 transition cursor-pointer">Ver todas</button></div>`;
+            const emptySubLabel = activeSubjectFilter === '__archived__' ? 'Archivadas' : activeSubjectFilter;
+            container.innerHTML = `<div class="py-5 px-3 text-center space-y-2"><span class="text-stone-400 text-[11px] block">Sin elementos activos en "${escapeHtml(emptySubLabel)}".</span><button type="button" onclick="app.setListSubjectFilter('__all__')" class="px-3 py-1.5 rounded-xl bg-theme-soft border border-theme text-theme-main text-[11px] font-bold hover:opacity-90 transition cursor-pointer">Ver General</button></div>`;
           } else {
             container.innerHTML = `<div class="py-5 px-3 text-center space-y-2"><span class="text-slate-400 text-[11px] block">No hay tareas o elementos activos en esta lista.</span><button type="button" onclick="const el=document.getElementById('newListItemInput'); if(el){el.focus();}" class="px-3 py-1.5 rounded-xl bg-theme-soft border border-theme text-theme-main text-[11px] font-bold hover:opacity-90 transition cursor-pointer">+ Añadir primer elemento</button></div>`;
           }
