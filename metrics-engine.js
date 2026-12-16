@@ -820,6 +820,18 @@
         return `${String(Math.floor(clamped / 60)).padStart(2, '0')}:${String(clamped % 60).padStart(2, '0')}`;
       }
 
+      function isHabitScheduledOnDay(h, dayIdx) {
+        if (!h || h.active === false || h.archived === true) return false;
+        const dIdx = Number(dayIdx);
+        if (Array.isArray(h.dailySlots)) {
+          return Number(h.dailySlots[dIdx]) > 0;
+        }
+        if (Array.isArray(h.activeDays)) {
+          return h.activeDays.includes(dIdx);
+        }
+        return true;
+      }
+
       function buildTodayTimeline(st = state, refDate = new Date()) {
         const todayStr = toLocalYMD(refDate);
         const todayIdx = (refDate.getDay() + 6) % 7;
@@ -832,8 +844,9 @@
         const timedItems = [];
         const allDayItems = [];
 
-        // 1. Clases del horario (scheduleTemplate[todayIdx])
-        const todayClasses = (st && Array.isArray(st.scheduleTemplate) && Array.isArray(st.scheduleTemplate[todayIdx]))
+        // 1. Clases del horario (scheduleTemplate[todayIdx]), omitidas en Modo sin clases
+        const academicEnabled = !(st && (st.academicMode === 'no_classes' || (st.enabledModules && st.enabledModules.academic === false)));
+        const todayClasses = (academicEnabled && st && Array.isArray(st.scheduleTemplate) && Array.isArray(st.scheduleTemplate[todayIdx]))
           ? st.scheduleTemplate[todayIdx]
           : [];
         const attArr = (wk && Array.isArray(wk.days) && wk.days[todayIdx] && Array.isArray(wk.days[todayIdx].attendance))
@@ -854,15 +867,15 @@
             timeLabel: `${formatMinToHHMM(startMin)}–${formatMinToHHMM(endMin)}`,
             startMin,
             endMin: Math.max(startMin + 15, endMin),
-            done: status === 'attended',
+            done: status === 'attended' || status === 'present',
             status
           });
         });
 
-        // 2. Hábitos con hora (fixedHour o slotLabels con HH:MM)
+        // 2. Hábitos con hora (filtrados estrictamente por días activos / dailySlots del día actual)
         const habits = (st && Array.isArray(st.customHabits)) ? st.customHabits : [];
         habits.forEach(h => {
-          if (!h) return;
+          if (!isHabitScheduledOnDay(h, todayIdx)) return;
           const dayVal = wk && wk.customHabitsData && Array.isArray(wk.customHabitsData[h.id])
             ? wk.customHabitsData[h.id][todayIdx]
             : null;
@@ -875,7 +888,7 @@
                 kind: 'habit',
                 habitId: h.id,
                 title: h.name || 'Hábito',
-                subtitle: 'Hábito programado',
+                subtitle: h.isReminderOnly ? 'Recordatorio' : 'Hábito programado',
                 timeLabel: formatMinToHHMM(startMin),
                 startMin,
                 endMin: startMin + 30,
@@ -884,7 +897,8 @@
               });
             }
           } else if (Array.isArray(h.slotLabels)) {
-            h.slotLabels.forEach((lbl, sIdx) => {
+            const slotsToday = Array.isArray(h.dailySlots) ? Math.max(0, Number(h.dailySlots[todayIdx]) || 0) : h.slotLabels.length;
+            h.slotLabels.slice(0, slotsToday).forEach((lbl, sIdx) => {
               const startMin = parseHourMinuteToMin(lbl);
               if (startMin !== null) {
                 const isDone = Array.isArray(dayVal) ? Boolean(dayVal[sIdx]) : Boolean(dayVal);
@@ -892,6 +906,7 @@
                   id: `hab_${h.id}_${sIdx}`,
                   kind: 'habit',
                   habitId: h.id,
+                  slotIdx: sIdx,
                   title: `${h.name || 'Hábito'} (${lbl})`,
                   subtitle: 'Bloque diario',
                   timeLabel: formatMinToHHMM(startMin),
@@ -977,13 +992,14 @@
 
         timedItems.sort((a, b) => a.startMin - b.startMin);
 
-        // Calcular huecos libres >= 25m entre 08:00 y 22:00 para lanzar Pomodoro
+        // Calcular únicamente huecos reales >= 90m entre 08:00 y 22:00 (ocultos por defecto en la UI)
+        const MIN_GAP_MIN = 90;
         const freeGaps = [];
         const dayStart = 8 * 60;
         const dayEnd = 22 * 60;
         let cursor = dayStart;
         timedItems.forEach(item => {
-          if (item.startMin - cursor >= 25) {
+          if (item.startMin - cursor >= MIN_GAP_MIN) {
             freeGaps.push({
               id: `gap_${cursor}_${item.startMin}`,
               kind: 'gap',
@@ -995,7 +1011,7 @@
           }
           if (item.endMin > cursor) cursor = item.endMin;
         });
-        if (dayEnd - cursor >= 25) {
+        if (dayEnd - cursor >= MIN_GAP_MIN) {
           freeGaps.push({
             id: `gap_${cursor}_${dayEnd}`,
             kind: 'gap',
@@ -2242,5 +2258,6 @@ if (typeof window !== 'undefined') {
   window.filterFinanceTransactions = filterFinanceTransactions;
   window.analyzeFinancesByCategory = analyzeFinancesByCategory;
   window.analyzeFinancesByConcept = analyzeFinancesByConcept;
-  window.MetricsEngine = { getActiveWeek, getWeekEnabledModules, isAcademicClassesActive, buildArchivedTermSummary, getAutoWeeklyBudgetBreakdown, calculateAutoWeeklyBudget, parseNumericExpression, getWeekDateRange, isWeekOverdue, getHabitDayCompletionRatio, isCustomHabitDoneOnDay, calculateWeekMetrics, calculateStreaks, evalNutritionStatus, evalSleepRangeStatus, getWeekDayIsoDate, getScoreColor, renderProgressCell, formatHoursToHMin, formatHoursToHHMM, parseTimeInputToHours, isTimeUnitHabit, computeBiometricsSummary, buildTodayTimeline, computeFocusStats, recalculateCascadeFromWeek, computeExecutiveSummary, parsePaceToSecPerKm, formatSecPerKmPace, calculateRunIntervalsMetrics, formatRunIntervalsSummary, resolveRunEffortType, getRunSessionEffectiveKm, computeRunningPhysiologyProfile, normalizeFinanceText, collectFinanceTransactions, filterFinanceTransactions, analyzeFinancesByCategory, analyzeFinancesByConcept };
+  window.isHabitScheduledOnDay = isHabitScheduledOnDay;
+  window.MetricsEngine = { getActiveWeek, getWeekEnabledModules, isAcademicClassesActive, buildArchivedTermSummary, isHabitScheduledOnDay, getAutoWeeklyBudgetBreakdown, calculateAutoWeeklyBudget, parseNumericExpression, getWeekDateRange, isWeekOverdue, getHabitDayCompletionRatio, isCustomHabitDoneOnDay, calculateWeekMetrics, calculateStreaks, evalNutritionStatus, evalSleepRangeStatus, getWeekDayIsoDate, getScoreColor, renderProgressCell, formatHoursToHMin, formatHoursToHHMM, parseTimeInputToHours, isTimeUnitHabit, computeBiometricsSummary, buildTodayTimeline, computeFocusStats, recalculateCascadeFromWeek, computeExecutiveSummary, parsePaceToSecPerKm, formatSecPerKmPace, calculateRunIntervalsMetrics, formatRunIntervalsSummary, resolveRunEffortType, getRunSessionEffectiveKm, computeRunningPhysiologyProfile, normalizeFinanceText, collectFinanceTransactions, filterFinanceTransactions, analyzeFinancesByCategory, analyzeFinancesByConcept };
 }

@@ -215,10 +215,10 @@ const WorkspacesManager = (function() {
           iconSvg: ICONS.bolt,
           order: 4,
           grid: {
-            biometricsCheckinCard: { col: 1, colSpan: 6, row: 1, rowSpan: 7, isPinned: false, compact: false },
-            focusHistoryCard: { col: 7, colSpan: 6, row: 1, rowSpan: 7, isPinned: false, compact: false },
-            tab4AnatomyCard: { col: 1, colSpan: 6, row: 8, rowSpan: 8, isPinned: false, compact: false },
-            tab4RunningRadarCard: { col: 7, colSpan: 6, row: 8, rowSpan: 8, isPinned: false, compact: false },
+            tab4AnatomyCard: { col: 1, colSpan: 6, row: 1, rowSpan: 8, isPinned: false, compact: false },
+            tab4RunningRadarCard: { col: 7, colSpan: 6, row: 1, rowSpan: 8, isPinned: false, compact: false },
+            biometricsCheckinCard: { col: 1, colSpan: 6, row: 9, rowSpan: 7, isPinned: false, compact: false },
+            focusHistoryCard: { col: 7, colSpan: 6, row: 9, rowSpan: 7, isPinned: false, compact: false },
             tab4CustomHabitsSection: { col: 1, colSpan: 12, row: 16, rowSpan: 7, isPinned: false, compact: false },
             tab4EvolutionSection: { col: 1, colSpan: 12, row: 23, rowSpan: 10, isPinned: false, compact: false }
           },
@@ -679,6 +679,31 @@ const WorkspacesManager = (function() {
         }
         state.views.baseFourTabsMigratedV1 = true;
         state.views.baseFiveTabsSidebarMigratedV1 = true;
+      }
+
+      // Migración no destructiva: subir Mapa Muscular + Tri-Sistema Running a fila 1 en Rendimiento (solo vista base)
+      if (!state.views.basePerfTopRowMigratedV1) {
+        const promoteSportTopRow = (wsList) => {
+          if (!Array.isArray(wsList)) return;
+          const perfWs = wsList.find(w => w && w.id === 'ws-base-4' && w.grid);
+          if (!perfWs) return;
+          const g = perfWs.grid;
+          if (g.tab4AnatomyCard && g.tab4RunningRadarCard) {
+            g.tab4AnatomyCard = Object.assign({}, g.tab4AnatomyCard, { col: 1, colSpan: 6, row: 1, rowSpan: 8 });
+            g.tab4RunningRadarCard = Object.assign({}, g.tab4RunningRadarCard, { col: 7, colSpan: 6, row: 1, rowSpan: 8 });
+            if (g.biometricsCheckinCard) g.biometricsCheckinCard = Object.assign({}, g.biometricsCheckinCard, { col: 1, colSpan: 6, row: 9, rowSpan: 7 });
+            if (g.focusHistoryCard) g.focusHistoryCard = Object.assign({}, g.focusHistoryCard, { col: 7, colSpan: 6, row: 9, rowSpan: 7 });
+            if (g.tab4CustomHabitsSection) g.tab4CustomHabitsSection = Object.assign({}, g.tab4CustomHabitsSection, { col: 1, colSpan: 12, row: 16, rowSpan: 7 });
+            if (g.tab4EvolutionSection) g.tab4EvolutionSection = Object.assign({}, g.tab4EvolutionSection, { col: 1, colSpan: 12, row: 23, rowSpan: 10 });
+          }
+        };
+        if (state.views.items && state.views.items.base && state.views.items.base.isBuiltIn !== false) {
+          promoteSportTopRow(state.views.items.base.workspaces);
+        }
+        if (state.views.activeViewId === 'base') {
+          promoteSportTopRow(state.workspaces);
+        }
+        state.views.basePerfTopRowMigratedV1 = true;
       }
     },
 

@@ -4387,24 +4387,30 @@
           evolChartBox.innerHTML = renderEvolutionLineChart(metric);
         }
 
-        // Heatmap
+        // Heatmap proporcional multi-columna con scroll acotado
         const weeks = Object.values(state.weeks).sort((a, b) => a.weekNum - b.weekNum);
         const heatmapBox = document.getElementById('consistencyHeatmapGrid');
+        const heatmapCountBadge = document.getElementById('consistencyHeatmapCountBadge');
+        if (heatmapCountBadge) {
+          heatmapCountBadge.textContent = `${weeks.length} sem.`;
+        }
         if (heatmapBox) {
-          heatmapBox.innerHTML = `
-            <div class="grid grid-cols-${Math.min(12, Math.max(4, weeks.length))} gap-1.5 min-w-[320px]">
-              ${weeks.map(wk => {
-                const m = calculateWeekMetrics(wk);
-                const color = getScoreColor(m.score);
-                return `
-                  <div class="p-2 rounded-xl subpanel-bg border text-center space-y-1">
-                    <span class="text-[10px] font-bold text-slate-400">S${wk.weekNum}</span>
-                    <div style="background-color: ${color}" class="w-full h-5 rounded-md flex items-center justify-center font-mono font-black text-[10px] text-white shadow-2xs">${m.score}</div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          `;
+          heatmapBox.innerHTML = weeks.map(wk => {
+            const m = calculateWeekMetrics(wk);
+            const color = getScoreColor(m.score);
+            const isCurrent = Number(wk.weekNum) === Number(state.currentWeek);
+            return `
+              <button type="button" onclick="app.loadWeekForEditing(${wk.weekNum})" class="p-2 rounded-xl subpanel-bg border ${isCurrent ? 'border-theme' : 'border-stone-200/80 dark:border-slate-800/80'} hover:border-theme text-left space-y-1 transition cursor-pointer min-w-0" title="Abrir Semana #${wk.weekNum}">
+                <div class="flex items-center justify-between gap-1 text-[10px] font-mono">
+                  <span class="font-bold text-stone-600 dark:text-slate-300">S${String(wk.weekNum).padStart(2, '0')}${isCurrent ? ' · Act' : ''}</span>
+                  <span class="font-black text-stone-900 dark:text-white">${m.score}/100</span>
+                </div>
+                <div class="w-full h-2.5 rounded-full bg-stone-200 dark:bg-slate-900 overflow-hidden">
+                  <div style="width: ${Math.max(6, Math.min(100, m.score))}%; background-color: ${color};" class="h-full rounded-full transition-all duration-300"></div>
+                </div>
+              </button>
+            `;
+          }).join('');
         }
 
         // Historial Editable (Cuadrícula proporcional multi-columna con scroll acotado)
@@ -14021,19 +14027,19 @@
                 const catSvg = typeof renderCategoryIcon === 'function' ? renderCategoryIcon(item.category, 'w-3.5 h-3.5 text-theme-main shrink-0') : '';
                 const barW = Math.max(3, Math.min(100, item.pct));
                 return `
-                  <button type="button" data-cat="${escapeHtml(item.category)}" onclick="app.toggleFinanceAnalysisCategory(this.getAttribute('data-cat'))" aria-pressed="${isSelected ? 'true' : 'false'}" class="w-full text-left p-2 rounded-xl panel-bg border border-stone-200/80 dark:border-slate-800 hover:border-theme transition space-y-1.5 cursor-pointer ${isSelected ? 'fin-analysis-row-active' : ''}">
+                  <button type="button" data-cat="${escapeHtml(item.category)}" onclick="app.toggleFinanceAnalysisCategory(this.getAttribute('data-cat'))" aria-pressed="${isSelected ? 'true' : 'false'}" class="w-full text-left px-2 py-1.5 rounded-lg panel-bg border border-stone-200/80 dark:border-slate-800 hover:border-theme transition space-y-1 cursor-pointer ${isSelected ? 'fin-analysis-row-active' : ''}">
                     <div class="flex items-center justify-between gap-2 min-w-0">
-                      <span class="flex items-center gap-1.5 min-w-0 font-bold text-stone-900 dark:text-white">
+                      <span class="flex items-center gap-1.5 min-w-0 font-bold text-[11px] text-stone-900 dark:text-white">
                         <span class="w-2 h-2 rounded-full shrink-0" style="background-color: ${barColor}"></span>
                         ${catSvg}
                         <span class="truncate">${escapeHtml(item.category)}</span>
                         <span class="font-mono text-[9.5px] font-semibold text-stone-500 dark:text-slate-400 shrink-0">(${item.count})</span>
                       </span>
-                      <span class="font-mono text-[11px] font-extrabold text-theme-main shrink-0">
-                        ${item.total.toFixed(2)} € <span class="text-[9.5px] font-bold text-stone-500 dark:text-slate-400">· ${item.pct.toFixed(1)}%</span>
+                      <span class="font-mono text-[10.5px] font-extrabold text-theme-main shrink-0">
+                        ${item.total.toFixed(2)} € <span class="text-[9px] font-bold text-stone-500 dark:text-slate-400">· ${item.pct.toFixed(1)}%</span>
                       </span>
                     </div>
-                    <div class="h-1.5 w-full rounded-full bg-stone-200 dark:bg-slate-900 overflow-hidden border border-stone-300/60 dark:border-slate-800">
+                    <div class="h-1 w-full rounded-full bg-stone-200 dark:bg-slate-900 overflow-hidden">
                       <div class="h-full rounded-full transition-all duration-300" style="width: ${barW}%; background-color: ${barColor}"></div>
                     </div>
                   </button>
@@ -14055,23 +14061,23 @@
                 const mainCat = item.categories && item.categories[0] ? item.categories[0] : 'Otros';
                 const extraCats = item.categories && item.categories.length > 1 ? ` +${item.categories.length - 1}` : '';
                 return `
-                  <button type="button" data-ckey="${escapeHtml(item.key)}" data-clabel="${escapeHtml(item.label)}" onclick="app.toggleFinanceAnalysisConcept(this.getAttribute('data-ckey'), this.getAttribute('data-clabel'))" aria-pressed="${isSelected ? 'true' : 'false'}" class="w-full text-left p-2 rounded-xl panel-bg border border-stone-200/80 dark:border-slate-800 hover:border-theme transition flex items-center justify-between gap-2 cursor-pointer min-w-0 ${isSelected ? 'fin-analysis-row-active' : ''}">
-                    <div class="flex items-center gap-2 min-w-0 flex-1">
-                      <span class="catalog-idx w-5 shrink-0 font-mono text-[10px]">${String(idx + 1).padStart(2, '0')}</span>
+                  <button type="button" data-ckey="${escapeHtml(item.key)}" data-clabel="${escapeHtml(item.label)}" onclick="app.toggleFinanceAnalysisConcept(this.getAttribute('data-ckey'), this.getAttribute('data-clabel'))" aria-pressed="${isSelected ? 'true' : 'false'}" class="w-full text-left px-2 py-1.5 rounded-lg panel-bg border border-stone-200/80 dark:border-slate-800 hover:border-theme transition flex items-center justify-between gap-2 cursor-pointer min-w-0 ${isSelected ? 'fin-analysis-row-active' : ''}">
+                    <div class="flex items-center gap-1.5 min-w-0 flex-1">
+                      <span class="catalog-idx w-4 shrink-0 font-mono text-[9.5px]">${String(idx + 1).padStart(2, '0')}</span>
                       <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-1.5 min-w-0">
-                          <span class="font-bold text-stone-900 dark:text-white truncate">${escapeHtml(item.label)}</span>
-                          <span class="px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-theme-soft text-theme-main border border-theme/30 shrink-0">×${item.count}</span>
+                          <span class="font-bold text-[11px] text-stone-900 dark:text-white truncate">${escapeHtml(item.label)}</span>
+                          <span class="px-1 rounded font-mono text-[8.5px] font-bold bg-theme-soft text-theme-main border border-theme/30 shrink-0">×${item.count}</span>
                         </div>
-                        <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9.5px] font-mono text-stone-500 dark:text-slate-400">
-                          <span class="truncate max-w-[140px]">${escapeHtml(mainCat)}${extraCats}</span>
-                          <span>Media: ${item.avg.toFixed(2)} €</span>
+                        <div class="flex flex-wrap items-center gap-x-2 text-[9px] font-mono text-stone-500 dark:text-slate-400 leading-tight">
+                          <span class="truncate max-w-[130px]">${escapeHtml(mainCat)}${extraCats}</span>
+                          <span>Med ${item.avg.toFixed(2)}€</span>
                         </div>
                       </div>
                     </div>
-                    <div class="text-right font-mono shrink-0">
-                      <div class="font-extrabold text-theme-accent text-[11.5px]">${item.total.toFixed(2)} €</div>
-                      <div class="text-[9.5px] text-stone-500 dark:text-slate-400 font-bold">${item.pct.toFixed(1)}%</div>
+                    <div class="text-right font-mono shrink-0 leading-tight">
+                      <div class="font-extrabold text-theme-accent text-[11px]">${item.total.toFixed(2)} €</div>
+                      <div class="text-[9px] text-stone-500 dark:text-slate-400 font-bold">${item.pct.toFixed(1)}%</div>
                     </div>
                   </button>
                 `;
@@ -14106,7 +14112,7 @@
                       : ''));
                 const canDelete = tx.source !== 'income_base';
                 return `
-                  <div class="hairline-row flex items-center justify-between gap-2 py-1.5 px-2 rounded-lg panel-bg border border-stone-200/70 dark:border-slate-800/80 hover:border-theme/40 transition text-xs min-w-0">
+                  <div class="hairline-row flex items-center justify-between gap-2 py-1 px-2 rounded-lg panel-bg border border-stone-200/70 dark:border-slate-800/80 hover:border-theme/40 transition text-[11px] min-w-0">
                     <div class="flex items-center gap-2 min-w-0 flex-1 cursor-pointer" onclick="app.editFinanceAnalysisTx(${idx})" title="Clic para editar movimiento">
                       <span class="font-mono text-[10px] font-bold text-stone-500 dark:text-slate-400 shrink-0">${escapeHtml(dLabel)}</span>
                       <div class="min-w-0 flex-1">
@@ -19571,27 +19577,45 @@
         // ========================================================
         // OLA 2A · 2) AGENDA CRONOLÓGICA DE HOY
         // ========================================================
+        toggleTimelineFreeGaps() {
+          if (!state.ui) state.ui = {};
+          state.ui.showTimelineGaps = !state.ui.showTimelineGaps;
+          this.renderTodayTimelineCard();
+          saveState();
+        },
+
         renderTodayTimelineCard() {
           const card = document.getElementById('todayTimelineCard');
           const body = document.getElementById('todayTimelineBody');
           const sub = document.getElementById('todayTimelineDateSub');
           const badge = document.getElementById('todayTimelineSummaryBadge');
+          const gapsBtn = document.getElementById('btnTimelineToggleGaps');
           if (!card || !body || typeof MetricsEngine === 'undefined' || !MetricsEngine.buildTodayTimeline) return;
 
           const tl = MetricsEngine.buildTodayTimeline(state, new Date());
           const isCompact = card.classList.contains('card-mode-compact');
           const tier = card.getAttribute('data-card-width-tier') || 'wide';
+          const showGaps = Boolean(state && state.ui && state.ui.showTimelineGaps);
 
           if (sub) sub.textContent = `${tl.dateStr} · Proyección en vivo`;
-          if (badge) badge.textContent = `${tl.timedItems.length} eventos · ${tl.freeGaps.length} huecos`;
+          if (badge) {
+            const evCount = tl.timedItems.length;
+            badge.textContent = showGaps
+              ? `${evCount} ${evCount === 1 ? 'evento' : 'eventos'} · ${tl.freeGaps.length} huecos`
+              : `${evCount} ${evCount === 1 ? 'evento' : 'eventos'}`;
+          }
+          if (gapsBtn) {
+            gapsBtn.setAttribute('aria-pressed', showGaps ? 'true' : 'false');
+            gapsBtn.className = showGaps
+              ? 'px-2 py-0.5 rounded-lg bg-theme-soft border border-theme text-[10px] font-bold text-theme-main transition cursor-pointer'
+              : 'px-2 py-0.5 rounded-lg subpanel-bg border border-stone-300/70 dark:border-slate-700 text-[10px] font-bold text-stone-500 dark:text-slate-400 hover:border-theme hover:text-theme-main transition cursor-pointer';
+          }
 
           if (isCompact) {
             const nextItem = tl.timedItems.find(it => !it.done && it.endMin >= tl.nowMin) || tl.timedItems[0];
-            const nextGap = tl.freeGaps.find(g => g.endMin > tl.nowMin) || tl.freeGaps[0];
             body.innerHTML = `
               <div class="space-y-1.5 text-xs">
                 ${nextItem ? `<div class="p-2 rounded-xl subpanel-bg border flex items-center justify-between gap-2"><span class="font-mono text-[11px] text-theme-main font-bold">${escapeHtml(nextItem.timeLabel)}</span><span class="truncate font-semibold flex-1">${escapeHtml(nextItem.title)}</span></div>` : '<div class="text-[11px] text-stone-400">Sin bloques con hora hoy.</div>'}
-                ${nextGap ? `<div class="p-2 rounded-xl border border-dashed border-theme/50 flex items-center justify-between gap-2"><span class="font-mono text-[10.5px] text-stone-500">${escapeHtml(nextGap.timeLabel)}</span><button type="button" onclick="app.launchPomodoroFromTimeline(${nextGap.durationMin}, '')" class="px-2 py-0.5 rounded-lg bg-theme-accent text-white text-[10.5px] font-bold cursor-pointer">Lanzar Pomodoro</button></div>` : ''}
               </div>
             `;
             return;
@@ -19613,26 +19637,28 @@
             html += `
               <div class="p-3 rounded-xl subpanel-bg border border-dashed border-theme/40 space-y-2">
                 <div class="text-xs font-semibold text-stone-700 dark:text-slate-200">Sin bloques con hora fija para hoy</div>
-                <p class="text-[11px] text-stone-500 dark:text-slate-400 leading-snug">Aquí se proyectan tus clases del horario, hábitos con hora, tareas con fecha de hoy y vencimientos sin duplicar datos.</p>
+                <p class="text-[11px] text-stone-500 dark:text-slate-400 leading-snug">Aquí se proyectan tus clases del horario, hábitos programados para hoy, tareas con fecha y vencimientos.</p>
                 <div class="flex flex-wrap items-center gap-2 pt-0.5">
-                  <button type="button" onclick="app.launchPomodoroFromTimeline(25, '')" class="px-2.5 py-1.5 rounded-lg bg-theme-accent text-white text-[11px] font-bold shadow-xs hover:opacity-90 cursor-pointer">Iniciar Pomodoro (25m)</button>
                   <button type="button" onclick="app.toggleDockQuickTask()" class="px-2.5 py-1.5 rounded-lg bg-theme-soft border border-theme text-theme-main text-[11px] font-bold hover:opacity-90 cursor-pointer">+ Añadir tarea / cita</button>
                 </div>
               </div>
             `;
           }
 
-          if (tl.timelineRows.length > 0 && tl.timedItems.length > 0) {
+          const rowsToRender = showGaps
+            ? tl.timelineRows.filter(r => !r.isGap || (Number(r.durationMin) || 0) >= 90)
+            : tl.timedItems.map(it => ({ ...it, isGap: false }));
+
+          if (rowsToRender.length > 0 && tl.timedItems.length > 0) {
             html += `<div class="space-y-1.5 ${tier === 'wide' ? 'pr-1' : ''}">`;
-            tl.timelineRows.forEach(row => {
+            rowsToRender.forEach(row => {
               if (row.isGap) {
                 const gapHrsLabel = formatHoursToHMin(row.durationMin / 60);
                 html += `
-                  <div class="flex items-center gap-2 pl-1">
-                    <span class="w-20 shrink-0 font-mono text-[10px] text-stone-400 dark:text-slate-500">${escapeHtml(row.timeLabel)}</span>
-                    <div class="flex-1 min-w-0 px-2.5 py-1.5 rounded-xl border border-dashed border-theme/40 flex items-center justify-between gap-2">
-                      <span class="text-[11px] text-stone-500 dark:text-slate-400 font-medium truncate">Hueco libre · ${gapHrsLabel}</span>
-                      <button type="button" onclick="app.launchPomodoroFromTimeline(${row.durationMin}, '')" class="px-2 py-0.5 rounded-lg bg-theme-accent text-white font-bold text-[10px] shrink-0 hover:opacity-90 cursor-pointer">Pomodoro</button>
+                  <div class="flex items-center gap-2 pl-1 opacity-75">
+                    <span class="w-20 shrink-0 font-mono text-[9.5px] text-stone-400 dark:text-slate-500">${escapeHtml(row.timeLabel)}</span>
+                    <div class="flex-1 min-w-0 px-2.5 py-1 rounded-lg border border-dashed border-stone-300/70 dark:border-slate-700/70 flex items-center justify-between gap-2">
+                      <span class="text-[10.5px] text-stone-500 dark:text-slate-400 font-medium truncate">Hueco libre · ${gapHrsLabel}</span>
                     </div>
                   </div>
                 `;
@@ -19642,7 +19668,8 @@
                 const boxCls = row.done ? 'opacity-65 subpanel-bg border-stone-200 dark:border-slate-800' : (isNow ? 'bg-theme-soft border-theme' : 'subpanel-bg border');
                 let actionBtn = '';
                 if (row.kind === 'habit' && row.habitId) {
-                  actionBtn = `<button type="button" onclick="app.toggleTimelineHabit('${row.habitId}')" class="px-2 py-0.5 rounded-md border text-[10px] font-bold cursor-pointer ${row.done ? 'bg-theme-positive-soft border-theme-positive text-theme-positive' : 'input-bg text-stone-600 dark:text-slate-300'}">${row.done ? 'Hecho' : 'Marcar'}</button>`;
+                  const slotArg = Number.isFinite(Number(row.slotIdx)) ? Number(row.slotIdx) : 0;
+                  actionBtn = `<button type="button" onclick="app.toggleTimelineHabit('${row.habitId}', ${slotArg})" class="px-2 py-0.5 rounded-md border text-[10px] font-bold cursor-pointer ${row.done ? 'bg-theme-positive-soft border-theme-positive text-theme-positive' : 'input-bg text-stone-600 dark:text-slate-300'}">${row.done ? 'Hecho' : 'Marcar'}</button>`;
                 } else if (row.kind === 'task' && row.taskId && row.listCat) {
                   actionBtn = `<button type="button" onclick="app.toggleTimelineTask('${row.listCat}', '${row.taskId}')" class="px-2 py-0.5 rounded-md border text-[10px] font-bold cursor-pointer ${row.done ? 'bg-theme-positive-soft border-theme-positive text-theme-positive' : 'input-bg text-stone-600 dark:text-slate-300'}">${row.done ? 'Lista' : 'Completar'}</button>`;
                 }
@@ -19693,9 +19720,9 @@
           this.showToast(`Bloque Pomodoro de ${p.studyMin}m iniciado desde tu agenda.`, 'success');
         },
 
-        toggleTimelineHabit(habitId) {
+        toggleTimelineHabit(habitId, slotIdx = 0) {
           const todayIdx = (new Date().getDay() + 6) % 7;
-          this.toggleCustomHabitCheck(habitId, todayIdx, 0);
+          this.toggleCustomHabitCheck(habitId, todayIdx, slotIdx);
           this.renderTodayTimelineCard();
         },
 

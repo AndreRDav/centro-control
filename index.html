@@ -32,8 +32,8 @@
     })();
   </script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script type="module" crossorigin src="./assets/index-CTM9WClS.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DEQgBpPc.css">
+  <script type="module" crossorigin src="./assets/index-Dlj_AF33.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-ChJK36j7.css">
 </head>
 <body class="min-h-screen text-slate-100 antialiased selection:bg-theme-main selection:text-white transition-colors duration-200">
   <!-- BARRA FIJA STICKY MODO EDICIÓN DE TABLERO 12xH (SIEMPRE VISIBLE AL HACER SCROLL) -->
@@ -4826,22 +4826,22 @@
         <div id="tab3DailyDayDetailBox" class="p-3 rounded-xl subpanel-bg border space-y-2"></div>
       </div>
 
-      <!-- ANÁLISIS INTERACTIVO POR CATEGORÍA Y CONCEPTO CON FILTROS COMBINABLES (BLOQUE INDEPENDIENTE) -->
-      <div id="tab3FinanceAnalysisCard" class="editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-3.5 text-xs">
-        <div id="tab3FinanceAnalysisBlock" class="space-y-3 min-w-0">
-          <!-- Cabecera -->
-          <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
+      <!-- ANÁLISIS INTERACTIVO POR CATEGORÍA Y CONCEPTO CON FILTROS COMBINABLES (BLOQUE INDEPENDIENTE COMPACTO) -->
+      <div id="tab3FinanceAnalysisCard" class="editorial-card panel-bg border rounded-2xl p-3 shadow-xl space-y-2 text-xs">
+        <div id="tab3FinanceAnalysisBlock" class="space-y-2 min-w-0">
+          <!-- Cabecera compacta -->
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-1.5">
             <div class="flex items-center gap-2 min-w-0">
-              <div class="vector-seal bg-theme-main text-white shadow-xs shrink-0">
+              <div class="vector-seal bg-theme-main text-white shadow-xs shrink-0 w-6 h-6">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
               </div>
               <div class="min-w-0">
-                <h2 class="text-base sm:text-lg font-serif font-bold tracking-tight truncate">Análisis por Categoría y <span class="italic font-normal">Concepto</span></h2>
-                <p id="tab3FinAnalysisSubtitle" class="text-xs text-stone-500 dark:text-slate-400">Combina plazo concreto, tipo, categoría y buscador de concepto con desglose interactivo.</p>
+                <h2 class="text-sm sm:text-base font-serif font-bold tracking-tight truncate">Análisis por Categoría y <span class="italic font-normal">Concepto</span></h2>
+                <p id="tab3FinAnalysisSubtitle" class="text-[10.5px] text-stone-500 dark:text-slate-400 truncate">Plazo concreto, tipo, categoría y buscador interactivo.</p>
               </div>
             </div>
             <!-- Navegador de plazo concreto (Semana / Mes / Año) -->
-            <div id="tab3FinPeriodNavigator" class="flex items-center gap-1 subpanel-bg border border-theme/25 px-1.5 py-1 rounded-xl font-mono text-[10.5px] shrink-0">
+            <div id="tab3FinPeriodNavigator" class="flex items-center gap-1 subpanel-bg border border-theme/25 px-1.5 py-0.5 rounded-xl font-mono text-[10.5px] shrink-0">
               <button type="button" id="tab3FinPeriodPrevBtn" onclick="app.navFinanceAnalysisPeriod(-1)" class="px-1.5 py-0.5 rounded hover:bg-theme-soft text-stone-700 dark:text-slate-200 font-bold cursor-pointer" title="Plazo anterior" aria-label="Plazo anterior">◀</button>
               <button type="button" id="tab3FinPeriodLabelBtn" onclick="app.openFinanceAnalysisPeriodPicker(event, this)" class="px-2 py-0.5 rounded font-bold text-theme-main hover:bg-theme-soft cursor-pointer whitespace-nowrap inline-flex items-center gap-1 transition" title="Elegir plazo concreto">
                 <span id="tab3FinPeriodLabelDisplay">Mes actual</span>
@@ -4852,89 +4852,89 @@
             </div>
           </div>
 
-          <!-- Barra de filtros combinables -->
-          <div id="tab3FinAnalysisFilterBar" class="p-2.5 rounded-xl subpanel-bg border border-theme/25 space-y-2.5 min-w-0">
-            <div class="fin-analysis-controls flex flex-wrap items-center justify-between gap-2 min-w-0">
+          <!-- Barra de filtros combinables condensada (2 filas compactas en escritorio) -->
+          <div id="tab3FinAnalysisFilterBar" class="p-2 rounded-xl subpanel-bg border border-theme/25 space-y-1.5 min-w-0">
+            <div class="fin-analysis-controls flex flex-wrap items-center justify-between gap-1.5 min-w-0">
               <!-- Periodo -->
-              <div id="tab3FinPeriodBar" class="inline-flex flex-wrap items-center gap-1 panel-bg p-1 rounded-xl border border-theme/25 font-bold text-[11px]" role="group" aria-label="Periodo de análisis">
-                <button type="button" data-fin-period="week" onclick="app.setFinanceAnalysisPeriod('week')" class="fin-analysis-period-btn px-2.5 py-1 rounded-lg transition cursor-pointer">Semana</button>
-                <button type="button" data-fin-period="month" onclick="app.setFinanceAnalysisPeriod('month')" class="fin-analysis-period-btn px-2.5 py-1 rounded-lg transition cursor-pointer">Mes</button>
-                <button type="button" data-fin-period="year" onclick="app.setFinanceAnalysisPeriod('year')" class="fin-analysis-period-btn px-2.5 py-1 rounded-lg transition cursor-pointer">Año</button>
-                <button type="button" data-fin-period="last30" onclick="app.setFinanceAnalysisPeriod('last30')" class="fin-analysis-period-btn px-2.5 py-1 rounded-lg transition cursor-pointer">30 días</button>
-                <button type="button" data-fin-period="all" onclick="app.setFinanceAnalysisPeriod('all')" class="fin-analysis-period-btn px-2.5 py-1 rounded-lg transition cursor-pointer">Todo</button>
+              <div id="tab3FinPeriodBar" class="inline-flex flex-wrap items-center gap-0.5 panel-bg p-0.5 rounded-lg border border-theme/25 font-bold text-[10.5px]" role="group" aria-label="Periodo de análisis">
+                <button type="button" data-fin-period="week" onclick="app.setFinanceAnalysisPeriod('week')" class="fin-analysis-period-btn px-2 py-0.5 rounded-md transition cursor-pointer">Semana</button>
+                <button type="button" data-fin-period="month" onclick="app.setFinanceAnalysisPeriod('month')" class="fin-analysis-period-btn px-2 py-0.5 rounded-md transition cursor-pointer">Mes</button>
+                <button type="button" data-fin-period="year" onclick="app.setFinanceAnalysisPeriod('year')" class="fin-analysis-period-btn px-2 py-0.5 rounded-md transition cursor-pointer">Año</button>
+                <button type="button" data-fin-period="last30" onclick="app.setFinanceAnalysisPeriod('last30')" class="fin-analysis-period-btn px-2 py-0.5 rounded-md transition cursor-pointer">30 días</button>
+                <button type="button" data-fin-period="all" onclick="app.setFinanceAnalysisPeriod('all')" class="fin-analysis-period-btn px-2 py-0.5 rounded-md transition cursor-pointer">Todo</button>
               </div>
 
               <!-- Tipo -->
-              <div id="tab3FinTypeBar" class="inline-flex items-center gap-1 panel-bg p-1 rounded-xl border border-theme/25 font-bold text-[11px]" role="group" aria-label="Tipo de movimiento">
-                <button type="button" data-fin-type="expense" onclick="app.setFinanceAnalysisType('expense')" class="fin-analysis-type-btn px-2.5 py-1 rounded-lg transition cursor-pointer">Gastos</button>
-                <button type="button" data-fin-type="income" onclick="app.setFinanceAnalysisType('income')" class="fin-analysis-type-btn px-2.5 py-1 rounded-lg transition cursor-pointer">Ingresos</button>
-                <button type="button" data-fin-type="all" onclick="app.setFinanceAnalysisType('all')" class="fin-analysis-type-btn px-2.5 py-1 rounded-lg transition cursor-pointer">Todos</button>
+              <div id="tab3FinTypeBar" class="inline-flex items-center gap-0.5 panel-bg p-0.5 rounded-lg border border-theme/25 font-bold text-[10.5px]" role="group" aria-label="Tipo de movimiento">
+                <button type="button" data-fin-type="expense" onclick="app.setFinanceAnalysisType('expense')" class="fin-analysis-type-btn px-2 py-0.5 rounded-md transition cursor-pointer">Gastos</button>
+                <button type="button" data-fin-type="income" onclick="app.setFinanceAnalysisType('income')" class="fin-analysis-type-btn px-2 py-0.5 rounded-md transition cursor-pointer">Ingresos</button>
+                <button type="button" data-fin-type="all" onclick="app.setFinanceAnalysisType('all')" class="fin-analysis-type-btn px-2 py-0.5 rounded-md transition cursor-pointer">Todos</button>
               </div>
             </div>
 
-            <!-- Buscador en tiempo real por Concepto + Resumen instantáneo -->
-            <div class="fin-analysis-search-row flex flex-col sm:flex-row items-stretch sm:items-center gap-2 min-w-0">
+            <!-- Buscador en tiempo real por Concepto + Resumen instantáneo inline -->
+            <div class="fin-analysis-search-row flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 min-w-0">
               <div class="relative flex-1 min-w-0">
                 <svg class="w-3.5 h-3.5 text-stone-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <input id="tab3FinConceptSearchInput" type="text" placeholder="Buscar por concepto (ej. Mercadona, café, gasolina...)" oninput="app.onFinanceAnalysisConceptInput(this.value)" class="w-full min-w-0 input-bg border border-theme/30 focus:border-theme-main rounded-xl pl-8 pr-8 py-1.5 text-xs outline-none transition" autocomplete="off" />
-                <button id="tab3FinConceptClearBtn" type="button" onclick="app.clearFinanceAnalysisConcept()" class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full subpanel-bg hover:bg-theme-soft text-stone-500 dark:text-slate-300 hover:text-theme-main flex items-center justify-center text-[11px] font-bold cursor-pointer transition" title="Limpiar búsqueda" aria-label="Limpiar búsqueda">✕</button>
+                <input id="tab3FinConceptSearchInput" type="text" placeholder="Buscar por concepto (ej. Mercadona, café...)" oninput="app.onFinanceAnalysisConceptInput(this.value)" class="w-full min-w-0 input-bg border border-theme/30 focus:border-theme-main rounded-lg pl-8 pr-7 py-1 text-xs outline-none transition" autocomplete="off" />
+                <button id="tab3FinConceptClearBtn" type="button" onclick="app.clearFinanceAnalysisConcept()" class="hidden absolute right-1.5 top-1/2 -translate-y-1/2 w-4 h-4 rounded-full subpanel-bg hover:bg-theme-soft text-stone-500 dark:text-slate-300 hover:text-theme-main flex items-center justify-center text-[10px] font-bold cursor-pointer transition" title="Limpiar búsqueda" aria-label="Limpiar búsqueda">✕</button>
               </div>
 
-              <!-- Resumen instantáneo (Total €, Nº movimientos, Media €) -->
-              <div id="tab3FinInstantSummary" class="grid grid-cols-3 gap-1.5 shrink-0 font-mono">
-                <div class="px-2.5 py-1 rounded-lg panel-bg border border-theme/25 text-center min-w-0">
-                  <span class="text-[8.5px] uppercase text-stone-500 dark:text-slate-400 block leading-none">Total</span>
-                  <strong id="tab3FinSumTotal" class="text-[11.5px] font-extrabold text-theme-main block leading-tight mt-0.5 truncate">0.00 €</strong>
+              <!-- Resumen instantáneo compacto (Total €, Nº movimientos, Media €) -->
+              <div id="tab3FinInstantSummary" class="flex items-center gap-1.5 shrink-0 font-mono">
+                <div class="px-2 py-0.5 rounded-lg panel-bg border border-theme/25 flex items-baseline gap-1 min-w-0">
+                  <span class="text-[8.5px] uppercase text-stone-500 dark:text-slate-400">Total</span>
+                  <strong id="tab3FinSumTotal" class="text-[11px] font-extrabold text-theme-main truncate">0.00 €</strong>
                 </div>
-                <div class="px-2.5 py-1 rounded-lg panel-bg border border-theme/25 text-center min-w-0">
-                  <span class="text-[8.5px] uppercase text-stone-500 dark:text-slate-400 block leading-none">Mov.</span>
-                  <strong id="tab3FinSumCount" class="text-[11.5px] font-extrabold text-stone-900 dark:text-white block leading-tight mt-0.5 truncate">0</strong>
+                <div class="px-2 py-0.5 rounded-lg panel-bg border border-theme/25 flex items-baseline gap-1 min-w-0">
+                  <span class="text-[8.5px] uppercase text-stone-500 dark:text-slate-400">Mov</span>
+                  <strong id="tab3FinSumCount" class="text-[11px] font-extrabold text-stone-900 dark:text-white truncate">0</strong>
                 </div>
-                <div class="px-2.5 py-1 rounded-lg panel-bg border border-theme/25 text-center min-w-0">
-                  <span class="text-[8.5px] uppercase text-stone-500 dark:text-slate-400 block leading-none">Media</span>
-                  <strong id="tab3FinSumAvg" class="text-[11.5px] font-extrabold text-theme-accent block leading-tight mt-0.5 truncate">0.00 €</strong>
+                <div class="px-2 py-0.5 rounded-lg panel-bg border border-theme/25 flex items-baseline gap-1 min-w-0">
+                  <span class="text-[8.5px] uppercase text-stone-500 dark:text-slate-400">Media</span>
+                  <strong id="tab3FinSumAvg" class="text-[11px] font-extrabold text-theme-accent truncate">0.00 €</strong>
                 </div>
               </div>
             </div>
 
             <!-- Chips de filtros activos + Limpiar todo -->
-            <div id="tab3FinActiveFiltersBar" class="hidden flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-theme/20"></div>
+            <div id="tab3FinActiveFiltersBar" class="hidden flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-theme/20"></div>
           </div>
 
           <!-- Dos columnas adaptables al contenedor: Por Categoría | Por Concepto -->
-          <div class="fin-analysis-grid grid gap-3 min-w-0">
+          <div class="fin-analysis-grid grid gap-2 min-w-0">
             <!-- Bloque Por Categoría interactivo -->
-            <div class="p-3 rounded-xl subpanel-bg border border-theme/20 space-y-2 min-w-0 flex flex-col">
-              <div class="flex items-center justify-between gap-2 border-b border-theme/15 pb-1.5">
-                <span class="font-bold text-stone-800 dark:text-slate-100 flex items-center gap-1.5 min-w-0 truncate">
-                  <svg class="w-3.5 h-3.5 text-theme-main shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            <div class="p-2 rounded-xl subpanel-bg border border-theme/20 space-y-1.5 min-w-0 flex flex-col">
+              <div class="flex items-center justify-between gap-2 border-b border-theme/15 pb-1">
+                <span class="font-bold text-[11px] text-stone-800 dark:text-slate-100 flex items-center gap-1.5 min-w-0 truncate">
+                  <svg class="w-3 h-3 text-theme-main shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
                   <span class="truncate">Por Categoría</span>
                 </span>
-                <span class="text-[10px] font-mono text-stone-500 dark:text-slate-400 shrink-0">Clic para filtrar</span>
+                <span class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 shrink-0">Clic para filtrar</span>
               </div>
-              <div id="tab3FinByCategoryList" class="space-y-1.5 max-h-64 overflow-y-auto pr-0.5"></div>
+              <div id="tab3FinByCategoryList" class="space-y-1 max-h-[245px] overflow-y-auto pr-0.5"></div>
             </div>
 
             <!-- Bloque Por Concepto (Top Conceptos agrupados) -->
-            <div class="p-3 rounded-xl subpanel-bg border border-theme/20 space-y-2 min-w-0 flex flex-col">
-              <div class="flex items-center justify-between gap-2 border-b border-theme/15 pb-1.5">
-                <span class="font-bold text-stone-800 dark:text-slate-100 flex items-center gap-1.5 min-w-0 truncate">
-                  <svg class="w-3.5 h-3.5 text-theme-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+            <div class="p-2 rounded-xl subpanel-bg border border-theme/20 space-y-1.5 min-w-0 flex flex-col">
+              <div class="flex items-center justify-between gap-2 border-b border-theme/15 pb-1">
+                <span class="font-bold text-[11px] text-stone-800 dark:text-slate-100 flex items-center gap-1.5 min-w-0 truncate">
+                  <svg class="w-3 h-3 text-theme-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
                   <span class="truncate">Por Concepto (Top)</span>
                 </span>
-                <span id="tab3FinConceptCountHint" class="text-[10px] font-mono text-stone-500 dark:text-slate-400 shrink-0">0 conceptos</span>
+                <span id="tab3FinConceptCountHint" class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 shrink-0">0 conceptos</span>
               </div>
-              <div id="tab3FinByConceptList" class="space-y-1.5 max-h-64 overflow-y-auto pr-0.5"></div>
+              <div id="tab3FinByConceptList" class="space-y-1 max-h-[245px] overflow-y-auto pr-0.5"></div>
             </div>
           </div>
 
-          <!-- Listado de movimientos filtrados -->
-          <div class="p-3 rounded-xl subpanel-bg border border-theme/20 space-y-2 min-w-0">
-            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-theme/15 pb-1.5">
-              <span id="tab3FinTransactionsHeader" class="font-bold text-stone-800 dark:text-slate-100">Movimientos filtrados (0)</span>
+          <!-- Listado de movimientos filtrados compacto con scroll interno -->
+          <div class="p-2 rounded-xl subpanel-bg border border-theme/20 space-y-1.5 min-w-0">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-theme/15 pb-1">
+              <span id="tab3FinTransactionsHeader" class="font-bold text-[11px] text-stone-800 dark:text-slate-100">Movimientos filtrados (0)</span>
               <span id="tab3FinTransactionsTotal" class="font-mono text-[11px] font-bold text-theme-main">0.00 €</span>
             </div>
-            <div id="tab3FinTransactionsList" class="space-y-1 max-h-56 overflow-y-auto pr-0.5"></div>
+            <div id="tab3FinTransactionsList" class="space-y-1 max-h-[220px] overflow-y-auto pr-0.5"></div>
           </div>
         </div>
       </div>
@@ -5169,11 +5169,14 @@
 
         <!-- Heatmap -->
         <div class="space-y-2 pt-2 border-t">
-          <div class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
-            <svg class="w-3.5 h-3.5 text-theme-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
-            <h4 id="consistencyHeatmapTitle">Mapa de Calor de Cumplimiento</h4>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 min-w-0">
+              <svg class="w-3.5 h-3.5 text-theme-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+              <h4 id="consistencyHeatmapTitle" class="truncate">Mapa de Calor de Cumplimiento</h4>
+            </div>
+            <span id="consistencyHeatmapCountBadge" class="px-2 py-0.5 rounded-full subpanel-bg border border-theme/30 font-mono font-bold text-[10px] text-theme-main shrink-0">0 sem.</span>
           </div>
-          <div id="consistencyHeatmapGrid" class="overflow-x-auto"></div>
+          <div id="consistencyHeatmapGrid" class="grid gap-2 max-h-[220px] overflow-y-auto pr-1" style="grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));"></div>
         </div>
 
         <!-- Historial Editable -->
@@ -5225,7 +5228,11 @@
               <span id="todayTimelineDateSub" class="text-[10px] text-stone-500 dark:text-slate-400 font-mono block truncate">Línea temporal unificada</span>
             </div>
           </div>
-          <span id="todayTimelineSummaryBadge" class="font-mono font-bold text-[10.5px] px-2 py-0.5 rounded-lg bg-theme-soft text-theme-main border border-theme shrink-0">0 bloques</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span id="todayTimelineSummaryBadge" class="font-mono font-bold text-[10px] px-2 py-0.5 rounded-lg bg-theme-soft text-theme-main border border-theme/40 shrink-0">0 eventos</span>
+            <button type="button" id="btnTimelineToggleGaps" onclick="app.toggleTimelineFreeGaps()" aria-pressed="false" class="px-2 py-0.5 rounded-lg subpanel-bg border border-stone-300/70 dark:border-slate-700 text-[10px] font-bold text-stone-500 dark:text-slate-400 hover:border-theme hover:text-theme-main transition cursor-pointer" title="Mostrar u ocultar huecos libres (>= 1h 30m)">Huecos</button>
+            <button type="button" id="btnTimelineQuickPomo" onclick="app.launchPomodoroFromTimeline(25, '')" class="px-2 py-0.5 rounded-lg bg-theme-accent text-white text-[10px] font-bold hover:opacity-90 transition cursor-pointer shadow-2xs" title="Iniciar bloque Pomodoro de 25m">Pomodoro</button>
+          </div>
         </div>
         <div id="todayTimelineBody" class="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto pr-0.5"></div>
       </div>
@@ -5689,17 +5696,17 @@
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="platform-bridge.js?v=3.0.0-rc.1-90138eba"></script>
-  <script src="state-sync.js?v=3.0.0-rc.1-90138eba"></script>
-  <script src="widgets-registry.js?v=3.0.0-rc.1-90138eba"></script>
-  <script src="polymorphic-cards.js?v=3.0.0-rc.1-90138eba"></script>
-  <script src="workspaces.js?v=3.0.0-rc.1-90138eba"></script>
-  <script src="grid-engine.js?v=3.0.0-rc.1-90138eba"></script>
-  <script src="metrics-engine.js?v=3.0.0-rc.1-90138eba"></script>
-  <script src="analytics-charts.js?v=3.0.0-rc.1-90138eba"></script>
-  <script src="lists-calendar.js?v=3.0.0-rc.1-90138eba"></script>
-  <script src="finance-module.js?v=3.0.0-rc.1-90138eba"></script>
-  <script src="app.js?v=3.0.0-rc.1-90138eba"></script>
+  <script src="platform-bridge.js?v=3.0.0-rc.1-09138961"></script>
+  <script src="state-sync.js?v=3.0.0-rc.1-09138961"></script>
+  <script src="widgets-registry.js?v=3.0.0-rc.1-09138961"></script>
+  <script src="polymorphic-cards.js?v=3.0.0-rc.1-09138961"></script>
+  <script src="workspaces.js?v=3.0.0-rc.1-09138961"></script>
+  <script src="grid-engine.js?v=3.0.0-rc.1-09138961"></script>
+  <script src="metrics-engine.js?v=3.0.0-rc.1-09138961"></script>
+  <script src="analytics-charts.js?v=3.0.0-rc.1-09138961"></script>
+  <script src="lists-calendar.js?v=3.0.0-rc.1-09138961"></script>
+  <script src="finance-module.js?v=3.0.0-rc.1-09138961"></script>
+  <script src="app.js?v=3.0.0-rc.1-09138961"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->
