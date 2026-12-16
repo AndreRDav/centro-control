@@ -32,8 +32,8 @@
     })();
   </script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script type="module" crossorigin src="./assets/index-g4ImRjnx.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BjfvZnzw.css">
+  <script type="module" crossorigin src="./assets/index-CT-xN0x6.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CJnbtGpr.css">
 </head>
 <body class="min-h-screen text-slate-100 antialiased selection:bg-theme-main selection:text-white transition-colors duration-200">
   <!-- BARRA FIJA STICKY MODO EDICIÓN DE TABLERO 12xH (SIEMPRE VISIBLE AL HACER SCROLL) -->
@@ -1967,26 +1967,22 @@
         <!-- Selector rápido de Vista Inicial ("Carpeta") -->
         <div class="space-y-1.5">
           <span class="block text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">1. Elige tu punto de partida:</span>
-          <div id="onboardingStarterViewsGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+          <div id="onboardingStarterViewsGrid" class="grid grid-cols-2 gap-1.5">
             <button type="button" onclick="app.selectOnboardingStarter('base')" data-starter="base" class="onboarding-starter-btn p-2 rounded-xl border-2 border-theme-main bg-theme-soft text-left transition cursor-pointer">
-              <div class="font-bold text-[11px] text-stone-900 dark:text-white">Base · Esencial</div>
-              <div class="text-[9.5px] text-stone-500 dark:text-slate-400">3v · Día a día ligero</div>
+              <div class="font-bold text-[11px] text-stone-900 dark:text-white">Base · Integral</div>
+              <div class="text-[9.5px] text-stone-500 dark:text-slate-400">5v · Todo en orden</div>
             </button>
             <button type="button" onclick="app.selectOnboardingStarter('student')" data-starter="student" class="onboarding-starter-btn p-2 rounded-xl border subpanel-bg text-left transition cursor-pointer hover:border-theme-main">
-              <div class="font-bold text-[11px] text-stone-900 dark:text-white">Estudiante Pro</div>
+              <div class="font-bold text-[11px] text-stone-900 dark:text-white">Estudiante</div>
               <div class="text-[9.5px] text-stone-500 dark:text-slate-400">3v · Clases y estudio</div>
             </button>
             <button type="button" onclick="app.selectOnboardingStarter('athlete')" data-starter="athlete" class="onboarding-starter-btn p-2 rounded-xl border subpanel-bg text-left transition cursor-pointer hover:border-theme-main">
-              <div class="font-bold text-[11px] text-stone-900 dark:text-white">Deportista Total</div>
-              <div class="text-[9.5px] text-stone-500 dark:text-slate-400">3v · Entreno y dieta</div>
+              <div class="font-bold text-[11px] text-stone-900 dark:text-white">Deportista</div>
+              <div class="text-[9.5px] text-stone-500 dark:text-slate-400">3v · Entreno y biometría</div>
             </button>
             <button type="button" onclick="app.selectOnboardingStarter('finance')" data-starter="finance" class="onboarding-starter-btn p-2 rounded-xl border subpanel-bg text-left transition cursor-pointer hover:border-theme-main">
               <div class="font-bold text-[11px] text-stone-900 dark:text-white">Finanzas 360</div>
-              <div class="text-[9.5px] text-stone-500 dark:text-slate-400">3v · Dinero y plazos</div>
-            </button>
-            <button type="button" onclick="app.selectOnboardingStarter('complete')" data-starter="complete" class="col-span-2 sm:col-span-2 onboarding-starter-btn p-2 rounded-xl border subpanel-bg text-left transition cursor-pointer hover:border-theme-main">
-              <div class="font-bold text-[11px] text-stone-900 dark:text-white">Control Total</div>
-              <div class="text-[9.5px] text-stone-500 dark:text-slate-400">4v · Todas las áreas</div>
+              <div class="text-[9.5px] text-stone-500 dark:text-slate-400">3v · Dinero y análisis</div>
             </button>
           </div>
         </div>
@@ -4256,27 +4252,6 @@
             <div id="miniCalendarSelectedDrawer" class="hidden pt-2 border-t border-theme space-y-1"></div>
           </div>
         </div>
-          <div id="tab1RecentExpensesBar" class="editorial-card panel-bg border rounded-2xl p-3.5 space-y-2.5 shadow-md text-xs">
-          <div class="flex items-center justify-between border-b pb-2">
-            <div class="flex items-center gap-2">
-              <div class="vector-seal bg-theme-main text-white shrink-0">
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
-              </div>
-              <div>
-                <span class="font-bold text-stone-900 dark:text-white text-xs block">Movimientos Recientes</span>
-                <span class="text-[10px] text-stone-500 dark:text-slate-400">Últimos gastos registrados esta semana</span>
-              </div>
-            </div>
-            <div class="flex items-center gap-2">
-              <span id="quickSpendAvailable" class="px-2.5 py-1 rounded-xl bg-theme-soft border border-theme text-theme-main font-mono font-bold text-xs">Disp: 60.00 €</span>
-              <button onclick="app.toggleDockExpense(true)" class="px-3 py-1.5 rounded-xl bg-theme-main hover:opacity-90 text-white font-bold text-xs shadow-sm flex items-center gap-1 transition active:scale-95" title="Registrar gasto rápido (Tecla N)">
-                <span>+ Gasto</span>
-                <span class="text-[10px] opacity-75 font-mono hidden sm:inline">[N]</span>
-              </button>
-            </div>
-          </div>
-          <div id="quickRecentExpenses" class="space-y-1"></div>
-        </div>
       </div>
 
     </main>
@@ -4519,115 +4494,115 @@
       <!-- CUADRÍCULA TETRIS 12 COLUMNAS (TABLERO FINANZAS) -->
       <div id="tab3MainGrid" class="dashboard-grid-12">
         <!-- Metas de Ahorro Individuales -->
-        <div id="tab3SavingsGoalsCard" class="lg:col-span-12 editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-3 text-xs flex flex-col">
-          <div class="space-y-3 flex-1 min-h-0 flex flex-col">
+        <div id="tab3SavingsGoalsCard" class="lg:col-span-12 editorial-card panel-bg border rounded-2xl p-3.5 shadow-xl space-y-2.5 text-xs flex flex-col">
+          <div class="space-y-2.5 flex-1 min-h-0 flex flex-col">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-              <div class="flex items-center gap-2">
-                <div class="vector-seal bg-theme-main text-white shadow-xs">
+              <div class="flex items-center gap-2 min-w-0">
+                <div class="vector-seal bg-theme-main text-white shadow-xs shrink-0">
                   <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><path d="M16 12l-4-4-4 4M12 8v8"></path></svg>
                 </div>
-                <div>
-                  <h2 class="text-base font-serif font-bold tracking-tight">Metas de Ahorro <span class="italic font-normal">Individuales</span></h2>
-                  <p class="text-xs text-stone-500 dark:text-slate-400">Objetivos específicos (viajes, compras, tecnología...).</p>
+                <div class="min-w-0">
+                  <h2 class="text-sm sm:text-base font-serif font-bold tracking-tight truncate">Metas de <span class="italic font-normal">Ahorro</span></h2>
+                  <p class="text-[10.5px] text-stone-500 dark:text-slate-400 truncate">Sobres específicos de ahorro.</p>
                 </div>
               </div>
-              <button type="button" onclick="app.openAddSavingsGoalModal()" class="px-3 py-1.5 rounded-xl bg-theme-main hover:opacity-95 text-white font-semibold text-xs flex items-center gap-1.5 shadow-md border border-theme active:translate-y-0.5 transition">
-                <span>+</span> Nueva Meta
+              <button type="button" onclick="app.openAddSavingsGoalModal()" class="px-2.5 py-1 rounded-xl bg-theme-main hover:opacity-95 text-white font-semibold text-[11px] flex items-center gap-1 shadow-sm border border-theme active:translate-y-0.5 transition cursor-pointer shrink-0">
+                <span>+</span> Meta
               </button>
             </div>
 
             <!-- Grid de tarjetas de metas individuales -->
-            <div id="tab3SavingsGoalsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-56 overflow-y-auto pr-0.5"></div>
+            <div id="tab3SavingsGoalsGrid" class="grid grid-cols-1 gap-2 max-h-56 overflow-y-auto pr-0.5"></div>
           </div>
         </div>
       </div>
 
       <!-- RESUMEN REAL DE FINANZAS, AHORROS Y HUCHA -->
-      <div id="tab3PiggyCard" class="editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-3 text-xs relative overflow-hidden">
+      <div id="tab3PiggyCard" class="editorial-card panel-bg border rounded-2xl p-3.5 shadow-xl space-y-2.5 text-xs relative overflow-hidden">
         <div class="pointer-events-none select-none blueprint-dots absolute top-0 right-0 w-36 h-28 opacity-70"></div>
-        <div class="relative z-10 flex flex-wrap items-center justify-between gap-3 border-b pb-3">
-          <div class="flex items-center gap-2">
-            <div class="vector-seal bg-theme-main text-white shadow-xs">
+        <div class="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b pb-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="vector-seal bg-theme-main text-white shadow-xs shrink-0">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><path d="M12 6v12M8 10h8"></path></svg>
             </div>
-            <div>
-              <h3 class="font-serif font-bold text-sm sm:text-base tracking-tight">Resumen de Ahorros y <span class="italic font-normal">Hucha</span></h3>
-              <span class="text-[10px] text-stone-500 dark:text-slate-400 font-mono">Patrimonio real = Hucha Libre (reserva) + Metas (sobres)</span>
+            <div class="min-w-0">
+              <h3 class="font-serif font-bold text-sm sm:text-base tracking-tight truncate">Ahorros y <span class="italic font-normal">Hucha</span></h3>
+              <span class="text-[10px] text-stone-500 dark:text-slate-400 font-mono block truncate">Patrimonio = Hucha Libre + Metas</span>
             </div>
           </div>
 
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button type="button" onclick="app.openPaydayWizardModal()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border border-theme/40 hover:border-theme-main text-theme-main font-bold text-[11px] transition cursor-pointer" title="Asistente rápido de inicio de mes y reparto de ahorro">Día de Cobro</button>
-            <button type="button" onclick="app.openMonthlyFinanceSummaryModal()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border border-theme/40 hover:border-theme-main text-stone-700 dark:text-slate-200 font-bold text-[11px] transition cursor-pointer" title="Ver balance completo del mes y exportar CSV">Resumen Mes</button>
-            <button type="button" onclick="app.openPiggyModal('deposit')" class="px-3.5 py-1.5 rounded-xl bg-theme-main hover:opacity-95 text-white font-bold shadow-md border border-theme active:translate-y-0.5 transition flex items-center justify-center gap-1.5 cursor-pointer">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              <span>Ingresar en Hucha</span>
+          <div class="flex flex-wrap items-center gap-1">
+            <button type="button" onclick="app.openPaydayWizardModal()" class="px-2 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme-main text-theme-main font-bold text-[10.5px] transition cursor-pointer" title="Asistente rápido de inicio de mes y reparto de ahorro">Día Cobro</button>
+            <button type="button" onclick="app.openMonthlyFinanceSummaryModal()" class="px-2 py-1 rounded-lg subpanel-bg border border-theme/40 hover:border-theme-main text-stone-700 dark:text-slate-200 font-bold text-[10.5px] transition cursor-pointer" title="Ver balance completo del mes y exportar CSV">Resumen</button>
+            <button type="button" onclick="app.openPiggyModal('deposit')" class="px-2.5 py-1 rounded-lg bg-theme-main hover:opacity-95 text-white font-bold shadow-sm border border-theme active:translate-y-0.5 transition flex items-center justify-center gap-1 text-[11px] cursor-pointer">
+              <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>Ingresar</span>
             </button>
-            <button type="button" onclick="app.openPiggyModal('withdraw')" class="px-3.5 py-1.5 rounded-xl bg-theme-accent hover:opacity-95 text-white font-bold shadow-md border border-theme-accent/60 active:translate-y-0.5 transition flex items-center justify-center gap-1.5 cursor-pointer">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <button type="button" onclick="app.openPiggyModal('withdraw')" class="px-2.5 py-1 rounded-lg bg-theme-accent hover:opacity-95 text-white font-bold shadow-sm border border-theme-accent/60 active:translate-y-0.5 transition flex items-center justify-center gap-1 text-[11px] cursor-pointer">
+              <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"/></svg>
               <span>Retirar</span>
             </button>
           </div>
         </div>
 
         <!-- 3 KPIs Reales y Claros: Disponible del Mes (+ Proyectado) | Hucha Libre | Patrimonio Total -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <div class="p-2.5 rounded-xl subpanel-bg border space-y-0.5">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div class="p-2 rounded-xl subpanel-bg border space-y-0.5">
             <div class="flex items-center justify-between gap-1">
-              <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Disponible este mes</span>
-              <button type="button" data-quick-help-trigger="true" onclick="app.toggleQuickHelpPopover(event, 'available')" class="w-3.5 h-3.5 rounded-full panel-bg border border-theme/35 text-[8.5px] font-mono font-bold text-theme-main flex items-center justify-center cursor-pointer" title="Qué incluye Disponible este mes">?</button>
+              <span class="text-[9.5px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block truncate">Disponible mes</span>
+              <button type="button" data-quick-help-trigger="true" onclick="app.toggleQuickHelpPopover(event, 'available')" class="w-3.5 h-3.5 rounded-full panel-bg border border-theme/35 text-[8.5px] font-mono font-bold text-theme-main flex items-center justify-center cursor-pointer shrink-0" title="Qué incluye Disponible este mes">?</button>
             </div>
-            <div id="tab3FinAvailableDisplay" class="text-xl font-extrabold font-mono text-stone-900 dark:text-white">0.00 €</div>
-            <span id="tab3FinAvailableFormula" class="text-[9.5px] text-stone-500 dark:text-slate-400 block truncate">Ingresos − Fijos − Gastos − Ahorro</span>
-            <span id="tab3FinProjectedBadge" class="hidden inline-block mt-0.5 px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold bg-theme-soft text-theme-main">Proyectado: 0.00 €</span>
+            <div id="tab3FinAvailableDisplay" class="text-lg font-extrabold font-mono text-stone-900 dark:text-white">0.00 €</div>
+            <span id="tab3FinAvailableFormula" class="text-[9px] text-stone-500 dark:text-slate-400 block truncate">Ingresos − Fijos − Gastos − Ahorro</span>
+            <span id="tab3FinProjectedBadge" class="hidden inline-block mt-0.5 px-1.5 py-0.5 rounded font-mono text-[9px] font-bold bg-theme-soft text-theme-main">Proyectado: 0.00 €</span>
           </div>
-          <div class="p-2.5 rounded-xl subpanel-bg border space-y-0.5">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Hucha Libre (Reserva)</span>
-            <div id="tab3PiggyBalanceDisplay" class="text-xl font-extrabold font-mono text-theme-main">0.00 €</div>
-            <span id="tab3PiggyFreeSubnote" class="text-[9.5px] text-stone-500 dark:text-slate-400 block truncate">Dinero ahorrado sin asignar a metas</span>
+          <div class="p-2 rounded-xl subpanel-bg border space-y-0.5">
+            <span class="text-[9.5px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block truncate">Hucha Libre</span>
+            <div id="tab3PiggyBalanceDisplay" class="text-lg font-extrabold font-mono text-theme-main">0.00 €</div>
+            <span id="tab3PiggyFreeSubnote" class="text-[9px] text-stone-500 dark:text-slate-400 block truncate">Sin asignar a metas</span>
           </div>
-          <div class="p-2.5 rounded-xl subpanel-bg border space-y-0.5">
-            <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block">Patrimonio Ahorrado Total</span>
-            <div id="tab3TotalSavingsDisplay" class="text-xl font-extrabold font-mono text-theme-positive">0.00 €</div>
-            <span id="tab3GoalsTotalDisplay" class="text-[9.5px] text-stone-500 dark:text-slate-400 font-mono block truncate">0.00 € en Hucha + 0.00 € en Metas</span>
+          <div class="p-2 rounded-xl subpanel-bg border space-y-0.5">
+            <span class="text-[9.5px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 block truncate">Patrimonio Total</span>
+            <div id="tab3TotalSavingsDisplay" class="text-lg font-extrabold font-mono text-theme-positive">0.00 €</div>
+            <span id="tab3GoalsTotalDisplay" class="text-[9px] text-stone-500 dark:text-slate-400 font-mono block truncate">0.00 € en Hucha + 0.00 € en Metas</span>
           </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-0.5">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
           <!-- Progreso Meta Mensual de Ahorro Neto -->
-          <div class="p-2.5 rounded-xl subpanel-bg border space-y-1.5">
-            <div class="flex justify-between items-center text-[11px]">
-              <span class="text-stone-600 dark:text-slate-300 font-semibold">Ahorro Neto del Mes (Aportes − Retiros):</span>
-              <span id="tab3PiggyGoalPct" class="font-bold text-theme-main font-mono">0%</span>
+          <div class="p-2 rounded-xl subpanel-bg border space-y-1">
+            <div class="flex justify-between items-center text-[10.5px]">
+              <span class="text-stone-600 dark:text-slate-300 font-semibold truncate">Ahorro Neto del Mes:</span>
+              <span id="tab3PiggyGoalPct" class="font-bold text-theme-main font-mono shrink-0">0%</span>
             </div>
-            <div class="h-2 w-full bg-stone-200 dark:bg-slate-900 border border-stone-300 dark:border-slate-700/60 rounded-full overflow-hidden flex">
+            <div class="h-1.5 w-full bg-stone-200 dark:bg-slate-900 border border-stone-300 dark:border-slate-700/60 rounded-full overflow-hidden flex">
               <div id="tab3PiggyProgressBar" class="bg-theme-main h-full rounded-full transition-all duration-500" style="width: 0%"></div>
             </div>
-            <div class="flex justify-between text-[10px] text-stone-500 dark:text-slate-400 font-mono">
-              <span id="tab3PiggyMonthSavings">0.00 € netos este mes</span>
+            <div class="flex justify-between text-[9.5px] text-stone-500 dark:text-slate-400 font-mono">
+              <span id="tab3PiggyMonthSavings">0.00 € netos</span>
               <span id="tab3PiggyGoalTarget">Meta: 0.00 €</span>
             </div>
           </div>
 
           <!-- Mini Sparkline / Evolución del Fondo -->
-          <div class="p-2.5 rounded-xl subpanel-bg border space-y-1">
-            <div class="flex justify-between items-center text-[10px] text-stone-500 dark:text-slate-400 px-0.5">
-              <span class="font-semibold">Evolución de la Hucha Libre:</span>
-              <span id="tab3PiggyHistoryCount" class="font-mono">0 movimientos</span>
+          <div class="p-2 rounded-xl subpanel-bg border space-y-1">
+            <div class="flex justify-between items-center text-[9.5px] text-stone-500 dark:text-slate-400 px-0.5">
+              <span class="font-semibold truncate">Evolución Hucha:</span>
+              <span id="tab3PiggyHistoryCount" class="font-mono shrink-0">0 mov.</span>
             </div>
-            <div id="tab3PiggySparkline" class="h-9 w-full rounded-lg subpanel-bg border flex items-center justify-center overflow-hidden p-1">
-              <span class="text-[10px] text-slate-500 italic">Sin transacciones registradas</span>
+            <div id="tab3PiggySparkline" class="h-8 w-full rounded-lg subpanel-bg border flex items-center justify-center overflow-hidden p-1">
+              <span class="text-[9.5px] text-slate-500 italic">Sin transacciones</span>
             </div>
           </div>
         </div>
 
-        <!-- Historial Trazable Unificado (Ahorros, Retiros y Transferencias) -->
-        <div class="space-y-1.5 pt-1 border-t border-theme/20">
-          <div class="flex items-center justify-between text-[10.5px]">
-            <span class="font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Historial de Ahorros y Transferencias</span>
-            <span class="text-[10px] text-stone-400 font-mono">Últimos movimientos trazables</span>
+        <!-- Historial Trazable Unificado acotado -->
+        <div class="space-y-1 pt-1 border-t border-theme/20">
+          <div class="flex items-center justify-between text-[10px]">
+            <span class="font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Historial trazable</span>
+            <span class="text-[9.5px] text-stone-400 font-mono">Ahorros y transferencias</span>
           </div>
-          <div id="tab3PiggyLedgerList" class="space-y-1 max-h-36 overflow-y-auto pr-1"></div>
+          <div id="tab3PiggyLedgerList" class="space-y-1 max-h-24 overflow-y-auto pr-1"></div>
         </div>
       </div>
 
@@ -4836,8 +4811,8 @@
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
               </div>
               <div class="min-w-0">
-                <h2 class="text-sm sm:text-base font-serif font-bold tracking-tight truncate">Análisis por Categoría y <span class="italic font-normal">Concepto</span></h2>
-                <p id="tab3FinAnalysisSubtitle" class="text-[10.5px] text-stone-500 dark:text-slate-400 truncate">Plazo concreto, tipo, categoría y buscador interactivo.</p>
+                <h2 class="text-sm sm:text-base font-serif font-bold tracking-tight truncate">Categoría, Concepto <span class="italic font-normal">y Hormiga</span></h2>
+                <p id="tab3FinAnalysisSubtitle" class="text-[10.5px] text-stone-500 dark:text-slate-400 truncate">Plazo concreto, tipo, filtro Hormiga y buscador interactivo.</p>
               </div>
             </div>
             <!-- Navegador de plazo concreto (Semana / Mes / Año) -->
@@ -4864,11 +4839,17 @@
                 <button type="button" data-fin-period="all" onclick="app.setFinanceAnalysisPeriod('all')" class="fin-analysis-period-btn px-2 py-0.5 rounded-md transition cursor-pointer">Todo</button>
               </div>
 
-              <!-- Tipo -->
-              <div id="tab3FinTypeBar" class="inline-flex items-center gap-0.5 panel-bg p-0.5 rounded-lg border border-theme/25 font-bold text-[10.5px]" role="group" aria-label="Tipo de movimiento">
-                <button type="button" data-fin-type="expense" onclick="app.setFinanceAnalysisType('expense')" class="fin-analysis-type-btn px-2 py-0.5 rounded-md transition cursor-pointer">Gastos</button>
-                <button type="button" data-fin-type="income" onclick="app.setFinanceAnalysisType('income')" class="fin-analysis-type-btn px-2 py-0.5 rounded-md transition cursor-pointer">Ingresos</button>
-                <button type="button" data-fin-type="all" onclick="app.setFinanceAnalysisType('all')" class="fin-analysis-type-btn px-2 py-0.5 rounded-md transition cursor-pointer">Todos</button>
+              <!-- Tipo + Filtro Solo Hormiga -->
+              <div class="flex flex-wrap items-center gap-1.5">
+                <div id="tab3FinTypeBar" class="inline-flex items-center gap-0.5 panel-bg p-0.5 rounded-lg border border-theme/25 font-bold text-[10.5px]" role="group" aria-label="Tipo de movimiento">
+                  <button type="button" data-fin-type="expense" onclick="app.setFinanceAnalysisType('expense')" class="fin-analysis-type-btn px-2 py-0.5 rounded-md transition cursor-pointer">Gastos</button>
+                  <button type="button" data-fin-type="income" onclick="app.setFinanceAnalysisType('income')" class="fin-analysis-type-btn px-2 py-0.5 rounded-md transition cursor-pointer">Ingresos</button>
+                  <button type="button" data-fin-type="all" onclick="app.setFinanceAnalysisType('all')" class="fin-analysis-type-btn px-2 py-0.5 rounded-md transition cursor-pointer">Todos</button>
+                </div>
+                <button type="button" id="tab3FinAntToggleBtn" onclick="app.toggleFinanceAnalysisAntOnly()" aria-pressed="false" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg panel-bg border border-theme/30 hover:border-theme-accent text-[10.5px] font-bold text-stone-600 dark:text-slate-300 transition cursor-pointer" title="Filtrar solo micro-gastos hormiga dentro del límite semanal">
+                  <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h1v1a5 5 0 0 0 10 0v-1h1a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5z"/></svg>
+                  <span id="tab3FinAntToggleLabel">Solo Hormiga</span>
+                </button>
               </div>
             </div>
 
@@ -4899,6 +4880,8 @@
 
             <!-- Chips de filtros activos + Limpiar todo -->
             <div id="tab3FinActiveFiltersBar" class="hidden flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-theme/20"></div>
+            <!-- KPI compacto de fugas Hormiga (visible cuando Solo Hormiga está activo) -->
+            <div id="tab3FinAntKpiBanner" class="hidden grid grid-cols-1 sm:grid-cols-3 gap-1.5 pt-1 border-t border-theme/20"></div>
           </div>
 
           <!-- Dos columnas adaptables al contenedor: Por Categoría | Por Concepto -->
@@ -4935,46 +4918,6 @@
               <span id="tab3FinTransactionsTotal" class="font-mono text-[11px] font-bold text-theme-main">0.00 €</span>
             </div>
             <div id="tab3FinTransactionsList" class="space-y-1 max-h-[220px] overflow-y-auto pr-0.5"></div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ANALÍTICA DE GASTOS HORMIGA MEJORADA (POR CATEGORÍA Y CONCEPTO) -->
-      <div id="tab3AntExpensesCard" class="editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-4 text-xs">
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-          <div class="flex items-center gap-2">
-            <div class="vector-seal bg-theme-main text-white shadow-xs">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h1v1a5 5 0 0 0 10 0v-1h1a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5z"></path></svg>
-            </div>
-            <div>
-              <h2 class="text-base font-serif font-bold tracking-tight">Analítica de Gastos Hormiga <span class="italic font-normal">(Micro-pagos)</span></h2>
-              <p class="text-xs text-stone-500 dark:text-slate-400">Identifica las fugas de dinero inconscientes clasificadas por categoría y concepto.</p>
-            </div>
-          </div>
-          <span id="tab3AntPercentageBadge" class="px-2.5 py-1 rounded-xl bg-theme-100 border border-theme font-mono font-bold text-theme-accent">0.00 €</span>
-        </div>
-
-        <!-- Tarjetas Resumen -->
-        <div id="tab3AntSummaryCards" class="grid grid-cols-2 sm:grid-cols-3 gap-2.5"></div>
-
-        <!-- Desglose por Categorías de Micro-gasto + Ranking de Conceptos -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2 border-t">
-          <!-- Desglose por Categoría con Barras de Impacto -->
-          <div class="space-y-2">
-            <span class="font-bold text-stone-800 dark:text-slate-200 flex items-center gap-1.5">
-              <svg class="w-3.5 h-3.5 text-theme-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-              <span>Fuga de Dinero por Categoría:</span>
-            </span>
-            <div id="tab3AntCategoryBreakdown" class="space-y-2"></div>
-          </div>
-
-          <!-- Ranking de Conceptos con Insignia de Categoría -->
-          <div class="space-y-2">
-            <span class="font-bold text-stone-800 dark:text-slate-200 flex items-center gap-1.5">
-              <svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-              <span>Ranking de Micro-compras Frecuentes:</span>
-            </span>
-            <div id="tab3AntRanking" class="space-y-1.5 max-h-56 overflow-y-auto pr-1"></div>
           </div>
         </div>
       </div>
@@ -5066,38 +5009,48 @@
 
       <!-- MAPA MUSCULAR ANATÓMICO SVG ULTRA-DETALLADO (Frontal y Posterior) -->
       <div id="tab4AnatomyCard" class="editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-3">
-        <div class="flex justify-between items-center border-b pb-2">
-          <div class="flex items-center gap-2">
-            <div class="vector-seal bg-theme-accent text-white shadow-xs">
+        <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="vector-seal bg-theme-accent text-white shadow-xs shrink-0">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z"></path><path d="M6 10v6a6 6 0 0 0 12 0v-6"></path></svg>
             </div>
-            <div>
-              <h3 class="font-serif font-bold text-sm sm:text-base tracking-tight">Mapa Muscular Anatómico <span class="italic font-normal">Interactivo</span></h3>
-              <span class="text-[10px] text-stone-500 dark:text-slate-400 compact-hide">Haz clic en cualquier músculo para abrir su ficha con entrenamientos y ajuste</span>
+            <div class="min-w-0">
+              <h3 class="font-serif font-bold text-sm sm:text-base tracking-tight truncate">Mapa Muscular <span class="italic font-normal">y PRs</span></h3>
+              <span id="anatomyCardSubtext" class="text-[10px] text-stone-500 dark:text-slate-400 compact-hide block truncate">Haz clic en un músculo o revisa tus marcas y rutinas</span>
             </div>
           </div>
-          <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <div class="inline-flex items-center rounded-lg p-0.5 border border-theme subpanel-bg text-[10px] font-mono font-bold shrink-0">
-              <button type="button" class="lab-scope-week-btn px-2 py-0.5 rounded transition text-stone-500 hover:text-stone-900 dark:hover:text-white" onclick="app.setLabScope('week')">Esta Semana</button>
-              <button type="button" class="lab-scope-hist-btn px-2 py-0.5 rounded transition text-stone-500 hover:text-stone-900 dark:hover:text-white" onclick="app.setLabScope('historic')">Histórico</button>
+          <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+            <!-- Pestañas internas: Mapa | PRs y Rutinas -->
+            <div class="inline-flex items-center rounded-lg p-0.5 border border-theme/40 subpanel-bg text-[10px] font-bold shrink-0" role="tablist" aria-label="Vista de gimnasio">
+              <button type="button" data-anatomy-tab="map" onclick="app.setAnatomySubTab('map')" aria-selected="true" class="anatomy-subtab-btn px-2 py-0.5 rounded bg-theme-main text-white shadow-xs transition cursor-pointer">Mapa</button>
+              <button type="button" data-anatomy-tab="prs" onclick="app.setAnatomySubTab('prs')" aria-selected="false" class="anatomy-subtab-btn px-2 py-0.5 rounded text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white transition cursor-pointer">PRs y Rutinas</button>
             </div>
-            <div class="flex items-center gap-1.5 text-[10px] font-bold">
-              <span class="w-2.5 h-2.5 rounded-full bg-[#D6CFC2] dark:bg-[#1E293B] border border-stone-400 dark:border-slate-600" title="0 sesiones (Inactivo)"></span>
-              <span class="w-2.5 h-2.5 rounded-full bg-theme-medium" style="background-color: var(--theme-500)" title="1 sesión (Tono medio)"></span>
-              <span class="w-2.5 h-2.5 rounded-full bg-theme-main" style="background-color: var(--theme-700)" title="2 sesiones (Tono profundo)"></span>
-              <span class="w-2.5 h-2.5 rounded-full bg-theme-accent" style="background-color: var(--theme-accent)" title="3+ sesiones (Acento de contraste)"></span>
+            <div id="anatomyMapControlsBar" class="flex items-center gap-1.5">
+              <div class="inline-flex items-center rounded-lg p-0.5 border border-theme subpanel-bg text-[10px] font-mono font-bold shrink-0">
+                <button type="button" class="lab-scope-week-btn px-2 py-0.5 rounded transition text-stone-500 hover:text-stone-900 dark:hover:text-white" onclick="app.setLabScope('week')">Esta Semana</button>
+                <button type="button" class="lab-scope-hist-btn px-2 py-0.5 rounded transition text-stone-500 hover:text-stone-900 dark:hover:text-white" onclick="app.setLabScope('historic')">Histórico</button>
+              </div>
+              <div class="flex items-center gap-1 text-[10px] font-bold">
+                <span class="w-2.5 h-2.5 rounded-full bg-stone-300 dark:bg-slate-800 border border-stone-400 dark:border-slate-600" title="0 sesiones (Inactivo)"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-theme-medium" style="background-color: var(--theme-500)" title="1 sesión (Tono medio)"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-theme-main" style="background-color: var(--theme-700)" title="2 sesiones (Tono profundo)"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-theme-accent" style="background-color: var(--theme-accent)" title="3+ sesiones (Acento de contraste)"></span>
+              </div>
             </div>
           </div>
         </div>
 
-        <!-- Siluetas Frontal y Trasera con Cuadrícula Blueprint Técnica y Pedestal -->
-        <div class="blueprint-grid bg-stone-100/60 dark:bg-slate-950/60 rounded-2xl border border-stone-300/80 dark:border-slate-800 p-2.5 sm:p-3 relative overflow-hidden shadow-inner">
+        <!-- Panel 1: Siluetas Frontal y Trasera -->
+        <div id="anatomyTabMapPanel" class="blueprint-grid bg-stone-100/60 dark:bg-slate-950/60 rounded-2xl border border-stone-300/80 dark:border-slate-800 p-2.5 sm:p-3 relative overflow-hidden shadow-inner">
           <span class="absolute top-1 left-2 font-mono text-[10px] text-stone-400 dark:text-theme-main select-none font-bold">+</span>
           <span class="absolute top-1 right-2 font-mono text-[10px] text-stone-400 dark:text-theme-main select-none font-bold">+</span>
           <span class="absolute bottom-1 left-2 font-mono text-[10px] text-stone-400 dark:text-theme-main select-none font-bold">+</span>
           <span class="absolute bottom-1 right-2 font-mono text-[10px] text-stone-400 dark:text-theme-main select-none font-bold">+</span>
           <div id="anatomySvgContainer" class="grid grid-cols-2 gap-2 sm:gap-3 py-1 relative z-10"></div>
         </div>
+
+        <!-- Panel 2: PRs y Rutinas Guardadas -->
+        <div id="anatomyTabPrsPanel" class="hidden space-y-2.5 text-xs"></div>
       </div>
 
       <!-- PANEL FISIOLÓGICO RUNNING (INTENSIDAD + CARGA) + PISTA DE ATLETISMO SVG -->
@@ -5141,20 +5094,29 @@
         </div>
       </div>
 
-      <!-- EVOLUCIÓN HISTÓRICA, HEATMAP Y SEMANAS ARCHIVADAS -->
-      <div id="tab4EvolutionSection" class="editorial-card panel-bg border rounded-2xl p-4 shadow-xl space-y-4">
+      <!-- EVOLUCIÓN HISTÓRICA, HEATMAP Y SEMANAS ARCHIVADAS (CON PESTAÑAS INTERNAS COMPACTAS) -->
+      <div id="tab4EvolutionSection" class="editorial-card panel-bg border rounded-2xl p-3.5 shadow-xl space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b pb-2">
-          <div class="flex items-center gap-2">
-            <div class="vector-seal bg-theme-main text-white shadow-xs">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="vector-seal bg-theme-main text-white shadow-xs shrink-0">
               <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>
             </div>
-            <div>
-              <h3 class="font-serif font-bold text-sm sm:text-base tracking-tight">Evolución Histórica <span class="italic font-normal">Semanal</span></h3>
-              <span class="text-[10px] text-stone-500 dark:text-slate-400">Progresión a lo largo del tiempo</span>
+            <div class="min-w-0">
+              <h3 class="font-serif font-bold text-sm sm:text-base tracking-tight truncate">Histórico y <span class="italic font-normal">Gráficos</span></h3>
+              <span class="text-[10px] text-stone-500 dark:text-slate-400 block truncate">Evolución semanal, mapa de calor y archivo editable</span>
             </div>
           </div>
-          <!-- Selector de métrica a graficar -->
-          <div class="flex items-center gap-1 subpanel-bg p-1 rounded-xl border text-xs flex-wrap max-w-full min-w-0 w-full sm:w-auto">
+          <!-- Pestañas internas: Evolución | Mapa de Calor | Semanas -->
+          <div class="inline-flex items-center gap-0.5 subpanel-bg p-0.5 rounded-xl border border-theme/35 text-[11px] font-bold shrink-0" role="tablist" aria-label="Vistas de histórico">
+            <button type="button" data-evol-tab="chart" onclick="app.setEvolutionSubTab('chart')" aria-selected="true" class="evol-subtab-btn px-2.5 py-1 rounded-lg bg-theme-main text-white shadow-xs transition cursor-pointer">Evolución</button>
+            <button type="button" data-evol-tab="heatmap" onclick="app.setEvolutionSubTab('heatmap')" aria-selected="false" class="evol-subtab-btn px-2.5 py-1 rounded-lg text-stone-600 dark:text-slate-300 hover:bg-theme-soft transition cursor-pointer">Mapa de Calor</button>
+            <button type="button" data-evol-tab="weeks" onclick="app.setEvolutionSubTab('weeks')" aria-selected="false" class="evol-subtab-btn px-2.5 py-1 rounded-lg text-stone-600 dark:text-slate-300 hover:bg-theme-soft transition cursor-pointer">Semanas <span id="historyWeeksCountBadge" class="ml-0.5 font-mono text-[9.5px] opacity-80">0</span></button>
+          </div>
+        </div>
+
+        <!-- Panel 1: Gráfica de Evolución -->
+        <div id="evolTabChartPanel" class="space-y-2.5">
+          <div class="flex items-center gap-1 subpanel-bg p-1 rounded-xl border text-xs flex-wrap max-w-full min-w-0">
             <button onclick="app.setEvolMetric('score')" id="evolMetricScore" class="px-2.5 py-1 rounded-lg font-bold cursor-pointer">Score (0-100)</button>
             <button onclick="app.setEvolMetric('study')" id="evolMetricStudy" class="px-2.5 py-1 rounded-lg text-stone-500 dark:text-slate-400 font-bold cursor-pointer">Estudio (h)</button>
             <button onclick="app.setEvolMetric('gym')" id="evolMetricGym" class="px-2.5 py-1 rounded-lg text-stone-500 dark:text-slate-400 font-bold cursor-pointer">Gimnasio (ses.)</button>
@@ -5163,12 +5125,11 @@
             <button onclick="app.setEvolMetric('prot')" id="evolMetricProt" class="px-2.5 py-1 rounded-lg text-stone-500 dark:text-slate-400 font-bold cursor-pointer">Proteína (g)</button>
             <div id="tab4HabitsEvolButtons" class="flex flex-wrap items-center gap-1 max-w-full"></div>
           </div>
+          <div id="evolutionChartContainer" class="w-full h-44 flex items-center justify-center"></div>
         </div>
 
-        <div id="evolutionChartContainer" class="w-full h-44 flex items-center justify-center"></div>
-
-        <!-- Heatmap -->
-        <div class="space-y-2 pt-2 border-t">
+        <!-- Panel 2: Mapa de Calor de Cumplimiento -->
+        <div id="evolTabHeatmapPanel" class="hidden space-y-2">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 min-w-0">
               <svg class="w-3.5 h-3.5 text-theme-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
@@ -5179,18 +5140,13 @@
           <div id="consistencyHeatmapGrid" class="grid gap-2 max-h-[220px] overflow-y-auto pr-1" style="grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));"></div>
         </div>
 
-        <!-- Historial Editable -->
-        <div class="space-y-2 pt-2 border-t">
+        <!-- Panel 3: Historial de Semanas Editable -->
+        <div id="evolTabWeeksPanel" class="hidden space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
-              <div class="vector-seal bg-theme-main text-white shadow-xs shrink-0">
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
-              </div>
-              <h4 class="font-serif font-bold text-sm tracking-tight truncate">Historial de Semanas <span class="italic font-normal text-xs text-stone-500 dark:text-slate-400 font-sans">(Carga y Corrección)</span></h4>
-            </div>
-            <span id="historyWeeksCountBadge" class="px-2 py-0.5 rounded-full subpanel-bg border border-theme/30 font-mono font-bold text-[10px] text-theme-main shrink-0">0 sem.</span>
+            <h4 class="font-serif font-bold text-sm tracking-tight truncate">Historial de Semanas <span class="italic font-normal text-xs text-stone-500 dark:text-slate-400 font-sans">(Carga y Corrección)</span></h4>
+            <span class="text-[10px] font-mono text-stone-500 dark:text-slate-400">Pulsa Abrir para editar cualquier semana</span>
           </div>
-          <div id="historyWeeksList" class="grid gap-2 max-h-[320px] overflow-y-auto pr-1" style="grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));"></div>
+          <div id="historyWeeksList" class="grid gap-2 max-h-[260px] overflow-y-auto pr-1" style="grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));"></div>
         </div>
       </div>
 
@@ -5603,11 +5559,10 @@
             <input id="newVistaNameInput" type="text" placeholder="Nueva vista personalizada..." class="flex-1 min-w-[140px] input-bg border rounded-xl px-2.5 py-1.5 text-xs outline-none focus:border-theme-main" />
             <select id="newVistaBaseSelect" class="input-bg border rounded-xl px-2 py-1.5 text-xs outline-none cursor-pointer">
               <option value="current">Clonar vista actual</option>
-              <option value="base">Desde Base · Esencial (5v)</option>
-              <option value="student">Desde Estudiante Pro (3v)</option>
-              <option value="athlete">Desde Deportista Total (3v)</option>
+              <option value="base">Desde Base · Integral (5v)</option>
+              <option value="student">Desde Estudiante (3v)</option>
+              <option value="athlete">Desde Deportista (3v)</option>
               <option value="finance">Desde Finanzas 360 (3v)</option>
-              <option value="complete">Desde Control Total (4v)</option>
             </select>
             <button type="button" onclick="app.createVistaFromModal()" class="px-3 py-1.5 rounded-xl bg-theme-accent text-white font-bold text-xs cursor-pointer hover:opacity-90">+ Crear Vista</button>
           </div>
@@ -5696,17 +5651,17 @@
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="platform-bridge.js?v=3.0.0-rc.1-583fefb1"></script>
-  <script src="state-sync.js?v=3.0.0-rc.1-583fefb1"></script>
-  <script src="widgets-registry.js?v=3.0.0-rc.1-583fefb1"></script>
-  <script src="polymorphic-cards.js?v=3.0.0-rc.1-583fefb1"></script>
-  <script src="workspaces.js?v=3.0.0-rc.1-583fefb1"></script>
-  <script src="grid-engine.js?v=3.0.0-rc.1-583fefb1"></script>
-  <script src="metrics-engine.js?v=3.0.0-rc.1-583fefb1"></script>
-  <script src="analytics-charts.js?v=3.0.0-rc.1-583fefb1"></script>
-  <script src="lists-calendar.js?v=3.0.0-rc.1-583fefb1"></script>
-  <script src="finance-module.js?v=3.0.0-rc.1-583fefb1"></script>
-  <script src="app.js?v=3.0.0-rc.1-583fefb1"></script>
+  <script src="platform-bridge.js?v=3.0.0-rc.1-4bdcc85f"></script>
+  <script src="state-sync.js?v=3.0.0-rc.1-4bdcc85f"></script>
+  <script src="widgets-registry.js?v=3.0.0-rc.1-4bdcc85f"></script>
+  <script src="polymorphic-cards.js?v=3.0.0-rc.1-4bdcc85f"></script>
+  <script src="workspaces.js?v=3.0.0-rc.1-4bdcc85f"></script>
+  <script src="grid-engine.js?v=3.0.0-rc.1-4bdcc85f"></script>
+  <script src="metrics-engine.js?v=3.0.0-rc.1-4bdcc85f"></script>
+  <script src="analytics-charts.js?v=3.0.0-rc.1-4bdcc85f"></script>
+  <script src="lists-calendar.js?v=3.0.0-rc.1-4bdcc85f"></script>
+  <script src="finance-module.js?v=3.0.0-rc.1-4bdcc85f"></script>
+  <script src="app.js?v=3.0.0-rc.1-4bdcc85f"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->

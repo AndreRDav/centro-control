@@ -1943,6 +1943,8 @@
         const normCategory = cfg.category && cfg.category !== 'all' ? normalizeFinanceText(cfg.category) : '';
         const normExactConcept = cfg.exactConceptKey ? normalizeFinanceText(cfg.exactConceptKey) : '';
         const normConceptQuery = cfg.conceptQuery ? normalizeFinanceText(cfg.conceptQuery) : '';
+        const onlyAnt = Boolean(cfg.onlyAnt);
+        const antThreshold = Number(cfg.antThreshold) > 0 ? Number(cfg.antThreshold) : 5.0;
         const refNow = cfg.refDate instanceof Date ? new Date(cfg.refDate.getTime()) : new Date();
         const periodOffset = parseInt(cfg.periodOffset, 10) || 0;
         const activeWeekNum = cfg.activeWeekNum !== undefined && cfg.activeWeekNum !== null ? Number(cfg.activeWeekNum) : null;
@@ -1984,6 +1986,12 @@
           if (!tx || typeof tx !== 'object') return false;
           const txType = tx.type === 'income' ? 'income' : 'expense';
           if (type !== 'all' && txType !== type) return false;
+          if (onlyAnt) {
+            if (txType !== 'expense') return false;
+            if (tx.excludeFromWeeklyLimit) return false;
+            const amt = Math.abs(Number(tx.amount) || 0);
+            if (!(amt > 0) || amt > antThreshold) return false;
+          }
 
           if (period !== 'all') {
             if (period === 'week' && activeWeekNum !== null && tx.weekNum !== null && tx.weekNum !== undefined) {

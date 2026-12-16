@@ -393,8 +393,8 @@
         else thermo.className = 'h-full bg-theme-positive-soft transition-all duration-300';
 
         const avail = Math.max(0, m.budget - m.spent);
-        document.getElementById('kpi4Available').textContent = `Disp: ${avail.toFixed(2)} €`;
-        document.getElementById('quickSpendAvailable').textContent = `Disp: ${avail.toFixed(2)} €`;
+        const kpi4AvailEl = document.getElementById('kpi4Available');
+        if (kpi4AvailEl) kpi4AvailEl.textContent = `Disp: ${avail.toFixed(2)} €`;
 
         // Pacing sugerido diario
         const remainingDays = Math.max(1, 7 - todayDayIndex);
@@ -4279,10 +4279,25 @@
           btn.className = 'lab-scope-hist-btn px-2 py-0.5 rounded transition font-mono font-bold text-[10px] ' + (!isWeek ? 'bg-theme-main text-white shadow-xs' : 'text-stone-500 hover:text-stone-900 dark:hover:text-white');
         });
 
-        // Siluetas Anatómicas Detalladas
+        // Siluetas Anatómicas + Pestaña interna PRs y Rutinas
+        const anatomyTab = (state.ui && state.ui.anatomySubTab === 'prs') ? 'prs' : 'map';
+        document.querySelectorAll('#tab4AnatomyCard .anatomy-subtab-btn').forEach(btn => {
+          const isAct = btn.getAttribute('data-anatomy-tab') === anatomyTab;
+          btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+          btn.className = 'anatomy-subtab-btn px-2 py-0.5 rounded transition cursor-pointer ' + (isAct ? 'bg-theme-main text-white shadow-xs' : 'text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white');
+        });
+        const anatomyMapCtrl = document.getElementById('anatomyMapControlsBar');
+        const anatomyMapPanel = document.getElementById('anatomyTabMapPanel');
+        const anatomyPrsPanel = document.getElementById('anatomyTabPrsPanel');
+        if (anatomyMapCtrl) anatomyMapCtrl.classList.toggle('hidden', anatomyTab !== 'map');
+        if (anatomyMapPanel) anatomyMapPanel.classList.toggle('hidden', anatomyTab !== 'map');
+        if (anatomyPrsPanel) anatomyPrsPanel.classList.toggle('hidden', anatomyTab !== 'prs');
         const anatomyBox = document.getElementById('anatomySvgContainer');
-        if (anatomyBox) {
+        if (anatomyBox && anatomyTab === 'map') {
           anatomyBox.innerHTML = renderSvgAnatomy();
+        }
+        if (anatomyPrsPanel && anatomyTab === 'prs' && typeof app !== 'undefined' && typeof app.renderAnatomyPrsPanel === 'function') {
+          app.renderAnatomyPrsPanel();
         }
 
         // Estadísticas y Registro de Estudio por Asignatura
@@ -4347,6 +4362,22 @@
           trackBox.innerHTML = renderSvgTrack(curKm, goalKm);
         }
 
+        // Sincronizar pestañas internas de Histórico y Gráficos (Evolución | Mapa de Calor | Semanas)
+        const evolSubTab = (state.ui && ['chart', 'heatmap', 'weeks'].includes(state.ui.evolutionSubTab))
+          ? state.ui.evolutionSubTab
+          : 'chart';
+        document.querySelectorAll('#tab4EvolutionSection .evol-subtab-btn').forEach(btn => {
+          const isAct = btn.getAttribute('data-evol-tab') === evolSubTab;
+          btn.setAttribute('aria-selected', isAct ? 'true' : 'false');
+          btn.className = 'evol-subtab-btn px-2.5 py-1 rounded-lg transition cursor-pointer ' + (isAct ? 'bg-theme-main text-white shadow-xs' : 'text-stone-600 dark:text-slate-300 hover:bg-theme-soft');
+        });
+        const evolChartPanel = document.getElementById('evolTabChartPanel');
+        const evolHeatmapPanel = document.getElementById('evolTabHeatmapPanel');
+        const evolWeeksPanel = document.getElementById('evolTabWeeksPanel');
+        if (evolChartPanel) evolChartPanel.classList.toggle('hidden', evolSubTab !== 'chart');
+        if (evolHeatmapPanel) evolHeatmapPanel.classList.toggle('hidden', evolSubTab !== 'heatmap');
+        if (evolWeeksPanel) evolWeeksPanel.classList.toggle('hidden', evolSubTab !== 'weeks');
+
         // Gráfico de Evolución
         const metric = state.ui.evolMetric || 'score';
         const baseMetrics = ['score', 'study', 'gym', 'km', 'spend', 'prot'];
@@ -4402,7 +4433,7 @@
         const histListBox = document.getElementById('historyWeeksList');
         const histCountBadge = document.getElementById('historyWeeksCountBadge');
         if (histCountBadge) {
-          histCountBadge.textContent = `${weeks.length} ${weeks.length === 1 ? 'sem.' : 'sem.'}`;
+          histCountBadge.textContent = String(weeks.length);
         }
         if (histListBox) {
           const orderedWeeks = weeks.slice().reverse();
@@ -4548,9 +4579,6 @@
           }
         }
         if (want('finance')) {
-          if (isWidgetMountedInUI('tab1RecentExpensesBar')) {
-            try { renderQuickExpensesUI(); } catch (e) { console.error('Error in renderQuickExpensesUI:', e); }
-          }
           try { renderDockExpenseUI(); } catch (e) { console.error('Error in renderDockExpenseUI:', e); }
           if (
             isWidgetMountedInUI('financeCashflowCard') ||
@@ -4559,8 +4587,7 @@
             isWidgetMountedInUI('tab3FixedExpensesCard') ||
             isWidgetMountedInUI('tab3ExpensesTableCard') ||
             isWidgetMountedInUI('tab3ExpenseChartsSection') ||
-            isWidgetMountedInUI('tab3FinanceAnalysisCard') ||
-            isWidgetMountedInUI('tab3AntExpensesCard')
+            isWidgetMountedInUI('tab3FinanceAnalysisCard')
           ) {
             try { renderTab3(); } catch (e) { console.error('Error in renderTab3:', e); }
           }
@@ -13314,6 +13341,7 @@
               selectedYear: null,
               selectedWeekNum: null,
               type: 'expense',
+              onlyAnt: false,
               category: '',
               conceptQuery: '',
               exactConceptKey: '',
@@ -13326,6 +13354,7 @@
           if (fa.selectedYear !== null && (!Number.isFinite(Number(fa.selectedYear)) || Number(fa.selectedYear) < 1970)) fa.selectedYear = null;
           if (fa.selectedWeekNum !== null && (!Number.isFinite(Number(fa.selectedWeekNum)) || Number(fa.selectedWeekNum) < 1)) fa.selectedWeekNum = null;
           if (!['expense', 'income', 'all'].includes(fa.type)) fa.type = 'expense';
+          fa.onlyAnt = Boolean(fa.onlyAnt);
           if (typeof fa.category !== 'string') fa.category = '';
           if (typeof fa.conceptQuery !== 'string') fa.conceptQuery = '';
           if (typeof fa.exactConceptKey !== 'string') fa.exactConceptKey = '';
@@ -13632,9 +13661,18 @@
         setFinanceAnalysisType(type) {
           const fa = this._getFinanceAnalysisState();
           fa.type = ['expense', 'income', 'all'].includes(type) ? type : 'expense';
+          if (fa.type === 'income') fa.onlyAnt = false;
           fa.category = '';
           fa.exactConceptKey = '';
           fa.exactConceptLabel = '';
+          this.renderFinanceAnalysisPanel();
+          if (typeof saveUiOnly === 'function') saveUiOnly();
+        },
+
+        toggleFinanceAnalysisAntOnly(forceVal = null) {
+          const fa = this._getFinanceAnalysisState();
+          fa.onlyAnt = (forceVal === null || forceVal === undefined) ? !fa.onlyAnt : Boolean(forceVal);
+          if (fa.onlyAnt && fa.type === 'income') fa.type = 'expense';
           this.renderFinanceAnalysisPanel();
           if (typeof saveUiOnly === 'function') saveUiOnly();
         },
@@ -13688,6 +13726,7 @@
           fa.conceptQuery = '';
           fa.exactConceptKey = '';
           fa.exactConceptLabel = '';
+          fa.onlyAnt = false;
           const inp = document.getElementById('tab3FinConceptSearchInput');
           if (inp) inp.value = '';
           this.renderFinanceAnalysisPanel();
@@ -13842,11 +13881,26 @@
             clearBtn.classList.toggle('hidden', !(fa.conceptQuery && fa.conceptQuery.trim().length > 0));
           }
 
+          const antTh = Number(state.financeSettings && state.financeSettings.antThreshold) > 0
+            ? Number(state.financeSettings.antThreshold)
+            : 5.0;
+          const antBtn = document.getElementById('tab3FinAntToggleBtn');
+          const antLbl = document.getElementById('tab3FinAntToggleLabel');
+          if (antLbl) antLbl.textContent = `Solo Hormiga (≤ ${antTh.toFixed(0)}€)`;
+          if (antBtn) {
+            antBtn.setAttribute('aria-pressed', fa.onlyAnt ? 'true' : 'false');
+            antBtn.className = fa.onlyAnt
+              ? 'inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-theme-accent text-white border border-theme-accent text-[10.5px] font-bold shadow-xs transition cursor-pointer'
+              : 'inline-flex items-center gap-1 px-2 py-1 rounded-lg panel-bg border border-theme/30 hover:border-theme-accent text-[10.5px] font-bold text-stone-600 dark:text-slate-300 transition cursor-pointer';
+          }
+
           // 2. Filtrado multinivel para drill-down fluido
           const allTx = collectFinanceTransactions(state, now);
           const baseOpts = {
             ...periodCtx.filterOpts,
-            type: fa.type,
+            type: fa.onlyAnt ? 'expense' : fa.type,
+            onlyAnt: Boolean(fa.onlyAnt),
+            antThreshold: antTh,
             refDate: now
           };
 
@@ -13870,6 +13924,43 @@
           const byCategory = typeof analyzeFinancesByCategory === 'function' ? analyzeFinancesByCategory(txForCategories) : [];
           const byConcept = typeof analyzeFinancesByConcept === 'function' ? analyzeFinancesByConcept(txForConcepts) : [];
 
+          // 2b. Banner KPI compacto de fugas Hormiga cuando el filtro Solo Hormiga está activo
+          const antBannerEl = document.getElementById('tab3FinAntKpiBanner');
+          if (antBannerEl) {
+            if (!fa.onlyAnt) {
+              antBannerEl.classList.add('hidden');
+              antBannerEl.innerHTML = '';
+            } else {
+              const periodRegularExpenses = filterFinanceTransactions(allTx, {
+                ...periodCtx.filterOpts,
+                type: 'expense',
+                onlyAnt: false,
+                refDate: now
+              }).filter(t => t && !t.excludeFromWeeklyLimit);
+              const regularTotal = periodRegularExpenses.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+              const antCount = txFiltered.length;
+              const antSum = txFiltered.reduce((acc, t) => acc + (Number(t.amount) || 0), 0);
+              const pctCount = periodRegularExpenses.length > 0 ? ((antCount / periodRegularExpenses.length) * 100).toFixed(0) : '0';
+              const pctSpend = regularTotal > 0 ? ((antSum / regularTotal) * 100).toFixed(1) : '0.0';
+              const avgAnt = antCount > 0 ? (antSum / antCount) : 0;
+              antBannerEl.classList.remove('hidden');
+              antBannerEl.innerHTML = `
+                <div class="px-2.5 py-1.5 rounded-lg panel-bg border border-theme/25 flex items-center justify-between gap-2">
+                  <span class="text-[10px] font-semibold text-stone-500 dark:text-slate-400">Micro-pagos ≤ ${antTh.toFixed(0)}€</span>
+                  <span class="font-mono font-extrabold text-[11px] text-stone-900 dark:text-white">${antCount}/${periodRegularExpenses.length} <span class="text-theme-main font-bold">(${pctCount}%)</span></span>
+                </div>
+                <div class="px-2.5 py-1.5 rounded-lg panel-bg border border-theme-accent/35 flex items-center justify-between gap-2">
+                  <span class="text-[10px] font-semibold text-stone-500 dark:text-slate-400">Impacto fugas</span>
+                  <span class="font-mono font-extrabold text-[11px] text-theme-accent">${antSum.toFixed(2)} € <span class="text-[9.5px] opacity-80">(${pctSpend}%)</span></span>
+                </div>
+                <div class="px-2.5 py-1.5 rounded-lg panel-bg border border-theme/25 flex items-center justify-between gap-2">
+                  <span class="text-[10px] font-semibold text-stone-500 dark:text-slate-400">Ticket medio hormiga</span>
+                  <span class="font-mono font-extrabold text-[11px] text-theme-main">${avgAnt.toFixed(2)} €</span>
+                </div>
+              `;
+            }
+          }
+
           // 3. Resumen instantáneo (Total €, Nº movimientos, Media €)
           const sumTotal = Number(txFiltered.reduce((acc, t) => acc + (Number(t.amount) || 0), 0).toFixed(2));
           const sumCount = txFiltered.length;
@@ -13888,7 +13979,8 @@
             const hasCat = Boolean(fa.category);
             const hasExact = Boolean(fa.exactConceptKey);
             const hasQuery = Boolean(fa.conceptQuery && fa.conceptQuery.trim());
-            if (!hasCat && !hasExact && !hasQuery) {
+            const hasAnt = Boolean(fa.onlyAnt);
+            if (!hasCat && !hasExact && !hasQuery && !hasAnt) {
               activeBarEl.classList.add('hidden');
               activeBarEl.classList.remove('flex');
               activeBarEl.innerHTML = '';
@@ -13896,6 +13988,14 @@
               activeBarEl.classList.remove('hidden');
               activeBarEl.classList.add('flex');
               const chips = [];
+              if (hasAnt) {
+                chips.push(`
+                  <button type="button" onclick="app.toggleFinanceAnalysisAntOnly(false)" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-theme-accent-soft border border-theme-accent/50 text-theme-accent font-bold text-[11px] cursor-pointer hover:opacity-90 transition">
+                    <span>Solo Hormiga (≤ ${antTh.toFixed(0)}€)</span>
+                    <span class="font-mono text-[10px]">✕</span>
+                  </button>
+                `);
+              }
               if (hasCat) {
                 chips.push(`
                   <button type="button" data-cat="${escapeHtml(fa.category)}" onclick="app.toggleFinanceAnalysisCategory(this.getAttribute('data-cat'))" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main font-bold text-[11px] cursor-pointer hover:opacity-90 transition">
@@ -14525,7 +14625,130 @@
           saveState();
         },
         setLabScope(scope) { state.labScope = scope; if (!state.ui) state.ui = {}; state.ui.labScope = scope; renderTab4(); saveState(); },
-        setEvolMetric(metric) { state.ui.evolMetric = metric; renderTab4(); saveState(); },
+        setEvolMetric(metric) {
+          if (!state.ui) state.ui = {};
+          state.ui.evolMetric = metric;
+          state.ui.evolutionSubTab = 'chart';
+          renderTab4();
+          saveState();
+        },
+
+        setEvolutionSubTab(tab) {
+          if (!state.ui) state.ui = {};
+          state.ui.evolutionSubTab = ['chart', 'heatmap', 'weeks'].includes(tab) ? tab : 'chart';
+          renderTab4();
+          if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => {
+              if (state.ui.evolutionSubTab === 'chart') {
+                const evolChartBox = document.getElementById('evolutionChartContainer');
+                if (evolChartBox && typeof renderEvolutionLineChart === 'function') {
+                  evolChartBox.innerHTML = renderEvolutionLineChart(state.ui.evolMetric || 'score');
+                }
+              }
+              if (window.GridEngine && !window.GridEngine.isBoardEditMode()) {
+                window.GridEngine.applyGridLayout();
+              }
+            });
+          }
+          if (typeof saveUiOnly === 'function') saveUiOnly();
+        },
+
+        setAnatomySubTab(tab) {
+          if (!state.ui) state.ui = {};
+          state.ui.anatomySubTab = tab === 'prs' ? 'prs' : 'map';
+          renderTab4();
+          if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => {
+              if (state.ui.anatomySubTab === 'map') {
+                const anatomyBox = document.getElementById('anatomySvgContainer');
+                if (anatomyBox && typeof renderSvgAnatomy === 'function') {
+                  anatomyBox.innerHTML = renderSvgAnatomy();
+                }
+              }
+              if (window.GridEngine && !window.GridEngine.isBoardEditMode()) {
+                window.GridEngine.applyGridLayout();
+              }
+            });
+          }
+          if (typeof saveUiOnly === 'function') saveUiOnly();
+        },
+
+        renderAnatomyPrsPanel() {
+          const panel = document.getElementById('anatomyTabPrsPanel');
+          if (!panel) return;
+          const todayIdx = (state.ui && typeof state.ui.selectedFocusDay === 'number')
+            ? state.ui.selectedFocusDay
+            : ((new Date().getDay() + 6) % 7);
+          const templates = Array.isArray(state.workoutTemplates) ? state.workoutTemplates : [];
+          const catalog = Array.isArray(state.workoutCatalog) ? state.workoutCatalog : [];
+          const prItems = catalog
+            .filter(ex => ex && ((Number(ex.prKg) || 0) > 0 || (Number(ex.lastWeightKg) || 0) > 0))
+            .map(ex => ({
+              id: ex.id,
+              name: ex.name,
+              category: ex.category || 'General',
+              prKg: Number(ex.prKg) || 0,
+              lastKg: Number(ex.lastWeightKg) || 0,
+              lastReps: Number(ex.lastReps) || 0,
+              bestKg: Math.max(Number(ex.prKg) || 0, Number(ex.lastWeightKg) || 0)
+            }))
+            .sort((a, b) => b.bestKg - a.bestKg)
+            .slice(0, 12);
+
+          const templatesHtml = templates.length === 0
+            ? `<div class="p-2.5 rounded-xl subpanel-bg border border-dashed border-theme/30 text-[11px] text-stone-500 dark:text-slate-400 flex items-center justify-between gap-2">
+                <span>Aún no tienes rutinas guardadas.</span>
+                <button type="button" onclick="app.openDeepWorkoutModal('gym', ${todayIdx}, 1, false, 'templates')" class="px-2 py-1 rounded-lg bg-theme-soft border border-theme text-theme-main font-bold text-[10.5px] cursor-pointer shrink-0">+ Crear rutina</button>
+              </div>`
+            : `<div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-32 overflow-y-auto pr-0.5">
+                ${templates.map(tpl => {
+                  const exCount = Array.isArray(tpl.exercises) ? tpl.exercises.length : 0;
+                  return `
+                    <div class="p-2 rounded-xl subpanel-bg border border-theme/25 flex items-center justify-between gap-2 min-w-0">
+                      <div class="min-w-0">
+                        <div class="font-bold text-[11px] text-stone-900 dark:text-white truncate">${escapeHtml(tpl.name)}</div>
+                        <div class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400 truncate">${escapeHtml(tpl.gymType || 'Rutina')} · ${exCount} ej.</div>
+                      </div>
+                      <button type="button" onclick="app.launchWorkoutTemplate('${escapeHtml(tpl.id)}', ${todayIdx})" class="px-2 py-1 rounded-lg bg-theme-main text-white font-bold text-[10px] hover:opacity-90 transition cursor-pointer shrink-0">Iniciar</button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>`;
+
+          const prsHtml = prItems.length === 0
+            ? `<div class="p-3 rounded-xl subpanel-bg border border-dashed border-theme/30 text-[11px] text-stone-500 dark:text-slate-400 text-center">Registra pesos en tus ejercicios de Gimnasio para ver aquí tus marcas personales (PRs).</div>`
+            : `<div class="space-y-1 max-h-[195px] overflow-y-auto pr-0.5">
+                ${prItems.map((it, idx) => `
+                  <div class="px-2 py-1.5 rounded-lg subpanel-bg border border-theme/20 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="font-mono text-[9.5px] font-bold text-stone-400 w-4 shrink-0">${String(idx + 1).padStart(2, '0')}</span>
+                      <div class="min-w-0">
+                        <div class="font-bold text-[11px] text-stone-900 dark:text-white truncate">${escapeHtml(it.name)}</div>
+                        <div class="text-[9.5px] text-stone-500 dark:text-slate-400 truncate">${escapeHtml(it.category)}${it.lastKg > 0 ? ` · Últ: ${it.lastKg} kg${it.lastReps ? '×' + it.lastReps : ''}` : ''}</div>
+                      </div>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-md font-mono font-extrabold text-[10.5px] ${it.prKg > 0 ? 'bg-theme-accent-soft border border-theme-accent/40 text-theme-accent' : 'bg-theme-soft border border-theme/35 text-theme-main'} shrink-0">${it.prKg > 0 ? 'PR ' + it.prKg + ' kg' : it.lastKg + ' kg'}</span>
+                  </div>
+                `).join('')}
+              </div>`;
+
+          panel.innerHTML = `
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Rutinas Guardadas (${templates.length})</span>
+                <button type="button" onclick="app.openDeepWorkoutModal('gym', ${todayIdx}, 1, false, 'templates')" class="text-[10px] font-bold text-theme-main hover:underline cursor-pointer">Gestionar</button>
+              </div>
+              ${templatesHtml}
+            </div>
+            <div class="space-y-1.5 pt-2 border-t border-theme/20">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Marcas Personales (PRs)</span>
+                <button type="button" onclick="app.openDeepWorkoutModal('gym', ${todayIdx}, 1, false, 'catalog')" class="text-[10px] font-bold text-theme-main hover:underline cursor-pointer">Catálogo (${catalog.length})</button>
+              </div>
+              ${prsHtml}
+            </div>
+          `;
+        },
         openCustomHabitEvolution(habitId) {
           if (!habitId) return;
           if (!state.ui) state.ui = {};
@@ -18812,11 +19035,8 @@
             return;
           }
 
-          const gridLayout = tier === 'wide' ? 'grid-cols-1 md:grid-cols-12 gap-3' : 'grid-cols-1 gap-2.5';
-          const leftColCls = tier === 'wide' ? 'md:col-span-7' : '';
-          const rightColCls = tier === 'wide' ? 'md:col-span-5' : '';
+          const showEditControls = Boolean(state.ui && state.ui.biometricsQuickEditOpen);
           const inputsGrid = tier === 'narrow' ? 'grid-cols-1 gap-2' : 'grid-cols-2 gap-2';
-
           const todayRealIso = toLocalYMD(new Date());
           const formattedDateDisp = editDateStr.split('-').reverse().join('/');
           const dateSwitcherHtml = `
@@ -18834,11 +19054,11 @@
             </div>
           `;
 
-          body.innerHTML = `
-            ${dateSwitcherHtml}
-            <div class="grid ${gridLayout} items-stretch">
-              <div class="grid ${inputsGrid} ${leftColCls}">
-                <div class="p-2.5 rounded-xl subpanel-bg border space-y-1.5 flex flex-col justify-between">
+          const quickEditDrawerHtml = showEditControls ? `
+            <div class="pt-2 border-t border-theme/20 space-y-2">
+              ${dateSwitcherHtml}
+              <div class="grid ${inputsGrid}">
+                <div class="p-2 rounded-xl subpanel-bg border space-y-1 flex flex-col justify-between">
                   <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
                     <span>Peso (kg)</span>
                     ${sum.targetWeightKg ? `<span class="font-mono text-theme-main">Meta ${sum.targetWeightKg}</span>` : `<span class="font-mono">${editDateStr.slice(5)}</span>`}
@@ -18850,7 +19070,7 @@
                   </div>
                 </div>
 
-                <div class="p-2.5 rounded-xl subpanel-bg border space-y-1.5 flex flex-col justify-between">
+                <div class="p-2 rounded-xl subpanel-bg border space-y-1 flex flex-col justify-between">
                   <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
                     <span>Sueño (7–9h)</span>
                     <span class="font-mono">${sum.avgSleep7d !== null ? '7d: ' + formatHoursToHMin(sum.avgSleep7d) : 'Meta ' + formatHoursToHMin(sum.dailySleepGoalH)}</span>
@@ -18863,7 +19083,7 @@
                   </div>
                 </div>
 
-                <div class="p-2.5 rounded-xl subpanel-bg border space-y-1.5 flex flex-col justify-between">
+                <div class="p-2 rounded-xl subpanel-bg border space-y-1 flex flex-col justify-between">
                   <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
                     <span>Hidratación</span>
                     <span class="font-mono font-bold text-theme-main">${waterVal.toFixed(2)} / ${sum.dailyWaterGoalL}L</span>
@@ -18878,7 +19098,7 @@
                   </div>
                 </div>
 
-                <div class="p-2.5 rounded-xl subpanel-bg border space-y-1.5 flex flex-col justify-between">
+                <div class="p-2 rounded-xl subpanel-bg border space-y-1 flex flex-col justify-between">
                   <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">
                     <span>Energía / Fatiga</span>
                     <span class="font-mono">${log.energy ? log.energy + '/5' : '1=Baja · 5=Tope'}</span>
@@ -18888,53 +19108,73 @@
                   </div>
                 </div>
               </div>
+            </div>
+          ` : '';
 
-              <div class="p-3 rounded-xl subpanel-bg border flex flex-col justify-between gap-2 ${rightColCls}">
-                <div class="flex flex-wrap items-center justify-between gap-1.5">
-                  <div class="inline-flex items-center rounded-lg p-0.5 border border-theme/35 panel-bg text-[9.5px] font-mono font-bold">
-                    ${[
-                      { id: 'volumen', lbl: 'Volumen' },
-                      { id: 'definicion', lbl: 'Definición' },
-                      { id: 'mantenimiento', lbl: 'Mant.' }
-                    ].map(ph => {
-                      const active = (state.goalsTemplate?.nutri?.phase || 'mantenimiento') === ph.id;
-                      return `<button type="button" onclick="app.setBiometricsNutriPhase('${ph.id}')" class="px-1.5 py-0.5 rounded transition cursor-pointer ${active ? 'bg-theme-main text-white' : 'text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white'}">${ph.lbl}</button>`;
-                    }).join('')}
-                  </div>
-                  <span class="font-mono text-[10.5px] font-bold text-theme-main">${sum.latestWeightKg !== null ? sum.latestWeightKg + ' kg' : 'Sin peso'}</span>
+          body.innerHTML = `
+            <div class="p-2.5 rounded-xl subpanel-bg border flex flex-col justify-between gap-2">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <div class="inline-flex items-center rounded-lg p-0.5 border border-theme/35 panel-bg text-[9.5px] font-mono font-bold">
+                  ${[
+                    { id: 'volumen', lbl: 'Volumen' },
+                    { id: 'definicion', lbl: 'Definición' },
+                    { id: 'mantenimiento', lbl: 'Mant.' }
+                  ].map(ph => {
+                    const active = (state.goalsTemplate?.nutri?.phase || 'mantenimiento') === ph.id;
+                    return `<button type="button" onclick="app.setBiometricsNutriPhase('${ph.id}')" class="px-1.5 py-0.5 rounded transition cursor-pointer ${active ? 'bg-theme-main text-white' : 'text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white'}">${ph.lbl}</button>`;
+                  }).join('')}
                 </div>
-                <div class="px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold ${synergyClass}">${escapeHtml(sum.weightSynergyText)}</div>
-                <div class="flex items-center justify-between gap-1 text-[9.5px] font-mono">
-                  <span class="text-stone-500 dark:text-slate-400 font-bold uppercase">14d</span>
-                  <div class="inline-flex items-center rounded-lg p-0.5 border border-theme/30 panel-bg">
-                    ${[
-                      { id: 'weight', lbl: 'Peso' },
-                      { id: 'sleep', lbl: 'Sueño' },
-                      { id: 'water', lbl: 'Agua' },
-                      { id: 'energy', lbl: 'Energía' }
-                    ].map(mt => `<button type="button" onclick="app.setBiometricsChartMetric('${mt.id}')" class="px-1.5 py-0.5 rounded font-bold transition cursor-pointer ${chartMetric === mt.id ? 'bg-theme-main text-white' : 'text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white'}">${mt.lbl}</button>`).join('')}
-                  </div>
-                </div>
-                <div class="blueprint-grid rounded-lg border border-stone-300/40 dark:border-slate-800/80 px-2 py-1">
-                  ${sparkSvg}
-                </div>
-                <div class="grid grid-cols-3 gap-1.5 text-[10px] font-mono text-center">
-                  <div class="px-1.5 py-1 rounded-lg input-bg border" title="Media de sueño en últimos 7 días con registro">
-                    <div class="text-stone-400">Media 7d</div>
-                    <div class="font-bold">${sum.avgSleep7d !== null ? formatHoursToHMin(sum.avgSleep7d) : '—'}</div>
-                  </div>
-                  <div class="px-1.5 py-1 rounded-lg input-bg border" title="Calidad media de sueño (1–5)">
-                    <div class="text-stone-400">Calidad</div>
-                    <div class="font-bold">${sum.avgQuality7d !== null ? sum.avgQuality7d + '/5' : '—'}</div>
-                  </div>
-                  <div class="px-1.5 py-1 rounded-lg input-bg border" title="Días con sueño registrado en los últimos 7 días">
-                    <div class="text-stone-400">Registros</div>
-                    <div class="font-bold">${sum.sleepDaysCount7d}/7d</div>
-                  </div>
+                <span class="font-mono text-[10.5px] font-bold text-theme-main">${sum.latestWeightKg !== null ? sum.latestWeightKg + ' kg' : 'Sin peso'}</span>
+              </div>
+              <div class="px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold ${synergyClass}">${escapeHtml(sum.weightSynergyText)}</div>
+              <div class="flex items-center justify-between gap-1 text-[9.5px] font-mono">
+                <span class="text-stone-500 dark:text-slate-400 font-bold uppercase">Tendencia 14d</span>
+                <div class="inline-flex items-center rounded-lg p-0.5 border border-theme/30 panel-bg">
+                  ${[
+                    { id: 'weight', lbl: 'Peso' },
+                    { id: 'sleep', lbl: 'Sueño' },
+                    { id: 'water', lbl: 'Agua' },
+                    { id: 'energy', lbl: 'Energía' }
+                  ].map(mt => `<button type="button" onclick="app.setBiometricsChartMetric('${mt.id}')" class="px-1.5 py-0.5 rounded font-bold transition cursor-pointer ${chartMetric === mt.id ? 'bg-theme-main text-white' : 'text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white'}">${mt.lbl}</button>`).join('')}
                 </div>
               </div>
+              <div class="blueprint-grid rounded-lg border border-stone-300/40 dark:border-slate-800/80 px-2 py-1">
+                ${sparkSvg}
+              </div>
+              <div class="grid grid-cols-3 gap-1.5 text-[10px] font-mono text-center">
+                <div class="px-1.5 py-1 rounded-lg input-bg border" title="Media de sueño en últimos 7 días con registro">
+                  <div class="text-stone-400">Media 7d</div>
+                  <div class="font-bold">${sum.avgSleep7d !== null ? formatHoursToHMin(sum.avgSleep7d) : '—'}</div>
+                </div>
+                <div class="px-1.5 py-1 rounded-lg input-bg border" title="Calidad media de sueño (1–5)">
+                  <div class="text-stone-400">Calidad</div>
+                  <div class="font-bold">${sum.avgQuality7d !== null ? sum.avgQuality7d + '/5' : '—'}</div>
+                </div>
+                <div class="px-1.5 py-1 rounded-lg input-bg border" title="Días con sueño registrado en los últimos 7 días">
+                  <div class="text-stone-400">Registros</div>
+                  <div class="font-bold">${sum.sleepDaysCount7d}/7d</div>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 border-t border-theme/15 text-[10px] font-mono">
+                <span class="text-stone-500 dark:text-slate-400 truncate">Hoy (${formattedDateDisp}): ${log.weightKg !== null ? log.weightKg + 'kg' : '—'} · ${waterVal.toFixed(2)}L${log.energy ? ' · En ' + log.energy + '/5' : ''}</span>
+                <button type="button" id="biometricsQuickEditToggleBtn" onclick="app.toggleBiometricsQuickEdit()" aria-expanded="${showEditControls ? 'true' : 'false'}" class="px-2 py-0.5 rounded-lg panel-bg border border-theme/35 hover:border-theme-main text-theme-main font-sans font-bold text-[10px] cursor-pointer shrink-0 transition">${showEditControls ? 'Ocultar registro ▲' : 'Registrar / Editar ▾'}</button>
+              </div>
+              ${quickEditDrawerHtml}
             </div>
           `;
+        },
+
+        toggleBiometricsQuickEdit() {
+          if (!state.ui) state.ui = {};
+          state.ui.biometricsQuickEditOpen = !state.ui.biometricsQuickEditOpen;
+          this.renderBiometricsCheckinCard();
+          if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => {
+              if (window.GridEngine && !window.GridEngine.isBoardEditMode()) {
+                window.GridEngine.applyGridLayout();
+              }
+            });
+          }
         },
 
         updateBiometricsField(field, rawValue, dateStrOverride = null) {

@@ -165,25 +165,22 @@ var GridEngine = {
             todayFocusContainer: 10,
             notesMiniCalendarPanel: 4,
             interactiveListsPanel: 4,
-            tab1RecentExpensesBar: 2,
             tab2ModularHabitsSection: 5,
             tab2ScheduleSection: 6,
             tab2AttendanceRulesSection: 4,
-            tab3BudgetConfigCard: 4,
             tab3SavingsGoalsCard: 4,
             tab3PiggyCard: 3,
             tab3FixedExpensesCard: 4,
             tab3ExpensesTableCard: 4,
             tab3ExpenseChartsSection: 6,
             tab3FinanceAnalysisCard: 6,
-            tab3AntExpensesCard: 4,
             tab4StudyAuditSection: 4,
             tab4CustomHabitsSection: 4,
             tab4AnatomyCard: 5,
             tab4RunningRadarCard: 5,
-            tab4EvolutionSection: 6,
+            tab4EvolutionSection: 5,
             topKpisWrapper: 2,
-            biometricsCheckinCard: 5,
+            biometricsCheckinCard: 4,
             todayTimelineCard: 5,
             focusHistoryCard: 5,
             financeCashflowCard: 6
@@ -476,8 +473,7 @@ var GridEngine = {
             tab1: {
               todayFocusContainer: { col: 1, colSpan: 12, row: 1, minRows: 12, manualRows: null, rowSpan: 16, name: 'Hábitos: Hoy y Matriz Semanal' },
               notesMiniCalendarPanel: { col: 1, colSpan: 6, row: 17, minRows: 6, manualRows: null, rowSpan: 8, name: 'Calendario' },
-              interactiveListsPanel: { col: 7, colSpan: 6, row: 17, minRows: 8, manualRows: null, rowSpan: 12, name: 'Listas y Tareas' },
-              tab1RecentExpensesBar: { col: 1, colSpan: 6, row: 25, minRows: 3, manualRows: null, rowSpan: 4, name: 'Movimientos Recientes' }
+              interactiveListsPanel: { col: 7, colSpan: 6, row: 17, minRows: 8, manualRows: null, rowSpan: 12, name: 'Listas y Tareas' }
             },
             tab2: {
               tab2ModularHabitsSection: { col: 1, colSpan: 12, row: 1, minRows: 5, manualRows: null, rowSpan: 8, name: 'Plantilla de Metas' },
@@ -485,14 +481,13 @@ var GridEngine = {
               tab2AttendanceRulesSection: { col: 9, colSpan: 4, row: 9, minRows: 6, manualRows: null, rowSpan: 14, name: 'Reglas de Asistencia' }
             },
             tab3: {
-              tab3BudgetConfigCard: { col: 1, colSpan: 6, row: 1, minRows: 5, manualRows: null, rowSpan: 8, name: 'Presupuesto Semanal' },
-              tab3SavingsGoalsCard: { col: 7, colSpan: 6, row: 1, minRows: 5, manualRows: null, rowSpan: 8, name: 'Metas de Ahorro' },
-              tab3PiggyCard: { col: 1, colSpan: 12, row: 9, minRows: 5, manualRows: null, rowSpan: 8, name: 'Hucha Global' },
-              tab3FixedExpensesCard: { col: 1, colSpan: 5, row: 17, minRows: 5, manualRows: null, rowSpan: 8, name: 'Gastos Fijos' },
-              tab3ExpensesTableCard: { col: 6, colSpan: 7, row: 17, minRows: 5, manualRows: null, rowSpan: 8, name: 'Tabla de Gastos' },
-              tab3ExpenseChartsSection: { col: 1, colSpan: 12, row: 25, minRows: 7, manualRows: null, rowSpan: 10, name: 'Evolución y Dinámica de Gastos' },
-              tab3FinanceAnalysisCard: { col: 1, colSpan: 12, row: 35, minRows: 6, manualRows: null, rowSpan: 9, name: 'Análisis por Categoría y Concepto' },
-              tab3AntExpensesCard: { col: 1, colSpan: 12, row: 44, minRows: 5, manualRows: null, rowSpan: 8, name: 'Analítica de Gastos Hormiga' }
+              financeCashflowCard: { col: 1, colSpan: 12, row: 1, minRows: 5, manualRows: null, rowSpan: 6, name: 'Flujo de Caja y Presupuesto' },
+              tab3PiggyCard: { col: 1, colSpan: 7, row: 7, minRows: 4, manualRows: null, rowSpan: 5, name: 'Hucha Global' },
+              tab3SavingsGoalsCard: { col: 8, colSpan: 5, row: 7, minRows: 4, manualRows: null, rowSpan: 5, name: 'Metas de Ahorro' },
+              tab3FixedExpensesCard: { col: 1, colSpan: 5, row: 12, minRows: 5, manualRows: null, rowSpan: 6, name: 'Gastos Fijos' },
+              tab3ExpensesTableCard: { col: 6, colSpan: 7, row: 12, minRows: 5, manualRows: null, rowSpan: 6, name: 'Tabla de Gastos' },
+              tab3FinanceAnalysisCard: { col: 1, colSpan: 12, row: 18, minRows: 6, manualRows: null, rowSpan: 9, name: 'Categoría, Concepto y Hormiga' },
+              tab3ExpenseChartsSection: { col: 1, colSpan: 12, row: 27, minRows: 7, manualRows: null, rowSpan: 9, name: 'Evolución y Dinámica de Gastos' }
             },
             tab4: {
               tab4StudyAuditSection: { col: 1, colSpan: 12, row: 1, minRows: 5, manualRows: null, rowSpan: 8, name: 'Auditoría de Estudio' },
@@ -521,9 +516,9 @@ var GridEngine = {
                 tab4: this.getDefaultGridLayout('tab4')
               },
               mobile: {
-                tab1: ['todayFocusContainer', 'interactiveListsPanel', 'tab1RecentExpensesBar', 'notesMiniCalendarPanel'],
+                tab1: ['todayFocusContainer', 'interactiveListsPanel', 'notesMiniCalendarPanel'],
                 tab2: ['tab2ModularHabitsSection', 'tab2ScheduleSection', 'tab2AttendanceRulesSection'],
-                tab3: ['tab3BudgetConfigCard', 'tab3SavingsGoalsCard', 'tab3PiggyCard', 'tab3ExpensesTableCard', 'tab3FixedExpensesCard'],
+                tab3: ['financeCashflowCard', 'tab3PiggyCard', 'tab3SavingsGoalsCard', 'tab3FixedExpensesCard', 'tab3ExpensesTableCard'],
                 tab4: ['tab4StudyAuditSection', 'tab4CustomHabitsSection', 'tab4AnatomyCard', 'tab4RunningRadarCard', 'tab4EvolutionSection']
               }
             };
@@ -2064,13 +2059,6 @@ var GridEngine = {
                     <div class="rounded bg-theme-soft/50 border border-theme/20 p-1 flex flex-col justify-center gap-1"><div class="h-1 w-full rounded bg-theme-main/50"></div></div>
                     <div class="rounded bg-theme-soft/50 border border-theme/20 p-1 flex items-center justify-center"><div class="h-1.5 w-3/4 rounded bg-theme-accent/50"></div></div>
                   </div>
-                </div>
-              `;
-            } else if (id === 'tab1RecentExpensesBar') {
-              return `
-                <div class="p-1.5 h-full flex items-center justify-between gap-1">
-                  <div class="flex items-center gap-1"><div class="w-2 h-2 rounded-full bg-theme-main/60"></div><div class="h-1.5 w-12 rounded bg-theme-main/50"></div></div>
-                  <div class="flex items-center gap-1"><div class="h-2 w-8 rounded bg-theme-soft/80"></div><div class="h-2 w-8 rounded bg-theme-soft/80"></div></div>
                 </div>
               `;
             } else if (id === 'tab3ExpensesTableCard' || id === 'tab3FixedExpensesCard') {

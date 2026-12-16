@@ -2,40 +2,6 @@
 'use strict';
 
       function renderQuickExpensesUI() {
-        const w = getActiveWeek();
-        const recentBox = document.getElementById('quickRecentExpenses');
-        if (recentBox) {
-          const recentExpenses = [...w.expenses].reverse().slice(0, 5);
-          if (recentExpenses.length === 0) {
-            recentBox.innerHTML = `<span class="text-[11px] text-stone-400 dark:text-slate-500 italic block py-2 text-center">Sin movimientos registrados esta semana.</span>`;
-          } else {
-            recentBox.innerHTML = recentExpenses.map(e => {
-              const cleanCategory = (typeof stripCategoryEmoji === 'function') ? (stripCategoryEmoji(e.category) || 'Otros') : (e.category || 'Otros');
-              const catSvg = (typeof renderCategoryIcon === 'function') ? renderCategoryIcon(cleanCategory, 'w-3.5 h-3.5 text-theme-main shrink-0') : '';
-              return `
-                <div data-expense-id="${e.id}" oncontextmenu="app.openExpenseActionsMenu(event, '${e.id}'); return false;" class="hairline-row flex items-center justify-between text-xs py-1.5 px-1 hover:bg-stone-200/40 dark:hover:bg-slate-800/40 rounded-lg transition cursor-pointer">
-                  <div class="flex items-center gap-2 truncate min-w-0">
-                    <span class="px-1.5 py-0.5 rounded font-mono font-bold text-[10px] bg-stone-200 dark:bg-slate-800 text-stone-700 dark:text-slate-300 border border-stone-300 dark:border-slate-700 shrink-0">${DAYS[e.dayIndex] || 'LUN'}</span>
-                    ${catSvg}
-                    <span class="font-bold text-stone-900 dark:text-white truncate">${escapeHtml(e.concept)}</span>
-                    ${cleanCategory ? `<span class="text-[10px] text-stone-500 dark:text-slate-400 truncate hidden sm:inline">• ${escapeHtml(cleanCategory)}</span>` : ''}
-                    ${e.excludeFromWeeklyLimit ? `<button type="button" onclick="event.stopPropagation(); app.toggleExpenseWeeklyExclusion('${e.id}')" class="px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-theme-accent-soft text-theme-accent border border-theme-accent/30 shrink-0 cursor-pointer" title="Puntual: fuera del límite semanal (clic para incluir)">Fuera límite</button>` : ''}
-                  </div>
-                  <div class="flex items-center gap-2 shrink-0 ml-2">
-                    <span class="font-mono font-extrabold ${e.excludeFromWeeklyLimit ? 'text-stone-600 dark:text-slate-300' : 'text-theme-accent'}">${Number(e.amount).toFixed(2)} €</span>
-                    <div class="hairline-actions flex items-center gap-1">
-                      <button onclick="app.openEditExpenseModal('${e.id}')" class="p-1 rounded text-stone-400 hover:text-theme-main transition" title="Editar gasto">
-                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                      </button>
-                      <button onclick="app.deleteExpense('${e.id}')" class="p-1 rounded text-stone-400 hover:text-theme-negative transition" title="Eliminar gasto">✕</button>
-                      <button type="button" onclick="app.openExpenseActionsMenu(event, '${e.id}')" oncontextmenu="app.openExpenseActionsMenu(event, '${e.id}'); return false;" class="w-6 h-6 rounded-lg subpanel-bg border border-stone-300/60 dark:border-slate-700/60 hover:border-theme-main text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white flex items-center justify-center font-bold text-xs transition shadow-xs" title="Más opciones">•••</button>
-                    </div>
-                  </div>
-                </div>
-              `;
-            }).join('');
-          }
-        }
         renderDockExpenseUI();
       }
 
@@ -1336,99 +1302,9 @@
           renderDailyExpenseChart(w, totalSpend);
         }
 
-        // Análisis Interactivo de Finanzas por Categoría y Concepto
+        // Análisis Interactivo de Finanzas por Categoría, Concepto y filtro Hormiga
         if (typeof app !== 'undefined' && typeof app.renderFinanceAnalysisPanel === 'function') {
           app.renderFinanceAnalysisPanel();
-        }
-
-        // Analítica Gastos Hormiga por Categoría y Concepto (solo sobre gastos regulares en límite semanal)
-        const antTh = Number(s.antThreshold) || 5.0;
-        const regularExps = weekExps.filter(e => e && !e.excludeFromWeeklyLimit);
-        const antExpenses = regularExps.filter(e => Number(e.amount) <= antTh);
-        const antSum = antExpenses.reduce((a, b) => a + Number(b.amount), 0);
-        const antBadge = document.getElementById('tab3AntPercentageBadge');
-        if (antBadge) antBadge.textContent = `${antSum.toFixed(2)} € (${spentInLimit > 0 ? ((antSum/spentInLimit)*100).toFixed(1) : 0}% del gasto)`;
-
-        const antCards = document.getElementById('tab3AntSummaryCards');
-        if (antCards) {
-          antCards.innerHTML = `
-            <div class="p-3 rounded-xl subpanel-bg border">
-              <span class="text-stone-500 dark:text-slate-400 text-[11px]">Micro-pagos Hormiga:</span>
-              <div class="text-xl font-extrabold font-mono text-stone-900 dark:text-white">${antExpenses.length} <span class="text-xs text-stone-500 dark:text-slate-400 font-normal">de ${regularExps.length} compras</span></div>
-              <div class="text-[10px] text-theme-main font-semibold">${((antExpenses.length / (regularExps.length || 1)) * 100).toFixed(0)}% del volumen en límite</div>
-            </div>
-            <div class="p-3 rounded-xl subpanel-bg border">
-              <span class="text-stone-500 dark:text-slate-400 text-[11px]">Impacto Económico:</span>
-              <div class="text-xl font-extrabold text-theme-accent font-mono">${antSum.toFixed(2)} €</div>
-              <div class="text-[10px] text-stone-500 dark:text-slate-400">${((antSum / (w.budgetLimit || 1)) * 100).toFixed(1)}% del tope semanal</div>
-            </div>
-            <div class="col-span-2 sm:col-span-1 p-3 rounded-xl subpanel-bg border">
-              <span class="text-stone-500 dark:text-slate-400 text-[11px]">Ticket Promedio Hormiga:</span>
-              <div class="text-xl font-extrabold text-theme-main font-mono">${antExpenses.length > 0 ? (antSum / antExpenses.length).toFixed(2) : '0.00'} €</div>
-              <div class="text-[10px] text-stone-500 dark:text-slate-400">Media por micro-compra</div>
-            </div>
-          `;
-        }
-
-        // 1. Fuga de Dinero por Categoría
-        const catMap = {};
-        antExpenses.forEach(e => {
-          const cat = (typeof stripCategoryEmoji === 'function' ? stripCategoryEmoji(e.category) : e.category) || 'Otros';
-          if (!catMap[cat]) catMap[cat] = { count: 0, sum: 0 };
-          catMap[cat].count++;
-          catMap[cat].sum += Number(e.amount);
-        });
-
-        const sortedCats = Object.entries(catMap).sort((a, b) => b[1].sum - a[1].sum);
-        const antCategoryEl = document.getElementById('tab3AntCategoryBreakdown');
-        if (antCategoryEl) {
-          antCategoryEl.innerHTML = sortedCats.length === 0 ? `<span class="text-stone-500 dark:text-slate-400 text-xs">Sin micro-gastos registrados.</span>` : sortedCats.map(([cat, info]) => {
-            const pct = antSum > 0 ? (info.sum / antSum) * 100 : 0;
-            const catSvg = (typeof renderCategoryIcon === 'function') ? renderCategoryIcon(cat, 'w-3.5 h-3.5 text-theme-main shrink-0') : '';
-            return `
-              <div class="p-2 rounded-xl subpanel-bg border space-y-1">
-                <div class="flex justify-between items-center text-xs">
-                  <span class="font-bold text-stone-900 dark:text-white flex items-center gap-1.5 min-w-0 truncate">${catSvg}<span class="truncate">${escapeHtml(cat)}</span></span>
-                  <span class="font-mono font-extrabold text-theme-accent shrink-0">${info.sum.toFixed(2)} € (${pct.toFixed(0)}%)</span>
-                </div>
-                <div class="h-2 w-full bg-stone-200 dark:bg-slate-900 rounded-full overflow-hidden border border-stone-300 dark:border-slate-800">
-                  <div style="width: ${pct}%" class="h-full bg-theme-accent rounded-full"></div>
-                </div>
-              </div>
-            `;
-          }).join('');
-        }
-
-        // 2. Ranking de Conceptos con Insignia de Categoría (Líneas Editoriales Hairline con botón ↗)
-        const conceptRanking = {};
-        antExpenses.forEach(e => {
-          const key = (e.concept || '').trim().toLowerCase();
-          if (!conceptRanking[key]) conceptRanking[key] = { label: e.concept, category: e.category, count: 0, sum: 0 };
-          conceptRanking[key].count++;
-          conceptRanking[key].sum += Number(e.amount);
-        });
-
-        const sortedRanking = Object.values(conceptRanking).sort((a, b) => b.sum - a.sum);
-        const antRankingEl = document.getElementById('tab3AntRanking');
-        if (antRankingEl) {
-          antRankingEl.innerHTML = sortedRanking.length === 0 ? `<span class="text-stone-400 dark:text-slate-500 text-xs py-2 block italic">No hay micro-gastos registrados.</span>` : sortedRanking.map((item, idx) => {
-            const cleanCat = (typeof stripCategoryEmoji === 'function') ? (stripCategoryEmoji(item.category) || 'Otros') : (item.category || 'Otros');
-            const catSvg = (typeof renderCategoryIcon === 'function') ? renderCategoryIcon(cleanCat, 'w-3.5 h-3.5 text-theme-main shrink-0') : '';
-            return `
-              <div class="hairline-row flex items-center justify-between gap-2 text-xs py-2 px-1">
-                <div class="flex items-center gap-2 min-w-0 flex-1">
-                  <span class="catalog-idx w-5 shrink-0">${String(idx + 1).padStart(2, '0')}</span>
-                  ${catSvg}
-                  <span class="font-bold text-stone-900 dark:text-white truncate">${escapeHtml(item.label)}</span>
-                  <span class="px-1.5 py-0.2 rounded font-mono text-[9px] bg-stone-200 dark:bg-slate-800 text-theme-main dark:text-theme-main font-bold border border-stone-300 dark:border-slate-700 shrink-0">x${item.count}</span>
-                </div>
-                <div class="flex items-center gap-2.5 shrink-0 ml-2">
-                  <span class="font-mono font-bold text-theme-negative dark:text-theme-negative">${item.sum.toFixed(2)} €</span>
-                  <button type="button" onclick="app.fillTab3Concept('${item.label.replace(/'/g, "\\'")}')" class="w-6 h-6 rounded-full subpanel-bg border border-stone-300 dark:border-slate-700 hover:border-theme text-stone-600 dark:text-slate-300 hover:text-theme-main flex items-center justify-center font-bold text-xs transition cursor-pointer" title="Registrar otro gasto de este concepto">↗</button>
-                </div>
-              </div>
-            `;
-          }).join('');
         }
 
         // Metas de Ahorro Individuales
