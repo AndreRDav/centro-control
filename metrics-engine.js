@@ -2432,6 +2432,102 @@
         return restored;
       }
 
+      function assignSubjectToListNode(node, subjectName, st, opts = {}) {
+        if (!node || typeof node !== 'object') return 0;
+        const ref = st || (typeof state !== 'undefined' ? state : null);
+        const cascadeChildren = opts.cascadeChildren !== false;
+        const cleanSub = normalizeSubjectTag(subjectName);
+        const targetNorm = normalizeFinanceText(cleanSub);
+
+        const activeSubs = getActiveSubjectsList(ref);
+        const isNextActive = Boolean(targetNorm && activeSubs.some(s => normalizeFinanceText(s) === targetNorm));
+
+        let matchedArchId = null;
+        let matchedArchLabel = '';
+        if (cleanSub && !isNextActive && ref && Array.isArray(ref.archivedTerms)) {
+          for (let i = 0; i < ref.archivedTerms.length; i++) {
+            const t = ref.archivedTerms[i];
+            if (!t || !Array.isArray(t.subjects)) continue;
+            if (t.subjects.some(s => normalizeFinanceText(typeof s === 'string' ? s : s?.name) === targetNorm)) {
+              matchedArchId = t.id ? String(t.id) : null;
+              matchedArchLabel = String(t.name || t.label || '').trim();
+              break;
+            }
+          }
+        }
+
+        let updatedCount = 0;
+        const applyTo = (item) => {
+          if (!item || typeof item !== 'object') return;
+          const prevSub = normalizeSubjectTag(item.subject);
+          const prevNorm = normalizeFinanceText(prevSub);
+          item.subject = cleanSub;
+          if (!cleanSub || isNextActive) {
+            item.archivedTermId = null;
+            item.archivedTermLabel = '';
+          } else if (matchedArchId) {
+            item.archivedTermId = matchedArchId;
+            item.archivedTermLabel = matchedArchLabel;
+          } else if (prevNorm !== targetNorm) {
+            item.archivedTermId = null;
+            item.archivedTermLabel = '';
+          }
+          updatedCount++;
+          if (cascadeChildren && Array.isArray(item.children) && item.children.length > 0) {
+            item.children.forEach(ch => applyTo(ch));
+          }
+        };
+
+        applyTo(node);
+        return updatedCount;
+      }
+
+      function explodeListFolderNode(listArray, nodeId) {
+        if (!Array.isArray(listArray) || !nodeId) {
+          return { exploded: false, reason: 'not_found', parentNode: null, promotedCount: 0 };
+        }
+        const targetId = String(nodeId);
+        const locate = (arr) => {
+          for (let i = 0; i < arr.length; i++) {
+            const n = arr[i];
+            if (!n) continue;
+            if (String(n.id) === targetId) return { arr, index: i, node: n };
+            if (Array.isArray(n.children) && n.children.length > 0) {
+              const nested = locate(n.children);
+              if (nested) return nested;
+            }
+          }
+          return null;
+        };
+
+        const found = locate(listArray);
+        if (!found) {
+          return { exploded: false, reason: 'not_found', parentNode: null, promotedCount: 0 };
+        }
+        const parentNode = found.node;
+        const children = Array.isArray(parentNode.children) ? parentNode.children : [];
+        if (children.length === 0) {
+          return { exploded: false, reason: 'no_children', parentNode, promotedCount: 0 };
+        }
+
+        const parentSub = normalizeSubjectTag(parentNode.subject);
+        const promoted = children.map(ch => {
+          if (ch && typeof ch === 'object') {
+            if (!normalizeSubjectTag(ch.subject) && parentSub) {
+              ch.subject = parentSub;
+              if (parentNode.archivedTermId && !ch.archivedTermId) {
+                ch.archivedTermId = parentNode.archivedTermId;
+                ch.archivedTermLabel = parentNode.archivedTermLabel || '';
+              }
+            }
+          }
+          return ch;
+        });
+
+        found.arr.splice(found.index, 1, ...promoted);
+        return { exploded: true, reason: 'ok', parentNode, promotedCount: promoted.length };
+      }
+
 if (typeof window !== 'undefined') {
   window.isAcademicClassesActive = isAcademicClassesActive;
   window.buildArchivedTermSummary = buildArchivedTermSummary;
@@ -2462,5 +2558,7 @@ if (typeof window !== 'undefined') {
   window.countListItemsForSubject = countListItemsForSubject;
   window.tagListItemsForArchivedTerm = tagListItemsForArchivedTerm;
   window.untagListItemsForReactivatedTerm = untagListItemsForReactivatedTerm;
-  window.MetricsEngine = { getActiveWeek, getWeekEnabledModules, isAcademicClassesActive, buildArchivedTermSummary, isHabitScheduledOnDay, getAutoWeeklyBudgetBreakdown, calculateAutoWeeklyBudget, parseNumericExpression, getWeekDateRange, isWeekOverdue, getHabitDayCompletionRatio, isCustomHabitDoneOnDay, calculateWeekMetrics, calculateStreaks, evalNutritionStatus, evalSleepRangeStatus, getWeekDayIsoDate, getScoreColor, renderProgressCell, formatHoursToHMin, formatHoursToHHMM, parseTimeInputToHours, isTimeUnitHabit, computeBiometricsSummary, buildTodayTimeline, computeFocusStats, recalculateCascadeFromWeek, computeExecutiveSummary, parsePaceToSecPerKm, formatSecPerKmPace, calculateRunIntervalsMetrics, formatRunIntervalsSummary, resolveRunEffortType, getRunSessionEffectiveKm, computeRunningPhysiologyProfile, normalizeFinanceText, collectFinanceTransactions, filterFinanceTransactions, analyzeFinancesByCategory, analyzeFinancesByConcept, normalizeSubjectTag, getActiveSubjectsList, getListNoteSubjectStatus, filterListNodesBySubject, countListItemsForSubject, tagListItemsForArchivedTerm, untagListItemsForReactivatedTerm };
+  window.assignSubjectToListNode = assignSubjectToListNode;
+  window.explodeListFolderNode = explodeListFolderNode;
+  window.MetricsEngine = { getActiveWeek, getWeekEnabledModules, isAcademicClassesActive, buildArchivedTermSummary, isHabitScheduledOnDay, getAutoWeeklyBudgetBreakdown, calculateAutoWeeklyBudget, parseNumericExpression, getWeekDateRange, isWeekOverdue, getHabitDayCompletionRatio, isCustomHabitDoneOnDay, calculateWeekMetrics, calculateStreaks, evalNutritionStatus, evalSleepRangeStatus, getWeekDayIsoDate, getScoreColor, renderProgressCell, formatHoursToHMin, formatHoursToHHMM, parseTimeInputToHours, isTimeUnitHabit, computeBiometricsSummary, buildTodayTimeline, computeFocusStats, recalculateCascadeFromWeek, computeExecutiveSummary, parsePaceToSecPerKm, formatSecPerKmPace, calculateRunIntervalsMetrics, formatRunIntervalsSummary, resolveRunEffortType, getRunSessionEffectiveKm, computeRunningPhysiologyProfile, normalizeFinanceText, collectFinanceTransactions, filterFinanceTransactions, analyzeFinancesByCategory, analyzeFinancesByConcept, normalizeSubjectTag, getActiveSubjectsList, getListNoteSubjectStatus, filterListNodesBySubject, countListItemsForSubject, tagListItemsForArchivedTerm, untagListItemsForReactivatedTerm, assignSubjectToListNode, explodeListFolderNode };
 }

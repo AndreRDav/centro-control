@@ -9734,18 +9734,11 @@
             found.node.time = (document.getElementById('editListItemTime')?.value || '').trim() || null;
             const editSubSel = document.getElementById('editListItemSubject');
             if ((cat === 'notas' || cat === 'entregas') && editSubSel) {
-              const prevSub = (typeof normalizeSubjectTag === 'function') ? normalizeSubjectTag(found.node.subject) : String(found.node.subject || '').trim();
-              const nextSub = (typeof normalizeSubjectTag === 'function') ? normalizeSubjectTag(editSubSel.value) : String(editSubSel.value || '').trim();
-              found.node.subject = nextSub;
-              const activeSubs = (typeof getActiveSubjectsList === 'function') ? getActiveSubjectsList(state) : [];
-              const normFn = (typeof normalizeFinanceText === 'function') ? normalizeFinanceText : (s) => String(s || '').toLowerCase();
-              const isNextActive = Boolean(nextSub && activeSubs.some(s => normFn(s) === normFn(nextSub)));
-              if (!nextSub || isNextActive) {
-                found.node.archivedTermId = null;
-                found.node.archivedTermLabel = '';
-              } else if (normFn(prevSub) !== normFn(nextSub)) {
-                found.node.archivedTermId = null;
-                found.node.archivedTermLabel = '';
+              if (typeof assignSubjectToListNode === 'function') {
+                assignSubjectToListNode(found.node, editSubSel.value, state, { cascadeChildren: true });
+              } else {
+                const nextSub = (typeof normalizeSubjectTag === 'function') ? normalizeSubjectTag(editSubSel.value) : String(editSubSel.value || '').trim();
+                found.node.subject = nextSub;
               }
             }
             if (!found.parent) {
@@ -10453,7 +10446,107 @@
           app.deleteListItem(cat, id);
         },
 
-        // MOVER / REUBICAR NOTAS Y SUBNOTAS (MODAL DE DESTINO COLAPSABLE)
+        // MOVER / REUBICAR NOTAS Y SUBNOTAS (MODAL DE DESTINO COLAPSABLE + ASIGNATURA)
+        moveListItemToSubject(cat, id, targetSubject) {
+          const targetCat = cat || state.ui?.listTab || 'notas';
+          let found = findNodeAndParentInTree(state.lists[targetCat] || [], id);
+          let actualCat = targetCat;
+          if (!found) {
+            for (const c of ['notas', 'entregas']) {
+              found = findNodeAndParentInTree(state.lists[c] || [], id);
+              if (found) { actualCat = c; break; }
+            }
+          }
+          if (!found || !found.node) return false;
+
+          const cleanSub = (typeof normalizeSubjectTag === 'function') ? normalizeSubjectTag(targetSubject) : String(targetSubject || '').trim();
+          const normFn = (typeof normalizeFinanceText === 'function') ? normalizeFinanceText : (s) => String(s || '').toLowerCase();
+          const currentSub = (typeof normalizeSubjectTag === 'function') ? normalizeSubjectTag(found.node.subject) : String(found.node.subject || '').trim();
+          if (normFn(currentSub) === normFn(cleanSub) && !(found.node.archivedTermId && !cleanSub)) {
+            this.closeItemActionsMenu();
+            return false;
+          }
+
+          pushUndo('Mover nota de asignatura');
+          const updatedCount = (typeof assignSubjectToListNode === 'function')
+            ? assignSubjectToListNode(found.node, cleanSub, state, { cascadeChildren: true })
+            : (found.node.subject = cleanSub, found.node.archivedTermId = null, found.node.archivedTermLabel = '', 1);
+
+          this.closeItemActionsMenu();
+          if (activeMoveContext && activeMoveContext.id === id) {
+            app.closeModal('modalMoveItem');
+            activeMoveContext = null;
+          }
+          renderListsTree();
+          if (typeof renderTab4 === 'function') {
+            try { renderTab4(); } catch (_) {}
+          }
+          saveState();
+          const destLabel = cleanSub || 'General';
+          const countHint = updatedCount > 1 ? ` (${updatedCount} elementos)` : '';
+          showUndoToast(`"${found.node.title || 'Nota'}" movida a ${destLabel}${countHint}.`);
+          return true;
+        },
+
+        explodeListFolder(cat, id) {
+          if (!id) return false;
+          const targetCat = cat || state.ui?.listTab || 'entregas';
+          let actualCat = targetCat;
+          let found = findNodeAndParentInTree(state.lists[targetCat] || [], id);
+          if (!found) {
+            for (const c of ['entregas', 'notas', 'compras', 'objetivos']) {
+              found = findNodeAndParentInTree(state.lists[c] || [], id);
+              if (found) { actualCat = c; break; }
+            }
+          }
+          if (!found || !found.node) return false;
+          if (!Array.isArray(found.node.children) || found.node.children.length === 0) {
+            this.showToast('Esta carpeta no tiene elementos hijos para extraer.', 'warning');
+            return false;
+          }
+
+          const folderTitle = found.node.title || 'Carpeta';
+          pushUndo('Explotar carpeta');
+          const res = (typeof explodeListFolderNode === 'function')
+            ? explodeListFolderNode(state.lists[actualCat], id)
+            : { exploded: false, promotedCount: 0 };
+
+          if (!res.exploded) return false;
+
+          this.closeItemActionsMenu();
+          renderListsTree();
+          renderMilestoneWidget();
+          if (typeof renderMiniCalendar === 'function') {
+            try { renderMiniCalendar(); } catch (_) {}
+          }
+          if (typeof renderTab4 === 'function' && (actualCat === 'notas' || actualCat === 'entregas')) {
+            try { renderTab4(); } catch (_) {}
+          }
+          saveState();
+          showUndoToast(`Carpeta "${folderTitle}" disuelta: ${res.promotedCount} ${res.promotedCount === 1 ? 'elemento conservado' : 'elementos conservados'}.`);
+          return true;
+        },
+
+        _buildSubjectQuickChipsHtml(cat, id, currentSub) {
+          const activeSubs = (typeof getActiveSubjectsList === 'function') ? getActiveSubjectsList(state) : [];
+          const classesActive = (typeof isAcademicClassesActive === 'function') ? isAcademicClassesActive(state) : true;
+          const normFn = (typeof normalizeFinanceText === 'function') ? normalizeFinanceText : (s) => String(s || '').toLowerCase();
+          const curNorm = normFn(currentSub);
+          const safeCat = String(cat || 'notas').replace(/'/g, "\\'");
+          const safeId = String(id || '').replace(/'/g, "\\'");
+          const chips = [];
+          const genActive = !curNorm;
+          chips.push(`<button type="button" data-move-subject-chip="" onclick="app.moveListItemToSubject('${safeCat}', '${safeId}', '')" class="px-2 py-0.5 rounded-lg text-[10px] font-semibold border transition cursor-pointer ${genActive ? 'bg-theme-main text-white border-theme-main font-bold' : 'panel-bg border-stone-300/70 dark:border-slate-700/70 text-stone-700 dark:text-slate-300 hover:border-theme-main hover:text-theme-main'}">General</button>`);
+          if (classesActive) {
+            activeSubs.forEach(sub => {
+              const isCur = curNorm === normFn(sub);
+              const jsSub = sub.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+              chips.push(`<button type="button" data-move-subject-chip="${escapeHtml(sub)}" onclick="app.moveListItemToSubject('${safeCat}', '${safeId}', '${jsSub}')" class="px-2 py-0.5 rounded-lg text-[10px] font-semibold border transition cursor-pointer ${isCur ? 'bg-theme-main text-white border-theme-main font-bold' : 'panel-bg border-stone-300/70 dark:border-slate-700/70 text-stone-700 dark:text-slate-300 hover:border-theme-main hover:text-theme-main'}">${escapeHtml(sub)}</button>`);
+            });
+          }
+          return chips.join('');
+        },
+
         openMoveListItemModal(cat, id) {
           const found = findNodeAndParentInTree(state.lists[cat] || [], id);
           if (!found) return;
@@ -10462,6 +10555,20 @@
 
           const titleEl = document.getElementById('modalMoveItemSourceTitle');
           if (titleEl) titleEl.textContent = found.node.title;
+
+          const subSec = document.getElementById('modalMoveSubjectSection');
+          const subChipsEl = document.getElementById('modalMoveSubjectChips');
+          if (subSec && subChipsEl) {
+            const supportsSub = (cat === 'notas' || cat === 'entregas');
+            const activeSubs = (typeof getActiveSubjectsList === 'function') ? getActiveSubjectsList(state) : [];
+            const classesActive = (typeof isAcademicClassesActive === 'function') ? isAcademicClassesActive(state) : true;
+            const curSub = (typeof normalizeSubjectTag === 'function') ? normalizeSubjectTag(found.node.subject) : String(found.node.subject || '').trim();
+            const showSub = supportsSub && ((classesActive && activeSubs.length > 0) || Boolean(curSub));
+            subSec.classList.toggle('hidden', !showSub);
+            if (showSub) {
+              subChipsEl.innerHTML = this._buildSubjectQuickChipsHtml(cat, id, curSub);
+            }
+          }
 
           this.renderMoveDestinationsList();
           ModalHost.open('modalMoveItem');
@@ -10690,6 +10797,28 @@
             nonCompletedRows.forEach(el => el.classList.remove('hidden'));
           }
 
+          // Mostrar "Explotar carpeta (dejar hijas)" cuando el nodo tiene al menos una hija
+          const explodeBtn = document.getElementById('listActionMenuExplodeBtn');
+          if (explodeBtn) {
+            const hasChildren = Array.isArray(found.node.children) && found.node.children.length > 0;
+            explodeBtn.classList.toggle('hidden', !hasChildren);
+          }
+
+          // Mostrar acceso rápido "Mover a asignatura" en Notas y Entregas
+          const subBox = document.getElementById('listActionMenuSubjectBox');
+          const subChipsEl = document.getElementById('listActionMenuSubjectChips');
+          if (subBox && subChipsEl) {
+            const supportsSub = (actualCat === 'notas' || actualCat === 'entregas');
+            const activeSubs = (typeof getActiveSubjectsList === 'function') ? getActiveSubjectsList(state) : [];
+            const classesActive = (typeof isAcademicClassesActive === 'function') ? isAcademicClassesActive(state) : true;
+            const curSub = (typeof normalizeSubjectTag === 'function') ? normalizeSubjectTag(found.node.subject) : String(found.node.subject || '').trim();
+            const showSub = !isCompleted && supportsSub && ((classesActive && activeSubs.length > 0) || Boolean(curSub));
+            subBox.classList.toggle('hidden', !showSub);
+            if (showSub) {
+              subChipsEl.innerHTML = this._buildSubjectQuickChipsHtml(actualCat, id, curSub);
+            }
+          }
+
           this.positionPopoverMenu(popover, event);
           return false;
         },
@@ -10713,6 +10842,8 @@
             this.duplicateListItem(cat, id);
           } else if (action === 'move') {
             this.openMoveListItemModal(cat, id);
+          } else if (action === 'explode') {
+            this.explodeListFolder(cat, id);
           } else if (action === 'pin') {
             this.togglePinListItem(cat, id);
           } else if (action === 'moveUp') {
@@ -11588,6 +11719,28 @@
           document.getElementById('bulkApplyStatus').checked = false;
           document.getElementById('bulkStatusFieldBox').classList.add('opacity-40');
 
+          const bulkSubRow = document.getElementById('bulkSubjectRow');
+          const bulkApplySub = document.getElementById('bulkApplySubject');
+          const bulkSubBox = document.getElementById('bulkSubjectFieldBox');
+          const bulkSubSel = document.getElementById('bulkSubjectSelect');
+          if (bulkSubRow && bulkApplySub && bulkSubBox && bulkSubSel) {
+            bulkApplySub.checked = false;
+            bulkSubBox.classList.add('opacity-40');
+            const supportsSub = (cat === 'notas' || cat === 'entregas');
+            const activeSubs = (typeof getActiveSubjectsList === 'function') ? getActiveSubjectsList(state) : [];
+            const classesActive = (typeof isAcademicClassesActive === 'function') ? isAcademicClassesActive(state) : true;
+            const showBulkSub = supportsSub && (classesActive && activeSubs.length > 0);
+            bulkSubRow.classList.toggle('hidden', !showBulkSub);
+            if (showBulkSub) {
+              const opts = ['<option value="">General / Sin asignatura</option>'];
+              activeSubs.forEach(s => {
+                opts.push(`<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`);
+              });
+              bulkSubSel.innerHTML = opts.join('');
+              bulkSubSel.value = '';
+            }
+          }
+
           // Población de carpetas de destino (excluyendo seleccionadas para evitar ciclos)
           const destSelect = document.getElementById('bulkDestinationSelect');
           if (destSelect) {
@@ -11624,6 +11777,9 @@
           const clearTime = document.getElementById('bulkClearTime').checked;
           const timeVal = clearTime ? null : (document.getElementById('bulkTimeInput').value.trim() || null);
 
+          const applySubject = Boolean(document.getElementById('bulkApplySubject')?.checked);
+          const bulkSubjectVal = document.getElementById('bulkSubjectSelect')?.value || '';
+
           const applyMove = document.getElementById('bulkApplyMove').checked;
           const targetDestId = document.getElementById('bulkDestinationSelect').value;
 
@@ -11633,7 +11789,7 @@
           const applyStatus = document.getElementById('bulkApplyStatus').checked;
           const statusVal = document.getElementById('bulkStatusSelect').value;
 
-          if (!applyDate && !applyTime && !applyMove && !applyPin && !applyStatus) {
+          if (!applyDate && !applyTime && !applySubject && !applyMove && !applyPin && !applyStatus) {
             return this.showToast('No has marcado ninguna casilla para modificar.', 'amber');
           }
 
@@ -11645,6 +11801,15 @@
             if (found) {
               if (applyDate) found.node.date = dateVal;
               if (applyTime) found.node.time = timeVal;
+              if (applySubject && (cat === 'notas' || cat === 'entregas')) {
+                if (typeof assignSubjectToListNode === 'function') {
+                  assignSubjectToListNode(found.node, bulkSubjectVal, state, { cascadeChildren: true });
+                } else {
+                  found.node.subject = String(bulkSubjectVal || '').trim();
+                  found.node.archivedTermId = null;
+                  found.node.archivedTermLabel = '';
+                }
+              }
               if (applyPin) found.node.pinned = pinVal;
               if (applyStatus) {
                 found.node.status = statusVal;
@@ -11681,6 +11846,9 @@
           updateBulkToolbar();
           renderListsTree();
           renderMilestoneWidget();
+          if (applySubject && typeof renderTab4 === 'function') {
+            try { renderTab4(); } catch (_) {}
+          }
           saveState();
           this.showToast(`Edición masiva aplicada a ${count} notas.`, 'emerald');
         },

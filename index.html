@@ -2246,6 +2246,19 @@
           </div>
         </div>
 
+        <!-- 2b. Asignar o Cambiar Asignatura (Notas y Entregas) -->
+        <div id="bulkSubjectRow" class="hidden p-2.5 rounded-xl subpanel-bg border space-y-1.5">
+          <label class="flex items-center gap-2 cursor-pointer font-bold text-stone-800 dark:text-slate-200">
+            <input type="checkbox" id="bulkApplySubject" class="accent-theme-main rounded" onchange="document.getElementById('bulkSubjectFieldBox').classList.toggle('opacity-40', !this.checked)" />
+            <span>Mover todas a una Asignatura</span>
+          </label>
+          <div id="bulkSubjectFieldBox" class="opacity-40 transition-opacity pl-6">
+            <select id="bulkSubjectSelect" class="w-full input-bg border rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-theme">
+              <option value="">General / Sin asignatura</option>
+            </select>
+          </div>
+        </div>
+
         <!-- 3. Mover a Carpeta / Raíz -->
         <div class="p-2.5 rounded-xl subpanel-bg border space-y-1.5">
           <label class="flex items-center gap-2 cursor-pointer font-bold text-stone-800 dark:text-slate-200">
@@ -2339,7 +2352,12 @@
 
       <div>
         <span class="text-slate-400 block text-[11px]">Elemento seleccionado:</span>
-        <div id="modalMoveItemSourceTitle" class="font-bold text-white text-sm truncate text-theme-main"></div>
+        <div id="modalMoveItemSourceTitle" class="font-bold text-stone-900 dark:text-white text-sm truncate text-theme-main"></div>
+      </div>
+
+      <div id="modalMoveSubjectSection" class="hidden space-y-1.5 p-2.5 rounded-xl subpanel-bg border border-theme/25">
+        <span class="text-stone-700 dark:text-slate-200 font-semibold block text-[11px]">Mover a otra asignatura:</span>
+        <div id="modalMoveSubjectChips" class="flex flex-wrap gap-1.5"></div>
       </div>
 
       <div class="space-y-1.5">
@@ -3224,7 +3242,7 @@
   </div>
 
   <!-- MENÚ CONTEXTUAL FLOTANTE (••• / CLIC DERECHO) PARA ELEMENTOS DE LISTAS -->
-  <div id="listActionMenuPopover" class="fixed z-[100] hidden panel-bg border rounded-2xl p-1.5 shadow-2xl backdrop-blur-md text-xs w-52 space-y-0.5 border-stone-300 dark:border-slate-700">
+  <div id="listActionMenuPopover" class="fixed z-[100] hidden panel-bg border rounded-2xl p-1.5 shadow-2xl backdrop-blur-md text-xs w-56 space-y-0.5 border-stone-300 dark:border-slate-700">
     <button id="listActionMenuRestoreBtn" type="button" onclick="app.triggerMenuAction('restore')" class="hidden w-full text-left px-3 py-2 rounded-xl subpanel-hover text-theme-positive dark:text-theme-positive hover:text-theme-positive flex items-center gap-2.5 transition font-semibold">
       <svg class="w-3.5 h-3.5 text-theme-positive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
       <span>Restaurar tarea</span>
@@ -3245,6 +3263,14 @@
       <svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
       <span>Mover de carpeta...</span>
     </button>
+    <button id="listActionMenuExplodeBtn" type="button" onclick="app.triggerMenuAction('explode')" class="hidden w-full text-left px-3 py-2 rounded-xl subpanel-hover text-stone-800 dark:text-slate-200 hover:text-theme-accent flex items-center gap-2.5 transition font-medium" title="Elimina esta carpeta padre y conserva todas sus notas hijas fuera">
+      <svg class="w-3.5 h-3.5 text-theme-accent shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+      <span>Explotar carpeta (dejar hijas)</span>
+    </button>
+    <div id="listActionMenuSubjectBox" class="hidden px-2 py-1.5 rounded-xl subpanel-bg border border-theme/20 my-1 space-y-1.5">
+      <div class="text-[9.5px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Mover a asignatura</div>
+      <div id="listActionMenuSubjectChips" class="flex flex-wrap gap-1"></div>
+    </div>
     <button type="button" onclick="app.triggerMenuAction('pin')" class="list-action-non-completed w-full text-left px-3 py-2 rounded-xl subpanel-hover text-stone-800 dark:text-slate-200 hover:text-theme-warning flex items-center gap-2.5 transition font-medium">
       <svg class="w-3.5 h-3.5 text-theme-warning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-2l-3-3V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v7l-3 3v2z"/></svg>
       <span id="listActionMenuPinText">Fijar arriba</span>
@@ -5664,17 +5690,17 @@
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="platform-bridge.js?v=3.0.0-rc.1-10537258"></script>
-  <script src="state-sync.js?v=3.0.0-rc.1-10537258"></script>
-  <script src="widgets-registry.js?v=3.0.0-rc.1-10537258"></script>
-  <script src="polymorphic-cards.js?v=3.0.0-rc.1-10537258"></script>
-  <script src="workspaces.js?v=3.0.0-rc.1-10537258"></script>
-  <script src="grid-engine.js?v=3.0.0-rc.1-10537258"></script>
-  <script src="metrics-engine.js?v=3.0.0-rc.1-10537258"></script>
-  <script src="analytics-charts.js?v=3.0.0-rc.1-10537258"></script>
-  <script src="lists-calendar.js?v=3.0.0-rc.1-10537258"></script>
-  <script src="finance-module.js?v=3.0.0-rc.1-10537258"></script>
-  <script src="app.js?v=3.0.0-rc.1-10537258"></script>
+  <script src="platform-bridge.js?v=3.0.0-rc.1-76f444fe"></script>
+  <script src="state-sync.js?v=3.0.0-rc.1-76f444fe"></script>
+  <script src="widgets-registry.js?v=3.0.0-rc.1-76f444fe"></script>
+  <script src="polymorphic-cards.js?v=3.0.0-rc.1-76f444fe"></script>
+  <script src="workspaces.js?v=3.0.0-rc.1-76f444fe"></script>
+  <script src="grid-engine.js?v=3.0.0-rc.1-76f444fe"></script>
+  <script src="metrics-engine.js?v=3.0.0-rc.1-76f444fe"></script>
+  <script src="analytics-charts.js?v=3.0.0-rc.1-76f444fe"></script>
+  <script src="lists-calendar.js?v=3.0.0-rc.1-76f444fe"></script>
+  <script src="finance-module.js?v=3.0.0-rc.1-76f444fe"></script>
+  <script src="app.js?v=3.0.0-rc.1-76f444fe"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->

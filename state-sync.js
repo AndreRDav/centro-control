@@ -4397,7 +4397,8 @@ let lastLocalEditAt = 0;
 
         loc.forEach(lNode => {
           if (!lNode || !lNode.id) return;
-          const deletedInCloud = lastSnapshotIdsSet && lastSnapshotIdsSet.has(lNode.id) && !cldIds.has(lNode.id);
+          const presentInCloudTree = ctx.allCloudIds ? ctx.allCloudIds.has(lNode.id) : cldIds.has(lNode.id);
+          const deletedInCloud = lastSnapshotIdsSet && lastSnapshotIdsSet.has(lNode.id) && !presentInCloudTree;
           if (deletedInCloud) return;
 
           const cNode = cldMap.get(lNode.id);
@@ -4481,7 +4482,8 @@ let lastLocalEditAt = 0;
         cld.forEach(cNode => {
           if (!cNode || !cNode.id) return;
           if (locIds.has(cNode.id)) return;
-          const deletedInLocal = lastSnapshotIdsSet && lastSnapshotIdsSet.has(cNode.id) && !locIds.has(cNode.id);
+          if (ctx.allLocalIds && ctx.allLocalIds.has(cNode.id)) return;
+          const deletedInLocal = lastSnapshotIdsSet && lastSnapshotIdsSet.has(cNode.id) && !(ctx.allLocalIds ? ctx.allLocalIds.has(cNode.id) : locIds.has(cNode.id));
           if (deletedInLocal) return;
           out.push(JSON.parse(JSON.stringify(cNode)));
           ctx.autoFilledCount++;
@@ -4535,9 +4537,11 @@ let lastLocalEditAt = 0;
         merged.customHabits.forEach(h => { if (h && h.id) habitMetaMap.set(h.id, h); });
 
         // 2. Listas (fusión recursiva en 3 vías por ID en nodos raíz y subnotas)
-        const treeCtx = { collisions, autoFilledCount: 0, localContributedCount: 0, cat: '' };
+        const treeCtx = { collisions, autoFilledCount: 0, localContributedCount: 0, cat: '', allLocalIds: null, allCloudIds: null };
         ['entregas', 'notas', 'compras', 'objetivos'].forEach(cat => {
           treeCtx.cat = cat;
+          treeCtx.allLocalIds = new Set(indexTreeNodesById(localSt.lists?.[cat]).keys());
+          treeCtx.allCloudIds = new Set(indexTreeNodesById(cloudSt.lists?.[cat]).keys());
           const baseCatMap = (baseSt && baseSt.lists && Array.isArray(baseSt.lists[cat]))
             ? indexTreeNodesById(baseSt.lists[cat])
             : null;
