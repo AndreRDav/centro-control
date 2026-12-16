@@ -24047,6 +24047,16 @@
               timeStr: state.mobileSettings.dailyReviewReminderTime || '21:30'
             });
           }
+          if (typeof window.PlatformBridge.onDesktopQuickAction === 'function') {
+            window.PlatformBridge.onDesktopQuickAction((action) => {
+              if (typeof app === 'undefined') return;
+              if (action === 'quick_task' && typeof app.openQuickTaskModal === 'function') {
+                app.openQuickTaskModal();
+              } else if (typeof app.toggleDockExpense === 'function') {
+                app.toggleDockExpense(true);
+              }
+            });
+          }
         }
         if (typeof app !== 'undefined' && typeof app.syncNativeWidgetBridgeState === 'function') {
           if (!window.__ccCapPluginsReadyBound) {
@@ -24148,7 +24158,7 @@
       let swRegistration = null;
       let _pwaReloading = false;
       function registerServiceWorker() {
-        if (window.PlatformBridge && typeof window.PlatformBridge.isNative === 'function' && window.PlatformBridge.isNative()) {
+        if (window.PlatformBridge && ((typeof window.PlatformBridge.isNative === 'function' && window.PlatformBridge.isNative()) || (typeof window.PlatformBridge.isTauriDesktop === 'function' && window.PlatformBridge.isTauriDesktop()))) {
           return;
         }
         if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {

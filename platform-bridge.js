@@ -55,18 +55,38 @@
     return false;
   }
 
+  function isTauriDesktop() {
+    return typeof window !== 'undefined' && Boolean(window.__TAURI_INTERNALS__);
+  }
+
+  function getTauriApi() {
+    if (typeof window === 'undefined' || !window.__TAURI_INTERNALS__) return null;
+    if (window.__TAURI_API__) return window.__TAURI_API__;
+    if (window.__TAURI__) {
+      return {
+        invoke: window.__TAURI__.core && window.__TAURI__.core.invoke,
+        listen: window.__TAURI__.event && window.__TAURI__.event.listen,
+        getCurrentWindow: window.__TAURI__.window && window.__TAURI__.window.getCurrentWindow
+      };
+    }
+    return null;
+  }
+
   function getPlatform() {
     const p = getPlugins();
     if (p && p.Capacitor && typeof p.Capacitor.getPlatform === 'function') {
       try {
-        return p.Capacitor.getPlatform() || 'web';
+        const capPlat = p.Capacitor.getPlatform();
+        if (capPlat && capPlat !== 'web') return capPlat;
       } catch (_) {}
     }
     if (typeof window !== 'undefined' && window.Capacitor && typeof window.Capacitor.getPlatform === 'function') {
       try {
-        return window.Capacitor.getPlatform() || 'web';
+        const winCapPlat = window.Capacitor.getPlatform();
+        if (winCapPlat && winCapPlat !== 'web') return winCapPlat;
       } catch (_) {}
     }
+    if (isTauriDesktop()) return 'tauri';
     return 'web';
   }
 
@@ -1666,15 +1686,159 @@
     }
   }
 
+  // ========================================================
+  // PUENTE ESCRITORIO NATIVO TAURI V2 (WINDOWS DESKTOP)
+  // ========================================================
+  const _desktopQuickActionCallbacks = new Set();
+  let _desktopQuickActionListenerBound = false;
+
+  async function focusDesktopWindow() {
+    if (!isTauriDesktop()) return false;
+    const api = getTauriApi();
+    try {
+      if (api && typeof api.invoke === 'function') {
+        await api.invoke('focus_desktop_window');
+        return true;
+      }
+      if (api && typeof api.getCurrentWindow === 'function') {
+        const win = api.getCurrentWindow();
+        if (win) {
+          if (typeof win.unminimize === 'function') await win.unminimize();
+          if (typeof win.show === 'function') await win.show();
+          if (typeof win.setFocus === 'function') await win.setFocus();
+          return true;
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  async function hideDesktopWindow() {
+    if (!isTauriDesktop()) return false;
+    const api = getTauriApi();
+    try {
+      if (api && typeof api.invoke === 'function') {
+        await api.invoke('hide_desktop_window');
+        return true;
+      }
+      if (api && typeof api.getCurrentWindow === 'function') {
+        const win = api.getCurrentWindow();
+        if (win && typeof win.hide === 'function') {
+          await win.hide();
+          return true;
+        }
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  async function openExternalUrl(url) {
+    const cleanUrl = String(url || '').trim();
+    if (!cleanUrl) return false;
+    if (!/^(https?:\/\/|mailto:)/i.test(cleanUrl)) return false;
+
+    if (isTauriDesktop()) {
+      const api = getTauriApi();
+      if (api && typeof api.invoke === 'function') {
+        try {
+          await api.invoke('open_external_url', { url: cleanUrl });
+          return true;
+        } catch (_) {}
+      }
+    }
+
+    const p = getPlugins();
+    if (isNative() && p && p.Browser && typeof p.Browser.open === 'function' && /^https?:\/\//i.test(cleanUrl)) {
+      try {
+        await p.Browser.open({ url: cleanUrl });
+        return true;
+      } catch (_) {}
+    }
+
+    if (typeof window !== 'undefined' && typeof window.open === 'function') {
+      try {
+        window.open(cleanUrl, '_blank', 'noopener,noreferrer');
+        return true;
+      } catch (_) {}
+    }
+    return false;
+  }
+
+  async function consumeDesktopQuickAction() {
+    if (!isTauriDesktop()) return null;
+    const api = getTauriApi();
+    if (!api || typeof api.invoke !== 'function') return null;
+    try {
+      const action = await api.invoke('consume_desktop_quick_action');
+      return typeof action === 'string' && action.trim() ? action.trim() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function _emitDesktopQuickActionToSubscribers(rawAction) {
+    const action = typeof rawAction === 'string'
+      ? rawAction.trim()
+      : (rawAction && typeof rawAction.action === 'string' ? rawAction.action.trim() : '');
+    if (!action) return;
+    _desktopQuickActionCallbacks.forEach((cb) => {
+      try { cb(action); } catch (_) {}
+    });
+  }
+
+  function _bindTauriQuickActionChannel() {
+    if (_desktopQuickActionListenerBound || !isTauriDesktop()) return;
+    const api = getTauriApi();
+    if (!api) return;
+    _desktopQuickActionListenerBound = true;
+
+    if (typeof api.listen === 'function') {
+      Promise.resolve(api.listen('desktop://quick-action', (ev) => {
+        consumeDesktopQuickAction().catch(() => null);
+        _emitDesktopQuickActionToSubscribers(ev && ev.payload);
+      })).catch(() => {
+        _desktopQuickActionListenerBound = false;
+      });
+    }
+
+    consumeDesktopQuickAction().then((pendingAction) => {
+      if (pendingAction) {
+        _emitDesktopQuickActionToSubscribers(pendingAction);
+      }
+    }).catch(() => {});
+  }
+
+  function onDesktopQuickAction(callback) {
+    if (typeof callback !== 'function' || !isTauriDesktop()) {
+      return function unsubscribeNoop() {};
+    }
+    _desktopQuickActionCallbacks.add(callback);
+    _bindTauriQuickActionChannel();
+    if (!_desktopQuickActionListenerBound && typeof window !== 'undefined') {
+      window.addEventListener('cc:tauri-ready', () => {
+        _bindTauriQuickActionChannel();
+      }, { once: true });
+    }
+    return function unsubscribeDesktopQuickAction() {
+      _desktopQuickActionCallbacks.delete(callback);
+    };
+  }
+
   const PlatformBridge = {
     POMO_NOTIF_ID,
     DAILY_REVIEW_NOTIF_ID,
     WIDGET_SNAPSHOT_MAX_BYTES,
     isNative,
+    isTauriDesktop,
     getPlatform,
     waitForNativeBridgeReady,
     initLifecycle,
     exitApp,
+    focusDesktopWindow,
+    hideDesktopWindow,
+    openExternalUrl,
+    consumeDesktopQuickAction,
+    onDesktopQuickAction,
     syncStatusBar,
     haptic,
     exportTextFile,
