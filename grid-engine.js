@@ -3,21 +3,13 @@
 'use strict';
 
 var GridEngine = {
-        ALLOWED_COL_SPANS: [3, 4, 6, 8, 12],
+        ALLOWED_COL_SPANS: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+        QUICK_COL_PRESETS: [4, 6, 8, 12],
 
         snapColSpan(rawSpan, minCols = 3) {
-          const allowed = this.ALLOWED_COL_SPANS.filter(s => s >= (minCols || 3));
-          const list = allowed.length > 0 ? allowed : [12];
-          let best = list[0];
-          let bestDiff = Math.abs(rawSpan - best);
-          for (let i = 1; i < list.length; i++) {
-            const diff = Math.abs(rawSpan - list[i]);
-            if (diff < bestDiff) {
-              best = list[i];
-              bestDiff = diff;
-            }
-          }
-          return best;
+          const floor = Math.max(1, Math.min(12, parseInt(minCols, 10) || 3));
+          const rounded = Math.round(Number(rawSpan) || floor);
+          return Math.max(floor, Math.min(12, rounded));
         },
 
         cleanupDragArtifacts() {
@@ -1566,11 +1558,13 @@ var GridEngine = {
           const curSpan = currentCfg ? (currentCfg.colSpan || 6) : 6;
           const def = window.WidgetsRegistry ? window.WidgetsRegistry.getWidgetDef(cardId) : null;
           const minColSpan = (def && def.minColSpan) || 3;
-          const widthButtonsHtml = this.ALLOWED_COL_SPANS.filter(s => s >= minColSpan).map(s => {
+          const widthButtonsHtml = this.QUICK_COL_PRESETS.filter(s => s >= minColSpan).map(s => {
             const label = s === 12 ? '100%' : `${s}c`;
             const isSel = curSpan === s;
             return `<button type="button" onclick="app.setCardColSpan('${cardId}', ${s}); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');" class="flex-1 py-1 px-1.5 rounded text-[10px] font-mono font-bold border transition cursor-pointer ${isSel ? 'bg-theme-main text-white border-theme-main' : 'subpanel-bg text-stone-700 dark:text-slate-300 border-theme/30 hover:border-theme-main'}">${label}</button>`;
           }).join('');
+          const canDecCol = curSpan > minColSpan;
+          const canIncCol = curSpan < 12;
 
           if (isSidebar) {
             popover.innerHTML = `
@@ -1593,8 +1587,14 @@ var GridEngine = {
             `;
           } else {
             popover.innerHTML = `
-              <div class="px-1.5 py-1 border-b border-theme/30 mb-0.5 space-y-1">
-                <div class="text-[9.5px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Ancho rápido (12 cols)</div>
+              <div class="px-1.5 py-1 border-b border-theme/30 mb-0.5 space-y-1.5">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-[9.5px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Ancho (${curSpan}/12)</span>
+                  <div class="inline-flex items-center gap-1">
+                    <button type="button" ${canDecCol ? '' : 'disabled'} onclick="app.setCardColSpan('${cardId}', ${Math.max(minColSpan, curSpan - 1)}); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');" class="w-5 h-5 rounded border border-theme/35 subpanel-bg font-mono font-bold text-[11px] flex items-center justify-center ${canDecCol ? 'text-stone-700 dark:text-slate-200 hover:border-theme-main cursor-pointer' : 'opacity-35 cursor-not-allowed'}" title="Reducir 1 columna">−</button>
+                    <button type="button" ${canIncCol ? '' : 'disabled'} onclick="app.setCardColSpan('${cardId}', ${Math.min(12, curSpan + 1)}); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');" class="w-5 h-5 rounded border border-theme/35 subpanel-bg font-mono font-bold text-[11px] flex items-center justify-center ${canIncCol ? 'text-stone-700 dark:text-slate-200 hover:border-theme-main cursor-pointer' : 'opacity-35 cursor-not-allowed'}" title="Ampliar 1 columna">+</button>
+                  </div>
+                </div>
                 <div class="flex items-center gap-1">${widthButtonsHtml}</div>
               </div>
               <button type="button" onclick="app.toggleWidgetPin('${cardId}'); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');">
