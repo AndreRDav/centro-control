@@ -1601,6 +1601,8 @@
 
           const dayVal = (habitsData[h.id] || [])[dIdx];
           const habitStreak = getCustomHabitConsecutiveStreak(h.id);
+          const isTimeHabit = typeof isTimeUnitHabit === 'function' && isTimeUnitHabit(h);
+          const fmtTimeIn = (v, opt) => (typeof formatHoursToHHMM === 'function') ? formatHoursToHHMM(v, opt) : (v ?? '');
           let bodyHtml = '';
 
           if (h.type === 'max_limit') {
@@ -1608,13 +1610,18 @@
             const maxDaily = Number(h.targetDaily) || 1;
             const isExceeded = curVal !== null && curVal > maxDaily;
             const badgeClass = curVal === null ? 'subpanel-bg text-stone-500' : (isExceeded ? 'bg-theme-accent-soft text-theme-accent border-theme-accent' : 'bg-theme-soft text-theme-main border-theme');
-            const badgeLabel = curVal === null ? 'Sin registrar' : (isExceeded ? `Excedido (+${(curVal - maxDaily).toFixed(1)})` : 'Bajo límite (OK)');
+            const excessLabel = isTimeHabit ? formatHoursToHMin(curVal - maxDaily) : `${(curVal - maxDaily).toFixed(1)}`;
+            const badgeLabel = curVal === null ? 'Sin registrar' : (isExceeded ? `Excedido (+${excessLabel})` : 'Bajo límite (OK)');
+            const maxHint = isTimeHabit ? `máx ${formatHoursToHMin(maxDaily)}` : `${h.unit || 'h'} (máx ${maxDaily})`;
 
             bodyHtml = `
               <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 min-w-0">
                 <div class="flex items-center gap-1.5 flex-1 min-w-0">
-                  <input type="number" step="0.1" placeholder="0" value="${curVal !== null ? curVal : ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, false)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, true)" class="w-14 sm:w-16 min-w-0 shrink-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-xs" />
-                  <span class="text-[10px] font-semibold text-stone-500 truncate">${h.unit || 'h'} (máx ${maxDaily})</span>
+                  ${isTimeHabit
+                    ? `<input type="text" inputmode="text" placeholder="hh:mm" value="${curVal !== null ? fmtTimeIn(curVal) : ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, false)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, true)" class="w-16 sm:w-18 min-w-0 shrink-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-xs" />`
+                    : `<input type="number" step="0.1" placeholder="0" value="${curVal !== null ? curVal : ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, false)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, true)" class="w-14 sm:w-16 min-w-0 shrink-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-xs" />`
+                  }
+                  <span class="text-[10px] font-semibold text-stone-500 truncate">${maxHint}</span>
                 </div>
                 <button type="button" onclick="app.setHabitDayValue(${dIdx}, '${h.id}', ${curVal === null ? 0 : 'null'})" class="px-2 py-0.5 rounded-lg border text-[10px] font-bold truncate max-w-full shrink-0 cursor-pointer active:scale-95 transition ${badgeClass}" title="Clic para alternar registro">${badgeLabel}</button>
               </div>
@@ -1624,12 +1631,19 @@
             bodyHtml = `
               <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 min-w-0">
                 <div class="flex items-center gap-1.5 flex-1 min-w-0">
-                  <input type="number" step="0.5" placeholder="0" value="${curVal || ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, false)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, true)" class="w-14 sm:w-16 min-w-0 shrink-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-xs text-theme-main" />
-                  <span class="text-[10px] font-semibold text-stone-500 truncate">${h.unit || ''} hoy</span>
+                  ${isTimeHabit
+                    ? `<input type="text" inputmode="text" placeholder="hh:mm" value="${curVal > 0 ? fmtTimeIn(curVal) : ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, false)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, true)" class="w-16 sm:w-18 min-w-0 shrink-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-xs text-theme-main" />`
+                    : `<input type="number" step="0.5" placeholder="0" value="${curVal || ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, false)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, true)" class="w-14 sm:w-16 min-w-0 shrink-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-xs text-theme-main" />`
+                  }
+                  <span class="text-[10px] font-semibold text-stone-500 truncate">${isTimeHabit ? 'hoy' : `${h.unit || ''} hoy`}</span>
                 </div>
                 <div class="flex gap-1 shrink-0">
-                  <button onclick="app.setHabitDayValue(${dIdx}, '${h.id}', ${(curVal + 1)})" class="px-2 py-1 rounded subpanel-bg border text-[10px] font-bold hover:border-theme">+1</button>
-                  <button onclick="app.setHabitDayValue(${dIdx}, '${h.id}', ${(curVal + 5)})" class="px-2 py-1 rounded subpanel-bg border text-[10px] font-bold hover:border-theme">+5</button>
+                  ${isTimeHabit
+                    ? `<button onclick="app.setHabitDayValue(${dIdx}, '${h.id}', ${Number((curVal + 0.25).toFixed(4))})" class="px-2 py-1 rounded subpanel-bg border text-[10px] font-bold hover:border-theme">+15m</button>
+                       <button onclick="app.setHabitDayValue(${dIdx}, '${h.id}', ${Number((curVal + 1).toFixed(4))})" class="px-2 py-1 rounded subpanel-bg border text-[10px] font-bold hover:border-theme">+1h</button>`
+                    : `<button onclick="app.setHabitDayValue(${dIdx}, '${h.id}', ${(curVal + 1)})" class="px-2 py-1 rounded subpanel-bg border text-[10px] font-bold hover:border-theme">+1</button>
+                       <button onclick="app.setHabitDayValue(${dIdx}, '${h.id}', ${(curVal + 5)})" class="px-2 py-1 rounded subpanel-bg border text-[10px] font-bold hover:border-theme">+5</button>`
+                  }
                 </div>
               </div>
             `;
@@ -1696,12 +1710,16 @@
             const inRange = curVal !== null && curVal >= (c - margin) && curVal <= (c + margin);
             const badgeClass = curVal === null ? 'subpanel-bg text-stone-500 hover:border-theme' : (inRange ? 'bg-theme-soft text-theme-main border-theme' : 'bg-theme-accent-soft text-theme-accent border-theme-accent');
             const badgeLabel = curVal === null ? 'Sin registrar' : (inRange ? 'En Rango (Diana)' : (curVal > (c + margin) ? 'Por encima' : 'Por debajo'));
+            const dianaHint = isTimeHabit ? `Diana: ${formatHoursToHMin(c)} ± ${formatHoursToHMin(margin)}` : `Diana: ${c} ± ${margin} ${h.unit || ''}`;
 
             bodyHtml = `
               <div class="flex flex-wrap items-center justify-between gap-1.5 pt-1 min-w-0">
                 <div class="flex items-center gap-1.5 flex-1 min-w-0">
-                  <input type="number" step="0.5" placeholder="0" value="${curVal !== null ? curVal : ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, false)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, true)" class="w-14 sm:w-16 min-w-0 shrink-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-xs" />
-                  <span class="text-[10px] font-semibold text-stone-500 truncate">Diana: ${c} ± ${margin} ${h.unit || ''}</span>
+                  ${isTimeHabit
+                    ? `<input type="text" inputmode="text" placeholder="hh:mm" value="${curVal !== null ? fmtTimeIn(curVal) : ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, false)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, true)" class="w-16 sm:w-18 min-w-0 shrink-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-xs" />`
+                    : `<input type="number" step="0.5" placeholder="0" value="${curVal !== null ? curVal : ''}" oninput="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, false)" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value, true)" class="w-14 sm:w-16 min-w-0 shrink-0 input-bg border rounded-lg px-1.5 py-1 text-center font-mono font-bold text-xs" />`
+                  }
+                  <span class="text-[10px] font-semibold text-stone-500 truncate">${dianaHint}</span>
                 </div>
                 <button type="button" onclick="app.setHabitDayValue(${dIdx}, '${h.id}', ${curVal === null ? c : 'null'})" class="px-2 py-0.5 rounded-lg border text-[10px] font-bold truncate max-w-full shrink-0 cursor-pointer active:scale-95 transition ${badgeClass}" title="Clic para registrar o alternar diana">${badgeLabel}</button>
               </div>
@@ -1915,9 +1933,8 @@
                     <input type="text" inputmode="decimal" placeholder="Peso" value="${bLog.weightKg !== null ? bLog.weightKg : ''}" onchange="app.updateBiometricsField('weightKg', this.value, '${dayIsoDate}')" class="w-full min-w-0 input-bg border rounded-lg px-1.5 py-1 text-[11px] font-mono font-bold outline-none focus:border-theme-main pr-6" autocomplete="off" />
                     <span class="absolute right-1.5 text-[9px] text-stone-400 font-mono pointer-events-none">kg</span>
                   </div>
-                  <div class="relative flex items-center min-w-0" title="Horas de sueño (saludable 7–9h)">
-                    <input type="text" inputmode="decimal" placeholder="Sueño" value="${bLog.sleepHours !== null ? bLog.sleepHours : ''}" onchange="app.updateBiometricsField('sleepHours', this.value, '${dayIsoDate}')" class="w-full min-w-0 input-bg border rounded-lg px-1.5 py-1 text-[11px] font-mono font-bold outline-none focus:border-theme-main pr-5" autocomplete="off" />
-                    <span class="absolute right-1.5 text-[9px] text-stone-400 font-mono pointer-events-none">h</span>
+                  <div class="relative flex items-center min-w-0" title="Horas de sueño en formato hh:mm (saludable 7–9h)">
+                    <input type="text" inputmode="text" placeholder="hh:mm" value="${bLog.sleepHours !== null ? (typeof formatHoursToHHMM === 'function' ? formatHoursToHHMM(bLog.sleepHours) : bLog.sleepHours) : ''}" onchange="app.updateBiometricsField('sleepHours', this.value, '${dayIsoDate}')" class="w-full min-w-0 input-bg border rounded-lg px-1.5 py-1 text-[11px] font-mono font-bold outline-none focus:border-theme-main text-center" autocomplete="off" />
                   </div>
                 </div>
                 <div class="space-y-1 text-[10px]">
@@ -2210,11 +2227,11 @@
           studyHtml += `
             <td class="py-1.5 px-0.5 ${colClass} align-middle">
               <div class="space-y-0.5">
-                <span class="text-[8.5px] text-stone-500 dark:text-slate-400 block">${Number(w.studyHoursPlan[dIdx]||0).toFixed(1)}h</span>
-                <input type="number" step="0.5" value="${Number(w.studyRealHours[dIdx])||''}" placeholder="0.0" onchange="app.setDailyStudyReal(${dIdx}, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-center font-mono font-bold text-[9px]" />
+                <span class="text-[8.5px] text-stone-500 dark:text-slate-400 block">${formatHoursToHMin(w.studyHoursPlan[dIdx] || 0)}</span>
+                <input type="text" inputmode="text" value="${Number(w.studyRealHours[dIdx]) > 0 ? (typeof formatHoursToHHMM === 'function' ? formatHoursToHHMM(w.studyRealHours[dIdx]) : w.studyRealHours[dIdx]) : ''}" placeholder="hh:mm" onchange="app.setDailyStudyReal(${dIdx}, this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-center font-mono font-bold text-[9px]" />
                 ${!_isTightMatrix ? `
                   <div class="matrix-aux-controls flex justify-center gap-0.5">
-                    <button onclick="app.addStudyToDay(${dIdx}, 0.5)" class="flex-1 py-0.5 rounded subpanel-bg text-[7.5px] font-bold hover:border-theme transition">+0.5</button>
+                    <button onclick="app.addStudyToDay(${dIdx}, 0.5)" class="flex-1 py-0.5 rounded subpanel-bg text-[7.5px] font-bold hover:border-theme transition">+30m</button>
                     <button onclick="app.addStudyToDay(${dIdx}, 1)" class="flex-1 py-0.5 rounded subpanel-bg text-[7.5px] font-bold hover:border-theme transition">+1h</button>
                   </div>
                 ` : ''}
@@ -2417,8 +2434,17 @@
 
         function buildHabitRowHtml(h) {
           const isReminder = !!h.isReminderOnly;
+          const isTimeHabit = typeof isTimeUnitHabit === 'function' && isTimeUnitHabit(h);
+          const fmtTimeIn = (v) => (typeof formatHoursToHHMM === 'function') ? formatHoursToHHMM(v) : String(v);
           const borderLClass = isReminder ? 'border-l-3 border-l-theme-warning pl-1.5' : 'border-l-3 border-l-theme-main pl-1.5';
           const iconColorClass = isReminder ? 'text-theme-warning' : 'text-theme-main';
+          const subTargetTxt = h.type === 'max_limit'
+            ? (isTimeHabit ? `≤${formatHoursToHMin(h.targetDaily)}` : `≤${h.targetDaily}${h.unit || 'h'}`)
+            : (h.type === 'min_accum'
+              ? (isTimeHabit ? `≥${formatHoursToHMin(h.targetWeekly)}` : `≥${h.targetWeekly}${h.unit || ''}`)
+              : (h.type === 'binary_check'
+                ? `${h.targetWeeklyDays}d`
+                : (isTimeHabit ? `~${formatHoursToHMin(h.targetCenter)}` : `~${h.targetCenter}`)));
 
           let hRow = `<td class="matrix-habit-cell py-2 px-1 text-left font-bold sticky left-0 z-20 panel-bg w-[15%] min-w-[76px] ${borderLClass}">
             <div class="flex items-center gap-1.5">
@@ -2428,7 +2454,7 @@
               <span class="matrix-habit-name text-[11px] truncate">${escapeHtml(h.name)}</span>
             </div>
             <div class="matrix-habit-sub text-[8.5px] text-stone-400 dark:text-slate-400 font-normal pl-5 truncate flex items-center gap-1">
-              <span>${h.type === 'max_limit' ? `≤${h.targetDaily}${h.unit || 'h'}` : (h.type === 'min_accum' ? `≥${h.targetWeekly}${h.unit || ''}` : (h.type === 'binary_check' ? `${h.targetWeeklyDays}d` : `~${h.targetCenter}`))}</span>
+              <span>${subTargetTxt}</span>
               ${isReminder ? '<span class="text-[7.5px] text-theme-warning font-mono font-bold">(rec)</span>' : ''}
             </div>
           </td>`;
@@ -2445,14 +2471,20 @@
               const isOver = cur !== '' && Number(cur) > Number(h.targetDaily);
               hRow += `
                 <td class="py-1.5 px-0.5 ${colClass} align-middle text-center">
-                  <input type="number" step="0.1" placeholder="—" value="${cur}" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-center font-mono font-bold text-[9px] ${isOver ? 'text-theme-accent border-theme-accent' : ''}" />
+                  ${isTimeHabit
+                    ? `<input type="text" inputmode="text" placeholder="hh:mm" value="${cur !== '' ? fmtTimeIn(cur) : ''}" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-center font-mono font-bold text-[9px] ${isOver ? 'text-theme-accent border-theme-accent' : ''}" />`
+                    : `<input type="number" step="0.1" placeholder="—" value="${cur}" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-center font-mono font-bold text-[9px] ${isOver ? 'text-theme-accent border-theme-accent' : ''}" />`
+                  }
                 </td>
               `;
             } else if (h.type === 'min_accum') {
               const cur = val !== null && val !== undefined ? Number(val) : '';
               hRow += `
                 <td class="py-1.5 px-0.5 ${colClass} align-middle text-center">
-                  <input type="number" step="0.5" placeholder="—" value="${cur}" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-center font-mono font-bold text-[9px]" />
+                  ${isTimeHabit
+                    ? `<input type="text" inputmode="text" placeholder="hh:mm" value="${cur !== '' ? fmtTimeIn(cur) : ''}" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-center font-mono font-bold text-[9px]" />`
+                    : `<input type="number" step="0.5" placeholder="—" value="${cur}" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-center font-mono font-bold text-[9px]" />`
+                  }
                 </td>
               `;
             } else if (h.type === 'binary_check') {
@@ -2521,7 +2553,10 @@
               const inRange = cur !== '' && Math.abs(Number(cur) - Number(h.targetCenter)) <= Number(h.targetMargin);
               hRow += `
                 <td class="py-1.5 px-0.5 ${colClass} align-middle text-center">
-                  <input type="number" step="0.5" placeholder="—" value="${cur}" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-center font-mono font-bold text-[9px] ${cur !== '' ? (inRange ? 'text-theme-main border-theme' : 'text-theme-accent border-theme-accent') : ''}" />
+                  ${isTimeHabit
+                    ? `<input type="text" inputmode="text" placeholder="hh:mm" value="${cur !== '' ? fmtTimeIn(cur) : ''}" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-center font-mono font-bold text-[9px] ${cur !== '' ? (inRange ? 'text-theme-main border-theme' : 'text-theme-accent border-theme-accent') : ''}" />`
+                    : `<input type="number" step="0.5" placeholder="—" value="${cur}" onchange="app.setHabitDayValue(${dIdx}, '${h.id}', this.value)" class="w-full input-bg border rounded px-0.5 py-0.5 text-center font-mono font-bold text-[9px] ${cur !== '' ? (inRange ? 'text-theme-main border-theme' : 'text-theme-accent border-theme-accent') : ''}" />`
+                  }
                 </td>
               `;
             }
@@ -2537,10 +2572,14 @@
           };
           if (h.type === 'max_limit') {
             const sum = rawDays.reduce((acc, v) => acc + (v !== null && !isNaN(v) ? Number(v) : 0), 0);
-            summaryLabel = `${sum.toFixed(1)}/${h.targetWeekly}${compactUnit(h.unit || 'h')}`;
+            summaryLabel = isTimeHabit
+              ? `${formatHoursToHMin(sum)}/${formatHoursToHMin(h.targetWeekly)}`
+              : `${sum.toFixed(1)}/${h.targetWeekly}${compactUnit(h.unit || 'h')}`;
           } else if (h.type === 'min_accum') {
             const sum = rawDays.reduce((acc, v) => acc + (v !== null && !isNaN(v) ? Number(v) : 0), 0);
-            summaryLabel = `${sum.toFixed(1)}/${h.targetWeekly}${compactUnit(h.unit || '')}`;
+            summaryLabel = isTimeHabit
+              ? `${formatHoursToHMin(sum)}/${formatHoursToHMin(h.targetWeekly)}`
+              : `${sum.toFixed(1)}/${h.targetWeekly}${compactUnit(h.unit || '')}`;
           } else if (h.type === 'binary_check') {
             const count = rawDays.reduce((acc, v, idx) => acc + getHabitDayCompletionRatio(h, v, idx), 0);
             const formattedCount = Number.isInteger(count) ? count : count.toFixed(1);
@@ -3016,58 +3055,84 @@
       function renderTab2() {
         const w = getActiveWeek();
         const g = state.goalsTemplate;
-        const enabled = state.enabledModules || { gym: true, run: true, study: true, academic: true, nutri: true, budget: true };
+        const enabled = Object.assign({ gym: true, run: true, study: true, academic: true, nutri: true, biometrics: true, budget: true }, state.enabledModules || {});
 
-        // Renderizar toggles de módulos nativos + hábitos personalizados
+        // Renderizar toggles de módulos nativos + hábitos personalizados (filtrando cualquier entrada vacía o huérfana)
         const togglesContainer = document.getElementById('modularTogglesRow');
         if (togglesContainer) {
-          const deleted = state.deletedBaseModules || [];
-          const baseModules = [
-            { key: 'gym', label: 'Gimnasio', iconId: 'dumbbell', isBase: true },
-            { key: 'run', label: 'Running / Cardio', iconId: 'run', isBase: true },
-            { key: 'study', label: 'Estudio', iconId: 'book', isBase: true },
-            { key: 'academic', label: 'Asistencia Clases', iconId: 'graduation-cap', isBase: true },
-            { key: 'nutri', label: 'Nutrición / Kcal', iconId: 'apple', isBase: true },
-            { key: 'biometrics', label: 'Pulso Biométrico', iconId: 'activity', isBase: true },
-            { key: 'budget', label: 'Presupuesto Semanal', iconId: 'wallet', isBase: true }
-          ].filter(m => !deleted.includes(m.key));
+          const catalog = (typeof BASE_MODULES_CATALOG !== 'undefined' && Array.isArray(BASE_MODULES_CATALOG))
+            ? BASE_MODULES_CATALOG
+            : [
+                { key: 'gym', label: 'Gimnasio', iconId: 'dumbbell', description: 'Sesiones semanales de entrenamiento de fuerza' },
+                { key: 'run', label: 'Running / Cardio', iconId: 'run', description: 'Kilómetros, ritmo y carga cardiovascular semanal' },
+                { key: 'study', label: 'Estudio', iconId: 'book', description: 'Plan y horas reales de estudio diario' },
+                { key: 'academic', label: 'Asistencia Clases', iconId: 'graduation-cap', description: 'Asistencia diaria y colchón de faltas por asignatura' },
+                { key: 'nutri', label: 'Nutrición / Kcal', iconId: 'apple', description: 'Calorías, proteína y fase nutricional diaria' },
+                { key: 'biometrics', label: 'Pulso Biométrico', iconId: 'activity', description: 'Sueño, peso corporal, hidratación y nivel de energía' },
+                { key: 'budget', label: 'Presupuesto Semanal', iconId: 'wallet', description: 'Control de gasto semanal y ahorro' }
+              ];
+          const validKeys = new Set(catalog.map(m => m.key));
+          const deleted = Array.isArray(state.deletedBaseModules)
+            ? Array.from(new Set(state.deletedBaseModules.filter(k => validKeys.has(k))))
+            : [];
+          if (Array.isArray(state.deletedBaseModules) && state.deletedBaseModules.length !== deleted.length) {
+            state.deletedBaseModules = deleted;
+          }
 
-          const customHabitsList = (state.customHabits || []).map(h => ({
-            key: h.id,
-            label: h.name,
-            iconId: h.iconId || h.icon || h.emoji || 'star',
-            isBase: false,
-            active: h.active !== false
-          }));
+          const baseModules = catalog
+            .filter(m => m && m.key && String(m.label || '').trim() && !deleted.includes(m.key))
+            .map(m => ({
+              key: m.key,
+              label: String(m.label).trim(),
+              iconId: m.iconId || 'star',
+              description: m.description || '',
+              isBase: true,
+              active: enabled[m.key] !== false
+            }));
+
+          const customHabitsList = (state.customHabits || [])
+            .filter(h => h && typeof h === 'object' && !h.archived && String(h.id || '').trim() && String(h.name || h.title || '').trim())
+            .map(h => ({
+              key: String(h.id).trim(),
+              label: String(h.name || h.title || '').trim(),
+              iconId: (typeof SVG_ICON_LIBRARY !== 'undefined' && SVG_ICON_LIBRARY[h.iconId])
+                ? h.iconId
+                : ((typeof SVG_ICON_LIBRARY !== 'undefined' && SVG_ICON_LIBRARY[h.icon]) ? h.icon : 'star'),
+              description: 'Hábito personalizado',
+              isBase: false,
+              active: h.active !== false
+            }));
 
           const allToggles = [
-            ...baseModules.map(m => ({
-              ...m,
-              active: enabled[m.key] !== false
-            })),
+            ...baseModules,
             ...customHabitsList
           ];
 
           togglesContainer.innerHTML = allToggles.map(item => {
             const isAct = item.active;
-            const toggleFn = item.isBase ? `app.toggleModule('${item.key}')` : `app.toggleCustomHabit('${item.key}')`;
-            const deleteFn = item.isBase ? `app.deleteBaseModule('${item.key}', '${escapeHtml(item.label)}')` : `app.deleteCustomHabit('${item.key}')`;
-            const contextFn = item.isBase ? `app.openBaseModuleContextMenu(event, '${item.key}'); return false;` : `app.openCustomHabitActionsMenu(event, '${item.key}'); return false;`;
+            const safeKey = escapeHtml(item.key);
+            const safeLabel = escapeHtml(item.label);
+            const jsLabel = String(item.label).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+            const toggleFn = item.isBase ? `app.toggleModule('${safeKey}')` : `app.toggleCustomHabit('${safeKey}')`;
+            const deleteFn = item.isBase ? `app.deleteBaseModule('${safeKey}', '${jsLabel}')` : `app.deleteCustomHabit('${safeKey}')`;
+            const contextFn = item.isBase ? `app.openBaseModuleContextMenu(event, '${safeKey}'); return false;` : `app.openCustomHabitActionsMenu(event, '${safeKey}'); return false;`;
+            const tipSuffix = isAct ? 'Clic para pausar · Clic derecho para opciones' : 'Clic para activar · Clic derecho para opciones';
+            const fullTitle = item.description ? `${item.description} · ${tipSuffix}` : tipSuffix;
 
             return `
-              <div class="inline-flex items-center rounded-xl border transition shadow-xs ${isAct ? 'bg-theme-main text-white border-theme' : 'subpanel-bg border-stone-300 dark:border-slate-700 text-stone-400 dark:text-slate-500 opacity-60'}" data-base-module-key="${item.key}" oncontextmenu="${contextFn}">
-                <button type="button" onclick="${toggleFn}" data-base-module-key="${item.key}" oncontextmenu="${contextFn}" class="px-2.5 py-1.5 text-xs font-bold flex items-center gap-1.5 transition active:scale-95" title="${isAct ? 'Clic para pausar · Clic derecho para opciones' : 'Clic para activar · Clic derecho para opciones'}">
+              <div class="inline-flex items-center rounded-xl border transition shadow-xs ${isAct ? 'bg-theme-main text-white border-theme' : 'subpanel-bg border-stone-300 dark:border-slate-700 text-stone-500 dark:text-slate-400 opacity-75'}" data-base-module-key="${safeKey}" oncontextmenu="${contextFn}">
+                <button type="button" onclick="${toggleFn}" data-base-module-key="${safeKey}" oncontextmenu="${contextFn}" class="px-2.5 py-1.5 text-xs font-bold flex items-center gap-1.5 transition active:scale-95 cursor-pointer" title="${escapeHtml(fullTitle)}">
                   <span class="w-3.5 h-3.5 flex items-center justify-center shrink-0">${renderItemIcon(item.iconId, 'w-3.5 h-3.5')}</span>
-                  <span class="truncate max-w-[180px]">${escapeHtml(item.label)}</span>
+                  <span class="truncate max-w-[180px]">${safeLabel}</span>
                   <span class="w-1.5 h-1.5 rounded-full ${isAct ? 'bg-white' : 'bg-stone-400 dark:bg-slate-600'}"></span>
                 </button>
-                <button type="button" onclick="${deleteFn}" class="pr-2 pl-1 py-1.5 text-xs opacity-60 hover:opacity-100 hover:text-theme-negative transition" title="Eliminar módulo de la plantilla">
+                <button type="button" onclick="${deleteFn}" class="pr-2 pl-1 py-1.5 text-xs opacity-60 hover:opacity-100 hover:text-theme-negative transition cursor-pointer" title="Eliminar módulo de la plantilla">
                   ✕
                 </button>
               </div>
             `;
           }).join('') + (deleted.length > 0 ? `
-            <button type="button" onclick="app.restoreBaseModules()" class="px-2.5 py-1.5 rounded-xl border border-dashed border-theme text-theme-main text-xs font-bold hover:bg-theme-main/10 transition">
+            <button type="button" onclick="app.restoreBaseModules()" class="px-2.5 py-1.5 rounded-xl border border-dashed border-theme text-theme-main text-xs font-bold hover:bg-theme-main/10 transition cursor-pointer">
               + Restaurar módulos (${deleted.length})
             </button>
           ` : '');
@@ -3090,13 +3155,13 @@
         const attPercentEl = document.getElementById('goalAttPercentInput');
         if (attPercentEl) attPercentEl.value = g.academic?.attMinPercent || 85;
 
-        // Horas estudio inputs
+        // Horas estudio inputs (formato unificado hh:mm)
         const studyPlanGrid = document.getElementById('studyPlanInputsGrid');
         if (studyPlanGrid) {
           studyPlanGrid.innerHTML = DAYS.map((d, i) => `
             <div class="space-y-1 text-center">
               <span class="text-[10px] text-slate-400 font-bold">${d}</span>
-              <input type="number" step="0.5" value="${(w.studyHoursPlan && w.studyHoursPlan[i]) || 0}" onchange="app.setStudyPlanDay(${i}, this.value)" class="w-full input-bg border rounded-lg py-1 text-center font-mono font-bold text-xs" />
+              <input type="text" inputmode="text" placeholder="hh:mm" value="${typeof formatHoursToHHMM === 'function' ? formatHoursToHHMM((w.studyHoursPlan && w.studyHoursPlan[i]) || 0) : ((w.studyHoursPlan && w.studyHoursPlan[i]) || 0)}" onchange="app.setStudyPlanDay(${i}, this.value)" class="w-full input-bg border rounded-lg py-1 text-center font-mono font-bold text-xs" />
             </div>
           `).join('');
         }
@@ -3288,12 +3353,139 @@
         if (badge) badge.textContent = formatHoursToHMin(scopeTotal);
       }
 
+      function renderCustomHabitEvolutionPanel() {
+        const panel = document.getElementById('tab4CustomHabitEvolPanel');
+        if (!panel) return;
+        const selectedId = state?.ui?.selectedCustomHabitEvolId || null;
+        if (!selectedId) {
+          panel.classList.add('hidden');
+          panel.innerHTML = '';
+          return;
+        }
+        const h = (state.customHabits || []).find(item => item && String(item.id) === String(selectedId) && !item.archived);
+        if (!h) {
+          if (state.ui) state.ui.selectedCustomHabitEvolId = null;
+          panel.classList.add('hidden');
+          panel.innerHTML = '';
+          return;
+        }
+
+        const isTimeHabit = typeof isTimeUnitHabit === 'function' && isTimeUnitHabit(h);
+        const allWeeks = Object.values(state.weeks || {}).sort((a, b) => (Number(a.weekNum) || 0) - (Number(b.weekNum) || 0));
+        const curW = getActiveWeek();
+        const habitStreak = typeof getCustomHabitConsecutiveStreak === 'function' ? getCustomHabitConsecutiveStreak(h.id) : 0;
+
+        let metWeeks = 0;
+        let evalWeeks = 0;
+        const recentWeeks = allWeeks.slice(-6).map(wk => {
+          const m = calculateWeekMetrics(wk);
+          const pct = Math.round(m.customHabitsPct?.[h.id] || 0);
+          const rawDays = (wk.customHabitsData && wk.customHabitsData[h.id]) || [];
+          let valLabel = `${pct}%`;
+          if (h.type === 'max_limit') {
+            const nums = rawDays.filter(v => v !== null && !isNaN(v)).map(Number);
+            const avg = nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : 0;
+            valLabel = isTimeHabit ? formatHoursToHMin(avg) : `${avg.toFixed(1)}${h.unit || 'h'}`;
+          } else if (h.type === 'min_accum') {
+            const sum = rawDays.reduce((acc, v) => acc + (Number(v) || 0), 0);
+            valLabel = isTimeHabit ? formatHoursToHMin(sum) : `${sum.toFixed(1)}${h.unit || ''}`;
+          } else if (h.type === 'binary_check') {
+            const cnt = rawDays.reduce((acc, v, idx) => acc + getHabitDayCompletionRatio(h, v, idx), 0);
+            valLabel = `${Number.isInteger(cnt) ? cnt : cnt.toFixed(1)}/${h.targetWeeklyDays || 7}d`;
+          } else if (h.type === 'target_range') {
+            const c = Number(h.targetCenter) || 0;
+            const mg = Number(h.targetMargin) || 0;
+            const valid = rawDays.filter(v => v !== null && !isNaN(v) && Number(v) >= (c - mg) && Number(v) <= (c + mg)).length;
+            valLabel = `${valid}/${h.targetWeeklyDays || 6}d`;
+          }
+          evalWeeks++;
+          if (pct >= 100) metWeeks++;
+          return { weekNum: wk.weekNum, pct, valLabel, isMet: pct >= 100 };
+        });
+
+        const consistencyPct = evalWeeks > 0 ? Math.round((metWeeks / evalWeeks) * 100) : 0;
+        const curRawDays = (curW && curW.customHabitsData && curW.customHabitsData[h.id]) || [null, null, null, null, null, null, null];
+        const dayStripHtml = DAYS.map((dLbl, dIdx) => {
+          const v = curRawDays[dIdx];
+          let done = false;
+          let txt = '—';
+          if (h.type === 'binary_check') {
+            const ratio = getHabitDayCompletionRatio(h, v, dIdx);
+            done = ratio >= 1;
+            txt = ratio >= 1 ? 'OK' : (ratio > 0 ? `${Math.round(ratio * 100)}%` : '—');
+          } else if (v !== null && v !== undefined && v !== '' && !isNaN(Number(v))) {
+            const num = Number(v);
+            txt = isTimeHabit ? formatHoursToHMin(num) : `${Number(num.toFixed(1))}${h.unit || ''}`;
+            done = getHabitDayCompletionRatio(h, num, dIdx) >= 1;
+          }
+          const cls = done
+            ? 'bg-theme-soft border-theme text-theme-main font-bold'
+            : (txt !== '—' ? 'bg-theme-accent-soft border-theme-accent text-theme-accent font-bold' : 'subpanel-bg border text-stone-400 dark:text-slate-500');
+          return `
+            <div class="p-1.5 rounded-lg border text-center ${cls}">
+              <span class="block text-[9px] font-mono uppercase opacity-75">${dLbl}</span>
+              <span class="block text-[10px] font-mono truncate mt-0.5">${txt}</span>
+            </div>
+          `;
+        }).join('');
+
+        const chartSvgHtml = (typeof renderEvolutionLineChart === 'function')
+          ? renderEvolutionLineChart(`habit_${h.id}`)
+          : '';
+
+        panel.innerHTML = `
+          <div class="p-3.5 rounded-2xl subpanel-bg border border-theme/40 space-y-3 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200/70 dark:border-slate-800/80 pb-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-6 h-6 rounded-lg bg-theme-soft border border-theme text-theme-main flex items-center justify-center shrink-0">
+                  ${renderItemIcon(h.iconId || h.icon || 'star', 'w-3.5 h-3.5 text-theme-main')}
+                </span>
+                <div class="min-w-0">
+                  <h4 class="font-serif font-bold text-sm text-stone-900 dark:text-white truncate">Evolución: <span class="italic font-normal">${escapeHtml(h.name)}</span></h4>
+                  <span class="text-[10px] font-mono text-stone-500 dark:text-slate-400">Tendencia semanal · consistencia ${consistencyPct}% · racha ${habitStreak}d</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="px-2 py-0.5 rounded-lg bg-theme-soft border border-theme text-theme-main font-mono text-[10px] font-bold">Racha: ${habitStreak}d</span>
+                <span class="px-2 py-0.5 rounded-lg subpanel-bg border font-mono text-[10px] font-bold text-stone-700 dark:text-slate-200">${metWeeks}/${evalWeeks} sem OK</span>
+                <button type="button" onclick="app.closeCustomHabitEvolution()" class="w-6 h-6 rounded-lg subpanel-bg border hover:border-theme text-stone-500 dark:text-slate-300 text-xs font-bold flex items-center justify-center cursor-pointer" title="Cerrar evolución">✕</button>
+              </div>
+            </div>
+
+            <div class="w-full overflow-hidden rounded-xl panel-bg border p-2.5">
+              ${chartSvgHtml}
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-[10px] font-mono text-stone-500 dark:text-slate-400">
+                <span class="font-bold uppercase tracking-wider">Desglose Semana #${curW ? curW.weekNum : 1} (L–D)</span>
+                <span>Últimas ${recentWeeks.length} semanas</span>
+              </div>
+              <div class="grid grid-cols-7 gap-1.5">
+                ${dayStripHtml}
+              </div>
+            </div>
+
+            ${recentWeeks.length > 0 ? `
+              <div class="flex flex-wrap gap-1.5 pt-1 border-t border-stone-200/60 dark:border-slate-800/80">
+                ${recentWeeks.map(rw => `
+                  <span class="px-2 py-0.5 rounded-lg border font-mono text-[10px] ${rw.isMet ? 'bg-theme-soft border-theme text-theme-main font-bold' : 'subpanel-bg text-stone-500 dark:text-slate-400'}">
+                    S#${rw.weekNum}: ${rw.valLabel} (${rw.pct}%)
+                  </span>
+                `).join('')}
+              </div>
+            ` : ''}
+          </div>
+        `;
+        panel.classList.remove('hidden');
+      }
+
       function renderTab4CustomHabits(isWeek) {
         const grid = document.getElementById('tab4CustomHabitsGrid');
         const section = document.getElementById('tab4CustomHabitsSection');
         if (!grid || !section) return;
 
-        const activeHabits = (state.customHabits || []).filter(h => h.active !== false);
+        const activeHabits = (state.customHabits || []).filter(h => h && !h.archived && h.active !== false);
         if (activeHabits.length === 0) {
           section.classList.add('hidden');
           return;
@@ -3303,19 +3495,24 @@
         const curW = getActiveWeek();
         const curMetrics = calculateWeekMetrics(curW);
         const allWeeks = Object.values(state.weeks || {});
+        const selectedEvolId = state?.ui?.selectedCustomHabitEvolId || null;
 
         grid.innerHTML = activeHabits.map(h => {
           const stats = curMetrics.customHabitsStats?.[h.id] || {};
           const curPct = curMetrics.customHabitsPct?.[h.id] || 0;
           const color = getScoreColor(curPct);
+          const isTimeHabit = typeof isTimeUnitHabit === 'function' && isTimeUnitHabit(h);
+          const isEvolOpen = selectedEvolId && String(selectedEvolId) === String(h.id);
 
           let curDesc = '';
           let histDesc = '';
 
           if (h.type === 'max_limit') {
             const raw = (curW.customHabitsData?.[h.id] || []).filter(v => v !== null && !isNaN(v)).map(Number);
-            const avg = raw.length ? (raw.reduce((a, b) => a + b, 0) / raw.length).toFixed(1) : '0';
-            curDesc = `Media sem: ${avg} / máx ${h.targetDaily}${h.unit || 'h'}`;
+            const avgNum = raw.length ? (raw.reduce((a, b) => a + b, 0) / raw.length) : 0;
+            curDesc = isTimeHabit
+              ? `Media sem: ${formatHoursToHMin(avgNum)} / máx ${formatHoursToHMin(h.targetDaily)}`
+              : `Media sem: ${avgNum.toFixed(1)} / máx ${h.targetDaily}${h.unit || 'h'}`;
 
             // Histórico
             let histSum = 0, histDays = 0;
@@ -3323,17 +3520,23 @@
               const vals = (w.customHabitsData?.[h.id] || []).filter(v => v !== null && !isNaN(v)).map(Number);
               vals.forEach(v => { histSum += v; histDays++; });
             });
-            const histAvg = histDays ? (histSum / histDays).toFixed(1) : '0';
-            histDesc = `Media histórica: ${histAvg}${h.unit || 'h'}/d`;
+            const histAvgNum = histDays ? (histSum / histDays) : 0;
+            histDesc = isTimeHabit
+              ? `Media histórica: ${formatHoursToHMin(histAvgNum)}/d`
+              : `Media histórica: ${histAvgNum.toFixed(1)}${h.unit || 'h'}/d`;
           } else if (h.type === 'min_accum') {
             const sum = (curW.customHabitsData?.[h.id] || []).reduce((acc, v) => acc + (Number(v) || 0), 0);
-            curDesc = `${sum.toFixed(1)} / ${h.targetWeekly} ${h.unit || ''}`;
+            curDesc = isTimeHabit
+              ? `${formatHoursToHMin(sum)} / ${formatHoursToHMin(h.targetWeekly)}`
+              : `${sum.toFixed(1)} / ${h.targetWeekly} ${h.unit || ''}`;
 
             let histSum = 0;
             allWeeks.forEach(w => {
               (w.customHabitsData?.[h.id] || []).forEach(v => { histSum += (Number(v) || 0); });
             });
-            histDesc = `Acumulado total: ${histSum.toFixed(1)} ${h.unit || ''}`;
+            histDesc = isTimeHabit
+              ? `Acumulado total: ${formatHoursToHMin(histSum)}`
+              : `Acumulado total: ${histSum.toFixed(1)} ${h.unit || ''}`;
           } else if (h.type === 'binary_check') {
             const rawDays = curW.customHabitsData?.[h.id] || [];
             const daysDone = rawDays.reduce((acc, v, idx) => acc + getHabitDayCompletionRatio(h, v, idx), 0);
@@ -3351,7 +3554,8 @@
             const c = Number(h.targetCenter) || 0;
             const mg = Number(h.targetMargin) || 0;
             const valid = (curW.customHabitsData?.[h.id] || []).filter(v => v !== null && !isNaN(v) && Number(v) >= (c - mg) && Number(v) <= (c + mg)).length;
-            curDesc = `${valid} / ${h.targetWeeklyDays || 6} días en diana (${c} ± ${mg})`;
+            const targetTxt = isTimeHabit ? `${formatHoursToHMin(c)} ± ${formatHoursToHMin(mg)}` : `${c} ± ${mg}`;
+            curDesc = `${valid} / ${h.targetWeeklyDays || 6} días en diana (${targetTxt})`;
 
             let histValid = 0;
             allWeeks.forEach(w => {
@@ -3361,7 +3565,7 @@
           }
 
           return `
-            <div class="p-3 rounded-xl subpanel-bg border border-stone-200/80 dark:border-slate-800/80 space-y-2 text-xs hover:border-theme transition shadow-xs flex flex-col justify-between">
+            <div class="p-3 rounded-xl subpanel-bg border ${isEvolOpen ? 'border-theme-main ring-1 ring-theme-main' : 'border-stone-200/80 dark:border-slate-800/80'} space-y-2 text-xs hover:border-theme transition shadow-xs flex flex-col justify-between">
               <div class="space-y-1">
                 <div class="flex items-center justify-between gap-1">
                   <span class="font-bold text-stone-900 dark:text-white truncate flex items-center gap-1.5" title="${escapeHtml(h.name)}">
@@ -3376,13 +3580,15 @@
                   ${curDesc}
                 </div>
               </div>
-              <div class="pt-1.5 border-t border-stone-200/60 dark:border-slate-800/80 flex items-center justify-between">
+              <div class="pt-1.5 border-t border-stone-200/60 dark:border-slate-800/80 flex items-center justify-between gap-1.5">
                 <span class="text-[9px] text-stone-400 dark:text-slate-400 font-mono truncate">${histDesc}</span>
-                <button type="button" onclick="app.setEvolMetric('habit_${h.id}')" class="px-2 py-0.5 rounded subpanel-bg border hover:border-theme text-[9.5px] font-bold text-theme-main transition shrink-0" title="Ver gráfica de evolución">Evolución</button>
+                <button type="button" data-habit-evol-btn="${escapeHtml(h.id)}" onclick="app.openCustomHabitEvolution('${escapeHtml(h.id)}')" class="px-2 py-0.5 rounded border text-[9.5px] font-bold transition shrink-0 cursor-pointer ${isEvolOpen ? 'bg-theme-main text-white border-theme-main' : 'subpanel-bg hover:border-theme text-theme-main'}" title="Ver gráfica de evolución temporal">${isEvolOpen ? 'Ocultar' : 'Evolución'}</button>
               </div>
             </div>
           `;
         }).join('');
+
+        renderCustomHabitEvolutionPanel();
       }
 
       function renderSubjectStudyStatsModal() {
@@ -5052,7 +5258,7 @@
           return false;
         },
 
-        applyPendingWidgetActions(actions, refDate = new Date()) {
+        applyPendingWidgetActions(actions, refDate = new Date(), options = {}) {
           if (!Array.isArray(actions) || actions.length === 0) {
             return { processed: 0, applied: 0, touchedWeeks: [] };
           }
@@ -5063,30 +5269,46 @@
 
           const result = applyFn(actions, state, refDate);
           if (result.applied > 0) {
+            const hasWaterAction = actions.some(a => a && a.type === 'add_water_250');
+            if (hasWaterAction && state && state.ui) {
+              const nowDt = refDate instanceof Date ? refDate : new Date();
+              const todayStr = (typeof toLocalYMD === 'function')
+                ? toLocalYMD(nowDt)
+                : `${nowDt.getFullYear()}-${String(nowDt.getMonth() + 1).padStart(2, '0')}-${String(nowDt.getDate()).padStart(2, '0')}`;
+              if (!state.ui.biometricsEditDate) state.ui.biometricsEditDate = todayStr;
+            }
             try {
-              if (typeof renderDailyHabits === 'function') renderDailyHabits();
-              const w = typeof getActiveWeek === 'function' ? getActiveWeek() : null;
-              if (w && typeof calculateWeekMetrics === 'function' && typeof renderFullWeekTable === 'function') {
-                const todayIdx = (new Date().getDay() + 6) % 7;
-                const m = calculateWeekMetrics(w);
-                const streaks = typeof calculateStreaks === 'function' ? calculateStreaks(w.weekNum) : {};
-                const isOverdue = typeof isWeekOverdue === 'function' ? (isWeekOverdue(w.weekNum) && !w.isClosed) : false;
-                renderFullWeekTable(isOverdue ? -1 : todayIdx, m, streaks);
+              if (typeof renderApp === 'function') {
+                renderApp();
+              } else {
+                if (typeof renderDailyHabits === 'function') renderDailyHabits();
+                const w = typeof getActiveWeek === 'function' ? getActiveWeek() : null;
+                if (w && typeof calculateWeekMetrics === 'function' && typeof renderFullWeekTable === 'function') {
+                  const todayIdx = (new Date().getDay() + 6) % 7;
+                  const m = calculateWeekMetrics(w);
+                  const streaks = typeof calculateStreaks === 'function' ? calculateStreaks(w.weekNum) : {};
+                  const isOverdue = typeof isWeekOverdue === 'function' ? (isWeekOverdue(w.weekNum) && !w.isClosed) : false;
+                  renderFullWeekTable(isOverdue ? -1 : todayIdx, m, streaks);
+                }
+                if (typeof renderHeaderAndKPIs === 'function') renderHeaderAndKPIs();
+                if (typeof updateHeaderDailyProgress === 'function') updateHeaderDailyProgress();
+                if (typeof this.renderBiometricsCheckinCard === 'function') this.renderBiometricsCheckinCard();
+                if (typeof renderTodayFocusCard === 'function') {
+                  const focusDay = (state.ui && typeof state.ui.selectedFocusDay === 'number') ? state.ui.selectedFocusDay : ((new Date().getDay() + 6) % 7);
+                  renderTodayFocusCard(focusDay);
+                }
+                if (typeof this.renderTodayTimelineCard === 'function') this.renderTodayTimelineCard();
+                if (typeof renderLists === 'function') renderLists();
               }
-              if (typeof renderHeaderAndKPIs === 'function') renderHeaderAndKPIs();
-              if (typeof updateHeaderDailyProgress === 'function') updateHeaderDailyProgress();
               if (typeof this.renderBiometricsCheckinCard === 'function') this.renderBiometricsCheckinCard();
-              if (typeof renderTodayFocusCard === 'function') {
-                const focusDay = (state.ui && typeof state.ui.selectedFocusDay === 'number') ? state.ui.selectedFocusDay : ((new Date().getDay() + 6) % 7);
-                renderTodayFocusCard(focusDay);
-              }
-              if (typeof this.renderTodayTimelineCard === 'function') this.renderTodayTimelineCard();
-              if (typeof renderLists === 'function') renderLists();
               if (window.WidgetsRegistry && typeof window.WidgetsRegistry.syncAllClones === 'function') {
                 window.WidgetsRegistry.syncAllClones();
               }
             } catch (_) {}
             if (typeof saveState === 'function') saveState();
+            if (!(options && options.skipImmediatePublish) && typeof window !== 'undefined' && typeof window.publishNativeWidgetSnapshotNow === 'function') {
+              window.publishNativeWidgetSnapshotNow();
+            }
             if (typeof triggerHaptic === 'function') triggerHaptic('success');
           } else if (result.processed > 0 && typeof window !== 'undefined') {
             if (typeof window.publishNativeWidgetSnapshotNow === 'function') {
@@ -5193,10 +5415,14 @@
           return { handled: false, route };
         },
 
-        async syncNativeWidgetBridgeState() {
+        async syncNativeWidgetBridgeState(options = {}) {
+          const drainOnly = Boolean(options && options.drainOnly);
           const pb = typeof window !== 'undefined' ? window.PlatformBridge : null;
           if (!pb || typeof pb.isNative !== 'function' || !pb.isNative()) {
             return { applied: 0, route: null };
+          }
+          if (typeof pb.waitForNativeBridgeReady === 'function') {
+            await pb.waitForNativeBridgeReady(1500);
           }
           if (this._nativeWidgetBridgeBusy) {
             this._nativeWidgetBridgeQueued = true;
@@ -5210,29 +5436,31 @@
             if (typeof pb.drainPendingWidgetActions === 'function') {
               const actions = await pb.drainPendingWidgetActions();
               if (Array.isArray(actions) && actions.length > 0) {
-                const res = this.applyPendingWidgetActions(actions);
+                const res = this.applyPendingWidgetActions(actions, new Date(), { skipImmediatePublish: !drainOnly });
                 applied = res.applied || 0;
               }
             }
-            if (typeof pb.consumeWidgetLaunchIntent === 'function') {
+            if (!drainOnly && typeof pb.consumeWidgetLaunchIntent === 'function') {
               route = await pb.consumeWidgetLaunchIntent();
               if (route) {
                 this.handleWidgetLaunchIntent(route);
               }
             }
             // Re-sincronización inmediata (sin debounce) para igualar al milímetro la app y todos los widgets
-            if (typeof window !== 'undefined' && typeof window.publishNativeWidgetSnapshotNow === 'function') {
-              await window.publishNativeWidgetSnapshotNow();
-            } else if (typeof pb.buildNativeWidgetSnapshot === 'function' && typeof pb.syncNativeWidgetSnapshot === 'function') {
-              const now = new Date();
-              const curWk = (state && state.weeks && state.weeks[state.currentWeek]) ? state.weeks[state.currentWeek] : (typeof getActiveWeek === 'function' ? getActiveWeek() : {});
-              const mObj = typeof calculateWeekMetrics === 'function' ? calculateWeekMetrics(curWk) : {};
-              const fObj = typeof computeFinancialSummary === 'function' ? computeFinancialSummary(state, curWk) : {};
-              const palObj = (typeof ACCENT_PALETTES !== 'undefined' && state?.themePalette) ? ACCENT_PALETTES[state.themePalette] : null;
-              const snap = pb.buildNativeWidgetSnapshot(state, mObj, fObj, palObj, now);
-              await pb.syncNativeWidgetSnapshot(snap);
-            } else if (typeof window !== 'undefined' && typeof window.scheduleWidgetSnapshotPublish === 'function') {
-              window.scheduleWidgetSnapshotPublish();
+            if (!drainOnly) {
+              if (typeof window !== 'undefined' && typeof window.publishNativeWidgetSnapshotNow === 'function') {
+                await window.publishNativeWidgetSnapshotNow();
+              } else if (typeof pb.buildNativeWidgetSnapshot === 'function' && typeof pb.syncNativeWidgetSnapshot === 'function') {
+                const now = new Date();
+                const curWk = (state && state.weeks && state.weeks[state.currentWeek]) ? state.weeks[state.currentWeek] : (typeof getActiveWeek === 'function' ? getActiveWeek() : {});
+                const mObj = typeof calculateWeekMetrics === 'function' ? calculateWeekMetrics(curWk) : {};
+                const fObj = typeof computeFinancialSummary === 'function' ? computeFinancialSummary(state, curWk) : {};
+                const palObj = (typeof ACCENT_PALETTES !== 'undefined' && state?.themePalette) ? ACCENT_PALETTES[state.themePalette] : null;
+                const snap = pb.buildNativeWidgetSnapshot(state, mObj, fObj, palObj, now);
+                await pb.syncNativeWidgetSnapshot(snap);
+              } else if (typeof window !== 'undefined' && typeof window.scheduleWidgetSnapshotPublish === 'function') {
+                window.scheduleWidgetSnapshotPublish();
+              }
             }
           } catch (_) {
           } finally {
@@ -6579,8 +6807,9 @@
           const w = getActiveWeek();
           if (!w) return;
           const oldDayVal = Number(w.studyRealHours[dayIdx]) || 0;
-          const newDayVal = Math.max(0, parseFloat(val) || 0);
-          const diff = parseFloat((newDayVal - oldDayVal).toFixed(1));
+          const parsedVal = (typeof parseTimeInputToHours === 'function') ? parseTimeInputToHours(val) : parseFloat(val);
+          const newDayVal = (parsedVal !== null && Number.isFinite(parsedVal) && parsedVal >= 0) ? Number(parsedVal.toFixed(4)) : 0;
+          const diff = Number((newDayVal - oldDayVal).toFixed(4));
           w.studyRealHours[dayIdx] = newDayVal;
 
           if (!w.studyBySubject) w.studyBySubject = {};
@@ -6590,7 +6819,7 @@
             targetSub = subjectKeys.length > 0 ? subjectKeys[0] : 'Estudio General';
           }
           const curSubHrs = Number(w.studyBySubject[targetSub]) || 0;
-          w.studyBySubject[targetSub] = Math.max(0, parseFloat((curSubHrs + diff).toFixed(1)));
+          w.studyBySubject[targetSub] = Math.max(0, Number((curSubHrs + diff).toFixed(4)));
 
           renderHeaderAndKPIs();
           renderDailyHabits();
@@ -6608,14 +6837,14 @@
           const w = getActiveWeek();
           if (!w) return;
           const cur = Number(w.studyRealHours[dayIdx]) || 0;
-          w.studyRealHours[dayIdx] = Math.max(0, parseFloat((cur + hrs).toFixed(1)));
+          w.studyRealHours[dayIdx] = Math.max(0, Number((cur + hrs).toFixed(4)));
           if (!w.studyBySubject) w.studyBySubject = {};
           let sub = optionalSubject || state.pomo?.subjectId || state.pomo?.selectedSubject;
           const subjectKeys = Object.keys(w.studyBySubject);
           if (!sub || (!w.studyBySubject[sub] && subjectKeys.length > 0 && !optionalSubject)) {
             sub = subjectKeys.length > 0 ? subjectKeys[0] : 'Estudio General';
           }
-          w.studyBySubject[sub] = Math.max(0, parseFloat(((Number(w.studyBySubject[sub]) || 0) + hrs).toFixed(1)));
+          w.studyBySubject[sub] = Math.max(0, Number(((Number(w.studyBySubject[sub]) || 0) + hrs).toFixed(4)));
 
           renderHeaderAndKPIs();
           renderDailyHabits();
@@ -6634,8 +6863,9 @@
           if (!w.studyBySubject) w.studyBySubject = {};
 
           const oldVal = Number(w.studyBySubject[sub]) || 0;
-          const num = Math.max(0, parseFloat(Number(val).toFixed(1)) || 0);
-          const diff = parseFloat((num - oldVal).toFixed(1));
+          const parsedVal = (typeof parseTimeInputToHours === 'function') ? parseTimeInputToHours(val) : Number(val);
+          const num = (parsedVal !== null && Number.isFinite(parsedVal) && parsedVal >= 0) ? Number(parsedVal.toFixed(4)) : 0;
+          const diff = Number((num - oldVal).toFixed(4));
 
           pushUndo(`Ajustar horas de ${sub}`);
           w.studyBySubject[sub] = num;
@@ -6643,7 +6873,7 @@
           // Sincronizar con el día de hoy para mantener la coherencia en el cómputo semanal y KPIs
           const todayIdx = (new Date().getDay() + 6) % 7;
           const curDayReal = Number(w.studyRealHours[todayIdx]) || 0;
-          w.studyRealHours[todayIdx] = Math.max(0, parseFloat((curDayReal + diff).toFixed(1)));
+          w.studyRealHours[todayIdx] = Math.max(0, Number((curDayReal + diff).toFixed(4)));
 
           renderHeaderAndKPIs();
           renderDailyHabits();
@@ -6662,23 +6892,25 @@
           const w = getActiveWeek();
           if (!w) return;
           const cur = (w.studyBySubject && Number(w.studyBySubject[sub])) || 0;
-          const target = Math.max(0, parseFloat((cur + delta).toFixed(1)));
+          const target = Math.max(0, Number((cur + delta).toFixed(4)));
           this.setSubjectStudyHours(sub, target);
         },
 
         async promptSetSubjectStudyHours(sub) {
           const w = getActiveWeek();
           const cur = (w && w.studyBySubject && Number(w.studyBySubject[sub])) || 0;
+          const defaultFormatted = (typeof formatHoursToHHMM === 'function') ? formatHoursToHHMM(cur) : cur.toFixed(1);
           const val = await this.showPrompt({
             title: `Ajustar Horas: ${sub}`,
-            message: `Introduce las horas totales dedicadas a esta materia en la semana actual:`,
-            defaultValue: cur.toFixed(1),
-            placeholder: 'Ej: 3.5'
+            message: `Introduce el tiempo total dedicado a esta materia en la semana actual (hh:mm):`,
+            defaultValue: defaultFormatted,
+            placeholder: 'hh:mm (ej: 3:30)'
           });
           if (val !== null && val !== undefined) {
-            const cleanVal = String(val).replace(',', '.').trim();
-            const num = parseFloat(cleanVal);
-            if (!isNaN(num) && num >= 0) {
+            const num = (typeof parseTimeInputToHours === 'function')
+              ? parseTimeInputToHours(val)
+              : parseFloat(String(val).replace(',', '.').trim());
+            if (num !== null && !isNaN(num) && num >= 0) {
               app.setSubjectStudyHours(sub, num);
             }
           }
@@ -10556,14 +10788,35 @@
           } else if (moduleKey === 'study') {
             const daily = (g.studyHoursDaily && Array.isArray(g.studyHoursDaily)) ? g.studyHoursDaily : [3, 3, 3, 3, 3, 0, 0];
             const totalStudy = daily.slice(0, 5).reduce((a, b) => a + Number(b || 0), 0);
+            const totalStudyDisp = typeof formatHoursToHHMM === 'function' ? formatHoursToHHMM(totalStudy || 15) : String(totalStudy || 15);
             title = 'Configuración: Estudio';
             bodyHtml = `
               <div class="space-y-2">
                 <div class="space-y-1.5">
-                  <label class="block font-bold text-stone-700 dark:text-slate-300">Horas de estudio totales (Lunes a Viernes):</label>
-                  <input id="editBaseStudyTotal" type="number" min="1" max="70" step="0.5" value="${totalStudy || 15}" class="w-full input-bg border rounded-lg px-3 py-2 font-mono font-bold text-sm outline-none" />
+                  <label class="block font-bold text-stone-700 dark:text-slate-300">Horas de estudio totales (Lunes a Viernes, hh:mm):</label>
+                  <input id="editBaseStudyTotal" type="text" inputmode="text" placeholder="hh:mm" value="${totalStudyDisp}" class="w-full input-bg border rounded-lg px-3 py-2 font-mono font-bold text-sm outline-none" />
                 </div>
-                <span class="text-[10px] text-stone-400 dark:text-slate-500">Se distribuirá equitativamente entre los 5 días laborales (~${(totalStudy / 5).toFixed(1)}h/día).</span>
+                <span class="text-[10px] text-stone-400 dark:text-slate-500">Se distribuirá equitativamente entre los 5 días laborales (~${formatHoursToHMin((totalStudy || 15) / 5)}/día).</span>
+              </div>
+            `;
+          } else if (moduleKey === 'biometrics') {
+            const bio = state.biometrics || { targetWeightKg: null, dailyWaterGoalL: 2.5, dailySleepGoalH: 8.0 };
+            const sleepDisp = typeof formatHoursToHHMM === 'function' ? formatHoursToHHMM(bio.dailySleepGoalH || 8.0) : '8:00';
+            title = 'Configuración: Pulso Biométrico';
+            bodyHtml = `
+              <div class="space-y-2.5">
+                <div class="space-y-1">
+                  <label class="block font-bold text-stone-700 dark:text-slate-300">Sueño diario objetivo (hh:mm):</label>
+                  <input id="editBaseBioSleep" type="text" inputmode="text" placeholder="8:00" value="${sleepDisp}" class="w-full input-bg border rounded-lg px-3 py-2 font-mono font-bold text-sm outline-none" />
+                </div>
+                <div class="space-y-1">
+                  <label class="block font-bold text-stone-700 dark:text-slate-300">Hidratación diaria objetivo (L):</label>
+                  <input id="editBaseBioWater" type="number" min="0.5" max="8" step="0.25" value="${bio.dailyWaterGoalL || 2.5}" class="w-full input-bg border rounded-lg px-3 py-2 font-mono font-bold text-sm outline-none" />
+                </div>
+                <div class="space-y-1">
+                  <label class="block font-bold text-stone-700 dark:text-slate-300">Peso corporal objetivo (kg, opcional):</label>
+                  <input id="editBaseBioWeight" type="number" min="30" max="250" step="0.1" placeholder="Sin definir" value="${bio.targetWeightKg !== null && bio.targetWeightKg !== undefined ? bio.targetWeightKg : ''}" class="w-full input-bg border rounded-lg px-3 py-2 font-mono font-bold text-sm outline-none" />
+                </div>
               </div>
             `;
           } else if (moduleKey === 'academic') {
@@ -10636,14 +10889,34 @@
               if (w && w.goals) w.goals.runKm = v;
             }
           } else if (k === 'study') {
-            const total = parseFloat(document.getElementById('editBaseStudyTotal')?.value);
-            if (!isNaN(total) && total > 0) {
-              const perDay = parseFloat((total / 5).toFixed(1));
+            const rawTotal = document.getElementById('editBaseStudyTotal')?.value;
+            const total = (typeof parseTimeInputToHours === 'function') ? parseTimeInputToHours(rawTotal) : parseFloat(rawTotal);
+            if (total !== null && !isNaN(total) && total > 0) {
+              const perDay = Number((total / 5).toFixed(4));
               g.studyHoursDaily = [perDay, perDay, perDay, perDay, perDay, 0, 0];
               if (w) {
                 w.studyHoursPlan = [...g.studyHoursDaily];
                 if (w.goals) w.goals.studyHours = total;
               }
+            }
+          } else if (k === 'biometrics') {
+            if (!state.biometrics || typeof state.biometrics !== 'object') {
+              state.biometrics = { targetWeightKg: null, dailyWaterGoalL: 2.5, dailySleepGoalH: 8.0, logs: {} };
+            }
+            const rawSleep = document.getElementById('editBaseBioSleep')?.value;
+            const parsedSleep = (typeof parseTimeInputToHours === 'function') ? parseTimeInputToHours(rawSleep) : parseFloat(rawSleep);
+            if (parsedSleep !== null && Number.isFinite(parsedSleep) && parsedSleep >= 3 && parsedSleep <= 14) {
+              state.biometrics.dailySleepGoalH = Number(parsedSleep.toFixed(4));
+            }
+            const parsedWat = parseFloat(String(document.getElementById('editBaseBioWater')?.value || '').replace(',', '.'));
+            if (Number.isFinite(parsedWat) && parsedWat >= 0.5 && parsedWat <= 8) {
+              state.biometrics.dailyWaterGoalL = Number(parsedWat.toFixed(2));
+            }
+            const rawW = String(document.getElementById('editBaseBioWeight')?.value || '').trim();
+            if (!rawW) state.biometrics.targetWeightKg = null;
+            else {
+              const parsedW = parseFloat(rawW.replace(',', '.'));
+              if (Number.isFinite(parsedW) && parsedW > 0) state.biometrics.targetWeightKg = Number(parsedW.toFixed(1));
             }
           } else if (k === 'academic') {
             const v = parseInt(document.getElementById('editBaseAcademicPct')?.value, 10);
@@ -10696,6 +10969,11 @@
             state.goalsTemplate.minAttendancePercent = 85;
           } else if (moduleKey === 'nutri') {
             state.goalsTemplate.nutri = { phase: 'volumen', kcal: 2800, margin: 150, minDays: 6 };
+          } else if (moduleKey === 'biometrics') {
+            if (!state.biometrics || typeof state.biometrics !== 'object') state.biometrics = { logs: {} };
+            state.biometrics.targetWeightKg = null;
+            state.biometrics.dailyWaterGoalL = 2.5;
+            state.biometrics.dailySleepGoalH = 8.0;
           } else if (moduleKey === 'budget') {
             state.goalsTemplate.budgetLimit = 120;
           }
@@ -11368,7 +11646,8 @@
         },
         setStudyPlanDay(dayIdx, val) {
           const w = getActiveWeek();
-          w.studyHoursPlan[dayIdx] = parseFloat(val) || 0;
+          const parsed = (typeof parseTimeInputToHours === 'function') ? parseTimeInputToHours(val) : parseFloat(val);
+          w.studyHoursPlan[dayIdx] = (parsed !== null && Number.isFinite(parsed) && parsed >= 0) ? Number(parsed.toFixed(4)) : 0;
           if (state.viewingWeek === state.currentWeek) state.goalsTemplate.studyHoursDaily[dayIdx] = w.studyHoursPlan[dayIdx];
           renderDomains(['kpis', 'habits', 'goals']);
           saveState();
@@ -11377,19 +11656,19 @@
           const w = getActiveWeek();
           const totalStr = await this.showPrompt({
             title: 'Distribución de Estudio',
-            message: 'Introduce las horas totales de estudio para la semana laboral (L-V):',
-            defaultValue: '15.0',
-            placeholder: '15.0'
+            message: 'Introduce el tiempo total de estudio para la semana laboral (L-V, formato hh:mm):',
+            defaultValue: '15:00',
+            placeholder: 'hh:mm (ej: 15:00)'
           });
           if (totalStr === null) return;
-          const total = parseFloat(totalStr);
-          if (isNaN(total) || total <= 0) return;
-          const perDay = parseFloat((total / 5).toFixed(1));
+          const total = (typeof parseTimeInputToHours === 'function') ? parseTimeInputToHours(totalStr) : parseFloat(totalStr);
+          if (total === null || isNaN(total) || total <= 0) return;
+          const perDay = Number((total / 5).toFixed(4));
           w.studyHoursPlan = [perDay, perDay, perDay, perDay, perDay, 0, 0];
           if (state.viewingWeek === state.currentWeek) state.goalsTemplate.studyHoursDaily = [...w.studyHoursPlan];
           renderApp();
           saveState();
-          this.showToast(`Plan de estudio ajustado a ${perDay}h al día (L-V).`, 'success');
+          this.showToast(`Plan de estudio ajustado a ${formatHoursToHMin(perDay)} al día (L-V).`, 'success');
         },
 
         selectScheduleDay(dayIdx) {
@@ -14109,6 +14388,31 @@
         },
         setLabScope(scope) { state.labScope = scope; if (!state.ui) state.ui = {}; state.ui.labScope = scope; renderTab4(); saveState(); },
         setEvolMetric(metric) { state.ui.evolMetric = metric; renderTab4(); saveState(); },
+        openCustomHabitEvolution(habitId) {
+          if (!habitId) return;
+          if (!state.ui) state.ui = {};
+          const cur = state.ui.selectedCustomHabitEvolId;
+          if (cur && String(cur) === String(habitId)) {
+            state.ui.selectedCustomHabitEvolId = null;
+          } else {
+            state.ui.selectedCustomHabitEvolId = String(habitId);
+            state.ui.evolMetric = `habit_${habitId}`;
+          }
+          renderTab4();
+          saveState(true);
+          if (state.ui.selectedCustomHabitEvolId) {
+            const panel = document.getElementById('tab4CustomHabitEvolPanel');
+            if (panel && typeof panel.scrollIntoView === 'function') {
+              try { panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_) {}
+            }
+          }
+        },
+        closeCustomHabitEvolution() {
+          if (state.ui) state.ui.selectedCustomHabitEvolId = null;
+          renderCustomHabitEvolutionPanel();
+          renderTab4CustomHabits(state?.labScope !== 'historic');
+          saveState(true);
+        },
 
         // --- TOUR GUIADO INTERACTIVO POR LA PÁGINA (SPOTLIGHT & TOOLTIP FLOTANTE) ---
         guidedTourStep: 0,
@@ -16160,11 +16464,11 @@
         openActiveAreasModal() {
           const enabled = (state.weeks && state.weeks[state.currentWeek] && state.weeks[state.currentWeek].enabledModules)
             || state.enabledModules
-            || { gym: true, run: true, nutri: true, study: true, academic: false, budget: true };
+            || { gym: true, run: true, nutri: true, study: true, academic: false, biometrics: true, budget: true };
 
-          ['gym', 'run', 'nutri', 'study', 'academic', 'budget'].forEach(key => {
+          ['gym', 'run', 'nutri', 'study', 'academic', 'biometrics', 'budget'].forEach(key => {
             const chk = document.getElementById('areaToggle_' + key);
-            if (chk) chk.checked = !!enabled[key];
+            if (chk) chk.checked = enabled[key] !== false;
           });
           this.applyUiPreferences();
           this.openModal('modalActiveAreas');
@@ -16173,7 +16477,7 @@
         saveActiveAreasModal() {
           pushUndo('Configurar áreas activas');
           if (!state.enabledModules) state.enabledModules = {};
-          ['gym', 'run', 'nutri', 'study', 'academic', 'budget'].forEach(key => {
+          ['gym', 'run', 'nutri', 'study', 'academic', 'biometrics', 'budget'].forEach(key => {
             const chk = document.getElementById('areaToggle_' + key);
             if (chk) state.enabledModules[key] = !!chk.checked;
           });
@@ -16639,12 +16943,21 @@
           this.ensureEditableWeek();
           const w = getActiveWeek();
           if (!w) return;
+          const habitObj = (state.customHabits || []).find(x => x && String(x.id) === String(habitId));
+          const isTimeHabit = typeof isTimeUnitHabit === 'function' && isTimeUnitHabit(habitObj);
           const trimmed = String(valStr ?? '').trim().replace(',', '.');
           let nextVal = null;
           if (trimmed !== '') {
-            const parsed = (typeof parseNumericExpression === 'function') ? parseNumericExpression(trimmed) : parseFloat(trimmed);
-            if (isNaN(parsed) || parsed < 0) return;
-            nextVal = parseFloat(parsed.toFixed(2));
+            if (isTimeHabit) {
+              if (!shouldRefresh && /^\d*:?$/.test(trimmed) && trimmed.includes(':')) return;
+              const parsed = (typeof parseTimeInputToHours === 'function') ? parseTimeInputToHours(trimmed) : parseFloat(trimmed);
+              if (parsed === null || isNaN(parsed) || parsed < 0) return;
+              nextVal = Number(parsed.toFixed(4));
+            } else {
+              const parsed = (typeof parseNumericExpression === 'function') ? parseNumericExpression(trimmed) : parseFloat(trimmed);
+              if (isNaN(parsed) || parsed < 0) return;
+              nextVal = parseFloat(parsed.toFixed(2));
+            }
           }
 
           this._typingUndoPushed = this._typingUndoPushed || {};
@@ -16720,12 +17033,13 @@
           }
 
           // Hábitos numéricos: max_limit, min_accum, target_range
+          const isTimeHabit = typeof isTimeUnitHabit === 'function' && isTimeUnitHabit(h);
           const hasVal = raw !== null && raw !== undefined && raw !== '' && !isNaN(Number(raw));
-          const numVal = hasVal ? Number(raw) : '';
+          const numVal = hasVal ? (isTimeHabit && typeof formatHoursToHHMM === 'function' ? formatHoursToHHMM(Number(raw)) : Number(raw)) : '';
           let metaHint = '';
-          if (h.type === 'max_limit') metaHint = `≤ ${h.targetDaily ?? 1}${unit}`;
-          else if (h.type === 'min_accum') metaHint = `Meta ${h.targetWeekly ?? 1}${unit}/sem`;
-          else metaHint = `~ ${h.targetCenter ?? 0}±${h.targetMargin ?? 0}${unit}`;
+          if (h.type === 'max_limit') metaHint = isTimeHabit ? `≤ ${formatHoursToHMin(h.targetDaily ?? 1)}` : `≤ ${h.targetDaily ?? 1}${unit}`;
+          else if (h.type === 'min_accum') metaHint = isTimeHabit ? `Meta ${formatHoursToHMin(h.targetWeekly ?? 1)}/sem` : `Meta ${h.targetWeekly ?? 1}${unit}/sem`;
+          else metaHint = isTimeHabit ? `~ ${formatHoursToHMin(h.targetCenter ?? 0)}±${formatHoursToHMin(h.targetMargin ?? 0)}` : `~ ${h.targetCenter ?? 0}±${h.targetMargin ?? 0}${unit}`;
 
           let ratioBadge = '';
           if (hasVal && typeof getHabitDayCompletionRatio === 'function') {
@@ -16744,9 +17058,9 @@
               <span class="text-[9.5px] font-mono text-stone-500 dark:text-slate-400">${metaHint}</span>
             </div>
             <div class="flex items-center gap-1 shrink-0">
-              <input type="text" inputmode="decimal" value="${numVal}" placeholder="—" aria-label="${escapeHtml(h.name || 'Hábito')}" oninput="app.commitDailyReviewHabitNumber('${escId}', ${dIdx}, this.value, false)" onchange="app.commitDailyReviewHabitNumber('${escId}', ${dIdx}, this.value, true)" class="w-16 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-stone-900 dark:text-white outline-none focus:border-theme-main text-right" />
-              ${h.unit ? `<span class="text-[10px] font-mono text-stone-500 dark:text-slate-400">${escapeHtml(h.unit)}</span>` : ''}
-              <button type="button" onclick="app.stepDailyReviewHabitNumber('${escId}', ${dIdx}, 1)" class="px-1.5 py-1 rounded-lg panel-bg border text-[10px] font-mono font-bold text-theme-main hover:bg-theme-soft cursor-pointer">+1</button>
+              <input type="text" inputmode="${isTimeHabit ? 'text' : 'decimal'}" value="${numVal}" placeholder="${isTimeHabit ? 'hh:mm' : '—'}" aria-label="${escapeHtml(h.name || 'Hábito')}" oninput="app.commitDailyReviewHabitNumber('${escId}', ${dIdx}, this.value, false)" onchange="app.commitDailyReviewHabitNumber('${escId}', ${dIdx}, this.value, true)" class="w-16 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-stone-900 dark:text-white outline-none focus:border-theme-main text-center" />
+              ${(!isTimeHabit && h.unit) ? `<span class="text-[10px] font-mono text-stone-500 dark:text-slate-400">${escapeHtml(h.unit)}</span>` : ''}
+              <button type="button" onclick="app.stepDailyReviewHabitNumber('${escId}', ${dIdx}, ${isTimeHabit ? 0.25 : 1})" class="px-1.5 py-1 rounded-lg panel-bg border text-[10px] font-mono font-bold text-theme-main hover:bg-theme-soft cursor-pointer">${isTimeHabit ? '+15m' : '+1'}</button>
               ${hasVal ? `<button type="button" onclick="app.commitDailyReviewHabitNumber('${escId}', ${dIdx}, '', true)" title="Limpiar" class="px-1.5 py-1 rounded-lg panel-bg border text-[10px] font-bold text-stone-400 hover:text-theme-negative cursor-pointer">×</button>` : ''}
             </div>
           </div>`;
@@ -17415,35 +17729,44 @@
         onHabitTypeChange(type, currentValues = {}) {
           const box = document.getElementById('habitParamsBox');
           if (!box) return;
+          const fmtTimeIn = (v) => (typeof formatHoursToHHMM === 'function') ? formatHoursToHHMM(v) : String(v);
 
           if (type === 'max_limit') {
+            const unitVal = currentValues.unit !== undefined ? currentValues.unit : 'h';
+            const isTime = typeof isTimeUnitHabit === 'function' && isTimeUnitHabit({ type, unit: unitVal });
+            const dailyVal = currentValues.targetDaily !== undefined ? currentValues.targetDaily : 1.0;
+            const weeklyVal = currentValues.targetWeekly !== undefined ? currentValues.targetWeekly : 7.0;
             box.innerHTML = `
               <div class="space-y-1">
-                <label class="block text-[10px] font-bold text-slate-400 uppercase">Tope Diario Máximo:</label>
-                <input id="habitTargetDaily" type="number" step="0.1" value="${currentValues.targetDaily !== undefined ? currentValues.targetDaily : '1.0'}" required class="w-full px-2.5 py-1.5 input-bg border rounded-xl font-bold font-mono focus:border-theme outline-none" />
+                <label class="block text-[10px] font-bold text-slate-400 uppercase">Tope Diario Máximo${isTime ? ' (hh:mm)' : ''}:</label>
+                <input id="habitTargetDaily" type="text" inputmode="${isTime ? 'text' : 'decimal'}" placeholder="${isTime ? 'hh:mm (ej: 1:00)' : '1.0'}" value="${isTime ? fmtTimeIn(dailyVal) : dailyVal}" required class="w-full px-2.5 py-1.5 input-bg border rounded-xl font-bold font-mono focus:border-theme outline-none" />
               </div>
               <div class="space-y-1">
-                <label class="block text-[10px] font-bold text-slate-400 uppercase">Tope Semanal Máximo:</label>
-                <input id="habitTargetWeekly" type="number" step="0.5" value="${currentValues.targetWeekly !== undefined ? currentValues.targetWeekly : '7.0'}" required class="w-full px-2.5 py-1.5 input-bg border rounded-xl font-bold font-mono focus:border-theme outline-none" />
+                <label class="block text-[10px] font-bold text-slate-400 uppercase">Tope Semanal Máximo${isTime ? ' (hh:mm)' : ''}:</label>
+                <input id="habitTargetWeekly" type="text" inputmode="${isTime ? 'text' : 'decimal'}" placeholder="${isTime ? 'hh:mm (ej: 7:00)' : '7.0'}" value="${isTime ? fmtTimeIn(weeklyVal) : weeklyVal}" required class="w-full px-2.5 py-1.5 input-bg border rounded-xl font-bold font-mono focus:border-theme outline-none" />
               </div>
               <div class="space-y-1">
                 <label class="block text-[10px] font-bold text-slate-400 uppercase">Unidad de Medida:</label>
-                <input id="habitUnit" type="text" value="${currentValues.unit !== undefined ? currentValues.unit : 'h'}" placeholder="ej: h, min, veces" class="w-full px-2.5 py-1.5 input-bg border rounded-xl font-bold focus:border-theme outline-none" />
+                <input id="habitUnit" type="text" value="${escapeHtml(unitVal)}" placeholder="ej: h, min, veces" class="w-full px-2.5 py-1.5 input-bg border rounded-xl font-bold focus:border-theme outline-none" />
               </div>
             `;
           } else if (type === 'min_accum') {
+            const unitVal = currentValues.unit !== undefined ? currentValues.unit : 'págs';
+            const isTime = typeof isTimeUnitHabit === 'function' && isTimeUnitHabit({ type, unit: unitVal });
+            const weeklyVal = currentValues.targetWeekly !== undefined ? currentValues.targetWeekly : 15;
+            const dailyVal = currentValues.targetDaily !== undefined ? currentValues.targetDaily : 20;
             box.innerHTML = `
               <div class="space-y-1">
-                <label class="block text-[10px] font-bold text-slate-400 uppercase">Meta Mínima Semanal:</label>
-                <input id="habitTargetWeekly" type="number" step="0.5" value="${currentValues.targetWeekly !== undefined ? currentValues.targetWeekly : '15'}" required class="w-full px-2.5 py-1.5 input-bg border rounded-xl font-bold font-mono focus:border-theme outline-none" />
+                <label class="block text-[10px] font-bold text-slate-400 uppercase">Meta Mínima Semanal${isTime ? ' (hh:mm)' : ''}:</label>
+                <input id="habitTargetWeekly" type="text" inputmode="${isTime ? 'text' : 'decimal'}" placeholder="${isTime ? 'hh:mm' : '15'}" value="${isTime ? fmtTimeIn(weeklyVal) : weeklyVal}" required class="w-full px-2.5 py-1.5 input-bg border rounded-xl font-bold font-mono focus:border-theme outline-none" />
               </div>
               <div class="space-y-1">
                 <label class="block text-[10px] font-bold text-slate-400 uppercase">Unidad de Medida:</label>
-                <input id="habitUnit" type="text" value="${currentValues.unit !== undefined ? currentValues.unit : 'págs'}" placeholder="ej: págs, min, L" class="w-full px-2.5 py-1.5 input-bg border rounded-xl font-bold focus:border-theme outline-none" />
+                <input id="habitUnit" type="text" value="${escapeHtml(unitVal)}" placeholder="ej: págs, h, min, L" class="w-full px-2.5 py-1.5 input-bg border rounded-xl font-bold focus:border-theme outline-none" />
               </div>
               <div class="space-y-1">
-                <label class="block text-[10px] font-bold text-slate-400 uppercase">Meta Diaria Ref.:</label>
-                <input id="habitTargetDaily" type="number" step="0.5" value="${currentValues.targetDaily !== undefined ? currentValues.targetDaily : '20'}" class="w-full px-2.5 py-1.5 input-bg border rounded-xl font-bold font-mono focus:border-theme outline-none" />
+                <label class="block text-[10px] font-bold text-slate-400 uppercase">Meta Diaria Ref.${isTime ? ' (hh:mm)' : ''}:</label>
+                <input id="habitTargetDaily" type="text" inputmode="${isTime ? 'text' : 'decimal'}" placeholder="${isTime ? 'hh:mm' : '20'}" value="${isTime ? fmtTimeIn(dailyVal) : dailyVal}" class="w-full px-2.5 py-1.5 input-bg border rounded-xl font-bold font-mono focus:border-theme outline-none" />
               </div>
             `;
           } else if (type === 'binary_check') {
@@ -17547,18 +17870,26 @@
               </div>
             `;
           } else if (type === 'target_range') {
+            const unitVal = currentValues.unit !== undefined ? currentValues.unit : 'h';
+            const isTime = typeof isTimeUnitHabit === 'function' && isTimeUnitHabit({ type, unit: unitVal });
+            const centerVal = currentValues.targetCenter !== undefined ? currentValues.targetCenter : 8;
+            const marginVal = currentValues.targetMargin !== undefined ? currentValues.targetMargin : 0.5;
             box.innerHTML = `
               <div class="space-y-1">
-                <label class="block text-[10px] font-bold text-slate-400 uppercase">Valor Diana Óptimo:</label>
-                <input id="habitTargetCenter" type="number" step="1" value="${currentValues.targetCenter !== undefined ? currentValues.targetCenter : '8'}" required class="w-full px-2.5 py-1.5 input-bg border rounded-xl font-bold font-mono focus:border-theme outline-none" />
+                <label class="block text-[10px] font-bold text-slate-400 uppercase">Valor Diana Óptimo${isTime ? ' (hh:mm)' : ''}:</label>
+                <input id="habitTargetCenter" type="text" inputmode="${isTime ? 'text' : 'decimal'}" placeholder="${isTime ? 'hh:mm (ej: 8:00)' : '8'}" value="${isTime ? fmtTimeIn(centerVal) : centerVal}" required class="w-full px-2.5 py-1.5 input-bg border rounded-xl font-bold font-mono focus:border-theme outline-none" />
               </div>
               <div class="space-y-1">
-                <label class="block text-[10px] font-bold text-slate-400 uppercase">Margen Aceptable (±):</label>
-                <input id="habitTargetMargin" type="number" step="0.5" value="${currentValues.targetMargin !== undefined ? currentValues.targetMargin : '0.5'}" required class="w-full px-2.5 py-1.5 input-bg border rounded-xl font-bold font-mono focus:border-theme outline-none" />
+                <label class="block text-[10px] font-bold text-slate-400 uppercase">Margen Aceptable (±${isTime ? ' hh:mm' : ''}):</label>
+                <input id="habitTargetMargin" type="text" inputmode="${isTime ? 'text' : 'decimal'}" placeholder="${isTime ? 'hh:mm (ej: 0:30)' : '0.5'}" value="${isTime ? fmtTimeIn(marginVal) : marginVal}" required class="w-full px-2.5 py-1.5 input-bg border rounded-xl font-bold font-mono focus:border-theme outline-none" />
               </div>
               <div class="space-y-1">
                 <label class="block text-[10px] font-bold text-slate-400 uppercase">Días Meta Semanales:</label>
                 <input id="habitTargetWeeklyDays" type="number" min="1" max="7" step="1" value="${currentValues.targetWeeklyDays !== undefined ? currentValues.targetWeeklyDays : '6'}" required class="w-full px-2.5 py-1.5 input-bg border rounded-xl font-bold font-mono focus:border-theme outline-none" />
+              </div>
+              <div class="space-y-1 col-span-1 sm:col-span-3">
+                <label class="block text-[10px] font-bold text-slate-400 uppercase">Unidad de Medida:</label>
+                <input id="habitUnit" type="text" value="${escapeHtml(unitVal)}" placeholder="ej: h, kg, L" class="w-full px-2.5 py-1.5 input-bg border rounded-xl font-bold focus:border-theme outline-none" />
               </div>
             `;
           }
@@ -17590,14 +17921,25 @@
             linkedMuscles
           };
 
+          const parseHabitTarget = (raw, fallbackVal, isTime) => {
+            if (isTime && typeof parseTimeInputToHours === 'function') {
+              const p = parseTimeInputToHours(raw);
+              if (p !== null && Number.isFinite(p) && p >= 0) return p;
+            }
+            const n = parseFloat(String(raw ?? '').replace(',', '.'));
+            return Number.isFinite(n) && n >= 0 ? n : fallbackVal;
+          };
+
           if (type === 'max_limit') {
-            habitData.targetDaily = Number(document.getElementById('habitTargetDaily')?.value) || 1.0;
-            habitData.targetWeekly = Number(document.getElementById('habitTargetWeekly')?.value) || 7.0;
             habitData.unit = document.getElementById('habitUnit')?.value.trim() || 'h';
+            const isTime = typeof isTimeUnitHabit === 'function' && isTimeUnitHabit(habitData);
+            habitData.targetDaily = parseHabitTarget(document.getElementById('habitTargetDaily')?.value, 1.0, isTime);
+            habitData.targetWeekly = parseHabitTarget(document.getElementById('habitTargetWeekly')?.value, 7.0, isTime);
           } else if (type === 'min_accum') {
-            habitData.targetWeekly = Number(document.getElementById('habitTargetWeekly')?.value) || 10;
-            habitData.targetDaily = Number(document.getElementById('habitTargetDaily')?.value) || 1.0;
             habitData.unit = document.getElementById('habitUnit')?.value.trim() || 'u';
+            const isTime = typeof isTimeUnitHabit === 'function' && isTimeUnitHabit(habitData);
+            habitData.targetWeekly = parseHabitTarget(document.getElementById('habitTargetWeekly')?.value, 10, isTime);
+            habitData.targetDaily = parseHabitTarget(document.getElementById('habitTargetDaily')?.value, 1.0, isTime);
           } else if (type === 'binary_check') {
             const useDailySlots = !!document.getElementById('habitUseDailySlots')?.checked;
             if (useDailySlots) {
@@ -17630,10 +17972,11 @@
             habitData.slotLabels = labels;
             habitData.fixedHour = labels[0] || '';
           } else if (type === 'target_range') {
-            habitData.targetCenter = Number(document.getElementById('habitTargetCenter')?.value) || 8.0;
-            habitData.targetMargin = Number(document.getElementById('habitTargetMargin')?.value) || 1.0;
-            habitData.targetWeeklyDays = Math.max(1, parseInt(document.getElementById('habitTargetWeeklyDays')?.value, 10) || 6);
             habitData.unit = document.getElementById('habitUnit')?.value.trim() || 'h';
+            const isTime = typeof isTimeUnitHabit === 'function' && isTimeUnitHabit(habitData);
+            habitData.targetCenter = parseHabitTarget(document.getElementById('habitTargetCenter')?.value, 8.0, isTime);
+            habitData.targetMargin = parseHabitTarget(document.getElementById('habitTargetMargin')?.value, 1.0, isTime);
+            habitData.targetWeeklyDays = Math.max(1, parseInt(document.getElementById('habitTargetWeeklyDays')?.value, 10) || 6);
           }
 
           if (editId) {
@@ -17823,7 +18166,25 @@
           if (!Array.isArray(w.customHabitsData[habitId])) {
             w.customHabitsData[habitId] = [null, null, null, null, null, null, null];
           }
-          w.customHabitsData[habitId][dayIdx] = val === '' ? null : (isNaN(val) ? val : parseFloat(val));
+          const habitObj = (state.customHabits || []).find(x => x && String(x.id) === String(habitId));
+          const isTimeHabit = typeof isTimeUnitHabit === 'function' && isTimeUnitHabit(habitObj);
+          if (val === '' || val === null || val === undefined) {
+            w.customHabitsData[habitId][dayIdx] = null;
+          } else if (isTimeHabit && typeof parseTimeInputToHours === 'function') {
+            const rawStr = String(val).trim();
+            if (!commit && /^\d*:?$/.test(rawStr) && rawStr.includes(':')) {
+              return;
+            }
+            const parsedTime = parseTimeInputToHours(val);
+            if (parsedTime === null) {
+              if (!commit) return;
+              w.customHabitsData[habitId][dayIdx] = null;
+            } else {
+              w.customHabitsData[habitId][dayIdx] = Number(parsedTime.toFixed(4));
+            }
+          } else {
+            w.customHabitsData[habitId][dayIdx] = isNaN(val) ? val : parseFloat(val);
+          }
           if (commit) renderDailyHabits();
           renderHeaderAndKPIs();
           if (commit && window.WidgetsRegistry && typeof window.WidgetsRegistry.syncAllClones === 'function') {
@@ -18060,7 +18421,7 @@
               <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div class="flex flex-wrap items-center gap-1.5 font-mono">
                   <input type="text" inputmode="decimal" value="${log.weightKg !== null ? log.weightKg : ''}" placeholder="Peso kg" onchange="app.updateBiometricsField('weightKg', this.value, '${editDateStr}')" class="w-20 input-bg border rounded-lg px-2 py-1 text-[11px] font-mono font-bold outline-none" />
-                  <input type="text" inputmode="decimal" value="${log.sleepHours !== null ? log.sleepHours : ''}" placeholder="Sueño h" onchange="app.updateBiometricsField('sleepHours', this.value, '${editDateStr}')" class="w-20 input-bg border rounded-lg px-2 py-1 text-[11px] font-mono font-bold outline-none" />
+                  <input type="text" inputmode="text" value="${log.sleepHours !== null ? (typeof formatHoursToHHMM === 'function' ? formatHoursToHHMM(log.sleepHours) : log.sleepHours) : ''}" placeholder="hh:mm" onchange="app.updateBiometricsField('sleepHours', this.value, '${editDateStr}')" class="w-20 input-bg border rounded-lg px-2 py-1 text-[11px] font-mono font-bold text-center outline-none" />
                   <span class="px-2 py-1 rounded-lg subpanel-bg border">${waterVal.toFixed(2)}/${sum.dailyWaterGoalL}L</span>
                 </div>
                 <div class="flex items-center gap-1">
@@ -18116,7 +18477,7 @@
                     <span class="font-mono">${sum.avgSleep7d !== null ? '7d: ' + formatHoursToHMin(sum.avgSleep7d) : 'Meta ' + formatHoursToHMin(sum.dailySleepGoalH)}</span>
                   </div>
                   <div class="flex items-center gap-1.5">
-                    <input type="text" inputmode="decimal" value="${log.sleepHours !== null ? log.sleepHours : ''}" placeholder="7.5h" onchange="app.updateBiometricsField('sleepHours', this.value, '${editDateStr}')" class="w-14 input-bg border rounded-lg px-1.5 py-1 text-xs font-mono font-bold text-center focus:border-theme-main outline-none" />
+                    <input type="text" inputmode="text" value="${log.sleepHours !== null ? (typeof formatHoursToHHMM === 'function' ? formatHoursToHHMM(log.sleepHours) : log.sleepHours) : ''}" placeholder="hh:mm" onchange="app.updateBiometricsField('sleepHours', this.value, '${editDateStr}')" class="w-16 input-bg border rounded-lg px-1.5 py-1 text-xs font-mono font-bold text-center focus:border-theme-main outline-none" />
                     <div class="flex items-center gap-0.5 flex-1 justify-end">
                       ${[1,2,3,4,5].map(n => `<button type="button" onclick="app.updateBiometricsField('sleepQuality', ${n}, '${editDateStr}')" class="w-5 h-7 rounded-md text-[10px] font-mono font-bold border transition cursor-pointer ${Number(log.sleepQuality) === n ? 'bg-theme-main text-white border-theme-main' : 'input-bg text-stone-500 dark:text-slate-400'}" title="Calidad sueño ${n}/5">${n}</button>`).join('')}
                     </div>
@@ -18211,13 +18572,18 @@
 
           let val = null;
           if (rawValue !== '' && rawValue !== null && rawValue !== undefined) {
-            const parsed = (typeof MetricsEngine !== 'undefined' && MetricsEngine.parseNumericExpression)
-              ? MetricsEngine.parseNumericExpression(String(rawValue))
-              : parseFloat(String(rawValue).replace(',', '.'));
-            if (Number.isFinite(parsed)) val = parsed;
+            if (field === 'sleepHours' && typeof parseTimeInputToHours === 'function') {
+              const parsedTime = parseTimeInputToHours(rawValue);
+              if (parsedTime !== null && Number.isFinite(parsedTime)) val = parsedTime;
+            } else {
+              const parsed = (typeof MetricsEngine !== 'undefined' && MetricsEngine.parseNumericExpression)
+                ? MetricsEngine.parseNumericExpression(String(rawValue))
+                : parseFloat(String(rawValue).replace(',', '.'));
+              if (Number.isFinite(parsed)) val = parsed;
+            }
           }
           if (field === 'weightKg') log.weightKg = (val !== null && val > 0) ? Number(val.toFixed(2)) : null;
-          else if (field === 'sleepHours') log.sleepHours = (val !== null && val >= 0 && val <= 24) ? Number(val.toFixed(2)) : null;
+          else if (field === 'sleepHours') log.sleepHours = (val !== null && val >= 0 && val <= 24) ? Number(val.toFixed(4)) : null;
           else if (field === 'sleepQuality') log.sleepQuality = val !== null ? Math.max(1, Math.min(5, Math.round(val))) : null;
           else if (field === 'waterL') log.waterL = val !== null ? Math.max(0, Number(val.toFixed(2))) : null;
           else if (field === 'energy') log.energy = val !== null ? Math.max(1, Math.min(5, Math.round(val))) : null;
@@ -18427,8 +18793,24 @@
         },
 
         addBiometricsWater(deltaL, dateStrOverride = null) {
-          const targetDateStr = dateStrOverride || (typeof getLocalDateStr === 'function' ? getLocalDateStr(new Date()) : new Date().toISOString().split('T')[0]);
-          const cur = Number(state.biometrics?.logs?.[targetDateStr]?.waterL) || 0;
+          const nowDt = new Date();
+          const realTodayIso = (typeof toLocalYMD === 'function')
+            ? toLocalYMD(nowDt)
+            : `${nowDt.getFullYear()}-${String(nowDt.getMonth() + 1).padStart(2, '0')}-${String(nowDt.getDate()).padStart(2, '0')}`;
+          const targetDateStr = dateStrOverride || (typeof getLocalDateStr === 'function' ? getLocalDateStr(nowDt) : realTodayIso);
+          let cur = Number(state.biometrics?.logs?.[targetDateStr]?.waterL);
+          if (!Number.isFinite(cur)) cur = 0;
+          // Reconciliar si estamos editando hoy pero había agua registrada bajo la clave real de hoy o la de la semana activa
+          const curWkNum = Number(state.currentWeek) || 1;
+          const realTodayIdx = (nowDt.getDay() + 6) % 7;
+          const wkTodayIso = (typeof MetricsEngine !== 'undefined' && typeof MetricsEngine.getWeekDayIsoDate === 'function')
+            ? MetricsEngine.getWeekDayIsoDate(curWkNum, realTodayIdx, state)
+            : realTodayIso;
+          if (cur === 0 && (targetDateStr === realTodayIso || targetDateStr === wkTodayIso)) {
+            const altIso = targetDateStr === realTodayIso ? wkTodayIso : realTodayIso;
+            const altVal = Number(state.biometrics?.logs?.[altIso]?.waterL);
+            if (Number.isFinite(altVal) && altVal > 0) cur = altVal;
+          }
           const next = Math.max(0, Number((cur + Number(deltaL || 0)).toFixed(2)));
           this.updateBiometricsField('waterL', next, targetDateStr);
         },
@@ -18505,16 +18887,17 @@
 
           if (kind === 'study') {
             const curH = Number(w.studyRealHours?.[dIdx]) || 0;
+            const curHDisp = typeof formatHoursToHHMM === 'function' ? formatHoursToHHMM(curH) : String(curH);
             title = `Estudio · ${dayName}`;
             innerHtml = `
               <div class="space-y-2">
                 <div class="flex items-center gap-1.5">
                   <button type="button" onclick="app.addStudyToDay(${dIdx}, -0.5); app.openCompactQuickEditor('study', ${dIdx}, null, null);" class="px-2 py-1.5 rounded-lg input-bg border font-mono font-bold text-xs cursor-pointer">-30m</button>
-                  <input id="cqeStudyHours" type="number" step="0.25" min="0" value="${curH}" onkeydown="if(event.key==='Enter'){app.setDailyStudyReal(${dIdx}, this.value); app.closeCompactQuickEditor();}" class="flex-1 min-w-0 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none focus:border-theme" />
+                  <input id="cqeStudyHours" type="text" inputmode="text" placeholder="hh:mm" value="${curHDisp}" onkeydown="if(event.key==='Enter'){app.setDailyStudyReal(${dIdx}, this.value); app.closeCompactQuickEditor();}" class="flex-1 min-w-0 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none focus:border-theme" />
                   <button type="button" onclick="app.addStudyToDay(${dIdx}, 0.5); app.openCompactQuickEditor('study', ${dIdx}, null, null);" class="px-2 py-1.5 rounded-lg input-bg border font-mono font-bold text-xs cursor-pointer">+30m</button>
                 </div>
                 <div class="flex items-center justify-end">
-                  <button type="button" onclick="app.setDailyStudyReal(${dIdx}, document.getElementById('cqeStudyHours')?.value || '0'); app.closeCompactQuickEditor();" class="w-full py-1 rounded-lg bg-theme-main text-white text-[11px] font-bold cursor-pointer">Guardar (${formatHoursToHMin(curH)})</button>
+                  <button type="button" onclick="app.setDailyStudyReal(${dIdx}, document.getElementById('cqeStudyHours')?.value || '0:00'); app.closeCompactQuickEditor();" class="w-full py-1 rounded-lg bg-theme-main text-white text-[11px] font-bold cursor-pointer">Guardar (${formatHoursToHMin(curH)})</button>
                 </div>
               </div>
             `;
@@ -18550,8 +18933,8 @@
                   <input id="cqeBioWeight" type="text" inputmode="decimal" value="${bLog.weightKg ?? ''}" placeholder="74.5" onchange="app.updateBiometricsField('weightKg', this.value, '${iso}')" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none focus:border-theme" />
                 </div>
                 <div>
-                  <label class="text-[9.5px] font-mono font-bold text-stone-500 block mb-0.5">Sueño (h)</label>
-                  <input id="cqeBioSleep" type="text" inputmode="decimal" value="${bLog.sleepHours ?? ''}" placeholder="7.5" onchange="app.updateBiometricsField('sleepHours', this.value, '${iso}')" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold outline-none focus:border-theme" />
+                  <label class="text-[9.5px] font-mono font-bold text-stone-500 block mb-0.5">Sueño (hh:mm)</label>
+                  <input id="cqeBioSleep" type="text" inputmode="text" value="${bLog.sleepHours !== null && bLog.sleepHours !== undefined ? (typeof formatHoursToHHMM === 'function' ? formatHoursToHHMM(bLog.sleepHours) : bLog.sleepHours) : ''}" placeholder="hh:mm" onchange="app.updateBiometricsField('sleepHours', this.value, '${iso}')" class="w-full input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none focus:border-theme" />
                 </div>
               </div>
               <div class="space-y-1 pt-0.5">
@@ -18593,12 +18976,23 @@
             const h = (state.customHabits || []).find(x => x && x.id === extraId);
             if (!h) return;
             const curVal = (w.customHabitsData && w.customHabitsData[h.id]) ? w.customHabitsData[h.id][dIdx] : null;
-            const unitTxt = h.unit ? ` (${h.unit})` : '';
+            const isTimeHabit = typeof isTimeUnitHabit === 'function' && isTimeUnitHabit(h);
+            const dispVal = (curVal !== null && curVal !== undefined)
+              ? (isTimeHabit && typeof formatHoursToHHMM === 'function' ? formatHoursToHHMM(curVal) : curVal)
+              : '';
+            const unitTxt = isTimeHabit ? ' (hh:mm)' : (h.unit ? ` (${h.unit})` : '');
             title = `${h.name}${unitTxt} · ${dayName}`;
-            innerHtml = `
+            innerHtml = isTimeHabit ? `
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="const inp=document.getElementById('cqeHabitVal'); const cur=(typeof parseTimeInputToHours==='function' ? parseTimeInputToHours(inp.value) : parseFloat(inp.value))||0; const n=Math.max(0, Number((cur-0.25).toFixed(4))); inp.value=(typeof formatHoursToHHMM==='function'?formatHoursToHHMM(n):n); app.setHabitDayValue(${dIdx}, '${h.id}', n);" class="px-1.5 h-7 rounded-lg input-bg border font-mono font-bold text-[10px] cursor-pointer">-15m</button>
+                <input id="cqeHabitVal" type="text" inputmode="text" value="${dispVal}" placeholder="hh:mm" onkeydown="if(event.key==='Enter'){app.setHabitDayValue(${dIdx}, '${h.id}', this.value); app.closeCompactQuickEditor();}" class="flex-1 min-w-0 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none focus:border-theme" />
+                <button type="button" onclick="const inp=document.getElementById('cqeHabitVal'); const cur=(typeof parseTimeInputToHours==='function' ? parseTimeInputToHours(inp.value) : parseFloat(inp.value))||0; const n=Number((cur+0.25).toFixed(4)); inp.value=(typeof formatHoursToHHMM==='function'?formatHoursToHHMM(n):n); app.setHabitDayValue(${dIdx}, '${h.id}', n);" class="px-1.5 h-7 rounded-lg input-bg border font-mono font-bold text-[10px] cursor-pointer">+15m</button>
+                <button type="button" onclick="app.setHabitDayValue(${dIdx}, '${h.id}', document.getElementById('cqeHabitVal')?.value); app.closeCompactQuickEditor();" class="px-2.5 py-1 rounded-lg bg-theme-main text-white text-xs font-bold cursor-pointer">OK</button>
+              </div>
+            ` : `
               <div class="flex items-center gap-1.5">
                 <button type="button" onclick="const inp=document.getElementById('cqeHabitVal'); const n=Math.max(0,(parseFloat(inp.value)||0)-1); inp.value=n; app.setHabitDayValue(${dIdx}, '${h.id}', n);" class="w-7 h-7 rounded-lg input-bg border font-mono font-bold text-xs cursor-pointer">-</button>
-                <input id="cqeHabitVal" type="number" step="any" value="${curVal !== null && curVal !== undefined ? curVal : ''}" placeholder="0" onkeydown="if(event.key==='Enter'){app.setHabitDayValue(${dIdx}, '${h.id}', this.value); app.closeCompactQuickEditor();}" class="flex-1 min-w-0 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none focus:border-theme" />
+                <input id="cqeHabitVal" type="number" step="any" value="${dispVal}" placeholder="0" onkeydown="if(event.key==='Enter'){app.setHabitDayValue(${dIdx}, '${h.id}', this.value); app.closeCompactQuickEditor();}" class="flex-1 min-w-0 input-bg border rounded-lg px-2 py-1 text-xs font-mono font-bold text-center outline-none focus:border-theme" />
                 <button type="button" onclick="const inp=document.getElementById('cqeHabitVal'); const n=(parseFloat(inp.value)||0)+1; inp.value=n; app.setHabitDayValue(${dIdx}, '${h.id}', n);" class="w-7 h-7 rounded-lg input-bg border font-mono font-bold text-xs cursor-pointer">+</button>
                 <button type="button" onclick="app.setHabitDayValue(${dIdx}, '${h.id}', document.getElementById('cqeHabitVal')?.value); app.closeCompactQuickEditor();" class="px-2.5 py-1 rounded-lg bg-theme-main text-white text-xs font-bold cursor-pointer">OK</button>
               </div>
@@ -18658,7 +19052,7 @@
           const watInp = document.getElementById('bioGoalWaterInput');
           const curPhase = state.goalsTemplate?.nutri?.phase || 'mantenimiento';
           if (wInp) wInp.value = state.biometrics.targetWeightKg !== null && state.biometrics.targetWeightKg !== undefined ? String(state.biometrics.targetWeightKg) : '';
-          if (sInp) sInp.value = String(state.biometrics.dailySleepGoalH || 8.0);
+          if (sInp) sInp.value = typeof formatHoursToHHMM === 'function' ? formatHoursToHHMM(state.biometrics.dailySleepGoalH || 8.0) : String(state.biometrics.dailySleepGoalH || 8.0);
           if (watInp) watInp.value = String(state.biometrics.dailyWaterGoalL || 2.5);
           this.selectBiometricsGoalPhase(curPhase);
           if (window.ModalHost && typeof window.ModalHost.open === 'function') {
@@ -18699,9 +19093,9 @@
             const parsedW = parseFloat(rawW.replace(',', '.'));
             if (Number.isFinite(parsedW) && parsedW > 0) state.biometrics.targetWeightKg = Number(parsedW.toFixed(1));
           }
-          const parsedS = parseFloat(rawS.replace(',', '.'));
-          if (Number.isFinite(parsedS) && parsedS >= 3 && parsedS <= 14) {
-            state.biometrics.dailySleepGoalH = Number(parsedS.toFixed(1));
+          const parsedS = (typeof parseTimeInputToHours === 'function') ? parseTimeInputToHours(rawS) : parseFloat(rawS.replace(',', '.'));
+          if (parsedS !== null && Number.isFinite(parsedS) && parsedS >= 3 && parsedS <= 14) {
+            state.biometrics.dailySleepGoalH = Number(parsedS.toFixed(4));
           }
           const parsedWat = parseFloat(rawWat.replace(',', '.'));
           if (Number.isFinite(parsedWat) && parsedWat >= 0.5 && parsedWat <= 8) {
@@ -22558,6 +22952,13 @@
         } else {
           loadState();
         }
+        // Esperar al registro nativo del puente Capacitor y drenar acciones offline de widgets ANTES de cualquier render/save/Drive pull
+        if (window.PlatformBridge && typeof window.PlatformBridge.waitForNativeBridgeReady === 'function') {
+          await window.PlatformBridge.waitForNativeBridgeReady(1500);
+        }
+        if (typeof app !== 'undefined' && typeof app.syncNativeWidgetBridgeState === 'function') {
+          await app.syncNativeWidgetBridgeState({ drainOnly: true });
+        }
         if (typeof processMonthlyFixedCycle === 'function') {
           const cycleRes = processMonthlyFixedCycle(state, new Date());
           if (cycleRes && cycleRes.autoChargedCount > 0) {
@@ -22668,13 +23069,8 @@
           }
         }
         if (typeof app !== 'undefined' && typeof app.syncNativeWidgetBridgeState === 'function') {
-          if (!window.__ccWidgetVisibilityBound) {
-            window.__ccWidgetVisibilityBound = true;
-            document.addEventListener('visibilitychange', () => {
-              if (document.visibilityState === 'visible' && typeof app.syncNativeWidgetBridgeState === 'function') {
-                app.syncNativeWidgetBridgeState();
-              }
-            });
+          if (!window.__ccCapPluginsReadyBound) {
+            window.__ccCapPluginsReadyBound = true;
             window.addEventListener('cc:cap-plugins-ready', () => {
               if (typeof app.syncNativeWidgetBridgeState === 'function') {
                 app.syncNativeWidgetBridgeState();
@@ -22743,9 +23139,16 @@
             requestPomoWakeLock();
           }
           checkWeekRollover();
-          renderHeaderAndKPIs();
-          if (gdriveUserEmail && !(typeof hasLocalPendingSync === 'function' && hasLocalPendingSync())) {
-            syncGdriveCloud(true, false, false, true);
+          const afterWidgetDrain = () => {
+            renderHeaderAndKPIs();
+            if (gdriveUserEmail && !(typeof hasLocalPendingSync === 'function' && hasLocalPendingSync())) {
+              syncGdriveCloud(true, false, false, true);
+            }
+          };
+          if (typeof app !== 'undefined' && typeof app.syncNativeWidgetBridgeState === 'function') {
+            app.syncNativeWidgetBridgeState().then(afterWidgetDrain).catch(afterWidgetDrain);
+          } else {
+            afterWidgetDrain();
           }
           // Comprobar activamente si hay una nueva versión del Service Worker en el servidor (tableta o móvil PWA)
           if ('serviceWorker' in navigator && swRegistration) {

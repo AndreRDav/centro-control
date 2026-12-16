@@ -599,7 +599,7 @@
             } else if (customHabitObj.type === 'min_accum') {
               return hData.reduce((acc, v) => acc + (Number(v) || 0), 0);
             } else if (customHabitObj.type === 'binary_check') {
-              return hData.filter(Boolean).length;
+              return hData.reduce((acc, v, idx) => acc + (typeof getHabitDayCompletionRatio === 'function' ? getHabitDayCompletionRatio(customHabitObj, v, idx) : (v ? 1 : 0)), 0);
             } else if (customHabitObj.type === 'target_range') {
               const c = Number(customHabitObj.targetCenter) || 0;
               const mg = Number(customHabitObj.targetMargin) || 0;

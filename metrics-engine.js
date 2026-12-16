@@ -561,6 +561,73 @@
         return `${m}m`;
       }
 
+      // Formateo unificado hh:mm para inputs de tiempo/duración (ej: 7.5 -> "7:30", 1.25 -> "1:15", 0.5 -> "0:30")
+      function formatHoursToHHMM(hoursVal, options = {}) {
+        if (hoursVal === null || hoursVal === undefined || hoursVal === '') return '';
+        const num = Number(hoursVal);
+        if (!Number.isFinite(num) || num < 0) return '';
+        const totalMinutes = Math.round(num * 60);
+        if (totalMinutes === 0 && options && options.emptyIfZero) return '';
+        const hh = Math.floor(totalMinutes / 60);
+        const mm = totalMinutes % 60;
+        const hhStr = (options && options.padHours) ? String(hh).padStart(2, '0') : String(hh);
+        return `${hhStr}:${String(mm).padStart(2, '0')}`;
+      }
+
+      // Parseo flexible de entradas de tiempo a horas decimales (acepta "7:30", "01:45", ":30", "7.5", "7,5", "90m", "1h 30m", expresiones)
+      function parseTimeInputToHours(rawVal) {
+        if (rawVal === null || rawVal === undefined) return null;
+        if (typeof rawVal === 'number') {
+          if (!Number.isFinite(rawVal) || rawVal < 0) return null;
+          return Number(rawVal.toFixed(4));
+        }
+        const str = String(rawVal).trim().toLowerCase().replace(/,/g, '.');
+        if (!str) return null;
+
+        // 1. Formato hh:mm / h:mm / :mm / hh:
+        const colonMatch = /^(\d{1,3})?:(\d{1,2})?$/.exec(str);
+        if (colonMatch) {
+          if (colonMatch[1] === undefined && colonMatch[2] === undefined) return null;
+          const hh = colonMatch[1] !== undefined && colonMatch[1] !== '' ? parseInt(colonMatch[1], 10) : 0;
+          const mm = colonMatch[2] !== undefined && colonMatch[2] !== '' ? parseInt(colonMatch[2], 10) : 0;
+          if (!Number.isFinite(hh) || !Number.isFinite(mm) || hh < 0 || mm < 0) return null;
+          return Number((hh + (mm / 60)).toFixed(4));
+        }
+
+        // 2. Formato humano "Xh Ym" o "Xh"
+        const hmMatch = /^(\d+(?:\.\d+)?)\s*h(?:r|rs|s|ora|oras)?(?:\s*(\d+(?:\.\d+)?)\s*(?:m|min|mins|minutos)?)?$/.exec(str);
+        if (hmMatch) {
+          const hh = parseFloat(hmMatch[1]);
+          const mm = hmMatch[2] !== undefined ? parseFloat(hmMatch[2]) : 0;
+          if (!Number.isFinite(hh) || !Number.isFinite(mm) || hh < 0 || mm < 0) return null;
+          return Number((hh + (mm / 60)).toFixed(4));
+        }
+
+        // 3. Formato en minutos "90m" / "45min"
+        const minMatch = /^(\d+(?:\.\d+)?)\s*(?:m|min|mins|minutos)$/.exec(str);
+        if (minMatch) {
+          const mm = parseFloat(minMatch[1]);
+          if (!Number.isFinite(mm) || mm < 0) return null;
+          return Number((mm / 60).toFixed(4));
+        }
+
+        // 4. Fallback decimal / expresión aritmética (retrocompatibilidad "7.5", "1.25", "1.5+0.5")
+        const exprVal = parseNumericExpression(str);
+        if (Number.isFinite(exprVal) && exprVal >= 0) {
+          return Number(exprVal.toFixed(4));
+        }
+        return null;
+      }
+
+      // Detecta si un hábito personalizado mide horas/tiempo (para inputs hh:mm)
+      function isTimeUnitHabit(habit) {
+        if (!habit || typeof habit !== 'object') return false;
+        const rawUnit = String(habit.unit || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        if (['h', 'hr', 'hrs', 'hs', 'hora', 'horas', 'hh:mm'].includes(rawUnit)) return true;
+        if (!rawUnit && habit.type === 'max_limit') return true;
+        return false;
+      }
+
       function toLocalYMD(d = new Date()) {
         const dt = d instanceof Date ? d : new Date(d);
         return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
@@ -2030,6 +2097,10 @@
       }
 
 if (typeof window !== 'undefined') {
+  window.formatHoursToHMin = formatHoursToHMin;
+  window.formatHoursToHHMM = formatHoursToHHMM;
+  window.parseTimeInputToHours = parseTimeInputToHours;
+  window.isTimeUnitHabit = isTimeUnitHabit;
   window.getAutoWeeklyBudgetBreakdown = getAutoWeeklyBudgetBreakdown;
   window.recalculateCascadeFromWeek = recalculateCascadeFromWeek;
   window.computeExecutiveSummary = computeExecutiveSummary;
@@ -2045,5 +2116,5 @@ if (typeof window !== 'undefined') {
   window.filterFinanceTransactions = filterFinanceTransactions;
   window.analyzeFinancesByCategory = analyzeFinancesByCategory;
   window.analyzeFinancesByConcept = analyzeFinancesByConcept;
-  window.MetricsEngine = { getActiveWeek, getWeekEnabledModules, getAutoWeeklyBudgetBreakdown, calculateAutoWeeklyBudget, parseNumericExpression, getWeekDateRange, isWeekOverdue, getHabitDayCompletionRatio, isCustomHabitDoneOnDay, calculateWeekMetrics, calculateStreaks, evalNutritionStatus, evalSleepRangeStatus, getWeekDayIsoDate, getScoreColor, renderProgressCell, formatHoursToHMin, computeBiometricsSummary, buildTodayTimeline, computeFocusStats, recalculateCascadeFromWeek, computeExecutiveSummary, parsePaceToSecPerKm, formatSecPerKmPace, calculateRunIntervalsMetrics, formatRunIntervalsSummary, resolveRunEffortType, getRunSessionEffectiveKm, computeRunningPhysiologyProfile, normalizeFinanceText, collectFinanceTransactions, filterFinanceTransactions, analyzeFinancesByCategory, analyzeFinancesByConcept };
+  window.MetricsEngine = { getActiveWeek, getWeekEnabledModules, getAutoWeeklyBudgetBreakdown, calculateAutoWeeklyBudget, parseNumericExpression, getWeekDateRange, isWeekOverdue, getHabitDayCompletionRatio, isCustomHabitDoneOnDay, calculateWeekMetrics, calculateStreaks, evalNutritionStatus, evalSleepRangeStatus, getWeekDayIsoDate, getScoreColor, renderProgressCell, formatHoursToHMin, formatHoursToHHMM, parseTimeInputToHours, isTimeUnitHabit, computeBiometricsSummary, buildTodayTimeline, computeFocusStats, recalculateCascadeFromWeek, computeExecutiveSummary, parsePaceToSecPerKm, formatSecPerKmPace, calculateRunIntervalsMetrics, formatRunIntervalsSummary, resolveRunEffortType, getRunSessionEffectiveKm, computeRunningPhysiologyProfile, normalizeFinanceText, collectFinanceTransactions, filterFinanceTransactions, analyzeFinancesByCategory, analyzeFinancesByConcept };
 }

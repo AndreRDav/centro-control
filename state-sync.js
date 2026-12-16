@@ -1012,6 +1012,21 @@
         return `<span class="inline-flex items-center justify-center leading-none text-center shrink-0 ${className}">${iconIdOrEmoji}</span>`;
       }
 
+      const BASE_MODULES_CATALOG = [
+        { key: 'gym', label: 'Gimnasio', iconId: 'dumbbell', description: 'Sesiones semanales de entrenamiento de fuerza' },
+        { key: 'run', label: 'Running / Cardio', iconId: 'run', description: 'Kilómetros, ritmo y carga cardiovascular semanal' },
+        { key: 'study', label: 'Estudio', iconId: 'book', description: 'Plan y horas reales de estudio diario' },
+        { key: 'academic', label: 'Asistencia Clases', iconId: 'graduation-cap', description: 'Asistencia diaria y colchón de faltas por asignatura' },
+        { key: 'nutri', label: 'Nutrición / Kcal', iconId: 'apple', description: 'Calorías, proteína y fase nutricional diaria' },
+        { key: 'biometrics', label: 'Pulso Biométrico', iconId: 'activity', description: 'Sueño, peso corporal, hidratación y nivel de energía' },
+        { key: 'budget', label: 'Presupuesto Semanal', iconId: 'wallet', description: 'Control de gasto semanal y ahorro' }
+      ];
+      const VALID_BASE_MODULE_KEYS = BASE_MODULES_CATALOG.map(m => m.key);
+      if (typeof window !== 'undefined') {
+        window.BASE_MODULES_CATALOG = BASE_MODULES_CATALOG;
+        window.VALID_BASE_MODULE_KEYS = VALID_BASE_MODULE_KEYS;
+      }
+
       const DEFAULT_STATE = {
         deviceProfiles: {},
         activeDeviceProfileId: null,
@@ -2958,7 +2973,7 @@ let lastLocalEditAt = 0;
           try { app.applyGridLayout(); } catch (_) {}
         }
         updateGdriveUI();
-        scheduleWidgetSnapshotPublish();
+        publishNativeWidgetSnapshotNow();
         logDriveDebug('¡Datos de Google Drive descargados y aplicados!');
         if (!isSilentBackground && window.renderSystemToast) {
           window.renderSystemToast('Datos de Google Drive descargados y aplicados.', 'success');
@@ -3537,17 +3552,46 @@ let lastLocalEditAt = 0;
         const s = Object.assign({}, DEFAULT_STATE, migrated);
         s.schemaVersion = CURRENT_SCHEMA_VERSION;
         s.version = CURRENT_SCHEMA_VERSION;
-        s.enabledModules = Object.assign({
-          gym: true,
-          run: true,
-          study: true,
-          academic: true,
-          nutri: true,
-          biometrics: true,
-          budget: true
-        }, s.enabledModules);
+        const validBaseKeys = (typeof VALID_BASE_MODULE_KEYS !== 'undefined' && Array.isArray(VALID_BASE_MODULE_KEYS))
+          ? VALID_BASE_MODULE_KEYS
+          : ['gym', 'run', 'study', 'academic', 'nutri', 'biometrics', 'budget'];
+        const iconLib = (typeof SVG_ICON_LIBRARY !== 'undefined' && SVG_ICON_LIBRARY && typeof SVG_ICON_LIBRARY === 'object')
+          ? SVG_ICON_LIBRARY
+          : null;
+        const rawEnabled = (s.enabledModules && typeof s.enabledModules === 'object') ? s.enabledModules : {};
+        const cleanEnabled = {};
+        validBaseKeys.forEach(k => {
+          cleanEnabled[k] = rawEnabled[k] !== undefined ? Boolean(rawEnabled[k]) : true;
+        });
+        s.enabledModules = cleanEnabled;
+
         if (!Array.isArray(s.deletedBaseModules)) s.deletedBaseModules = [];
+        const seenDelBase = new Set();
+        s.deletedBaseModules = s.deletedBaseModules.filter(k => {
+          const valid = typeof k === 'string' && validBaseKeys.includes(k) && !seenDelBase.has(k);
+          if (valid) seenDelBase.add(k);
+          return valid;
+        });
+
         if (!Array.isArray(s.customHabits)) s.customHabits = [];
+        const seenHabIds = new Set();
+        s.customHabits = s.customHabits
+          .filter(h => h && typeof h === 'object')
+          .map(h => {
+            const cleanId = String(h.id || '').trim();
+            const cleanName = String(h.name || h.title || '').trim();
+            if (!cleanId || !cleanName || seenHabIds.has(cleanId)) return null;
+            seenHabIds.add(cleanId);
+            const rawIcon = String(h.iconId || h.icon || '').trim();
+            const resolvedIcon = iconLib ? (iconLib[rawIcon] ? rawIcon : 'star') : (rawIcon || 'star');
+            return Object.assign({}, h, {
+              id: cleanId,
+              name: cleanName,
+              iconId: resolvedIcon,
+              icon: resolvedIcon
+            });
+          })
+          .filter(Boolean);
         if (!s.deviceProfiles || typeof s.deviceProfiles !== "object") s.deviceProfiles = {};
         if (s.activeDeviceProfileId === undefined) s.activeDeviceProfileId = null;
         if (!s.views || typeof s.views !== 'object') {
@@ -4882,28 +4926,77 @@ let lastLocalEditAt = 0;
           merged.biometrics = { targetWeightKg: null, dailyWaterGoalL: 2.5, dailySleepGoalH: 8.0, logs: {} };
         }
         if (!merged.biometrics.logs || typeof merged.biometrics.logs !== 'object') merged.biometrics.logs = {};
-        if (cloudSt.biometrics && cloudSt.biometrics.logs) {
-          Object.keys(cloudSt.biometrics.logs).forEach(dk => {
-            const cLog = cloudSt.biometrics.logs[dk];
-            const lLog = merged.biometrics.logs[dk];
-            if (!lLog && cLog) {
-              merged.biometrics.logs[dk] = JSON.parse(JSON.stringify(cLog));
-              autoFilledCount++;
-            } else if (lLog && cLog) {
-              const fields = ['weightKg', 'sleepHours', 'sleepQuality', 'waterL', 'energy'];
-              fields.forEach(f => {
-                if ((lLog[f] === null || lLog[f] === undefined) && cLog[f] !== null && cLog[f] !== undefined) {
-                  lLog[f] = cLog[f];
+        const cloudBioLogs = (cloudSt.biometrics && cloudSt.biometrics.logs && typeof cloudSt.biometrics.logs === 'object') ? cloudSt.biometrics.logs : {};
+        const baseBioLogs = (baseSt && baseSt.biometrics && baseSt.biometrics.logs && typeof baseSt.biometrics.logs === 'object') ? baseSt.biometrics.logs : {};
+        const allBioDateKeys = new Set([
+          ...Object.keys(merged.biometrics.logs),
+          ...Object.keys(cloudBioLogs)
+        ]);
+        const eqBioNum = (a, b) => {
+          const an = (a === null || a === undefined || a === '') ? null : Number(a);
+          const bn = (b === null || b === undefined || b === '') ? null : Number(b);
+          if (an === null && bn === null) return true;
+          if (an === null || bn === null) return false;
+          return Math.abs(an - bn) <= 0.005;
+        };
+        allBioDateKeys.forEach(dk => {
+          const cLog = cloudBioLogs[dk] || null;
+          const lLog = merged.biometrics.logs[dk] || null;
+          const bLog = baseBioLogs[dk] || null;
+          if (!lLog && cLog) {
+            merged.biometrics.logs[dk] = JSON.parse(JSON.stringify(cLog));
+            autoFilledCount++;
+          } else if (lLog && !cLog) {
+            const hasLocalVal = ['weightKg', 'sleepHours', 'sleepQuality', 'waterL', 'energy'].some(f => lLog[f] !== null && lLog[f] !== undefined);
+            if (hasLocalVal) localContributedCount++;
+          } else if (lLog && cLog) {
+            const fields = ['weightKg', 'sleepHours', 'sleepQuality', 'waterL', 'energy'];
+            fields.forEach(f => {
+              const lVal = (lLog[f] === undefined) ? null : lLog[f];
+              const cVal = (cLog[f] === undefined) ? null : cLog[f];
+              const bVal = bLog ? ((bLog[f] === undefined) ? null : bLog[f]) : undefined;
+              const tw = resolveThreeWayField(lVal, cVal, bVal, eqBioNum);
+              if (tw.status === 'cloud') {
+                lLog[f] = cVal;
+                autoFilledCount++;
+              } else if (tw.status === 'local') {
+                localContributedCount++;
+              } else if (tw.status === 'conflict' || (tw.status === 'no_base' && !eqBioNum(lVal, cVal))) {
+                const lNum = (lVal === null || lVal === '') ? null : Number(lVal);
+                const cNum = (cVal === null || cVal === '') ? null : Number(cVal);
+                if (f === 'waterL') {
+                  const lEff = Number.isFinite(lNum) ? lNum : 0;
+                  const cEff = Number.isFinite(cNum) ? cNum : 0;
+                  if (cEff > lEff + 0.005) {
+                    lLog.waterL = cEff;
+                    autoFilledCount++;
+                  } else if (lEff > cEff + 0.005) {
+                    lLog.waterL = lEff;
+                    localContributedCount++;
+                  }
+                } else if (lNum === null && cNum !== null) {
+                  lLog[f] = cVal;
                   autoFilledCount++;
+                } else if (cNum === null && lNum !== null) {
+                  localContributedCount++;
+                } else {
+                  const lTs = Number(lLog.updatedAt) || 0;
+                  const cTs = Number(cLog.updatedAt) || 0;
+                  if (cTs > lTs) {
+                    lLog[f] = cVal;
+                    autoFilledCount++;
+                  } else {
+                    localContributedCount++;
+                  }
                 }
-              });
-              if (!lLog.note && cLog.note) { lLog.note = cLog.note; autoFilledCount++; }
-              if ((Number(cLog.updatedAt) || 0) > (Number(lLog.updatedAt) || 0)) {
-                lLog.updatedAt = cLog.updatedAt;
               }
+            });
+            if (!lLog.note && cLog.note) { lLog.note = cLog.note; autoFilledCount++; }
+            if ((Number(cLog.updatedAt) || 0) > (Number(lLog.updatedAt) || 0)) {
+              lLog.updatedAt = cLog.updatedAt;
             }
-          });
-        }
+          }
+        });
         if (merged.biometrics.targetWeightKg === null && cloudSt.biometrics?.targetWeightKg !== null && cloudSt.biometrics?.targetWeightKg !== undefined) {
           merged.biometrics.targetWeightKg = cloudSt.biometrics.targetWeightKg;
           autoFilledCount++;
@@ -5306,7 +5399,7 @@ let lastLocalEditAt = 0;
               st.biometrics.logs = {};
             }
             if (!st.biometrics.logs[dateKey] || typeof st.biometrics.logs[dateKey] !== 'object') {
-              st.biometrics.logs[dateKey] = { date: dateKey, weightKg: null, sleepHours: null, sleepQuality: null, waterL: 0, energyLevel: null, updatedAt: 0 };
+              st.biometrics.logs[dateKey] = { date: dateKey, weightKg: null, sleepHours: null, sleepQuality: null, waterL: 0, energy: null, note: '', updatedAt: 0 };
             }
             const log = st.biometrics.logs[dateKey];
             const curL = Number(log.waterL) || 0;
@@ -5346,7 +5439,7 @@ let lastLocalEditAt = 0;
                 const wkTodayKey = getWeekDayIsoDate(curWkNum, todayDIdx, st);
                 if (wkTodayKey && wkTodayKey !== dateKey && /^\d{4}-\d{2}-\d{2}$/.test(wkTodayKey)) {
                   if (!st.biometrics.logs[wkTodayKey] || typeof st.biometrics.logs[wkTodayKey] !== 'object') {
-                    st.biometrics.logs[wkTodayKey] = { date: wkTodayKey, weightKg: null, sleepHours: null, sleepQuality: null, waterL: 0, energyLevel: null, updatedAt: 0 };
+                    st.biometrics.logs[wkTodayKey] = { date: wkTodayKey, weightKg: null, sleepHours: null, sleepQuality: null, waterL: 0, energy: null, note: '', updatedAt: 0 };
                   }
                   st.biometrics.logs[wkTodayKey].waterL = nextL;
                   st.biometrics.logs[wkTodayKey].updatedAt = stamp;

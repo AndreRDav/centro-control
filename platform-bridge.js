@@ -394,6 +394,8 @@
     return `${y}-${m}-${d}`;
   }
 
+  let _cachedLazyWidgetBridge = null;
+
   function getWidgetBridgePlugin() {
     if (!isNative()) return null;
     const p = getPlugins();
@@ -401,7 +403,39 @@
     if (typeof window !== 'undefined' && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.WidgetBridge) {
       return window.Capacitor.Plugins.WidgetBridge;
     }
+    if (_cachedLazyWidgetBridge) return _cachedLazyWidgetBridge;
+    if (typeof window !== 'undefined' && window.Capacitor && typeof window.Capacitor.registerPlugin === 'function') {
+      try {
+        _cachedLazyWidgetBridge = window.Capacitor.registerPlugin('WidgetBridge');
+        return _cachedLazyWidgetBridge;
+      } catch (_) {}
+    }
     return null;
+  }
+
+  function waitForNativeBridgeReady(timeoutMs = 1500) {
+    if (typeof window === 'undefined') return Promise.resolve(false);
+    const hasCapRuntime = Boolean(
+      (window.__CAP_PLUGINS__ && window.__CAP_PLUGINS__.Capacitor) ||
+      window.Capacitor
+    );
+    if (!hasCapRuntime) return Promise.resolve(false);
+    if (!isNative()) return Promise.resolve(false);
+    if (getWidgetBridgePlugin()) return Promise.resolve(true);
+
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        window.removeEventListener('cc:cap-plugins-ready', onReady);
+        resolve(Boolean(getWidgetBridgePlugin()));
+      };
+      const onReady = () => done();
+      const timer = setTimeout(done, Math.max(100, Number(timeoutMs) || 1500));
+      window.addEventListener('cc:cap-plugins-ready', onReady, { once: true });
+    });
   }
 
   function buildNativeWidgetSnapshot(stateObj, metricsObj, finSummaryObj, paletteColors, refDate) {
@@ -1638,6 +1672,7 @@
     WIDGET_SNAPSHOT_MAX_BYTES,
     isNative,
     getPlatform,
+    waitForNativeBridgeReady,
     initLifecycle,
     exitApp,
     syncStatusBar,

@@ -332,8 +332,8 @@
             <input id="bioGoalWeightInput" type="text" inputmode="decimal" placeholder="Ej: 74.0 (opcional)" class="w-full input-bg border rounded-xl px-2.5 py-2 text-xs font-mono font-bold outline-none focus:border-theme-main" />
           </div>
           <div>
-            <label for="bioGoalSleepInput" class="block text-[10px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 mb-1">Sueño objetivo (h)</label>
-            <input id="bioGoalSleepInput" type="text" inputmode="decimal" placeholder="Ej: 8.0" class="w-full input-bg border rounded-xl px-2.5 py-2 text-xs font-mono font-bold outline-none focus:border-theme-main" />
+            <label for="bioGoalSleepInput" class="block text-[10px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400 mb-1">Sueño objetivo (hh:mm)</label>
+            <input id="bioGoalSleepInput" type="text" inputmode="text" placeholder="Ej: 8:00" class="w-full input-bg border rounded-xl px-2.5 py-2 text-xs font-mono font-bold outline-none focus:border-theme-main" />
           </div>
         </div>
 
@@ -2403,6 +2403,10 @@
         <label class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between cursor-pointer hover:border-theme-main">
           <span class="font-bold text-xs text-stone-800 dark:text-slate-200">Clases y Asistencia</span>
           <input type="checkbox" id="areaToggle_academic" class="w-4 h-4 accent-theme cursor-pointer" />
+        </label>
+        <label class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between cursor-pointer hover:border-theme-main">
+          <span class="font-bold text-xs text-stone-800 dark:text-slate-200">Pulso Biométrico</span>
+          <input type="checkbox" id="areaToggle_biometrics" class="w-4 h-4 accent-theme cursor-pointer" />
         </label>
         <label class="p-2.5 rounded-xl subpanel-bg border flex items-center justify-between cursor-pointer hover:border-theme-main">
           <span class="font-bold text-xs text-stone-800 dark:text-slate-200">Finanzas</span>
@@ -5020,6 +5024,9 @@
         <div id="tab4CustomHabitsGrid" class="grid gap-2.5" style="grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));">
           <!-- Renderizado dinámico de estadísticas de hábitos -->
         </div>
+        <div id="tab4CustomHabitEvolPanel" class="hidden pt-2.5 border-t border-stone-200/70 dark:border-slate-800/80 space-y-2.5">
+          <!-- Gráfica y desglose de evolución temporal del hábito seleccionado -->
+        </div>
       </div>
 
       <!-- MAPA MUSCULAR ANATÓMICO SVG ULTRA-DETALLADO (Frontal y Posterior) -->
@@ -5597,17 +5604,17 @@
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="platform-bridge.js?v=3.0.0-rc.1-f01c8fe2"></script>
-  <script src="state-sync.js?v=3.0.0-rc.1-f01c8fe2"></script>
-  <script src="widgets-registry.js?v=3.0.0-rc.1-f01c8fe2"></script>
-  <script src="polymorphic-cards.js?v=3.0.0-rc.1-f01c8fe2"></script>
-  <script src="workspaces.js?v=3.0.0-rc.1-f01c8fe2"></script>
-  <script src="grid-engine.js?v=3.0.0-rc.1-f01c8fe2"></script>
-  <script src="metrics-engine.js?v=3.0.0-rc.1-f01c8fe2"></script>
-  <script src="analytics-charts.js?v=3.0.0-rc.1-f01c8fe2"></script>
-  <script src="lists-calendar.js?v=3.0.0-rc.1-f01c8fe2"></script>
-  <script src="finance-module.js?v=3.0.0-rc.1-f01c8fe2"></script>
-  <script src="app.js?v=3.0.0-rc.1-f01c8fe2"></script>
+  <script src="platform-bridge.js?v=3.0.0-rc.1-bad2c3f2"></script>
+  <script src="state-sync.js?v=3.0.0-rc.1-bad2c3f2"></script>
+  <script src="widgets-registry.js?v=3.0.0-rc.1-bad2c3f2"></script>
+  <script src="polymorphic-cards.js?v=3.0.0-rc.1-bad2c3f2"></script>
+  <script src="workspaces.js?v=3.0.0-rc.1-bad2c3f2"></script>
+  <script src="grid-engine.js?v=3.0.0-rc.1-bad2c3f2"></script>
+  <script src="metrics-engine.js?v=3.0.0-rc.1-bad2c3f2"></script>
+  <script src="analytics-charts.js?v=3.0.0-rc.1-bad2c3f2"></script>
+  <script src="lists-calendar.js?v=3.0.0-rc.1-bad2c3f2"></script>
+  <script src="finance-module.js?v=3.0.0-rc.1-bad2c3f2"></script>
+  <script src="app.js?v=3.0.0-rc.1-bad2c3f2"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->
