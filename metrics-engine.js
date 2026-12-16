@@ -2210,7 +2210,13 @@
           attTotal,
           attendancePct: attTotal > 0 ? Number(((attPresent / attTotal) * 100).toFixed(1)) : null,
           totalStudyHours: Number(totalStudyHours.toFixed(2)),
-          subjects
+          subjects,
+          scheduleSnapshot: (Array.isArray(st.scheduleTemplate) && st.scheduleTemplate.length === 7)
+            ? JSON.parse(JSON.stringify(st.scheduleTemplate))
+            : null,
+          subjectRulesSnapshot: (st.subjectRules && typeof st.subjectRules === 'object')
+            ? JSON.parse(JSON.stringify(st.subjectRules))
+            : null
         };
       }
 

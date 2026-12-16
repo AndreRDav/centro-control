@@ -3639,7 +3639,13 @@ let lastLocalEditAt = 0;
               attTotal,
               attendancePct,
               totalStudyHours,
-              subjects
+              subjects,
+              scheduleSnapshot: (Array.isArray(t.scheduleSnapshot) && t.scheduleSnapshot.length === 7)
+                ? JSON.parse(JSON.stringify(t.scheduleSnapshot))
+                : null,
+              subjectRulesSnapshot: (t.subjectRulesSnapshot && typeof t.subjectRulesSnapshot === 'object' && !Array.isArray(t.subjectRulesSnapshot))
+                ? JSON.parse(JSON.stringify(t.subjectRulesSnapshot))
+                : null
             };
           })
           .filter(Boolean);
@@ -5172,6 +5178,26 @@ let lastLocalEditAt = 0;
             .map(normalizeRunningTemplateItem)
             .filter(Boolean);
           autoFilledCount += rTplMerge.autoAddedFromCloud;
+        }
+        // Fusión de categorías personalizadas de finanzas (preserva categorías creadas por el usuario en ambos dispositivos)
+        if (cloudSt.financeSettings && Array.isArray(cloudSt.financeSettings.customCategories) && cloudSt.financeSettings.customCategories.length > 0) {
+          if (!merged.financeSettings || typeof merged.financeSettings !== 'object') merged.financeSettings = {};
+          const locCats = Array.isArray(merged.financeSettings.customCategories) ? merged.financeSettings.customCategories : [];
+          const seenCatNames = new Set(locCats.map(c => stripCategoryEmoji(c && c.name).toLowerCase()).filter(Boolean));
+          const seenCatIds = new Set(locCats.map(c => c && c.id).filter(Boolean));
+          cloudSt.financeSettings.customCategories.forEach(c => {
+            if (!c || typeof c !== 'object') return;
+            const cleanN = stripCategoryEmoji(c.name);
+            if (!cleanN) return;
+            const keyN = cleanN.toLowerCase();
+            if (!seenCatNames.has(keyN) && (!c.id || !seenCatIds.has(c.id))) {
+              seenCatNames.add(keyN);
+              if (c.id) seenCatIds.add(c.id);
+              locCats.push(JSON.parse(JSON.stringify(c)));
+              autoFilledCount++;
+            }
+          });
+          merged.financeSettings.customCategories = locCats;
         }
         // Fusión de cuatrimestres archivados y estado de periodo académico
         if (Array.isArray(cloudSt.archivedTerms) && cloudSt.archivedTerms.length > 0) {

@@ -3482,6 +3482,7 @@
                     const subAtt = (sub.attendancePct !== null && sub.attendancePct !== undefined) ? ` · ${Math.round(sub.attendancePct)}%` : '';
                     return `<span class="px-2 py-0.5 rounded-lg panel-bg border border-stone-200/80 dark:border-slate-700/80 text-[10px] font-medium text-stone-700 dark:text-slate-300"><strong class="text-stone-900 dark:text-white">${escapeHtml(sub.name)}</strong> <span class="font-mono text-theme-main">${subHrs}${subAtt}</span></span>`;
                   }).join('');
+                  const safeTermId = String(t.id || '').replace(/'/g, "\\'");
                   return `
                     <div class="p-3 rounded-xl subpanel-bg border border-theme/25 space-y-2 text-xs">
                       <div class="flex items-start justify-between gap-2">
@@ -3495,6 +3496,9 @@
                         </div>
                       </div>
                       ${subChips ? `<div class="flex flex-wrap gap-1 pt-1 border-t border-stone-200/60 dark:border-slate-800/80">${subChips}</div>` : ''}
+                      <div class="flex items-center justify-end pt-1 border-t border-stone-200/60 dark:border-slate-800/80">
+                        <button type="button" onclick="app.reactivateArchivedTerm('${safeTermId}')" class="px-2.5 py-1 rounded-lg panel-bg border border-theme/40 hover:border-theme text-theme-main font-bold text-[10.5px] transition cursor-pointer" title="Restaura las asignaturas, el horario y el colchón de este cuatrimestre y activa Modo Lectivo">Reactivar cuatrimestre</button>
+                      </div>
                     </div>
                   `;
                 }).join('')}
@@ -4403,23 +4407,30 @@
           `;
         }
 
-        // Historial Editable (Líneas Editoriales Hairline con botón ↗)
+        // Historial Editable (Cuadrícula proporcional multi-columna con scroll acotado)
         const histListBox = document.getElementById('historyWeeksList');
+        const histCountBadge = document.getElementById('historyWeeksCountBadge');
+        if (histCountBadge) {
+          histCountBadge.textContent = `${weeks.length} ${weeks.length === 1 ? 'sem.' : 'sem.'}`;
+        }
         if (histListBox) {
-          histListBox.innerHTML = weeks.map(wk => {
+          const orderedWeeks = weeks.slice().reverse();
+          histListBox.innerHTML = orderedWeeks.map(wk => {
             const m = calculateWeekMetrics(wk);
+            const isCurrent = Number(wk.weekNum) === Number(state.currentWeek);
+            const scoreColor = getScoreColor(m.score);
             return `
-              <div class="hairline-row flex items-center justify-between text-xs py-2.5 px-1">
-                <div class="flex items-center gap-3">
-                  <span class="catalog-idx font-mono font-bold text-xs text-theme-accent">S${String(wk.weekNum).padStart(2, '0')}</span>
-                  <div>
-                    <span class="font-extrabold text-stone-900 dark:text-white">Semana #${wk.weekNum}</span>
-                    <span class="text-[10px] text-stone-400 dark:text-slate-400 ml-2 font-mono">Score: <strong class="text-theme-main">${m.score}/100</strong> • Gasto: ${m.spent.toFixed(1)}€</span>
+              <div class="p-2.5 rounded-xl subpanel-bg border ${isCurrent ? 'border-theme' : 'border-stone-200/80 dark:border-slate-800/80'} hover:border-theme flex items-center justify-between gap-2 text-xs transition shadow-2xs min-w-0">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="px-1.5 py-0.5 rounded-md font-mono font-black text-[10px] text-white shrink-0" style="background-color: ${scoreColor};">S${String(wk.weekNum).padStart(2, '0')}</span>
+                  <div class="min-w-0">
+                    <div class="font-extrabold text-stone-900 dark:text-white truncate leading-tight">Semana #${wk.weekNum}${isCurrent ? ' · Actual' : ''}</div>
+                    <div class="text-[10px] text-stone-500 dark:text-slate-400 font-mono truncate">Score <strong class="text-theme-main">${m.score}</strong> · ${m.spent.toFixed(0)}€</div>
                   </div>
                 </div>
-                <button onclick="app.loadWeekForEditing(${wk.weekNum})" class="px-2.5 py-1 rounded-xl subpanel-bg border hover:border-theme font-semibold text-theme-main flex items-center gap-1.5 transition text-xs">
-                  <span>Editar</span>
-                  <span class="text-xs">↗</span>
+                <button type="button" onclick="app.loadWeekForEditing(${wk.weekNum})" class="px-2 py-1 rounded-lg panel-bg border hover:border-theme font-bold text-theme-main flex items-center gap-1 transition text-[11px] shrink-0 cursor-pointer" title="Cargar Semana #${wk.weekNum}">
+                  <span>Abrir</span>
+                  <span class="text-[10px]">↗</span>
                 </button>
               </div>
             `;
@@ -12315,9 +12326,9 @@
           `).join('');
         },
 
-        selectIcon(iconId) {
+        selectIcon(iconId, explicitTarget = null) {
           if (!SVG_ICON_LIBRARY[iconId]) return;
-          const target = this.currentIconTarget;
+          const target = explicitTarget || this.currentIconTarget;
 
           if (target === 'habit') {
             const iconInp = document.getElementById('habitIconInput');
@@ -12333,21 +12344,29 @@
             if (preview) {
               preview.innerHTML = renderItemIcon(iconId, 'w-4 h-4 text-theme-main');
             }
+            this.renderCategoryQuickIcons();
           }
 
-          this.closeModal('modalIconPicker');
-          this.showToast(`Icono "${SVG_ICON_LIBRARY[iconId].name}" seleccionado`, 'info');
+          const pickerModal = document.getElementById('modalIconPicker');
+          if (pickerModal && !pickerModal.classList.contains('hidden')) {
+            this.closeModal('modalIconPicker');
+          }
+          if (!explicitTarget) {
+            this.showToast(`Icono "${SVG_ICON_LIBRARY[iconId].name}" seleccionado`, 'info');
+          }
         },
 
         renderCategoryQuickIcons() {
           const row = document.getElementById('quickCategoryIconRow');
           if (!row) return;
+          const currentIcon = document.getElementById('manageCatIconInput')?.value || 'cart';
           const recIcons = ['cart', 'coffee', 'beer', 'car', 'tag', 'heart', 'gift', 'layers', 'home', 'book', 'smartphone', 'utensils'];
           row.innerHTML = recIcons.map(id => {
             const it = SVG_ICON_LIBRARY[id];
             if (!it) return '';
+            const isSel = id === currentIcon;
             return `
-              <button type="button" onclick="app.selectIcon('${id}')" class="p-1.5 rounded-lg subpanel-bg border hover:border-theme text-stone-700 dark:text-slate-300 hover:text-theme-main transition active:scale-95" title="${it.name}">
+              <button type="button" onclick="app.selectIcon('${id}', 'category')" class="p-1.5 rounded-lg border transition active:scale-95 cursor-pointer ${isSel ? 'bg-theme-main text-white border-theme shadow-xs' : 'subpanel-bg hover:border-theme text-stone-700 dark:text-slate-300 hover:text-theme-main'}" title="${it.name}">
                 <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${it.svg}</svg>
               </button>
             `;
@@ -12355,6 +12374,7 @@
         },
 
         openManageCategoriesModal() {
+          this.currentIconTarget = 'category';
           app.ensureCategoryIds();
           app.cancelCategoryEdit();
           app.renderCategoryQuickIcons();
@@ -12443,6 +12463,7 @@
         },
 
         editCategory(catId) {
+          this.currentIconTarget = 'category';
           app.ensureCategoryIds();
           const cat = state.financeSettings.customCategories.find(x => x.id === catId);
           if (!cat) return;
@@ -12455,6 +12476,7 @@
           if (preview) {
             preview.innerHTML = renderItemIcon(iconId, 'w-4 h-4 text-theme-main', 'layers');
           }
+          app.renderCategoryQuickIcons();
           document.getElementById('manageCatNameInput').value = cat.name || '';
           const exclChk = document.getElementById('manageCatExcludeWeeklyInput');
           if (exclChk) exclChk.checked = Boolean(cat.excludeFromWeeklyByDefault);
@@ -12493,6 +12515,7 @@
           }
 
           const cats = state.financeSettings.customCategories;
+          if (typeof pushUndo === 'function') pushUndo(editId ? 'Editar categoría de gasto' : 'Añadir categoría de gasto');
 
           if (editId) {
             const cat = cats.find(x => x.id === editId);
@@ -12531,9 +12554,52 @@
 
           app.cancelCategoryEdit();
           app.renderCategoriesManagerList();
+          if (document.getElementById('modalEditExpense') && !document.getElementById('modalEditExpense').classList.contains('hidden')) {
+            this._populateEditExpenseCategories(name);
+          }
           renderApp();
           saveState();
           this.showToast('Categoría guardada correctamente.', 'success');
+        },
+
+        recoverCategoriesFromExpenses() {
+          app.ensureCategoryIds();
+          const cats = state.financeSettings.customCategories;
+          const existingLower = new Set(cats.map(c => ((typeof stripCategoryEmoji === 'function' ? stripCategoryEmoji(c.name) : c.name) || '').trim().toLowerCase()));
+          const foundNames = new Set();
+          const collect = (raw) => {
+            const clean = (typeof stripCategoryEmoji === 'function' ? stripCategoryEmoji(raw) : String(raw || '')).trim();
+            if (!clean) return;
+            if (!existingLower.has(clean.toLowerCase())) {
+              existingLower.add(clean.toLowerCase());
+              foundNames.add(clean);
+            }
+          };
+          Object.values(state.weeks || {}).forEach(w => {
+            if (w && Array.isArray(w.expenses)) w.expenses.forEach(e => e && collect(e.category));
+          });
+          (state.monthlyFixedItems || []).forEach(it => it && collect(it.category));
+          (state.plannedExpenses || []).forEach(p => p && collect(p.category));
+
+          if (foundNames.size === 0) {
+            this.showToast('Todas las categorías de tus gastos ya están en tu lista.', 'info');
+            return 0;
+          }
+          if (typeof pushUndo === 'function') pushUndo('Recuperar categorías desde historial de gastos');
+          foundNames.forEach(name => {
+            const iconId = (typeof inferIconIdForCategory === 'function') ? inferIconIdForCategory(name) : 'layers';
+            cats.push({
+              id: 'cat_rec_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6),
+              name,
+              iconId,
+              excludeFromWeeklyByDefault: /^(salud|regalos?|extraordinari[oa]s?|viajes?)$/i.test(name)
+            });
+          });
+          app.renderCategoriesManagerList();
+          renderApp();
+          saveState();
+          this.showToast(`Recuperadas ${foundNames.size} ${foundNames.size === 1 ? 'categoría' : 'categorías'} desde tu historial.`, 'success');
+          return foundNames.size;
         },
 
         async deleteCategory(catId) {
@@ -16384,6 +16450,56 @@
             this.showToast(`Cuatrimestre "${summary.name}" archivado. Tus horas históricas siguen disponibles.`, 'success', 4000);
           }
           return summary;
+        },
+
+        reactivateArchivedTerm(termId) {
+          if (!Array.isArray(state.archivedTerms) || state.archivedTerms.length === 0) return null;
+          const idx = state.archivedTerms.findIndex(t => t && String(t.id) === String(termId));
+          if (idx === -1) return null;
+          const term = state.archivedTerms[idx];
+
+          if (typeof pushUndo === 'function') pushUndo(`Reactivar cuatrimestre ${term.name}`);
+
+          if (Array.isArray(term.scheduleSnapshot) && term.scheduleSnapshot.length === 7) {
+            state.scheduleTemplate = JSON.parse(JSON.stringify(term.scheduleSnapshot));
+          }
+          if (term.subjectRulesSnapshot && typeof term.subjectRulesSnapshot === 'object' && Object.keys(term.subjectRulesSnapshot).length > 0) {
+            state.subjectRules = JSON.parse(JSON.stringify(term.subjectRulesSnapshot));
+          } else if (Array.isArray(term.subjects) && term.subjects.length > 0) {
+            const rebuilt = {};
+            term.subjects.forEach(sub => {
+              const subName = typeof sub === 'string' ? sub.trim() : String(sub && (sub.name || sub.subject) || '').trim();
+              if (subName) {
+                rebuilt[subName] = { ruleType: 'percent', minPercent: state.goalsTemplate?.academic?.attMinPercent || 85, fixedMaxFails: 3 };
+              }
+            });
+            state.subjectRules = rebuilt;
+          }
+
+          state.academicTermStartWeek = Math.max(1, parseInt(term.startWeek, 10) || 1);
+          state.academicTermStartDate = term.startDate || null;
+          state.academicMode = 'classes';
+          if (!state.enabledModules || typeof state.enabledModules !== 'object') state.enabledModules = {};
+          state.enabledModules.academic = true;
+          const curWk = state.weeks && state.weeks[state.currentWeek];
+          if (curWk && !curWk.isClosed) {
+            if (!curWk.enabledModules || typeof curWk.enabledModules !== 'object') {
+              curWk.enabledModules = Object.assign({}, state.enabledModules);
+            }
+            curWk.enabledModules.academic = true;
+          }
+
+          state.archivedTerms.splice(idx, 1);
+
+          if (window.WorkspacesManager && typeof window.WorkspacesManager.mountActiveWorkspace === 'function') {
+            window.WorkspacesManager.mountActiveWorkspace();
+          }
+          if (typeof renderApp === 'function') renderApp();
+          if (typeof saveState === 'function') saveState();
+          if (typeof this.showToast === 'function') {
+            this.showToast(`Cuatrimestre "${term.name}" reactivado en Modo Lectivo.`, 'success', 3800);
+          }
+          return term;
         },
 
         async deleteBaseModule(moduleKey, moduleLabel) {

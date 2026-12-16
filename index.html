@@ -32,8 +32,8 @@
     })();
   </script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script type="module" crossorigin src="./assets/index-Bi0h01dK.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BPw9wMkJ.css">
+  <script type="module" crossorigin src="./assets/index-CTM9WClS.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DEQgBpPc.css">
 </head>
 <body class="min-h-screen text-slate-100 antialiased selection:bg-theme-main selection:text-white transition-colors duration-200">
   <!-- BARRA FIJA STICKY MODO EDICIÓN DE TABLERO 12xH (SIEMPRE VISIBLE AL HACER SCROLL) -->
@@ -1318,7 +1318,7 @@
   </div>
 
   <!-- NUEVO MODAL: EDITAR GASTO -->
-  <div id="modalEditExpense" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+  <div id="modalEditExpense" class="fixed inset-0 z-[10015] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="panel-bg border rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl text-xs">
       <div class="flex justify-between items-center border-b pb-2">
         <h3 class="font-bold text-sm flex items-center gap-2">
@@ -1364,21 +1364,21 @@
   </div>
 
   <!-- NUEVO MODAL: GESTIÓN DE CATEGORÍAS DE GASTOS -->
-  <div id="modalManageCategories" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="panel-bg border rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl text-xs max-h-[90vh] flex flex-col">
+  <div id="modalManageCategories" role="dialog" aria-modal="true" onclick="if(event.target===this)app.closeModal('modalManageCategories')" class="fixed inset-0 z-[10020] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="panel-bg border border-theme/30 rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl text-xs max-h-[90vh] flex flex-col">
       <div class="flex justify-between items-center border-b pb-2 shrink-0">
-        <h3 class="font-extrabold text-sm flex items-center gap-2">
+        <h3 class="font-extrabold text-sm text-stone-900 dark:text-white flex items-center gap-2">
           <svg class="w-4 h-4 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
           <span>Gestión de Categorías de Gastos</span>
         </h3>
-        <button onclick="app.closeModal('modalManageCategories')" class="text-slate-400 hover:text-white text-base">✕</button>
+        <button type="button" onclick="app.closeModal('modalManageCategories')" class="w-7 h-7 rounded-lg subpanel-bg border flex items-center justify-center text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white transition cursor-pointer" aria-label="Cerrar">✕</button>
       </div>
 
       <!-- Formulario para Añadir / Editar Categoría -->
       <div class="p-3 rounded-xl subpanel-bg border space-y-2 shrink-0">
         <div class="flex items-center justify-between">
-          <span id="catFormTitle" class="font-bold text-slate-200">Añadir Nueva Categoría</span>
-          <button id="catCancelEditBtn" onclick="app.cancelCategoryEdit()" class="hidden text-[10px] text-slate-400 hover:text-theme-negative font-semibold">Cancelar edición</button>
+          <span id="catFormTitle" class="font-bold text-stone-800 dark:text-slate-200">Añadir Nueva Categoría</span>
+          <button type="button" id="catCancelEditBtn" onclick="app.cancelCategoryEdit()" class="hidden text-[10px] text-stone-500 dark:text-slate-400 hover:text-theme-negative font-semibold cursor-pointer">Cancelar edición</button>
         </div>
         <input type="hidden" id="manageCatEditId" value="" />
 
@@ -1422,13 +1422,16 @@
 
       <!-- Lista de Categorías Existentes -->
       <div class="space-y-1.5 flex-1 overflow-y-auto pr-1">
-        <span class="font-bold text-slate-300 text-[11px] block">Categorías configuradas actualmente:</span>
+        <span class="font-bold text-stone-700 dark:text-slate-300 text-[11px] block">Categorías configuradas actualmente:</span>
         <div id="manageCategoriesList" class="space-y-1.5"></div>
       </div>
 
-      <div class="flex items-center justify-between pt-2 border-t shrink-0">
-        <button onclick="app.resetDefaultCategories()" class="px-3 py-1.5 rounded-xl text-slate-400 hover:text-theme-warning text-[11px] font-semibold transition" title="Volver a las categorías originales">↺ Restablecer por defecto</button>
-        <button onclick="app.closeModal('modalManageCategories')" class="px-4 py-2 rounded-xl subpanel-bg font-semibold text-xs hover:bg-slate-800 transition">Cerrar</button>
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t shrink-0">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" onclick="app.recoverCategoriesFromExpenses()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border border-theme/40 hover:border-theme text-theme-main text-[11px] font-bold transition cursor-pointer" title="Escanea tu historial de gastos y añade las categorías que falten">+ Recuperar de mis gastos</button>
+          <button type="button" onclick="app.resetDefaultCategories()" class="px-2.5 py-1.5 rounded-xl text-stone-500 dark:text-slate-400 hover:text-theme-warning text-[11px] font-semibold transition cursor-pointer" title="Volver a las categorías originales">↺ Restablecer</button>
+        </div>
+        <button type="button" onclick="app.closeModal('modalManageCategories')" class="px-4 py-2 rounded-xl subpanel-bg border font-semibold text-xs text-stone-700 dark:text-slate-200 hover:border-theme transition cursor-pointer">Cerrar</button>
       </div>
     </div>
   </div>
@@ -1541,7 +1544,7 @@
   </div>
 
   <!-- MODAL SELECTOR DE ICONOS VECTORIALES SVG -->
-  <div id="modalIconPicker" class="fixed inset-0 z-[10002] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+  <div id="modalIconPicker" class="fixed inset-0 z-[10030] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
     <div class="panel-bg border rounded-2xl max-w-lg w-full p-4 sm:p-5 space-y-3.5 shadow-2xl text-xs max-h-[85vh] flex flex-col">
       <div class="flex justify-between items-center border-b pb-2 shrink-0">
         <div class="flex items-center gap-2">
@@ -5175,13 +5178,16 @@
 
         <!-- Historial Editable -->
         <div class="space-y-2 pt-2 border-t">
-          <div class="flex items-center gap-2">
-            <div class="vector-seal bg-theme-main text-white shadow-xs">
-              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <div class="vector-seal bg-theme-main text-white shadow-xs shrink-0">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
+              </div>
+              <h4 class="font-serif font-bold text-sm tracking-tight truncate">Historial de Semanas <span class="italic font-normal text-xs text-stone-500 dark:text-slate-400 font-sans">(Carga y Corrección)</span></h4>
             </div>
-            <h4 class="font-serif font-bold text-sm tracking-tight">Historial de Semanas <span class="italic font-normal text-xs text-stone-500 dark:text-slate-400 font-sans">(Carga y Corrección)</span></h4>
+            <span id="historyWeeksCountBadge" class="px-2 py-0.5 rounded-full subpanel-bg border border-theme/30 font-mono font-bold text-[10px] text-theme-main shrink-0">0 sem.</span>
           </div>
-          <div id="historyWeeksList" class="space-y-1"></div>
+          <div id="historyWeeksList" class="grid gap-2 max-h-[320px] overflow-y-auto pr-1" style="grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));"></div>
         </div>
       </div>
 
@@ -5265,6 +5271,7 @@
               <button type="button" id="cashflowTabFlowBtn" onclick="app.setFinanceCashflowTab('flow')" class="px-2 py-1 rounded-md bg-theme-main text-white transition cursor-pointer">Flujo y Topes</button>
               <button type="button" id="cashflowTabBudgetBtn" onclick="app.setFinanceCashflowTab('budget')" class="px-2 py-1 rounded-md text-stone-500 dark:text-slate-400 transition cursor-pointer">Regla Semanal</button>
             </div>
+            <button type="button" onclick="app.openManageCategoriesModal()" class="px-2.5 py-1 rounded-lg border border-theme/40 subpanel-bg text-[10px] font-mono font-bold text-stone-700 dark:text-slate-200 hover:border-theme hover:text-theme-main transition cursor-pointer" title="Editar o recuperar categorías de gastos">Categorías</button>
             <button type="button" onclick="app.openExecutiveCloseModal('monthly')" class="px-2.5 py-1 rounded-lg border border-theme subpanel-bg text-[10px] font-mono font-bold text-theme-main hover:bg-theme-soft transition cursor-pointer" title="Abrir Cierre Ejecutivo Mensual">Cierre Mes</button>
           </div>
         </div>
@@ -5589,7 +5596,7 @@
             <input id="newVistaNameInput" type="text" placeholder="Nueva vista personalizada..." class="flex-1 min-w-[140px] input-bg border rounded-xl px-2.5 py-1.5 text-xs outline-none focus:border-theme-main" />
             <select id="newVistaBaseSelect" class="input-bg border rounded-xl px-2 py-1.5 text-xs outline-none cursor-pointer">
               <option value="current">Clonar vista actual</option>
-              <option value="base">Desde Base · Esencial (4v)</option>
+              <option value="base">Desde Base · Esencial (5v)</option>
               <option value="student">Desde Estudiante Pro (3v)</option>
               <option value="athlete">Desde Deportista Total (3v)</option>
               <option value="finance">Desde Finanzas 360 (3v)</option>
@@ -5682,17 +5689,17 @@
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="platform-bridge.js?v=3.0.0-rc.1-c9dab7d6"></script>
-  <script src="state-sync.js?v=3.0.0-rc.1-c9dab7d6"></script>
-  <script src="widgets-registry.js?v=3.0.0-rc.1-c9dab7d6"></script>
-  <script src="polymorphic-cards.js?v=3.0.0-rc.1-c9dab7d6"></script>
-  <script src="workspaces.js?v=3.0.0-rc.1-c9dab7d6"></script>
-  <script src="grid-engine.js?v=3.0.0-rc.1-c9dab7d6"></script>
-  <script src="metrics-engine.js?v=3.0.0-rc.1-c9dab7d6"></script>
-  <script src="analytics-charts.js?v=3.0.0-rc.1-c9dab7d6"></script>
-  <script src="lists-calendar.js?v=3.0.0-rc.1-c9dab7d6"></script>
-  <script src="finance-module.js?v=3.0.0-rc.1-c9dab7d6"></script>
-  <script src="app.js?v=3.0.0-rc.1-c9dab7d6"></script>
+  <script src="platform-bridge.js?v=3.0.0-rc.1-90138eba"></script>
+  <script src="state-sync.js?v=3.0.0-rc.1-90138eba"></script>
+  <script src="widgets-registry.js?v=3.0.0-rc.1-90138eba"></script>
+  <script src="polymorphic-cards.js?v=3.0.0-rc.1-90138eba"></script>
+  <script src="workspaces.js?v=3.0.0-rc.1-90138eba"></script>
+  <script src="grid-engine.js?v=3.0.0-rc.1-90138eba"></script>
+  <script src="metrics-engine.js?v=3.0.0-rc.1-90138eba"></script>
+  <script src="analytics-charts.js?v=3.0.0-rc.1-90138eba"></script>
+  <script src="lists-calendar.js?v=3.0.0-rc.1-90138eba"></script>
+  <script src="finance-module.js?v=3.0.0-rc.1-90138eba"></script>
+  <script src="app.js?v=3.0.0-rc.1-90138eba"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->
