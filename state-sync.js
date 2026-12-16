@@ -13,6 +13,7 @@
           .replace(/'/g, '&#039;');
       }
 
+      const APP_VERSION = '3.0.0';
       const STORAGE_KEY = 'CENTRO_CONTROL_STATE';
       const CC_BOOT_PREFS_KEY = 'cc_boot_prefs';
       const CC_IDB_NAME = 'CentroControlDB';
@@ -5463,6 +5464,7 @@ let lastLocalEditAt = 0;
       window.clearPendingCloudConflictJson = () => { pendingCloudConflictJson = null; pendingCloudMergeResult = null; };
       window.mergeStatesByField = mergeStatesByField;
       window.migrateState = migrateState;
+      window.APP_VERSION = APP_VERSION;
       window.CURRENT_SCHEMA_VERSION = CURRENT_SCHEMA_VERSION;
       window.applyMergeDecisions = applyMergeDecisions;
       window.saveLastSyncSnapshot = saveLastSyncSnapshot;
