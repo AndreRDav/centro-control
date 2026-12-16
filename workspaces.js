@@ -965,9 +965,10 @@ const WorkspacesManager = (function() {
 
       this.syncPinnedWidgetsTo(newWs);
       state.workspaces.push(newWs);
-      this.syncActiveViewFolder();
+      const isEditModeNow = Boolean(state.ui && state.ui.isBoardEditMode);
+      if (!isEditModeNow) this.syncActiveViewFolder();
       this.switchWorkspace(newWs.id);
-      if (typeof saveState === 'function') saveState();
+      if (!isEditModeNow && typeof saveState === 'function') saveState();
       return newWs;
     },
 
@@ -975,10 +976,13 @@ const WorkspacesManager = (function() {
       const ws = this.getWorkspaceById(id);
       if (ws && newName && newName.trim()) {
         ws.name = newName.trim();
-        this.syncActiveViewFolder();
+        const isEditModeNow = Boolean(state.ui && state.ui.isBoardEditMode);
+        if (!isEditModeNow) this.syncActiveViewFolder();
         this.renderNavBar();
-        if (typeof saveUiOnly === 'function') saveUiOnly();
-        else if (typeof saveState === 'function') saveState();
+        if (!isEditModeNow) {
+          if (typeof saveUiOnly === 'function') saveUiOnly();
+          else if (typeof saveState === 'function') saveState();
+        }
       }
     },
 
@@ -1002,7 +1006,8 @@ const WorkspacesManager = (function() {
         if (state.activeWorkspaceId === id) {
           state.activeWorkspaceId = state.workspaces[0].id;
         }
-        this.syncActiveViewFolder();
+        const isEditModeNow = Boolean(state.ui && state.ui.isBoardEditMode);
+        if (!isEditModeNow) this.syncActiveViewFolder();
         this.renderNavBar();
         this.mountActiveWorkspace();
         if (typeof window.renderApp === 'function') window.renderApp();
@@ -1010,12 +1015,14 @@ const WorkspacesManager = (function() {
         if (window.GridEngine) {
           window.GridEngine.compactGrid();
           window.GridEngine.applyGridLayout();
-          if (state.ui && state.ui.isBoardEditMode && typeof window.GridEngine.renderBoardEditHandles === 'function') {
+          if (isEditModeNow && typeof window.GridEngine.renderBoardEditHandles === 'function') {
             window.GridEngine.renderBoardEditHandles();
           }
         }
-        if (typeof saveUiOnly === 'function') saveUiOnly();
-        else if (typeof saveState === 'function') saveState();
+        if (!isEditModeNow) {
+          if (typeof saveUiOnly === 'function') saveUiOnly();
+          else if (typeof saveState === 'function') saveState();
+        }
         return true;
       }
       return false;
@@ -1036,9 +1043,10 @@ const WorkspacesManager = (function() {
         dockWidgets: JSON.parse(JSON.stringify(source.dockWidgets || []))
       };
       state.workspaces.push(duplicated);
-      this.syncActiveViewFolder();
+      const isEditModeNow = Boolean(state.ui && state.ui.isBoardEditMode);
+      if (!isEditModeNow) this.syncActiveViewFolder();
       this.switchWorkspace(newId);
-      if (typeof saveState === 'function') saveState();
+      if (!isEditModeNow && typeof saveState === 'function') saveState();
       if (typeof app !== 'undefined' && app.safeToast) {
         app.safeToast('Ventana "' + duplicated.name + '" creada.', 'success');
       }
@@ -1100,18 +1108,21 @@ const WorkspacesManager = (function() {
         });
       }
 
-      this.syncActiveViewFolder();
+      const isEditModeNow = Boolean(state && state.ui && state.ui.isBoardEditMode);
+      if (!isEditModeNow) {
+        this.syncActiveViewFolder();
+      }
       if (window.GridEngine) {
         try {
           window.GridEngine.resolveGridCollisions(currentWs.grid, widgetId);
           window.GridEngine.compactGrid(currentWs.grid);
           window.GridEngine.applyGridLayout();
-          if (state.ui && state.ui.isBoardEditMode) {
+          if (isEditModeNow) {
             window.GridEngine.renderBoardEditHandles();
           }
         } catch (_) {}
       }
-      if (typeof saveState === 'function') saveState();
+      if (!isEditModeNow && typeof saveState === 'function') saveState();
     },
 
     syncPinnedWidgetsTo(targetWs) {
@@ -1144,7 +1155,8 @@ const WorkspacesManager = (function() {
         state.activeTab = targetIndex + 1;
       }
 
-      this.syncActiveViewFolder();
+      const isEditModeNow = Boolean(state.ui && state.ui.isBoardEditMode);
+      if (!isEditModeNow) this.syncActiveViewFolder();
       this.mountActiveWorkspace({ skipGridApply: true });
       this.renderNavBar();
       if (typeof window !== 'undefined' && typeof window.renderApp === 'function') {
@@ -1157,12 +1169,14 @@ const WorkspacesManager = (function() {
       } else if (typeof app !== 'undefined' && app.applyGridLayout) {
         app.applyGridLayout();
       }
-      if (typeof app !== 'undefined' && state.ui && state.ui.isBoardEditMode) {
+      if (typeof app !== 'undefined' && isEditModeNow) {
         if (typeof app.renderBoardEditHandles === 'function') app.renderBoardEditHandles();
         if (typeof app.renderWidgetsDrawer === 'function') app.renderWidgetsDrawer();
       }
-      if (typeof saveUiOnly === 'function') saveUiOnly();
-      else if (typeof saveState === 'function') saveState();
+      if (!isEditModeNow) {
+        if (typeof saveUiOnly === 'function') saveUiOnly();
+        else if (typeof saveState === 'function') saveState();
+      }
     },
 
     switchWorkspaceByIndex(index) {

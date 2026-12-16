@@ -3,30 +3,6 @@
 
       function renderQuickExpensesUI() {
         const w = getActiveWeek();
-        const chipsEl = document.getElementById('quickExpenseChips');
-        if (chipsEl) {
-          chipsEl.innerHTML = (state.dictionary.frequentConcepts || []).map(c => `
-            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg subpanel-bg border text-xs">
-              <button onclick="app.fillQuickConcept('${c}')" class="font-medium">${c}</button>
-              <button onclick="app.removeFrequentConcept('${c}')" class="text-slate-400 hover:text-theme-negative font-bold ml-1">✕</button>
-            </span>
-          `).join('');
-        }
-
-        const catSelect = document.getElementById('quickCategory');
-        if (catSelect) {
-          catSelect.innerHTML = (state.financeSettings.customCategories || []).map(c => {
-            const cleanN = (typeof stripCategoryEmoji === 'function') ? stripCategoryEmoji(c.name) : c.name;
-            return `<option value="${escapeHtml(cleanN)}">${escapeHtml(cleanN)}</option>`;
-          }).join('');
-        }
-
-        const daySelect = document.getElementById('quickDaySelect');
-        if (daySelect) {
-          const todayIdx = (new Date().getDay() + 6) % 7;
-          daySelect.innerHTML = DAYS.map((d, i) => `<option value="${i}" ${i === todayIdx ? 'selected' : ''}>${d}</option>`).join('');
-        }
-
         const recentBox = document.getElementById('quickRecentExpenses');
         if (recentBox) {
           const recentExpenses = [...w.expenses].reverse().slice(0, 5);
@@ -1009,9 +985,6 @@
           }
         }
 
-        const monIncInp = document.getElementById('tab3MonthlyIncome');
-        const curMonthIncomeBase = getMonthIncomeBreakdown(state).base;
-        if (monIncInp && document.activeElement !== monIncInp) monIncInp.value = curMonthIncomeBase;
         const monSavInp = document.getElementById('tab3MonthlySavings');
         if (monSavInp && document.activeElement !== monSavInp) monSavInp.value = s.monthlySavingsGoal;
         const antThInp = document.getElementById('tab3AntThreshold');

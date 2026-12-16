@@ -2743,16 +2743,12 @@
         const secs = p.timeLeft % 60;
         const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 
-        const elClock = document.getElementById('pomoClockDisplay');
-        if (elClock && !elClock.querySelector('input')) elClock.textContent = timeStr;
         const zenTimer = document.getElementById('zenTimerDisplay');
         if (zenTimer && !zenTimer.querySelector('input')) zenTimer.textContent = timeStr;
 
         const effStr = (typeof formatHoursToHMin === 'function')
           ? formatHoursToHMin((p.effectiveSeconds || 0) / 3600, true)
           : `${Math.floor((p.effectiveSeconds || 0) / 60)}m`;
-        const elEff = document.getElementById('pomoEffectiveDisplay');
-        if (elEff && !elEff.querySelector('input')) elEff.textContent = effStr;
         const zenEff = document.getElementById('zenEffectiveTime');
         if (zenEff && !zenEff.querySelector('input')) zenEff.textContent = effStr;
         const commitBadge = document.getElementById('zenCommitBadge');
@@ -2766,14 +2762,10 @@
         }
 
         const phaseText = p.phase === 'work' ? 'ENFOQUE' : 'DESCANSO';
-        const elPhase = document.getElementById('pomoPhasePill');
-        if (elPhase) elPhase.textContent = phaseText;
         const zenPhase = document.getElementById('zenPhaseLabel');
         if (zenPhase) zenPhase.textContent = `BLOQUE DE ${phaseText}`;
 
         const playText = p.isRunning ? 'Pausar' : 'Iniciar';
-        const elPlay = document.getElementById('pomoMainBtn');
-        if (elPlay) elPlay.textContent = playText;
         const zenPlayLabel = document.getElementById('zenPlayBtnLabel');
         if (zenPlayLabel) zenPlayLabel.textContent = `${playText} (Espacio)`;
         const zenPlayIcon = document.getElementById('zenPlayBtnIcon');
@@ -2799,11 +2791,6 @@
           p.selectedSubject = rawSelected;
         }
         const subHtml = subjects.map(s => `<option value="${escapeHtml(s)}" ${s === p.selectedSubject ? 'selected' : ''}>${escapeHtml(s)}</option>`).join('');
-        const elSub = document.getElementById('pomoSubject');
-        if (elSub) {
-          if (elSub.innerHTML !== subHtml) elSub.innerHTML = subHtml;
-          elSub.value = p.selectedSubject;
-        }
         const zenSub = document.getElementById('zenSubjectSelect');
         if (zenSub) {
           if (zenSub.innerHTML !== subHtml) zenSub.innerHTML = subHtml;
@@ -2867,8 +2854,6 @@
         const elDockSubHours = document.getElementById('dockPomoSubjectHours');
         if (elDockSubHours) elDockSubHours.textContent = curSubHours;
 
-        const zenPreset = document.getElementById('zenPresetSelect');
-        if (zenPreset) zenPreset.value = p.preset;
         const dockPreset = document.getElementById('dockPomoPreset');
         if (dockPreset) dockPreset.value = p.preset;
 
@@ -4801,16 +4786,6 @@
           if (typeof updateTodayDensityTier === 'function') updateTodayDensityTier();
         },
 
-        enterWidgetMode() {
-          // Deprecated
-        },
-
-        exitWidgetMode() {
-          const c = document.getElementById('miniWidgetContainer');
-          if (c) c.remove();
-          document.body.classList.remove('mode-mini-widget');
-        },
-
         dismissBanner(bannerId) {
           if (!this.dismissedBannersInMemory) this.dismissedBannersInMemory = new Set();
           this.dismissedBannersInMemory.add(bannerId);
@@ -5041,15 +5016,6 @@
               if (mobileBtn) mobileBtn.className = 'flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition text-stone-500 dark:text-slate-400 font-bold';
             }
           }
-          // En móviles (<640px), al cambiar de pestaña colapsar KPIs para enfocar directamente el contenido
-          if (window.innerWidth < 640 && tabNum !== 1) {
-            const kpiBox = document.getElementById('mobileKpisCollapsibleContainer');
-            const arr = document.getElementById('toggleMobileKpisArrow');
-            if (kpiBox && !kpiBox.classList.contains('hidden')) {
-              kpiBox.classList.add('hidden');
-              if (arr) arr.textContent = '▼';
-            }
-          }
           renderApp();
           if (typeof saveUiOnly === 'function') saveUiOnly();
           else saveState(true);
@@ -5183,7 +5149,7 @@
             window.GridEngine.applyGridLayout();
             window.GridEngine.renderBoardEditHandles();
           }
-          if (typeof saveState === 'function') saveState();
+          if (!(state && state.ui && state.ui.isBoardEditMode) && typeof saveState === 'function') saveState();
         },
 
         startSidebarWidthResize(e) {
@@ -5684,23 +5650,6 @@
           if (typeof saveUiOnly === 'function') saveUiOnly();
           else if (typeof saveState === 'function') saveState();
         },
-        toggleMobileKpis() {
-          const kpiBox = document.getElementById('mobileKpisCollapsibleContainer');
-          const arr = document.getElementById('toggleMobileKpisArrow');
-          const txt = document.getElementById('toggleMobileKpisStatusText');
-          if (kpiBox) {
-            const isHidden = kpiBox.classList.contains('hidden');
-            if (isHidden) {
-              kpiBox.classList.remove('hidden');
-              if (arr) arr.textContent = '▲';
-              if (txt) txt.textContent = 'Ocultar';
-            } else {
-              kpiBox.classList.add('hidden');
-              if (arr) arr.textContent = '▼';
-              if (txt) txt.textContent = 'Mostrar';
-            }
-          }
-        },
 
         toggleKpisAccordion() {
           const body = document.getElementById('kpisCollapsibleBody');
@@ -5772,7 +5721,9 @@
         togglePalettePicker(e) {
           if (e) e.stopPropagation();
           const popover = document.getElementById('palettePickerPopover');
-          const btn = document.getElementById('palettePickerBtn');
+          const btn = (e && e.currentTarget && typeof e.currentTarget.getBoundingClientRect === 'function')
+            ? e.currentTarget
+            : document.getElementById('headerUtilitiesBtn');
           if (!popover) return;
           const isHidden = popover.classList.contains('hidden');
           if (isHidden) {
@@ -7359,45 +7310,6 @@
           );
         },
 
-        submitQuickExpense() {
-          const amt = parseFloat(document.getElementById('quickAmount').value);
-          const concept = document.getElementById('quickConcept').value.trim();
-          const cat = document.getElementById('quickCategory').value;
-          const dayIdx = parseInt(document.getElementById('quickDaySelect').value, 10);
-          const exclEl = document.getElementById('quickExcludeWeekly');
-          const excludeFromWeeklyLimit = exclEl ? Boolean(exclEl.checked) : Boolean(typeof resolveCategoryMeta === 'function' && resolveCategoryMeta(cat).excludeFromWeeklyByDefault);
-
-          if (isNaN(amt) || amt <= 0 || !concept) return this.showToast('Introduce un importe válido y concepto.', 'error');
-
-          pushUndo('Añadir gasto rápido');
-          const newExp = {
-            id: 'exp_' + Date.now(),
-            dayIndex: dayIdx,
-            amount: amt,
-            concept: concept,
-            category: cat,
-            excludeFromWeeklyLimit,
-            timestamp: new Date().toISOString()
-          };
-
-          getActiveWeek().expenses.push(newExp);
-          if (!state.dictionary.frequentConcepts) state.dictionary.frequentConcepts = [];
-          if (!state.dictionary.frequentConcepts.some(x => x.toLowerCase() === concept.toLowerCase())) {
-            state.dictionary.frequentConcepts.push(concept);
-          }
-
-          document.getElementById('quickAmount').value = '';
-          document.getElementById('quickConcept').value = '';
-          playTone(600, 0.08, 'sine', 0.15);
-          renderApp();
-          saveState();
-        },
-
-        fillQuickConcept(c) {
-          document.getElementById('quickConcept').value = c;
-          document.getElementById('quickAmount').focus();
-        },
-
         removeFrequentConcept(c) {
           state.dictionary.frequentConcepts = state.dictionary.frequentConcepts.filter(x => x !== c);
           renderQuickExpensesUI();
@@ -8151,7 +8063,7 @@
             }
             setTimeout(() => {
               panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              const newInp = document.getElementById('newListItemTitle');
+              const newInp = document.getElementById('newListItemInput');
               if (newInp) newInp.focus();
             }, 80);
           } else {
@@ -12176,7 +12088,7 @@
         onBudgetInputLiveChange() {
           const s = state.financeSettings;
           const manEl = document.getElementById('tab3ManualBudgetInput');
-          const incEl = document.getElementById('tab3MonthlyIncome');
+          const incEl = document.getElementById('cashflowBaseIncomeInput');
           const savEl = document.getElementById('tab3MonthlySavings');
           const antEl = document.getElementById('tab3AntThreshold');
           if (s.mode !== 'auto' && manEl && manEl.value !== '') {
@@ -12214,7 +12126,7 @@
           pushUndo('Guardar parámetros financieros');
           const s = state.financeSettings;
           s.manualBudget = parseFloat(document.getElementById('tab3ManualBudgetInput').value) || 60;
-          const incEl = document.getElementById('tab3MonthlyIncome') || document.getElementById('cashflowBaseIncomeInput');
+          const incEl = document.getElementById('cashflowBaseIncomeInput');
           if (incEl && incEl.value !== '') {
             const nextBase = Number(Math.max(0, parseFloat(incEl.value) || 0).toFixed(2));
             const now = new Date();
@@ -14763,7 +14675,7 @@
           setTimeout(() => {
             let el = document.getElementById(stepData.targetId);
             if (!el && stepData.targetId === 'quickExpensesSection') {
-              el = document.getElementById('quickExpensesCard') || document.getElementById('tab1');
+              el = document.getElementById('tab1');
             }
             if (!el && stepData.targetId === 'kpiGridContainer') {
               el = document.getElementById('kpiCard1')?.parentElement || document.getElementById('kpiCard1');
@@ -18753,6 +18665,12 @@
         moveCardToSidebar(cardId, keepOnGrid = false) {
           if (window.GridEngine && window.GridEngine.moveCardToSidebar) return window.GridEngine.moveCardToSidebar(cardId, keepOnGrid);
         },
+        moveCardToTab(cardId, targetWsId) {
+          if (window.GridEngine && window.GridEngine.moveCardToTab) return window.GridEngine.moveCardToTab(cardId, targetWsId);
+        },
+        setCardColSpan(cardId, targetSpan, opts) {
+          if (window.GridEngine && window.GridEngine.setCardColSpan) return window.GridEngine.setCardColSpan(cardId, targetSpan, opts);
+        },
         toggleWidgetCompact(cardId) {
           if (window.GridEngine && window.GridEngine.toggleWidgetCompact) return window.GridEngine.toggleWidgetCompact(cardId);
           if (window.PolymorphicCards) return window.PolymorphicCards.toggleCompactMode(cardId);
@@ -21509,10 +21427,8 @@
         _syncDeepWorkoutDraftFromDom() {
           const d = this._deepWorkoutDraft;
           if (!d || typeof document === 'undefined') return;
-          const rpeEl = document.getElementById('deepWorkoutRpeInput');
           const notesEl = document.getElementById('deepWorkoutNotesInput');
           const gymTypeEl = document.getElementById('deepWorkoutGymTypeInput');
-          if (rpeEl) d.rpe = rpeEl.value === '' ? '' : Number(rpeEl.value);
           if (notesEl) d.notes = notesEl.value.trim();
           if (gymTypeEl) d.gymType = gymTypeEl.value;
 
@@ -21635,17 +21551,6 @@
                 d.intervals.targetPace = b0.targetPace;
                 d.intervals.restSec = b0.restSec;
               }
-            } else {
-              const intRepsEl = document.getElementById('dwRunIntReps');
-              const intDistEl = document.getElementById('dwRunIntDistM');
-              const intTimeEl = document.getElementById('dwRunIntTimeSec');
-              const intPaceEl = document.getElementById('dwRunIntPace');
-              const intRestEl = document.getElementById('dwRunIntRestSec');
-              if (intRepsEl) d.intervals.reps = Math.max(1, Math.min(50, parseInt(intRepsEl.value || '1', 10) || 1));
-              if (intDistEl) d.intervals.distanceM = Math.max(0, Math.round(parseFloat(String(intDistEl.value || '0').replace(',', '.')) || 0));
-              if (intTimeEl) d.intervals.repTimeSec = this._parseBlockTimeToSec(intTimeEl.value);
-              if (intPaceEl) d.intervals.targetPace = String(intPaceEl.value || '').trim();
-              if (intRestEl) d.intervals.restSec = Math.max(0, Math.round(parseFloat(String(intRestEl.value || '0').replace(',', '.')) || 0));
             }
           }
         },
@@ -23196,10 +23101,7 @@
             e.target.blur();
             app.closeTopOverlay();
           } else if (e.key === 'Enter') {
-            if (id === 'quickAmount' || id === 'quickConcept') {
-              e.preventDefault();
-              app.submitQuickExpense();
-            } else if (id === 'dockExpenseAmount' || id === 'dockExpenseConcept') {
+            if (id === 'dockExpenseAmount' || id === 'dockExpenseConcept') {
               e.preventDefault();
               app.submitDockExpense();
             } else if (id === 'tab3InlineAmount' || id === 'tab3InlineConcept') {
@@ -23334,7 +23236,7 @@
 
         const palettePopover = document.getElementById('palettePickerPopover');
         if (palettePopover && !palettePopover.classList.contains('hidden')) {
-          if (!palettePopover.contains(e.target) && !e.target.closest('#palettePickerBtn')) {
+          if (!palettePopover.contains(e.target) && !e.target.closest('#headerUtilitiesBtn')) {
             app.closePalettePicker();
           }
         }

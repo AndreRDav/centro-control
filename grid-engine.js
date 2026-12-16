@@ -12,6 +12,34 @@ var GridEngine = {
           return Math.max(floor, Math.min(12, rounded));
         },
 
+        getBoardLayoutMode() {
+          const gridEl = (typeof document !== 'undefined')
+            ? (document.getElementById('tab1MainGrid') || document.getElementById('workspaceGrid'))
+            : null;
+          const winW = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 1280;
+          const parentW = (gridEl && gridEl.parentElement && gridEl.parentElement.clientWidth > 0)
+            ? gridEl.parentElement.clientWidth
+            : winW;
+          const containerW = Math.min(winW, parentW);
+          if (winW >= 1024 && containerW >= 860) return 'desktop';
+          if (winW >= 768 && containerW >= 540) return 'tablet';
+          return 'mobile';
+        },
+
+        mapColSpanToTabletCols(colSpan) {
+          const c = Math.max(3, Math.min(12, parseInt(colSpan, 10) || 12));
+          return Math.max(2, Math.min(6, Math.round(c / 2)));
+        },
+
+        persistLayoutIfNotEditing() {
+          if (this.isBoardEditMode()) return false;
+          if (window.WorkspacesManager && typeof window.WorkspacesManager.syncActiveViewFolder === 'function') {
+            window.WorkspacesManager.syncActiveViewFolder();
+          }
+          if (typeof saveState === 'function') saveState();
+          return true;
+        },
+
         cleanupDragArtifacts() {
           const ghost = document.getElementById('boardGridDragGhost');
           if (ghost) {
@@ -348,7 +376,7 @@ var GridEngine = {
         },
 
         // 3. GRAVEDAD Y COMPACTACIÓN INTELIGENTE (RESPETANDO PINNED Y 0 HUECOS)
-        compactGrid(tabKeyOrLayout, showToast = false) {
+        compactGrid(tabKeyOrLayout, showToast = false, opts = {}) {
           let layout;
           let tabKey = null;
           if (tabKeyOrLayout && typeof tabKeyOrLayout === 'object') {
@@ -382,6 +410,7 @@ var GridEngine = {
           });
 
           // 2. Aplicar ancho síncrono al elemento en el DOM ANTES de medir sus filas naturales
+          const compactLayoutMode = this.getBoardLayoutMode();
           cardKeys.forEach(id => {
             const el = document.getElementById(id);
             if (el) {
@@ -390,8 +419,18 @@ var GridEngine = {
               const minCols = (def && def.minColSpan) || cfg.minColSpan || 3;
               if (!cfg.colSpan || cfg.colSpan < minCols) cfg.colSpan = minCols;
               if (cfg.col + cfg.colSpan - 1 > 12) cfg.col = Math.max(1, 13 - cfg.colSpan);
-              el.style.gridColumn = cfg.col + ' / span ' + cfg.colSpan;
-              el.setAttribute('data-cols', String(cfg.colSpan));
+              if (compactLayoutMode === 'desktop') {
+                el.style.gridColumn = cfg.col + ' / span ' + cfg.colSpan;
+                el.setAttribute('data-cols', String(cfg.colSpan));
+              } else if (compactLayoutMode === 'tablet') {
+                el.style.gridColumn = '';
+                const tSpan = this.mapColSpanToTabletCols(cfg.colSpan);
+                el.setAttribute('data-tablet-cols', String(tSpan));
+                el.setAttribute('data-cols', String(Math.min(12, tSpan * 2)));
+              } else {
+                el.style.gridColumn = '';
+                el.removeAttribute('data-tablet-cols');
+              }
               if (id === 'tab2ScheduleSection') {
                 if (typeof renderScheduleGrid === 'function') {
                   try { renderScheduleGrid(); } catch (_) {}
@@ -413,8 +452,10 @@ var GridEngine = {
           this.packLayoutVertically(layout);
 
           this.applyGridLayout(tabKey);
-          if (state.ui && state.ui.isBoardEditMode) this.renderBoardEditHandles(tabKey);
-          if (typeof saveUiOnly === 'function') {
+          if (state.ui && state.ui.isBoardEditMode) {
+            this.renderBoardEditHandles(tabKey, { keepMenuOpen: Boolean(opts && opts.keepMenuOpen) });
+          }
+          if (!this.isBoardEditMode() && typeof saveUiOnly === 'function') {
             saveUiOnly();
           }
           if (showToast) {
@@ -551,7 +592,7 @@ var GridEngine = {
             this.renderWidgetsDrawer();
             this.renderDockWidgets();
 
-            if (typeof saveState === 'function') saveState();
+            this.persistLayoutIfNotEditing();
             this.safeToast('Diseño predeterminado de "' + wsName + '" restaurado con éxito.', 'success');
           };
 
@@ -627,8 +668,10 @@ var GridEngine = {
 
           this.compactGrid(layout, false);
           this.applyGridLayout(tabKey);
-          if (state.ui && state.ui.isBoardEditMode) this.renderBoardEditHandles(tabKey);
-          if (typeof saveState === 'function') saveState();
+          if (state.ui && state.ui.isBoardEditMode) {
+            this.renderBoardEditHandles(tabKey, { keepMenuOpen: Boolean(opts && opts.keepMenuOpen) });
+          }
+          this.persistLayoutIfNotEditing();
           this.safeToast('Preset 3 en fila aplicado respetando anchos mínimos.', 'indigo');
         },
 
@@ -676,8 +719,10 @@ var GridEngine = {
 
           this.compactGrid(layout, false);
           this.applyGridLayout(tabKey);
-          if (state.ui && state.ui.isBoardEditMode) this.renderBoardEditHandles(tabKey);
-          if (typeof saveState === 'function') saveState();
+          if (state.ui && state.ui.isBoardEditMode) {
+            this.renderBoardEditHandles(tabKey, { keepMenuOpen: Boolean(opts && opts.keepMenuOpen) });
+          }
+          this.persistLayoutIfNotEditing();
           this.safeToast('Preset 50% / 50% aplicado respetando anchos mínimos.', 'emerald');
         },
 
@@ -700,7 +745,13 @@ var GridEngine = {
           this._isApplyingGridLayout = true;
           try {
             tabKey = tabKey || ('tab' + (state.activeTab || 1));
-            const isDesktop = (typeof window !== 'undefined' && window.innerWidth >= 1024);
+            const layoutMode = this.getBoardLayoutMode();
+            const isDesktop = (layoutMode === 'desktop');
+            const isTablet = (layoutMode === 'tablet');
+            const gridContainerEl = (typeof document !== 'undefined') ? (document.getElementById('tab1MainGrid') || document.getElementById('workspaceGrid')) : null;
+            if (gridContainerEl && gridContainerEl.classList) {
+              gridContainerEl.classList.toggle('grid-mode-tablet', isTablet);
+            }
             const layout = this.getGridLayout(tabKey);
 
           if (isDesktop) {
@@ -852,7 +903,6 @@ var GridEngine = {
               .filter(id => !savedMobOrder.includes(id))
               .sort((a, b) => ((layout[a].row || 1) - (layout[b].row || 1)) || ((layout[a].col || 1) - (layout[b].col || 1)));
             const mobList = [...savedMobOrder, ...sortedFallback];
-            const isTablet = window.innerWidth >= 768;
             mobList.forEach((id, idx) => {
               const el = document.getElementById(id);
               if (el) {
@@ -864,8 +914,8 @@ var GridEngine = {
                 el.style.order = String(idx);
                 if (isTablet) {
                   const cfgColSpan = (layout[id] && layout[id].colSpan) || 12;
-                  const tabletSpan = cfgColSpan <= 6 ? 3 : 6;
-                  const polyCols = tabletSpan === 3 ? 6 : 12;
+                  const tabletSpan = this.mapColSpanToTabletCols(cfgColSpan);
+                  const polyCols = Math.min(12, tabletSpan * 2);
                   el.setAttribute('data-tablet-cols', String(tabletSpan));
                   el.setAttribute('data-cols', String(polyCols));
                   el.classList.remove('card-has-extra-height');
@@ -1091,17 +1141,25 @@ var GridEngine = {
           if (!state.ui) state.ui = {};
           state.ui.isBoardEditMode = !state.ui.isBoardEditMode;
 
-          const btn = document.getElementById('boardEditToggleBtn') || document.getElementById('personalizeBoardBtn');
-          const btnLabel = document.getElementById('boardEditToggleText') || document.getElementById('personalizeBtnLabel') || (btn ? btn.querySelector('span') : null);
+          const btn = document.getElementById('boardEditToggleBtn');
+          const btnLabel = document.getElementById('boardEditToggleText') || (btn ? btn.querySelector('span') : null);
           const mainGrid = document.getElementById('tab1MainGrid') || document.querySelector('.dashboard-grid-12');
           const sidebar = document.getElementById('workspaceSidebar');
           const toolbar = document.getElementById('boardEditToolbar');
 
           if (state.ui.isBoardEditMode) {
+            const activeVId = state.views && state.views.activeViewId;
             this._preEditLayoutSnapshot = JSON.parse(JSON.stringify({
-              workspaces: state.workspaces,
-              globalSidebar: state.globalSidebar,
-              gridLayouts: state.uiPreferences ? state.uiPreferences.gridLayouts : null
+              workspaces: state.workspaces || [],
+              activeWorkspaceId: state.activeWorkspaceId || null,
+              activeTab: state.activeTab || 1,
+              globalSidebar: state.globalSidebar || null,
+              globalDock: state.globalDock || null,
+              gridLayouts: state.uiPreferences ? state.uiPreferences.gridLayouts : null,
+              activeViewId: activeVId || null,
+              activeViewSnapshot: (activeVId && state.views && state.views.items && state.views.items[activeVId])
+                ? state.views.items[activeVId]
+                : null
             }));
 
             if (btn) {
@@ -1323,22 +1381,25 @@ var GridEngine = {
           return `<div class="w-full h-full flex flex-col justify-between gap-1.5 select-none">${innerSchema}</div>`;
         },
 
-        renderBoardEditHandles(tabKey) {
+        renderBoardEditHandles(tabKey, opts = {}) {
           tabKey = tabKey || ('tab' + (state.activeTab || 1));
           const layout = this.getGridLayout(tabKey);
-          this.removeBoardEditHandles();
+          this.removeBoardEditHandles({ keepMenuOpen: Boolean(opts && opts.keepMenuOpen) });
 
           // Renderizar controles en tarjetas de la cuadrícula
+          const layoutMode = this.getBoardLayoutMode();
+          const isDesktopMode = (layoutMode === 'desktop');
+          const isTabletMode = (layoutMode === 'tablet');
+          const isMobile = !isDesktopMode;
+
           Object.keys(layout).forEach(id => {
             const el = document.getElementById(id);
             if (!el) return;
             el.classList.add('card-edit-mode');
             const cfg = layout[id];
 
-            const isMobile = (window.innerWidth < 1024);
-
-              // Escudo protector de arrastre exclusivo para escritorio (en móvil el scroll nativo tiene prioridad absoluta)
-            if (!isMobile) {
+            // Escudo protector de arrastre exclusivo para escritorio (en tableta/móvil el scroll nativo tiene prioridad absoluta)
+            if (isDesktopMode) {
               const shield = document.createElement('div');
               shield.className = 'card-drag-shield board-edit-ctrl-overlay';
               // Cero títulos nativos de navegador para evitar tooltips OS molestos sobre el tablero
@@ -1406,10 +1467,11 @@ var GridEngine = {
             }
             blindBox.innerHTML = this.getSchematicSubblocksHtml(id, cfg.colSpan, cfg.rowSpan || 4, def);
 
-            // Tiradores de redimensión exclusivos para escritorio (en móvil el ancho es siempre 100%)
-            if (!isMobile) {
+            // Tiradores de redimensión: 5 ejes en escritorio (12c) y bordes laterales en tableta/ventana dividida (6c)
+            const resizeDirs = isDesktopMode ? ['s', 'e', 'w', 'n', 'se'] : (isTabletMode ? ['e', 'w'] : []);
+            if (resizeDirs.length > 0) {
               const dirMap = { s: 'resize-b', e: 'resize-r', w: 'resize-l', n: 'resize-t', se: 'resize-br' };
-              ['s', 'e', 'w', 'n', 'se'].forEach(dir => {
+              resizeDirs.forEach(dir => {
                 const handle = document.createElement('div');
                 handle.className = 'card-resize-handle ' + dirMap[dir] + ' board-edit-ctrl-overlay';
                 handle.title = dir === 'se' ? 'Arrastra para cambiar ancho y altura' : (dir === 'e' || dir === 'w' ? 'Arrastra para cambiar ancho' : 'Arrastra para cambiar altura (Doble clic para ceñir al contenido)');
@@ -1492,17 +1554,19 @@ var GridEngine = {
           });
         },
 
-        removeBoardEditHandles() {
+        removeBoardEditHandles(opts = {}) {
           this.cleanupDragArtifacts();
           document.querySelectorAll('.board-edit-ctrl-overlay').forEach(el => el.remove());
           document.querySelectorAll('.card-blueprint-wireframe').forEach(el => el.remove());
           document.querySelectorAll('.board-card-blind-box').forEach(el => el.remove());
           document.querySelectorAll('.card-edit-mode').forEach(el => el.classList.remove('card-edit-mode'));
-          const popover = document.getElementById('boardCardMenuPopover');
-          if (popover) popover.classList.add('hidden');
+          if (!(opts && opts.keepMenuOpen)) {
+            const popover = document.getElementById('boardCardMenuPopover');
+            if (popover) popover.classList.add('hidden');
+          }
         },
 
-        setCardColSpan(cardId, targetSpan) {
+        setCardColSpan(cardId, targetSpan, opts = {}) {
           const tabKey = 'tab' + (state.activeTab || 1);
           const layout = this.getGridLayout(tabKey);
           const cfg = layout ? layout[cardId] : null;
@@ -1512,6 +1576,8 @@ var GridEngine = {
           const def = window.WidgetsRegistry ? window.WidgetsRegistry.getWidgetDef(cardId) : null;
           const minColSpan = (def && def.minColSpan) || cfg.minColSpan || 3;
           const finalSpan = Math.max(minColSpan, Math.min(12, targetSpan));
+          const layoutMode = this.getBoardLayoutMode();
+          const keepMenuOpen = Boolean(opts && opts.keepMenuOpen);
 
           this.recordUndo('Cambiar ancho de módulo');
           cfg.colSpan = finalSpan;
@@ -1520,53 +1586,79 @@ var GridEngine = {
             cfg.col = Math.max(1, 13 - finalSpan);
           }
           cfg.manualRows = null;
-          el.style.gridColumn = `${cfg.col} / span ${finalSpan}`;
-          el.setAttribute('data-cols', String(finalSpan));
-          cfg.minRows = this.measureNaturalRows(el);
-          cfg.rowSpan = cfg.minRows;
+          if (layoutMode === 'desktop') {
+            el.style.gridColumn = `${cfg.col} / span ${finalSpan}`;
+            el.setAttribute('data-cols', String(finalSpan));
+            cfg.minRows = this.measureNaturalRows(el);
+            cfg.rowSpan = cfg.minRows;
+          } else if (layoutMode === 'tablet') {
+            el.style.gridColumn = '';
+            const tSpan = this.mapColSpanToTabletCols(finalSpan);
+            el.setAttribute('data-tablet-cols', String(tSpan));
+            el.setAttribute('data-cols', String(Math.min(12, tSpan * 2)));
+          } else {
+            el.style.gridColumn = '';
+          }
 
           this.resolveGridCollisions(tabKey, cardId);
-          this.compactGrid(tabKey);
+          this.compactGrid(tabKey, false, { keepMenuOpen });
           this.applyGridLayout(tabKey);
-          if (this.isBoardEditMode()) this.renderBoardEditHandles(tabKey);
-          if (typeof saveState === 'function') saveState();
+          if (this.isBoardEditMode()) this.renderBoardEditHandles(tabKey, { keepMenuOpen });
+          if (keepMenuOpen) {
+            const popover = document.getElementById('boardCardMenuPopover');
+            if (popover && popover.getAttribute('data-active-card') === cardId) {
+              popover.classList.remove('hidden');
+              this._refreshBoardCardMenuContent(popover, cardId, false);
+            }
+          }
+          this.persistLayoutIfNotEditing();
         },
 
-        toggleBoardCardMenu(cardId, event, isSidebar = false) {
-          if (event && event.stopPropagation) event.stopPropagation();
-          let popover = document.getElementById('boardCardMenuPopover');
-          if (popover && popover.getAttribute('data-active-card') === cardId && !popover.classList.contains('hidden') && event && event.type !== 'contextmenu') {
-            popover.classList.add('hidden');
-            return;
-          }
-
-          if (!popover) {
-            popover = document.createElement('div');
-            popover.id = 'boardCardMenuPopover';
-            popover.className = 'board-card-menu-popover fixed hidden panel-bg border border-theme shadow-2xl rounded-xl p-1.5 flex flex-col gap-1 text-xs select-none';
-            document.body.appendChild(popover);
-          }
-          popover.style.zIndex = '99999';
-
-          popover.setAttribute('data-active-card', cardId);
-          popover.classList.remove('hidden');
-
+        _refreshBoardCardMenuContent(popover, cardId, isSidebar = false) {
+          if (!popover) return;
           const el = document.getElementById(cardId) || document.querySelector(`[data-widget-id="${cardId}"]`);
           const idealRows = (window.PolymorphicCards && el) ? window.PolymorphicCards.computeIdealRows(el) : 6;
-          const isPinned = !!(state.workspaces && window.WorkspacesManager && window.WorkspacesManager.getActiveWorkspace()?.grid?.[cardId]?.isPinned);
+          const activeWs = window.WorkspacesManager ? window.WorkspacesManager.getActiveWorkspace() : null;
+          const isPinned = !!(activeWs && activeWs.grid && activeWs.grid[cardId] && activeWs.grid[cardId].isPinned);
           const isCompact = el?.classList.contains('card-mode-compact');
 
-          const currentCfg = (window.WorkspacesManager && window.WorkspacesManager.getActiveWorkspace()?.grid?.[cardId]) || null;
+          const currentCfg = (activeWs && activeWs.grid && activeWs.grid[cardId]) || null;
           const curSpan = currentCfg ? (currentCfg.colSpan || 6) : 6;
           const def = window.WidgetsRegistry ? window.WidgetsRegistry.getWidgetDef(cardId) : null;
           const minColSpan = (def && def.minColSpan) || 3;
+          const layoutMode = this.getBoardLayoutMode();
+          const isTabletMode = (layoutMode === 'tablet');
+          const curTabletCols = this.mapColSpanToTabletCols(curSpan);
+          const minTabletCols = this.mapColSpanToTabletCols(minColSpan);
+          const decTargetSpan = isTabletMode
+            ? Math.max(minColSpan, Math.max(minTabletCols, curTabletCols - 1) * 2)
+            : Math.max(minColSpan, curSpan - 1);
+          const incTargetSpan = isTabletMode
+            ? Math.min(12, Math.min(6, curTabletCols + 1) * 2)
+            : Math.min(12, curSpan + 1);
+          const widthLabelText = isTabletMode ? `Ancho (${curTabletCols}/6)` : `Ancho (${curSpan}/12)`;
           const widthButtonsHtml = this.QUICK_COL_PRESETS.filter(s => s >= minColSpan).map(s => {
-            const label = s === 12 ? '100%' : `${s}c`;
-            const isSel = curSpan === s;
-            return `<button type="button" onclick="app.setCardColSpan('${cardId}', ${s}); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');" class="flex-1 py-1 px-1.5 rounded text-[10px] font-mono font-bold border transition cursor-pointer ${isSel ? 'bg-theme-main text-white border-theme-main' : 'subpanel-bg text-stone-700 dark:text-slate-300 border-theme/30 hover:border-theme-main'}">${label}</button>`;
+            const label = s === 12 ? '100%' : (isTabletMode ? `${this.mapColSpanToTabletCols(s)}/6` : `${s}c`);
+            const isSel = isTabletMode ? (curTabletCols === this.mapColSpanToTabletCols(s)) : (curSpan === s);
+            return `<button type="button" onclick="event.stopPropagation(); app.setCardColSpan('${cardId}', ${s}, { keepMenuOpen: true });" class="flex-1 py-1 px-1.5 rounded text-[10px] font-mono font-bold border transition cursor-pointer ${isSel ? 'bg-theme-main text-white border-theme-main' : 'subpanel-bg text-stone-700 dark:text-slate-300 border-theme/30 hover:border-theme-main'}">${label}</button>`;
           }).join('');
-          const canDecCol = curSpan > minColSpan;
-          const canIncCol = curSpan < 12;
+          const canDecCol = isTabletMode ? (curTabletCols > minTabletCols) : (curSpan > minColSpan);
+          const canIncCol = isTabletMode ? (curTabletCols < 6) : (curSpan < 12);
+
+          const otherTabs = (Array.isArray(state.workspaces) ? state.workspaces : [])
+            .filter(w => w && w.id && (!activeWs || w.id !== activeWs.id));
+          const moveTabsHtml = otherTabs.length > 0 ? `
+            <div class="px-1.5 py-1 border-t border-theme/30 mt-0.5 space-y-1">
+              <div class="text-[9.5px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Mover a pestaña →</div>
+              <div class="flex flex-wrap gap-1">
+                ${otherTabs.map(tw => {
+                  const safeWsId = String(tw.id).replace(/'/g, "\\'");
+                  const safeName = String(tw.name || tw.id).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                  return `<button type="button" data-move-to-tab="${safeWsId}" onclick="event.stopPropagation(); app.moveCardToTab('${cardId}', '${safeWsId}'); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');" class="px-2 py-0.5 rounded text-[10px] font-bold border border-theme/35 subpanel-bg text-stone-700 dark:text-slate-200 hover:border-theme-main hover:text-theme-main transition cursor-pointer truncate max-w-[110px]" title="Mover a ${safeName}">${safeName}</button>`;
+                }).join('')}
+              </div>
+            </div>
+          ` : '';
 
           if (isSidebar) {
             popover.innerHTML = `
@@ -1574,6 +1666,7 @@ var GridEngine = {
                 <svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
                 <span>Mover al Tablero</span>
               </button>
+              ${moveTabsHtml}
               <button type="button" onclick="app.toggleWidgetCompact('${cardId}'); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');">
                 <svg class="w-3.5 h-3.5 text-theme-main" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
                 <span>${isCompact ? 'Modo Espacioso' : 'Modo Compacto'}</span>
@@ -1591,10 +1684,10 @@ var GridEngine = {
             popover.innerHTML = `
               <div class="px-1.5 py-1 border-b border-theme/30 mb-0.5 space-y-1.5">
                 <div class="flex items-center justify-between gap-1">
-                  <span class="text-[9.5px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Ancho (${curSpan}/12)</span>
+                  <span class="text-[9.5px] font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">${widthLabelText}</span>
                   <div class="inline-flex items-center gap-1">
-                    <button type="button" ${canDecCol ? '' : 'disabled'} onclick="app.setCardColSpan('${cardId}', ${Math.max(minColSpan, curSpan - 1)}); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');" class="w-5 h-5 rounded border border-theme/35 subpanel-bg font-mono font-bold text-[11px] flex items-center justify-center ${canDecCol ? 'text-stone-700 dark:text-slate-200 hover:border-theme-main cursor-pointer' : 'opacity-35 cursor-not-allowed'}" title="Reducir 1 columna">−</button>
-                    <button type="button" ${canIncCol ? '' : 'disabled'} onclick="app.setCardColSpan('${cardId}', ${Math.min(12, curSpan + 1)}); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');" class="w-5 h-5 rounded border border-theme/35 subpanel-bg font-mono font-bold text-[11px] flex items-center justify-center ${canIncCol ? 'text-stone-700 dark:text-slate-200 hover:border-theme-main cursor-pointer' : 'opacity-35 cursor-not-allowed'}" title="Ampliar 1 columna">+</button>
+                    <button type="button" data-width-step="dec" ${canDecCol ? '' : 'disabled'} onclick="event.stopPropagation(); app.setCardColSpan('${cardId}', ${decTargetSpan}, { keepMenuOpen: true });" class="w-5 h-5 rounded border border-theme/35 subpanel-bg font-mono font-bold text-[11px] flex items-center justify-center ${canDecCol ? 'text-stone-700 dark:text-slate-200 hover:border-theme-main cursor-pointer' : 'opacity-35 cursor-not-allowed'}" title="Reducir 1 columna">−</button>
+                    <button type="button" data-width-step="inc" ${canIncCol ? '' : 'disabled'} onclick="event.stopPropagation(); app.setCardColSpan('${cardId}', ${incTargetSpan}, { keepMenuOpen: true });" class="w-5 h-5 rounded border border-theme/35 subpanel-bg font-mono font-bold text-[11px] flex items-center justify-center ${canIncCol ? 'text-stone-700 dark:text-slate-200 hover:border-theme-main cursor-pointer' : 'opacity-35 cursor-not-allowed'}" title="Ampliar 1 columna">+</button>
                   </div>
                 </div>
                 <div class="flex items-center gap-1">${widthButtonsHtml}</div>
@@ -1619,6 +1712,7 @@ var GridEngine = {
                 <svg class="w-3.5 h-3.5 text-theme-accent" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="16" width="16" height="4" rx="1"/><circle cx="8" cy="18" r="0.5"/><circle cx="12" cy="18" r="0.5"/><circle cx="16" cy="18" r="0.5"/></svg>
                 <span>Mover al Dock</span>
               </button>
+              ${moveTabsHtml}
               <button type="button" onclick="app.sendWidgetToDrawer('${cardId}'); document.getElementById('boardCardMenuPopover')?.classList.add('hidden');" class="text-theme-negative">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
                 <span>Inactivar (al cajón)</span>
@@ -1642,9 +1736,32 @@ var GridEngine = {
               ` : ''}
             `;
           }
+        },
+
+        toggleBoardCardMenu(cardId, event, isSidebar = false) {
+          if (event && event.stopPropagation) event.stopPropagation();
+          let popover = document.getElementById('boardCardMenuPopover');
+          if (popover && popover.getAttribute('data-active-card') === cardId && !popover.classList.contains('hidden') && event && event.type !== 'contextmenu') {
+            popover.classList.add('hidden');
+            return;
+          }
+
+          if (!popover) {
+            popover = document.createElement('div');
+            popover.id = 'boardCardMenuPopover';
+            popover.className = 'board-card-menu-popover fixed hidden panel-bg border border-theme shadow-2xl rounded-xl p-1.5 flex flex-col gap-1 text-xs select-none';
+            document.body.appendChild(popover);
+          }
+          popover.style.zIndex = '99999';
+
+          popover.setAttribute('data-active-card', cardId);
+          popover.classList.remove('hidden');
+
+          this._refreshBoardCardMenuContent(popover, cardId, isSidebar);
 
           let left, top;
-          const popoverW = 210;
+          const popoverW = 225;
+          const popoverH = popover.offsetHeight || 320;
           if (event && (event.type === 'contextmenu' || event.clientX !== undefined)) {
             left = event.clientX;
             top = event.clientY;
@@ -1657,8 +1774,8 @@ var GridEngine = {
             left = 100;
             top = 100;
           }
-          if (top + 240 > window.innerHeight) {
-            top = Math.max(10, window.innerHeight - 250);
+          if (top + popoverH > window.innerHeight - 10) {
+            top = Math.max(10, window.innerHeight - popoverH - 12);
           }
           if (left + popoverW > window.innerWidth - 10) {
             left = Math.max(10, window.innerWidth - popoverW - 10);
@@ -1704,8 +1821,70 @@ var GridEngine = {
           this.applyGridLayout();
           this.renderBoardEditHandles();
           this.renderWidgetsDrawer();
-          if (typeof saveState === 'function') saveState();
+          this.persistLayoutIfNotEditing();
           this.safeToast(keepOnGrid ? 'Módulo duplicado en la Barra Lateral.' : 'Módulo movido a la Barra Lateral.', 'info');
+        },
+
+        moveCardToTab(cardId, targetWsId) {
+          if (!cardId || !targetWsId || !Array.isArray(state.workspaces)) return false;
+          const targetWs = state.workspaces.find(w => w && w.id === targetWsId);
+          const sourceWs = window.WorkspacesManager ? window.WorkspacesManager.getActiveWorkspace() : null;
+          if (!targetWs || (sourceWs && sourceWs.id === targetWs.id)) return false;
+
+          this.recordUndo('Mover módulo a otra pestaña');
+          const def = (window.WidgetsRegistry && window.WidgetsRegistry.getWidgetDef)
+            ? (window.WidgetsRegistry.getWidgetDef(cardId) || {})
+            : {};
+          const prevCfg = (sourceWs && sourceWs.grid && sourceWs.grid[cardId])
+            ? JSON.parse(JSON.stringify(sourceWs.grid[cardId]))
+            : null;
+
+          if (sourceWs && sourceWs.grid && sourceWs.grid[cardId]) {
+            delete sourceWs.grid[cardId];
+            if (Array.isArray(sourceWs.mobileOrder)) {
+              sourceWs.mobileOrder = sourceWs.mobileOrder.filter(id => id !== cardId);
+            }
+          }
+          if (state.globalSidebar && Array.isArray(state.globalSidebar.widgets)) {
+            state.globalSidebar.widgets = state.globalSidebar.widgets.filter(id => id !== cardId);
+          }
+
+          if (!targetWs.grid || typeof targetWs.grid !== 'object') targetWs.grid = {};
+          const maxRow = Object.values(targetWs.grid).reduce((max, c) => Math.max(max, (c.row || 1) + (c.rowSpan || 6)), 1);
+          targetWs.grid[cardId] = Object.assign({
+            col: 1,
+            colSpan: def.defaultColSpan || 6,
+            row: maxRow,
+            rowSpan: def.idealRows || def.minRows || 6,
+            minRows: def.minRows || 4,
+            manualRows: null,
+            isPinned: false,
+            compact: false,
+            name: def.name || cardId
+          }, prevCfg || {}, {
+            col: 1,
+            row: maxRow,
+            isPinned: false
+          });
+          if (Array.isArray(targetWs.mobileOrder) && !targetWs.mobileOrder.includes(cardId)) {
+            targetWs.mobileOrder.push(cardId);
+          }
+
+          if (window.WidgetsRegistry && typeof window.WidgetsRegistry.parkWidget === 'function') {
+            window.WidgetsRegistry.parkWidget(cardId);
+          }
+          if (window.WorkspacesManager && typeof window.WorkspacesManager.mountActiveWorkspace === 'function') {
+            window.WorkspacesManager.mountActiveWorkspace();
+          }
+          if (sourceWs && sourceWs.grid) {
+            this.compactGrid(sourceWs.grid, false);
+          }
+          this.applyGridLayout();
+          if (this.isBoardEditMode()) this.renderBoardEditHandles();
+          this.renderWidgetsDrawer();
+          this.persistLayoutIfNotEditing();
+          this.safeToast(`Módulo movido a "${targetWs.name || targetWs.id}".`, 'info');
+          return true;
         },
 
         moveCardFromSidebarToGrid(cardId) {
@@ -1738,7 +1917,7 @@ var GridEngine = {
           this.applyGridLayout();
           this.renderBoardEditHandles();
           this.renderWidgetsDrawer();
-          if (typeof saveState === 'function') saveState();
+          this.persistLayoutIfNotEditing();
           this.safeToast('Módulo devuelto a la Cuadrícula.', 'emerald');
         },
 
@@ -1756,7 +1935,7 @@ var GridEngine = {
           this.compactGrid(ws.grid);
           this.applyGridLayout();
           this.renderBoardEditHandles();
-          if (typeof saveState === 'function') saveState();
+          this.persistLayoutIfNotEditing();
           this.safeToast('Módulo ceñido automáticamente a su contenido (' + targetRows + ' filas).', 'emerald');
         },
 
@@ -2488,7 +2667,7 @@ var GridEngine = {
           
           this.renderDockWidgets();
           this.renderWidgetsDrawer();
-          if (typeof saveState === 'function') saveState();
+          this.persistLayoutIfNotEditing();
           this.safeToast('Módulo añadido al Dock como acceso rápido.', 'emerald');
         },
 
@@ -2507,7 +2686,7 @@ var GridEngine = {
           }
           this.renderDockWidgets();
           this.renderWidgetsDrawer();
-          if (typeof saveState === 'function') saveState();
+          this.persistLayoutIfNotEditing();
           this.safeToast('Módulo quitado del Dock.', 'info');
         },
 
@@ -2622,7 +2801,7 @@ var GridEngine = {
               this.renderBoardEditHandles();
             }
             this.safeToast(isComp ? 'Modo Compacto activado: micro-cuadrícula acoplada.' : 'Modo Normal restaurado.', 'emerald');
-            if (typeof saveState === 'function') saveState();
+            this.persistLayoutIfNotEditing();
             return isComp;
           }
           return false;
@@ -2671,7 +2850,7 @@ var GridEngine = {
           this.renderBoardEditHandles();
           this.renderWidgetsDrawer();
           this.renderDockWidgets();
-          if (typeof saveState === 'function') saveState();
+          this.persistLayoutIfNotEditing();
           this.safeToast('Módulo "' + cardName + '" retirado del tablero.', 'indigo');
         },
         addInactiveWidgetToGrid(widgetId, customCol, customRow, customColSpan, customRowSpan) {
@@ -2728,7 +2907,7 @@ var GridEngine = {
           this.renderBoardEditHandles(tabKey);
           this.renderWidgetsDrawer();
           this.renderDockWidgets();
-          if (typeof saveState === 'function') saveState();
+          this.persistLayoutIfNotEditing();
           this.showToast('Cuadro "' + def.name + '" añadido al tablero.', 'emerald');
         },
         resetCardManualHeight(cardId) {
@@ -2748,7 +2927,7 @@ var GridEngine = {
           this.compactGrid(tabKey);
           this.applyGridLayout(tabKey);
           this.renderBoardEditHandles(tabKey);
-          if (typeof saveState === 'function') saveState();
+          this.persistLayoutIfNotEditing();
           this.safeToast('Tarjeta auto-ceñida a su contenido.', 'emerald');
         },
 
@@ -2777,7 +2956,7 @@ var GridEngine = {
             this.resolveGridCollisions(tabKey, cardId);
             this.applyGridLayout(tabKey);
             this.renderBoardEditHandles(tabKey);
-            if (typeof saveState === 'function') saveState();
+            this.persistLayoutIfNotEditing();
           }
         },
 
@@ -2793,7 +2972,7 @@ var GridEngine = {
             this.resolveGridCollisions(tabKey, cardId);
             this.applyGridLayout(tabKey);
             this.renderBoardEditHandles(tabKey);
-            if (typeof saveState === 'function') saveState();
+            this.persistLayoutIfNotEditing();
           }
         },
 
@@ -2808,7 +2987,7 @@ var GridEngine = {
             this.resolveGridCollisions(tabKey, cardId);
             this.applyGridLayout(tabKey);
             this.renderBoardEditHandles(tabKey);
-            if (typeof saveState === 'function') saveState();
+            this.persistLayoutIfNotEditing();
           }
         },
 
@@ -2926,10 +3105,7 @@ var GridEngine = {
                 ws.mobileOrder = nextOrder;
                 this.applyGridLayout(tabKey);
                 this.renderBoardEditHandles(tabKey);
-                if (window.WorkspacesManager && window.WorkspacesManager.syncActiveViewFolder) {
-                  window.WorkspacesManager.syncActiveViewFolder();
-                }
-                if (typeof saveState === 'function') saveState();
+                this.persistLayoutIfNotEditing();
                 this.safeToast('Orden táctil actualizado.', 'info');
               }
             }
@@ -3204,14 +3380,15 @@ var GridEngine = {
               cfg.row = targetRow;
             }
 
-            // Resolver colisiones 2D en cascada y aplicar layout real
+            // Resolver colisiones 2D en cascada y autocompactar verticalmente sin dejar huecos superiores
             this.resolveGridCollisions(tabKey, cardId);
+            const postDropLayout = this.getGridLayout(tabKey);
+            if (postDropLayout) {
+              this.packLayoutVertically(postDropLayout);
+            }
             this.applyGridLayout(tabKey);
             this.renderBoardEditHandles(tabKey);
-            if (window.WorkspacesManager && window.WorkspacesManager.syncActiveViewFolder) {
-              window.WorkspacesManager.syncActiveViewFolder();
-            }
-            if (typeof saveState === 'function') saveState();
+            this.persistLayoutIfNotEditing();
           };
 
           window.addEventListener('pointermove', onPointerMove);
@@ -3322,13 +3499,14 @@ var GridEngine = {
             const def = window.WidgetsRegistry ? window.WidgetsRegistry.getWidgetDef(cardId) : null;
             const minColSpan = (def && def.minColSpan) || cfg.minColSpan || 3;
 
+            const isTabletResize = (this.getBoardLayoutMode() === 'tablet');
             if (isLeft) {
-              const origRight = origCol + origColSpan;
+              const origRight = isTabletResize ? 13 : (origCol + origColSpan);
               const rawSpan = Math.max(minColSpan, origColSpan - deltaCols);
               cSpan = Math.min(origRight - 1, this.snapColSpan(rawSpan, minColSpan));
-              c = Math.max(1, origRight - cSpan);
+              c = isTabletResize ? origCol : Math.max(1, origRight - cSpan);
             } else if (isRight) {
-              const maxSpan = 13 - origCol;
+              const maxSpan = isTabletResize ? 12 : (13 - origCol);
               const rawSpan = Math.max(minColSpan, Math.min(maxSpan, origColSpan + deltaCols));
               cSpan = Math.min(maxSpan, this.snapColSpan(rawSpan, minColSpan));
             }
@@ -3336,7 +3514,11 @@ var GridEngine = {
             let isScrollCompact = false;
             const minStructural = this.getMinStructuralRows(cardId);
             if (isLeft || isRight) {
-              el.style.gridColumn = c + ' / span ' + cSpan;
+              if (isTabletResize) {
+                el.setAttribute('data-tablet-cols', String(this.mapColSpanToTabletCols(cSpan)));
+              } else {
+                el.style.gridColumn = c + ' / span ' + cSpan;
+              }
               el.setAttribute('data-cols', String(cSpan));
               liveMinRows = this.measureNaturalRows(el);
               cfg.minRows = liveMinRows;
@@ -3485,10 +3667,7 @@ var GridEngine = {
             this.applyGridLayout(tabKey);
             this.refreshPolymorphicCardContent(cardId);
             this.renderBoardEditHandles(tabKey);
-            if (window.WorkspacesManager && window.WorkspacesManager.syncActiveViewFolder) {
-              window.WorkspacesManager.syncActiveViewFolder();
-            }
-            if (typeof saveState === 'function') saveState();
+            this.persistLayoutIfNotEditing();
           };
 
           window.addEventListener('pointermove', onPointerMove);
@@ -3703,11 +3882,19 @@ var GridEngine = {
 
         cancelBoardDesign() {
           this.cleanupDragArtifacts();
-          if (this._preEditLayoutSnapshot) {
-            if (this._preEditLayoutSnapshot.workspaces) state.workspaces = JSON.parse(JSON.stringify(this._preEditLayoutSnapshot.workspaces));
-            if (this._preEditLayoutSnapshot.globalSidebar) state.globalSidebar = JSON.parse(JSON.stringify(this._preEditLayoutSnapshot.globalSidebar));
-            if (state.uiPreferences && this._preEditLayoutSnapshot.gridLayouts) {
-              state.uiPreferences.gridLayouts = JSON.parse(JSON.stringify(this._preEditLayoutSnapshot.gridLayouts));
+          const snap = this._preEditLayoutSnapshot;
+          if (snap) {
+            if (snap.workspaces) state.workspaces = JSON.parse(JSON.stringify(snap.workspaces));
+            if (snap.activeWorkspaceId !== undefined && snap.activeWorkspaceId !== null) state.activeWorkspaceId = snap.activeWorkspaceId;
+            if (snap.activeTab !== undefined && snap.activeTab !== null) state.activeTab = snap.activeTab;
+            if (snap.globalSidebar) state.globalSidebar = JSON.parse(JSON.stringify(snap.globalSidebar));
+            if (snap.globalDock) state.globalDock = JSON.parse(JSON.stringify(snap.globalDock));
+            if (state.uiPreferences && snap.gridLayouts) {
+              state.uiPreferences.gridLayouts = JSON.parse(JSON.stringify(snap.gridLayouts));
+            }
+            if (snap.activeViewId && snap.activeViewSnapshot && state.views && state.views.items) {
+              state.views.activeViewId = snap.activeViewId;
+              state.views.items[snap.activeViewId] = JSON.parse(JSON.stringify(snap.activeViewSnapshot));
             }
             this._preEditLayoutSnapshot = null;
           }
@@ -3716,12 +3903,13 @@ var GridEngine = {
             this.toggleBoardEdit(tabKey, { silentExit: true, skipSave: true });
           } else if (window.WorkspacesManager) {
             try {
-              window.WorkspacesManager.syncActiveViewFolder();
               window.WorkspacesManager.mountActiveWorkspace();
             } catch (_) {}
             this.applyGridLayout(tabKey);
           }
-          if (typeof saveState === 'function') saveState();
+          if (window.WorkspacesManager && typeof window.WorkspacesManager.renderNavBar === 'function') {
+            try { window.WorkspacesManager.renderNavBar(); } catch (_) {}
+          }
           this.safeToast('Diseño restablecido a la configuración previa.', 'info');
         },
 
