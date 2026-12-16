@@ -18,6 +18,8 @@
   const DEFAULT_ANDROID_OAUTH_CLIENT_ID = '476175954573-5u8sott6sk1uqu6sra55qnnr823vuijd.apps.googleusercontent.com';
   const DEFAULT_ANDROID_OAUTH_REVERSED_SCHEME = 'com.googleusercontent.apps.476175954573-5u8sott6sk1uqu6sra55qnnr823vuijd';
   const DEFAULT_ANDROID_OAUTH_REDIRECT_URI = `${DEFAULT_ANDROID_OAUTH_REVERSED_SCHEME}:/oauth2redirect`;
+  const DEFAULT_TAURI_OAUTH_PORT = 42813;
+  const DEFAULT_TAURI_OAUTH_REDIRECT_URI = `http://127.0.0.1:${DEFAULT_TAURI_OAUTH_PORT}/oauth2redirect`;
 
   let _lifecycleHandlers = null;
   let _listenersBound = false;
@@ -27,6 +29,7 @@
   let _pendingOAuthResolve = null;
   let _pendingOAuthState = null;
   let _refreshInFlightPromise = null;
+  let _desktopDailyReviewTimer = null;
 
   function getEffectiveAndroidOAuthClientId(overrideClientId) {
     const clean = String(overrideClientId || '').trim();
@@ -1534,68 +1537,104 @@
   }
 
   async function showImmediatePomodoroNotification({ phase, subject }) {
-    const p = getPlugins();
-    if (!isNative() || !p || !p.LocalNotifications) return false;
-    try {
-      const perm = await ensureNotificationPermission();
-      if (perm !== 'granted') return false;
-      await ensureNotificationChannels();
-      const isWork = phase !== 'rest';
-      const cleanSubject = truncateStr(subject || 'Estudio General', 32);
-      const title = isWork ? 'Bloque de enfoque completado' : 'Descanso terminado';
-      const body = isWork
-        ? `Has completado tu sesión de ${cleanSubject}. Toca para registrar o descansar.`
-        : 'Hora de volver al bloque de trabajo profundo.';
+    const isWork = phase !== 'rest';
+    const cleanSubject = truncateStr(subject || 'Estudio General', 32);
+    const title = isWork ? 'Bloque de enfoque completado' : 'Descanso terminado';
+    const body = isWork
+      ? `Has completado tu sesión de ${cleanSubject}. Toca para registrar o descansar.`
+      : 'Hora de volver al bloque de trabajo profundo.';
 
-      await p.LocalNotifications.schedule({
-        notifications: [{
-          id: POMO_IMMEDIATE_NOTIF_ID,
-          title,
-          body,
-          channelId: POMO_CHANNEL_ID,
-          smallIcon: 'ic_stat_centrocontrol',
-          iconColor: '#1D4ED8',
-          schedule: { at: new Date(Date.now() + 150) },
-          extra: { deepLink: 'centrocontrol://action?type=open_zen' }
-        }]
-      });
-      return true;
-    } catch (_) {
-      return false;
+    const p = getPlugins();
+    if (isNative() && p && p.LocalNotifications) {
+      try {
+        const perm = await ensureNotificationPermission();
+        if (perm !== 'granted') return false;
+        await ensureNotificationChannels();
+
+        await p.LocalNotifications.schedule({
+          notifications: [{
+            id: POMO_IMMEDIATE_NOTIF_ID,
+            title,
+            body,
+            channelId: POMO_CHANNEL_ID,
+            smallIcon: 'ic_stat_centrocontrol',
+            iconColor: '#1D4ED8',
+            schedule: { at: new Date(Date.now() + 150) },
+            extra: { deepLink: 'centrocontrol://action?type=open_zen' }
+          }]
+        });
+        return true;
+      } catch (_) {
+        return false;
+      }
     }
+
+    if (isTauriDesktop()) {
+      return sendDesktopNotification({ title, body });
+    }
+    return false;
   }
 
   async function syncDailyReviewReminder({ enabled, timeStr = '21:30' }) {
+    const match = /^(\d{1,2}):(\d{2})$/.exec(String(timeStr || '21:30').trim());
+    const hour = match ? Math.max(0, Math.min(23, parseInt(match[1], 10))) : 21;
+    const minute = match ? Math.max(0, Math.min(59, parseInt(match[2], 10))) : 30;
+
     const p = getPlugins();
-    if (!isNative() || !p || !p.LocalNotifications) return false;
-    try {
-      await p.LocalNotifications.cancel({ notifications: [{ id: DAILY_REVIEW_NOTIF_ID }] });
+    if (isNative() && p && p.LocalNotifications) {
+      try {
+        await p.LocalNotifications.cancel({ notifications: [{ id: DAILY_REVIEW_NOTIF_ID }] });
+        if (!enabled) return true;
+
+        const perm = await ensureNotificationPermission();
+        if (perm !== 'granted') return false;
+        await ensureNotificationChannels();
+
+        await p.LocalNotifications.schedule({
+          notifications: [{
+            id: DAILY_REVIEW_NOTIF_ID,
+            title: 'Cierre del Día',
+            body: 'Revisa tus hábitos, nutrición y gastos de hoy en 1 minuto.',
+            channelId: DAILY_REVIEW_CHANNEL_ID,
+            smallIcon: 'ic_stat_centrocontrol',
+            iconColor: '#1D4ED8',
+            schedule: { on: { hour, minute }, repeats: true, allowWhileIdle: true },
+            extra: { deepLink: 'centrocontrol://action?type=daily_review' }
+          }]
+        });
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    if (isTauriDesktop()) {
+      if (_desktopDailyReviewTimer) {
+        clearTimeout(_desktopDailyReviewTimer);
+        _desktopDailyReviewTimer = null;
+      }
       if (!enabled) return true;
 
-      const perm = await ensureNotificationPermission();
-      if (perm !== 'granted') return false;
-      await ensureNotificationChannels();
-
-      const match = /^(\d{1,2}):(\d{2})$/.exec(String(timeStr || '21:30').trim());
-      const hour = match ? Math.max(0, Math.min(23, parseInt(match[1], 10))) : 21;
-      const minute = match ? Math.max(0, Math.min(59, parseInt(match[2], 10))) : 30;
-
-      await p.LocalNotifications.schedule({
-        notifications: [{
-          id: DAILY_REVIEW_NOTIF_ID,
-          title: 'Cierre del Día',
-          body: 'Revisa tus hábitos, nutrición y gastos de hoy en 1 minuto.',
-          channelId: DAILY_REVIEW_CHANNEL_ID,
-          smallIcon: 'ic_stat_centrocontrol',
-          iconColor: '#1D4ED8',
-          schedule: { on: { hour, minute }, repeats: true, allowWhileIdle: true },
-          extra: { deepLink: 'centrocontrol://action?type=daily_review' }
-        }]
-      });
+      const scheduleNext = () => {
+        const now = new Date();
+        const next = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute, 0, 0);
+        if (next.getTime() <= now.getTime() + 1000) {
+          next.setDate(next.getDate() + 1);
+        }
+        const delayMs = Math.max(1000, next.getTime() - now.getTime());
+        _desktopDailyReviewTimer = setTimeout(() => {
+          sendDesktopNotification({
+            title: 'Cierre del Día',
+            body: 'Revisa tus hábitos, nutrición y gastos de hoy en 1 minuto.'
+          }).catch(() => {});
+          scheduleNext();
+        }, delayMs);
+      };
+      scheduleNext();
       return true;
-    } catch (_) {
-      return false;
     }
+
+    return false;
   }
 
   // ========================================================
@@ -1824,6 +1863,139 @@
     };
   }
 
+  function buildDesktopGoogleOAuthUrlTemplate({
+    clientId,
+    scope = 'https://www.googleapis.com/auth/drive.file',
+    stateToken,
+    loginHint,
+    forceSelectAccount
+  } = {}) {
+    const cleanClientId = String(clientId || '').trim();
+    if (!cleanClientId) {
+      throw new Error('Client ID OAuth de escritorio no válido');
+    }
+    const params = new URLSearchParams({
+      client_id: cleanClientId,
+      response_type: 'token',
+      scope: scope || 'https://www.googleapis.com/auth/drive.file',
+      include_granted_scopes: 'true',
+      prompt: forceSelectAccount ? 'select_account' : 'consent'
+    });
+    if (stateToken) params.set('state', String(stateToken));
+    if (loginHint && !forceSelectAccount) params.set('login_hint', String(loginHint));
+    return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}&redirect_uri={REDIRECT_URI}`;
+  }
+
+  async function startTauriGoogleOAuth({
+    clientId,
+    scope = 'https://www.googleapis.com/auth/drive.file',
+    forceSelectAccount = false,
+    loginHint = null,
+    preferredPort = DEFAULT_TAURI_OAUTH_PORT
+  } = {}) {
+    if (!isTauriDesktop()) {
+      throw new Error('OAuth loopback solo disponible en escritorio Tauri');
+    }
+    const api = getTauriApi();
+    if (!api || typeof api.invoke !== 'function') {
+      throw new Error('API IPC de Tauri no disponible');
+    }
+
+    const stateToken = base64UrlEncode(getRandomBytes(16));
+    const authUrlTemplate = buildDesktopGoogleOAuthUrlTemplate({
+      clientId,
+      scope,
+      stateToken,
+      loginHint,
+      forceSelectAccount
+    });
+
+    const result = await api.invoke('start_google_oauth_loopback', {
+      authUrlTemplate,
+      preferredPort
+    });
+
+    if (!result || typeof result !== 'object') {
+      throw new Error('Respuesta vacía desde servidor loopback OAuth');
+    }
+    if (result.error) {
+      throw new Error(result.errorDescription || result.error);
+    }
+    if (result.state && result.state !== stateToken) {
+      throw new Error('Estado OAuth no coincide');
+    }
+    if (!result.accessToken) {
+      throw new Error('Google no devolvió token de acceso');
+    }
+
+    const expiresIn = parseInt(result.expiresIn, 10) || 3599;
+    const expiryMs = Date.now() + Math.max(60, expiresIn - 120) * 1000;
+    await setSecureItem('gdrive_access_token', result.accessToken);
+    await setSecureItem('gdrive_token_expiry', String(expiryMs));
+
+    return {
+      accessToken: result.accessToken,
+      expiresIn,
+      expiryMs,
+      redirectUri: result.redirectUri || DEFAULT_TAURI_OAUTH_REDIRECT_URI
+    };
+  }
+
+  async function sendDesktopNotification({ title = 'Centro de Control', body = '' } = {}) {
+    if (!isTauriDesktop()) return false;
+    const api = getTauriApi();
+    if (!api || typeof api.invoke !== 'function') return false;
+    try {
+      await api.invoke('send_desktop_notification', {
+        title: String(title || 'Centro de Control').trim() || 'Centro de Control',
+        body: String(body || '').trim()
+      });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function checkDesktopUpdate() {
+    if (!isTauriDesktop()) {
+      return { available: false, supported: false, version: null, currentVersion: null };
+    }
+    const api = getTauriApi();
+    if (!api || typeof api.invoke !== 'function') {
+      return { available: false, supported: false, version: null, currentVersion: null };
+    }
+    try {
+      const info = await api.invoke('check_desktop_update');
+      if (!info || typeof info !== 'object') {
+        return { available: false, supported: true, version: null, currentVersion: null };
+      }
+      return {
+        available: Boolean(info.available),
+        supported: true,
+        version: info.version || null,
+        currentVersion: info.currentVersion || null,
+        body: info.body || null,
+        date: info.date || null
+      };
+    } catch (err) {
+      return {
+        available: false,
+        supported: true,
+        version: null,
+        currentVersion: null,
+        error: err && err.message ? err.message : 'No se pudo comprobar actualización'
+      };
+    }
+  }
+
+  async function installDesktopUpdate() {
+    if (!isTauriDesktop()) return false;
+    const api = getTauriApi();
+    if (!api || typeof api.invoke !== 'function') return false;
+    const res = await api.invoke('install_desktop_update');
+    return Boolean(res);
+  }
+
   const PlatformBridge = {
     POMO_NOTIF_ID,
     DAILY_REVIEW_NOTIF_ID,
@@ -1839,6 +2011,13 @@
     openExternalUrl,
     consumeDesktopQuickAction,
     onDesktopQuickAction,
+    DEFAULT_TAURI_OAUTH_PORT,
+    DEFAULT_TAURI_OAUTH_REDIRECT_URI,
+    buildDesktopGoogleOAuthUrlTemplate,
+    startTauriGoogleOAuth,
+    sendDesktopNotification,
+    checkDesktopUpdate,
+    installDesktopUpdate,
     syncStatusBar,
     haptic,
     exportTextFile,

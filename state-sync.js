@@ -1906,9 +1906,16 @@
           }
         }, 500);
 
-        // 4. Notificación de escritorio/sistema si está en segundo plano (o nativa visible en Android 13-15)
+        // 4. Notificación de escritorio/sistema si está en segundo plano (Capacitor en móvil o Tauri nativo en Windows)
         if (typeof window !== 'undefined' && window.PlatformBridge && typeof window.PlatformBridge.isNative === 'function' && window.PlatformBridge.isNative()) {
           window.PlatformBridge.haptic('success');
+          if (typeof window.PlatformBridge.showImmediatePomodoroNotification === 'function') {
+            window.PlatformBridge.showImmediatePomodoroNotification({
+              phase,
+              subject: state?.pomo?.selectedSubject
+            });
+          }
+        } else if (typeof window !== 'undefined' && window.PlatformBridge && typeof window.PlatformBridge.isTauriDesktop === 'function' && window.PlatformBridge.isTauriDesktop()) {
           if (typeof window.PlatformBridge.showImmediatePomodoroNotification === 'function') {
             window.PlatformBridge.showImmediatePomodoroNotification({
               phase,
@@ -2327,6 +2334,15 @@ var lastDriveHttpWas401 = false;
         );
       }
 
+      function isTauriDesktopGoogleAuthPlatform() {
+        return Boolean(
+          typeof window !== 'undefined' &&
+          window.PlatformBridge &&
+          typeof window.PlatformBridge.isTauriDesktop === 'function' &&
+          window.PlatformBridge.isTauriDesktop()
+        );
+      }
+
       function getAndroidOAuthClientId() {
         const customId = String((typeof state !== 'undefined' && state && state.mobileSettings && state.mobileSettings.androidOAuthClientId) ? state.mobileSettings.androidOAuthClientId : '').trim();
         if (customId) return customId;
@@ -2651,6 +2667,45 @@ var lastDriveHttpWas401 = false;
             }
           } catch (pkceErr) {
             logDriveDebug('Error OAuth PKCE: ' + (pkceErr ? pkceErr.message : 'desconocido'), true);
+            updateGdriveUI('ERROR', 'bg-theme-negative-soft text-theme-negative border border-theme-negative/40');
+          }
+          return null;
+        }
+
+        // Rama Escritorio Nativo Tauri v2 (Windows): OAuth 2.0 loopback en navegador del sistema
+        if (isTauriDesktopGoogleAuthPlatform()) {
+          if (!interactive) {
+            updateGdriveUI();
+            return null;
+          }
+          try {
+            logDriveDebug('Abriendo navegador del sistema para OAuth en escritorio (loopback)...');
+            const desktopRes = await window.PlatformBridge.startTauriGoogleOAuth({
+              clientId: GOOGLE_CLIENT_ID,
+              scope: GOOGLE_DRIVE_SCOPE,
+              forceSelectAccount,
+              loginHint: gdriveUserEmail
+            });
+            if (desktopRes && desktopRes.accessToken) {
+              gdriveAccessToken = desktopRes.accessToken;
+              gdriveTokenExpiry = desktopRes.expiryMs || (Date.now() + 3000000);
+              localStorage.setItem('gdrive_access_token', gdriveAccessToken);
+              localStorage.setItem('gdrive_token_expiry', String(gdriveTokenExpiry));
+
+              gdriveUserEmail = await fetchGdriveUserEmail(gdriveAccessToken);
+              if (gdriveUserEmail) {
+                localStorage.setItem('gdrive_user_email', gdriveUserEmail);
+              }
+
+              logDriveDebug('Sesión OAuth de escritorio concedida para ' + (gdriveUserEmail || 'usuario'));
+              updateGdriveUI();
+              if (window.renderSystemToast) {
+                window.renderSystemToast('¡Conectado a Google Drive (Escritorio)!', 'success', 2500);
+              }
+              return gdriveAccessToken;
+            }
+          } catch (desktopErr) {
+            logDriveDebug('Error OAuth escritorio: ' + (desktopErr ? desktopErr.message : 'desconocido'), true);
             updateGdriveUI('ERROR', 'bg-theme-negative-soft text-theme-negative border border-theme-negative/40');
           }
           return null;

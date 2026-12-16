@@ -15707,7 +15707,8 @@
         async connectGoogleDrive(forceSelectAccount = false) {
           if (window.resetGdriveSyncLock) window.resetGdriveSyncLock();
           const isNativeCap = window.PlatformBridge && typeof window.PlatformBridge.isNative === 'function' && window.PlatformBridge.isNative();
-          if (!isNativeCap && (!window.google || !window.google.accounts || !window.google.accounts.oauth2)) {
+          const isDesktopTauri = window.PlatformBridge && typeof window.PlatformBridge.isTauriDesktop === 'function' && window.PlatformBridge.isTauriDesktop();
+          if (!isNativeCap && !isDesktopTauri && (!window.google || !window.google.accounts || !window.google.accounts.oauth2)) {
             return this.showToast('Cargando servicios de Google... Revisa tu conexión a internet.', 'warning');
           }
           const tokenFn = window.ensureGdriveToken || (typeof ensureGdriveToken === 'function' ? ensureGdriveToken : null);
@@ -15822,13 +15823,72 @@
           this.showToast('Sesión de Google Drive cerrada.', 'info');
         },
 
+        async checkDesktopUpdatesQuietly(notifyIfUpToDate = false) {
+          const pb = typeof window !== 'undefined' ? window.PlatformBridge : null;
+          if (!pb || typeof pb.isTauriDesktop !== 'function' || !pb.isTauriDesktop() || typeof pb.checkDesktopUpdate !== 'function') {
+            return null;
+          }
+          try {
+            const info = await pb.checkDesktopUpdate();
+            const btn = document.getElementById('desktopUpdateMenuBtn');
+            const badge = document.getElementById('desktopUpdateVersionBadge');
+            if (info && info.available) {
+              this._pendingDesktopUpdate = info;
+              if (btn) btn.classList.remove('hidden');
+              if (badge) badge.textContent = info.version ? `v${info.version}` : 'Nueva';
+              this.showToast(`Nueva versión de escritorio v${info.version || ''} disponible en Herramientas.`, 'info', 5000);
+            } else {
+              this._pendingDesktopUpdate = null;
+              if (btn) btn.classList.add('hidden');
+              if (notifyIfUpToDate && info && !info.error) {
+                this.showToast('La aplicación de escritorio ya está actualizada.', 'info', 2500);
+              }
+            }
+            return info;
+          } catch (_) {
+            return null;
+          }
+        },
+
+        async installDesktopUpdateFlow() {
+          const pb = typeof window !== 'undefined' ? window.PlatformBridge : null;
+          if (!pb || typeof pb.isTauriDesktop !== 'function' || !pb.isTauriDesktop() || typeof pb.installDesktopUpdate !== 'function') {
+            return false;
+          }
+          let info = this._pendingDesktopUpdate;
+          if (!info || !info.available) {
+            info = await this.checkDesktopUpdatesQuietly(true);
+          }
+          if (!info || !info.available) return false;
+
+          const ok = await this.showConfirm({
+            title: `Actualizar a Centro de Control v${info.version || ''}`,
+            message: 'Se descargará e instalará la nueva versión oficial en este ordenador y la aplicación se reiniciará automáticamente al finalizar (tus datos locales permanecen intactos).',
+            confirmText: 'Actualizar y reiniciar',
+            cancelText: 'Más tarde',
+            isDanger: false
+          });
+          if (!ok) return false;
+
+          this.showToast('Descargando e instalando actualización de escritorio...', 'info', 6000);
+          try {
+            await pb.installDesktopUpdate();
+            return true;
+          } catch (err) {
+            this.showToast('No se pudo instalar la actualización automática: ' + (err && err.message ? err.message : 'revisa tu conexión'), 'error', 4500);
+            return false;
+          }
+        },
+
         async refreshAppAndSync() {
           const icon = document.getElementById('headerSyncRefreshIcon');
           if (icon) icon.classList.add('rotate-180');
           this.showToast('Sincronizando con Drive y comprobando versión...', 'info', 2000);
 
-          // 1. Comprobar actualización de Service Worker (código de la app)
-          if ('serviceWorker' in navigator) {
+          // 1. Comprobar actualización de Service Worker (Web PWA) o Updater Nativo (Tauri Escritorio)
+          if (window.PlatformBridge && typeof window.PlatformBridge.isTauriDesktop === 'function' && window.PlatformBridge.isTauriDesktop()) {
+            await this.checkDesktopUpdatesQuietly(true);
+          } else if ('serviceWorker' in navigator) {
             try {
               const reg = await navigator.serviceWorker.getRegistration();
               if (reg) {
@@ -24056,6 +24116,13 @@
                 app.toggleDockExpense(true);
               }
             });
+          }
+          if (typeof window.PlatformBridge.isTauriDesktop === 'function' && window.PlatformBridge.isTauriDesktop()) {
+            setTimeout(() => {
+              if (typeof app !== 'undefined' && typeof app.checkDesktopUpdatesQuietly === 'function') {
+                app.checkDesktopUpdatesQuietly(false);
+              }
+            }, 3000);
           }
         }
         if (typeof app !== 'undefined' && typeof app.syncNativeWidgetBridgeState === 'function') {
