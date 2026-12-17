@@ -13,7 +13,7 @@
           .replace(/'/g, '&#039;');
       }
 
-      const APP_VERSION = '3.0.0';
+      const APP_VERSION = '3.1.0';
       const STORAGE_KEY = 'CENTRO_CONTROL_STATE';
       const CC_BOOT_PREFS_KEY = 'cc_boot_prefs';
       const CC_IDB_NAME = 'CentroControlDB';
@@ -3441,13 +3441,23 @@ let lastLocalEditAt = 0;
       }
 
       async function syncGdriveCloud(allowPull = false, forceUpload = false, forceDownload = false, isSilentBackground = false, bypassThrottle = false) {
-        const res = await _syncGdriveCloudCore(allowPull, forceUpload, forceDownload, isSilentBackground, false, bypassThrottle);
+        let res = await _syncGdriveCloudCore(allowPull, forceUpload, forceDownload, isSilentBackground, false, bypassThrottle);
         if (res && res.reason === 'token_expired' && isNativeGoogleAuthPlatform()) {
           const refreshed = await ensureGdriveToken(false, false);
           if (refreshed) {
-            return _syncGdriveCloudCore(allowPull, forceUpload, forceDownload, isSilentBackground, true, true);
+            res = await _syncGdriveCloudCore(allowPull, forceUpload, forceDownload, isSilentBackground, true, true);
+          } else {
+            handleDrive401(false);
           }
-          handleDrive401(false);
+        }
+        if (res && res.success && res.action !== 'conflict' && gdriveAccessToken) {
+          if (typeof window !== 'undefined' && window.AiBridge && typeof window.AiBridge.syncAiBriefingToGdrive === 'function') {
+            window.AiBridge.syncAiBriefingToGdrive(gdriveAccessToken, state, {
+              force: res.action === 'uploaded' || res.action === 'downloaded'
+            }).catch(err => {
+              console.warn('[AI-Bridge] Error silencioso al actualizar briefing en Drive:', err);
+            });
+          }
         }
         return res;
       }
@@ -5523,6 +5533,12 @@ let lastLocalEditAt = 0;
       window.CURRENT_SCHEMA_VERSION = CURRENT_SCHEMA_VERSION;
       window.applyMergeDecisions = applyMergeDecisions;
       window.saveLastSyncSnapshot = saveLastSyncSnapshot;
+      window.ALL_MUSCLE_GROUPS = ALL_MUSCLE_GROUPS;
+      window.createEmptyWeek = createEmptyWeek;
+      window.sanitizeState = sanitizeState;
+      window.normalizeWorkoutCatalogItem = normalizeWorkoutCatalogItem;
+      window.normalizeWorkoutTemplateItem = normalizeWorkoutTemplateItem;
+      window.normalizeRunningTemplateItem = normalizeRunningTemplateItem;
       window.DEFAULT_FINANCE_CATEGORIES = DEFAULT_FINANCE_CATEGORIES;
       window.DEFAULT_WORKOUT_CATEGORIES = DEFAULT_WORKOUT_CATEGORIES;
       window.DEFAULT_WORKOUT_CATALOG = DEFAULT_WORKOUT_CATALOG;

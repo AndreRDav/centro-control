@@ -32,8 +32,8 @@
     })();
   </script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script type="module" crossorigin src="./assets/index-pPdTGjBN.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-B0j9AHY_.css">
+  <script type="module" crossorigin src="./assets/index-CVnA4tt4.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-D3ZAf_w8.css">
 </head>
 <body class="min-h-screen text-slate-100 antialiased selection:bg-theme-main selection:text-white transition-colors duration-200">
   <!-- BARRA FIJA STICKY MODO EDICIÓN DE TABLERO 12xH (SIEMPRE VISIBLE AL HACER SCROLL) -->
@@ -2667,6 +2667,14 @@
     <button type="button" onclick="app.closeHeaderUtilitiesPopover(); app.openBackupModal();" class="w-full px-2.5 py-1.5 rounded-xl hover:bg-theme-soft flex items-center justify-between text-stone-700 dark:text-slate-200 font-semibold cursor-pointer">
       <span>Copias y Respaldos</span>
       <span class="text-[10px] font-mono text-stone-400">Drive / PC</span>
+    </button>
+    <button type="button" onclick="app.closeHeaderUtilitiesPopover(); app.copyAiBriefingToClipboard();" class="w-full px-2.5 py-1.5 rounded-xl hover:bg-theme-soft flex items-center justify-between text-stone-700 dark:text-slate-200 font-semibold cursor-pointer">
+      <span>Copiar Briefing IA</span>
+      <span class="text-[10px] font-mono text-theme-main">MD · 14d</span>
+    </button>
+    <button type="button" onclick="app.closeHeaderUtilitiesPopover(); app.openAiImportModal();" class="w-full px-2.5 py-1.5 rounded-xl hover:bg-theme-soft flex items-center justify-between text-theme-main font-bold cursor-pointer">
+      <span>Importar desde IA</span>
+      <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-theme-soft border border-theme/30 text-theme-main">JSON</span>
     </button>
     <button id="desktopUpdateMenuBtn" type="button" onclick="app.closeHeaderUtilitiesPopover(); app.installDesktopUpdateFlow();" class="hidden w-full px-2.5 py-1.5 rounded-xl bg-theme-accent-soft border border-theme-accent/40 hover:opacity-95 flex items-center justify-between text-theme-accent font-bold cursor-pointer my-1">
       <span>Actualizar Escritorio</span>
@@ -5688,23 +5696,90 @@
     </div>
   </div>
 
+  <!-- MODAL PUENTE IA EXPRESS: IMPORTAR PAYLOAD cc-ai-bridge v1 -->
+  <div id="modalAiImport" onclick="if(event.target===this)app.closeModal('modalAiImport')" class="fixed inset-0 z-[9999] hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+    <div class="editorial-card panel-bg border border-theme/40 rounded-2xl max-w-2xl w-full p-4 sm:p-5 shadow-2xl flex flex-col max-h-[90vh] space-y-3.5">
+      <div class="flex justify-between items-center border-b border-theme/20 pb-3 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="vector-seal bg-theme-main text-white shadow-xs">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg>
+          </div>
+          <div>
+            <h3 id="modalAiImportTitle" class="font-serif font-bold text-base sm:text-lg text-stone-900 dark:text-white flex items-center gap-1.5">
+              <span>Importar desde</span> <em class="italic font-normal">IA</em>
+            </h3>
+            <p class="text-[11px] text-stone-500 dark:text-slate-400">Pega el JSON o bloque de respuesta generado por tu asistente (cc-ai-bridge v1).</p>
+          </div>
+        </div>
+        <button type="button" onclick="app.closeModal('modalAiImport')" class="w-8 h-8 rounded-xl subpanel-bg border flex items-center justify-center text-stone-400 hover:text-stone-800 dark:hover:text-white transition cursor-pointer" aria-label="Cerrar">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto space-y-3 pr-1 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="app.pasteAiImportFromClipboard()" class="px-3 py-1.5 rounded-xl bg-theme-main text-white font-bold text-[11px] shadow-xs hover:opacity-95 transition cursor-pointer flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+              <span>Pegar del portapapeles</span>
+            </button>
+            <button type="button" onclick="app.copyAiBriefingToClipboard()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border border-theme/30 hover:border-theme text-theme-main font-semibold text-[11px] transition cursor-pointer">
+              Copiar Briefing IA
+            </button>
+          </div>
+          <button type="button" onclick="app.clearAiImportInput()" class="px-2.5 py-1.5 rounded-xl subpanel-bg border text-stone-500 dark:text-slate-400 hover:text-stone-900 dark:hover:text-white font-semibold text-[11px] transition cursor-pointer">
+            Limpiar
+          </button>
+        </div>
+
+        <div class="space-y-1">
+          <label for="aiImportTextarea" class="block text-[10px] font-mono font-bold uppercase tracking-wider text-stone-500 dark:text-slate-400">Bloque JSON o respuesta de Gemini</label>
+          <textarea id="aiImportTextarea" rows="5" oninput="app.parseAiImportInput()" placeholder='Pega aquí el JSON o la respuesta completa con el bloque ```json { "schema": "cc-ai-bridge", "version": 1, "items": { ... } } ```' class="w-full input-bg border border-theme/40 focus:border-theme-main rounded-xl px-3 py-2 font-mono text-[11px] leading-relaxed outline-none resize-y"></textarea>
+        </div>
+
+        <div id="aiImportStatusBox" class="p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 text-[11px] text-stone-600 dark:text-slate-300">
+          Esperando payload <span class="font-mono font-bold text-theme-main">cc-ai-bridge v1</span>.
+        </div>
+
+        <div id="aiImportControlsRow" class="hidden flex items-center justify-between gap-2 pt-1">
+          <span id="aiImportSummaryCount" class="text-[11px] font-mono font-bold text-theme-main">0 elementos seleccionados</span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="app.setAllAiImportSelection(true)" class="px-2 py-1 rounded-lg subpanel-bg border hover:border-theme text-[10.5px] font-semibold text-stone-700 dark:text-slate-200 cursor-pointer">Todo</button>
+            <button type="button" onclick="app.setAllAiImportSelection(false)" class="px-2 py-1 rounded-lg subpanel-bg border hover:border-theme text-[10.5px] font-semibold text-stone-700 dark:text-slate-200 cursor-pointer">Ninguno</button>
+          </div>
+        </div>
+
+        <div id="aiImportPreviewBox" class="space-y-2.5"></div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-200 dark:border-slate-800 shrink-0">
+        <span class="text-[10.5px] font-mono text-stone-500 dark:text-slate-400">Reversible en 1 clic con Ctrl+Z</span>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="app.closeModal('modalAiImport')" class="px-4 py-2 rounded-xl subpanel-bg border text-xs font-bold text-stone-600 dark:text-slate-300 hover:text-stone-900 dark:hover:text-white transition cursor-pointer">Cancelar</button>
+          <button id="aiImportConfirmBtn" type="button" disabled onclick="app.confirmAiImport()" class="px-4 py-2 rounded-xl bg-theme-accent text-theme-accent-fg text-xs font-bold shadow-md hover:opacity-95 disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer">Aplicar importación</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- POOL DE WIDGETS CENTRALIZADO (SINGLE-DOM REGISTRY) -->
   <div id="widgetsPool" style="display:none;" aria-hidden="true"></div>
 
 
 
   <!-- SCRIPTS MODULARES -->
-  <script src="platform-bridge.js?v=3.0.0-3e581ef9"></script>
-  <script src="state-sync.js?v=3.0.0-3e581ef9"></script>
-  <script src="widgets-registry.js?v=3.0.0-3e581ef9"></script>
-  <script src="polymorphic-cards.js?v=3.0.0-3e581ef9"></script>
-  <script src="workspaces.js?v=3.0.0-3e581ef9"></script>
-  <script src="grid-engine.js?v=3.0.0-3e581ef9"></script>
-  <script src="metrics-engine.js?v=3.0.0-3e581ef9"></script>
-  <script src="analytics-charts.js?v=3.0.0-3e581ef9"></script>
-  <script src="lists-calendar.js?v=3.0.0-3e581ef9"></script>
-  <script src="finance-module.js?v=3.0.0-3e581ef9"></script>
-  <script src="app.js?v=3.0.0-3e581ef9"></script>
+  <script src="platform-bridge.js?v=3.1.0-ad15c681"></script>
+  <script src="state-sync.js?v=3.1.0-ad15c681"></script>
+  <script src="widgets-registry.js?v=3.1.0-ad15c681"></script>
+  <script src="polymorphic-cards.js?v=3.1.0-ad15c681"></script>
+  <script src="workspaces.js?v=3.1.0-ad15c681"></script>
+  <script src="grid-engine.js?v=3.1.0-ad15c681"></script>
+  <script src="metrics-engine.js?v=3.1.0-ad15c681"></script>
+  <script src="analytics-charts.js?v=3.1.0-ad15c681"></script>
+  <script src="lists-calendar.js?v=3.1.0-ad15c681"></script>
+  <script src="finance-module.js?v=3.1.0-ad15c681"></script>
+  <script src="ai-bridge.js?v=3.1.0-ad15c681"></script>
+  <script src="app.js?v=3.1.0-ad15c681"></script>
 
 
   <!-- RECUADRO FANTASMA FLOTANTE PARA ARRASTRE Y REDIMENSIÓN FLUIDA 12xH -->

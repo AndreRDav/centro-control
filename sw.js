@@ -1,6 +1,6 @@
 // Service Worker para Centro de Control PWA
 // Gestiona el ciclo de vida, caché offline y notificación de actualizaciones instantáneas
-const CACHE_NAME = 'centro-control-v3.0.0-3e581ef9';
+const CACHE_NAME = 'centro-control-v3.1.0-ad15c681';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -14,6 +14,7 @@ const ASSETS_TO_CACHE = [
   './analytics-charts.js',
   './lists-calendar.js',
   './finance-module.js',
+  './ai-bridge.js',
   './app.js',
   './manifest.json',
   './icon-192.png',
@@ -22,8 +23,8 @@ const ASSETS_TO_CACHE = [
   // __VITE_COMPILED_ASSETS__
   './assets/apple-touch-icon-b25xu-DT.png',
   './assets/icon-192-Bovvj0sF.png',
-  './assets/index-B0j9AHY_.css',
-  './assets/index-pPdTGjBN.js',
+  './assets/index-CVnA4tt4.js',
+  './assets/index-D3ZAf_w8.css',
   './assets/jetbrains-mono-cyrillic-400-normal-BEIGL1Tu.woff2',
   './assets/jetbrains-mono-cyrillic-400-normal-ugxPyKxw.woff',
   './assets/jetbrains-mono-cyrillic-500-normal-DJqRU3vO.woff',
@@ -38,8 +39,8 @@ const ASSETS_TO_CACHE = [
   './assets/jetbrains-mono-cyrillic-ext-400-normal-C_uLvvQ5.woff2',
   './assets/jetbrains-mono-cyrillic-ext-500-normal-C9ShMxGR.woff2',
   './assets/jetbrains-mono-cyrillic-ext-500-normal-CEVyPk4Y.woff',
-  './assets/jetbrains-mono-cyrillic-ext-600-normal-Dj6eZy5f.woff2',
   './assets/jetbrains-mono-cyrillic-ext-600-normal-DVvC-yKp.woff',
+  './assets/jetbrains-mono-cyrillic-ext-600-normal-Dj6eZy5f.woff2',
   './assets/jetbrains-mono-cyrillic-ext-700-normal-D6iG63UR.woff2',
   './assets/jetbrains-mono-cyrillic-ext-700-normal-iEXTdOVf.woff',
   './assets/jetbrains-mono-cyrillic-ext-800-normal-DAxANmC2.woff2',
@@ -66,12 +67,12 @@ const ASSETS_TO_CACHE = [
   './assets/jetbrains-mono-latin-800-normal-Dj9qwObk.woff',
   './assets/jetbrains-mono-latin-ext-400-normal-Bc8Ftmh3.woff2',
   './assets/jetbrains-mono-latin-ext-400-normal-fXTG6kC5.woff',
-  './assets/jetbrains-mono-latin-ext-500-normal-ckzbgY84.woff',
   './assets/jetbrains-mono-latin-ext-500-normal-Cut-4mMH.woff2',
+  './assets/jetbrains-mono-latin-ext-500-normal-ckzbgY84.woff',
   './assets/jetbrains-mono-latin-ext-600-normal-BfB_LPfz.woff2',
   './assets/jetbrains-mono-latin-ext-600-normal-DObL3zCW.woff',
-  './assets/jetbrains-mono-latin-ext-700-normal-CxPITLHs.woff',
   './assets/jetbrains-mono-latin-ext-700-normal-CZipNAKV.woff2',
+  './assets/jetbrains-mono-latin-ext-700-normal-CxPITLHs.woff',
   './assets/jetbrains-mono-latin-ext-800-normal-BTI8MNNQ.woff',
   './assets/jetbrains-mono-latin-ext-800-normal-M9NLV9AA.woff2',
   './assets/jetbrains-mono-vietnamese-400-normal-ByoDsISC.woff2',
@@ -99,8 +100,8 @@ const ASSETS_TO_CACHE = [
   './assets/playfair-display-cyrillic-900-normal-sDNg_-Xm.woff',
   './assets/playfair-display-latin-600-italic-BFV_U8S6.woff',
   './assets/playfair-display-latin-600-italic-Bvp5b4iR.woff2',
-  './assets/playfair-display-latin-600-normal-CxxueQ0Z.woff',
   './assets/playfair-display-latin-600-normal-CZLGqjJe.woff2',
+  './assets/playfair-display-latin-600-normal-CxxueQ0Z.woff',
   './assets/playfair-display-latin-700-italic-CB566L-e.woff2',
   './assets/playfair-display-latin-700-italic-DgrU7w_p.woff',
   './assets/playfair-display-latin-700-normal-Bc_1Q1cG.woff',
@@ -173,13 +174,13 @@ const ASSETS_TO_CACHE = [
   './assets/plus-jakarta-sans-vietnamese-700-normal-CV6qDkkj.woff2',
   './assets/plus-jakarta-sans-vietnamese-800-normal-BkoGl_sr.woff',
   './assets/plus-jakarta-sans-vietnamese-800-normal-CxbopLd3.woff2',
-  './assets/web-BInQWqM-.js',
-  './assets/web-BqG4w-go.js',
-  './assets/web-Ca83DDqI.js',
-  './assets/web-CDojfS8Z.js',
-  './assets/web-Cj_uQJOz.js',
-  './assets/web-Cmon2Cmx.js',
-  './assets/web-Cu-kx0v8.js',
+  './assets/web-359i98Wm.js',
+  './assets/web-BHrX2EqG.js',
+  './assets/web-C7BHWBdC.js',
+  './assets/web-CNkA6JVh.js',
+  './assets/web-D2lUGW01.js',
+  './assets/web-Dw35E3mk.js',
+  './assets/web-FazUybKZ.js',
   // __END_VITE_COMPILED_ASSETS__
 ];
 

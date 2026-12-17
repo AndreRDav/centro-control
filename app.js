@@ -15816,6 +15816,8 @@
           localStorage.removeItem('gdrive_token_expiry');
           localStorage.removeItem('gdrive_user_email');
           localStorage.removeItem('gdrive_file_id');
+          localStorage.removeItem('gdrive_briefing_file_id');
+          localStorage.removeItem('gdrive_briefing_hash');
           if (window.PlatformBridge && typeof window.PlatformBridge.clearNativeGoogleSession === 'function') {
             window.PlatformBridge.clearNativeGoogleSession();
           }
@@ -17523,6 +17525,8 @@
             { id: 'act_archive_term', title: 'Archivar cuatrimestre / Modo sin clases', meta: 'Periodo académico', action: () => this.openArchiveTermModal() },
             { id: 'act_vistas', title: 'Gestor de Vistas y Perfiles', meta: 'Carpetas y dispositivos', action: () => this.openDeviceProfilesModal() },
             { id: 'act_sync', title: 'Sincronizar con Google Drive', meta: 'Nube', action: () => this.refreshAppAndSync() },
+            { id: 'act_ai_briefing', title: 'Copiar Briefing IA', meta: 'Puente IA · Markdown 14d', action: () => this.copyAiBriefingToClipboard() },
+            { id: 'act_ai_import', title: 'Importar desde IA', meta: 'Puente IA · cc-ai-bridge v1', action: () => this.openAiImportModal() },
             { id: 'act_sidebar', title: 'Abrir / Cerrar Panel Lateral', meta: 'Atajo B', action: () => this.toggleSidebar() },
             { id: 'act_theme', title: 'Cambiar Tema Claro / Oscuro', meta: 'Atajo L', action: () => this.toggleTheme() },
             { id: 'act_save', title: 'Guardar ahora', meta: 'Ctrl+S', action: () => this.manualQuickSave() },
@@ -23672,6 +23676,239 @@
           if (typeof this.openFocusStage === 'function') this.openFocusStage();
           else this.toggleZen(true);
           this.showToast(`Zen Focus vinculado a "${habit.name}". Se autocompletará al terminar el bloque.`, 'info', 4000);
+        },
+
+        // ========================================================
+        // PUENTE IA UNIVERSAL (FASE 5 · OLA 5A)
+        // ========================================================
+        _aiImportPreview: null,
+        _aiImportSelectedUids: new Set(),
+
+        async copyAiBriefingToClipboard() {
+          if (!window.AiBridge || typeof window.AiBridge.generateAiBriefingMarkdown !== 'function') {
+            return this.showToast('Módulo Puente IA no disponible.', 'error');
+          }
+          const md = window.AiBridge.generateAiBriefingMarkdown(state);
+          let copied = false;
+          try {
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+              await navigator.clipboard.writeText(md);
+              copied = true;
+            }
+          } catch (_) {}
+          if (!copied) {
+            try {
+              const ta = document.createElement('textarea');
+              ta.value = md;
+              ta.setAttribute('readonly', '');
+              ta.style.position = 'fixed';
+              ta.style.left = '-9999px';
+              document.body.appendChild(ta);
+              ta.select();
+              copied = document.execCommand('copy');
+              document.body.removeChild(ta);
+            } catch (_) {}
+          }
+          const kb = (md.length / 1024).toFixed(1);
+          if (copied) {
+            this.showToast(`Briefing IA copiado al portapapeles (${kb} KB). Pégalo en tu chat de Gemini.`, 'success', 3600);
+          } else {
+            this.showToast('No se pudo acceder al portapapeles automáticamente.', 'warning', 3500);
+          }
+        },
+
+        openAiImportModal() {
+          this._aiImportPreview = null;
+          this._aiImportSelectedUids = new Set();
+          const ta = document.getElementById('aiImportTextarea');
+          if (ta) ta.value = '';
+          this._renderAiImportState();
+          ModalHost.open('modalAiImport', { initialFocus: '#aiImportTextarea' });
+        },
+
+        async pasteAiImportFromClipboard() {
+          try {
+            if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+              return this.showToast('Usa Ctrl+V dentro del recuadro para pegar el bloque.', 'info', 3000);
+            }
+            const text = await navigator.clipboard.readText();
+            const ta = document.getElementById('aiImportTextarea');
+            if (ta) {
+              ta.value = text || '';
+              this.parseAiImportInput();
+            }
+            if (!text || !text.trim()) {
+              this.showToast('El portapapeles está vacío.', 'warning', 2500);
+            }
+          } catch (_) {
+            this.showToast('Permiso de portapapeles denegado; pega con Ctrl+V en el recuadro.', 'info', 3200);
+          }
+        },
+
+        clearAiImportInput() {
+          this._aiImportPreview = null;
+          this._aiImportSelectedUids = new Set();
+          const ta = document.getElementById('aiImportTextarea');
+          if (ta) {
+            ta.value = '';
+            ta.focus();
+          }
+          this._renderAiImportState();
+        },
+
+        parseAiImportInput() {
+          const ta = document.getElementById('aiImportTextarea');
+          const raw = ta ? ta.value : '';
+          if (!raw.trim()) {
+            this._aiImportPreview = null;
+            this._aiImportSelectedUids = new Set();
+            this._renderAiImportState();
+            return;
+          }
+          if (!window.AiBridge || typeof window.AiBridge.parseAiBridgePayload !== 'function') {
+            this._aiImportPreview = { ok: false, error: 'Motor cc-ai-bridge no disponible.' };
+            this._aiImportSelectedUids = new Set();
+            this._renderAiImportState();
+            return;
+          }
+          const parsed = window.AiBridge.parseAiBridgePayload(raw, state);
+          this._aiImportPreview = parsed;
+          this._aiImportSelectedUids = new Set(
+            (parsed && parsed.ok && Array.isArray(parsed.items))
+              ? parsed.items.filter(it => it.selected !== false).map(it => it.uid)
+              : []
+          );
+          this._renderAiImportState();
+        },
+
+        toggleAiImportItem(uid) {
+          if (!uid) return;
+          if (this._aiImportSelectedUids.has(uid)) {
+            this._aiImportSelectedUids.delete(uid);
+          } else {
+            this._aiImportSelectedUids.add(uid);
+          }
+          this._renderAiImportState();
+        },
+
+        setAllAiImportSelection(selectAll) {
+          if (!this._aiImportPreview || !this._aiImportPreview.ok) return;
+          if (selectAll) {
+            this._aiImportSelectedUids = new Set(this._aiImportPreview.items.map(it => it.uid));
+          } else {
+            this._aiImportSelectedUids = new Set();
+          }
+          this._renderAiImportState();
+        },
+
+        _renderAiImportState() {
+          const statusBox = document.getElementById('aiImportStatusBox');
+          const controlsRow = document.getElementById('aiImportControlsRow');
+          const summaryEl = document.getElementById('aiImportSummaryCount');
+          const previewBox = document.getElementById('aiImportPreviewBox');
+          const confirmBtn = document.getElementById('aiImportConfirmBtn');
+          if (!statusBox || !previewBox || !confirmBtn) return;
+
+          const taVal = (document.getElementById('aiImportTextarea')?.value || '').trim();
+          const prev = this._aiImportPreview;
+
+          if (!taVal || !prev) {
+            statusBox.className = 'p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 text-[11px] text-stone-600 dark:text-slate-300';
+            statusBox.innerHTML = 'Esperando payload <span class="font-mono font-bold text-theme-main">cc-ai-bridge v1</span>.';
+            if (controlsRow) controlsRow.classList.add('hidden');
+            previewBox.innerHTML = '';
+            confirmBtn.disabled = true;
+            confirmBtn.textContent = 'Aplicar importación';
+            return;
+          }
+
+          if (!prev.ok) {
+            statusBox.className = 'p-2.5 rounded-xl bg-theme-negative-soft border border-theme-negative/40 text-[11px] text-theme-negative font-semibold';
+            statusBox.textContent = prev.error || 'No se pudo interpretar el bloque JSON.';
+            if (controlsRow) controlsRow.classList.add('hidden');
+            previewBox.innerHTML = '';
+            confirmBtn.disabled = true;
+            confirmBtn.textContent = 'Aplicar importación';
+            return;
+          }
+
+          const totalCount = prev.items.length;
+          const selectedCount = this._aiImportSelectedUids.size;
+          statusBox.className = 'p-2.5 rounded-xl bg-theme-positive-soft border border-theme-positive/40 text-[11px] text-theme-positive font-semibold flex items-center justify-between gap-2';
+          statusBox.innerHTML = `<span>Contrato cc-ai-bridge v1 validado</span><span class="font-mono font-bold">${totalCount} detectados · ${prev.domains.length} dominios</span>`;
+
+          if (controlsRow) controlsRow.classList.remove('hidden');
+          if (summaryEl) summaryEl.textContent = `${selectedCount} de ${totalCount} elementos seleccionados`;
+
+          confirmBtn.disabled = selectedCount === 0;
+          confirmBtn.textContent = selectedCount > 0 ? `Aplicar (${selectedCount})` : 'Aplicar importación';
+
+          previewBox.innerHTML = prev.domains.map(dom => {
+            const iconHtml = (typeof renderItemIcon === 'function')
+              ? renderItemIcon(dom.iconId || 'star', 'w-3.5 h-3.5 text-theme-main')
+              : '';
+            const rowsHtml = dom.items.map(it => {
+              const checked = this._aiImportSelectedUids.has(it.uid);
+              const badgesHtml = (it.badges || []).map(b =>
+                `<span class="px-1.5 py-0.5 rounded bg-theme-soft border border-theme/25 text-[9.5px] font-mono font-semibold text-theme-main">${escapeHtml(b)}</span>`
+              ).join('');
+              return `
+                <label class="flex items-start gap-2.5 p-2.5 rounded-xl panel-bg border border-stone-200/70 dark:border-slate-800/80 hover:border-theme/50 cursor-pointer transition">
+                  <input type="checkbox" ${checked ? 'checked' : ''} onchange="app.toggleAiImportItem('${escapeHtml(it.uid)}')" class="mt-0.5 rounded border-theme text-theme-main focus:ring-0 cursor-pointer shrink-0" />
+                  <div class="min-w-0 flex-1 space-y-1">
+                    <div class="text-[11.5px] font-bold text-stone-900 dark:text-white leading-snug break-words">${escapeHtml(it.title)}</div>
+                    ${it.subtitle ? `<div class="text-[10.5px] text-stone-500 dark:text-slate-400 leading-snug break-words">${escapeHtml(it.subtitle)}</div>` : ''}
+                    ${badgesHtml ? `<div class="flex flex-wrap gap-1 pt-0.5">${badgesHtml}</div>` : ''}
+                  </div>
+                </label>
+              `;
+            }).join('');
+
+            return `
+              <div class="p-3 rounded-2xl subpanel-bg border border-theme/25 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1.5 font-bold text-[11px] text-stone-900 dark:text-white">
+                    ${iconHtml}
+                    <span>${escapeHtml(dom.label)}</span>
+                  </div>
+                  <span class="px-1.5 py-0.5 rounded font-mono text-[10px] font-bold bg-theme-soft text-theme-main">${dom.items.length}</span>
+                </div>
+                <div class="space-y-1.5">${rowsHtml}</div>
+              </div>
+            `;
+          }).join('');
+        },
+
+        confirmAiImport() {
+          if (!this._aiImportPreview || !this._aiImportPreview.ok) return;
+          if (!window.AiBridge || typeof window.AiBridge.applyAiBridgeImport !== 'function') return;
+          const res = window.AiBridge.applyAiBridgeImport(this._aiImportPreview, this._aiImportSelectedUids, state);
+          if (!res || !res.ok) {
+            return this.showToast((res && res.error) || 'No se pudo completar la importación.', 'error');
+          }
+          state = res.state;
+          this.closeModal('modalAiImport');
+          this._aiImportPreview = null;
+          this._aiImportSelectedUids = new Set();
+
+          try {
+            if (typeof renderApp === 'function') renderApp();
+            if (typeof renderListsTree === 'function') renderListsTree();
+            if (typeof this.renderBiometricsCheckinCard === 'function') this.renderBiometricsCheckinCard();
+            if (typeof this.applyGridLayout === 'function') this.applyGridLayout();
+          } catch (_) {}
+          saveState();
+          if (typeof flushPendingGdriveSync === 'function' && typeof canAutoSyncGdrive === 'function' && canAutoSyncGdrive()) {
+            flushPendingGdriveSync({ force: true }).catch(() => {});
+          }
+
+          const extraCatMsg = res.newCatalogExercisesCount > 0 ? ` (+${res.newCatalogExercisesCount} ejercicios nuevos en catálogo)` : '';
+          this.showToast(
+            `Importado (${res.appliedCount}): ${res.summaryText}${extraCatMsg}.`,
+            'success',
+            4500,
+            { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() }
+          );
         }
       };
 
