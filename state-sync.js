@@ -13,7 +13,7 @@
           .replace(/'/g, '&#039;');
       }
 
-      const APP_VERSION = '3.1.0';
+      const APP_VERSION = '3.1.1';
       const STORAGE_KEY = 'CENTRO_CONTROL_STATE';
       const CC_BOOT_PREFS_KEY = 'cc_boot_prefs';
       const CC_IDB_NAME = 'CentroControlDB';
@@ -1125,6 +1125,10 @@
         deletedWorkoutCatalogIds: [],
         deletedWorkoutTemplateIds: [],
         deletedRunningTemplateIds: [],
+        aiBridge: {
+          autoImportInbox: false,
+          processedInboxHashes: []
+        },
         theme: 'dark',
         themePalette: 'blue_red',
         currentWeek: 1,
@@ -1568,13 +1572,66 @@
               if (!ex || typeof ex !== 'object') return null;
               const exName = String(ex.name || '').trim();
               if (!exName) return null;
-              return {
+
+              const rawSetsDetail = Array.isArray(ex.setsDetail) ? ex.setsDetail : null;
+              const cleanSetsDetail = rawSetsDetail
+                ? rawSetsDetail.map(sd => {
+                    if (!sd || typeof sd !== 'object') return null;
+                    const kgRaw = sd.weightKg !== undefined ? sd.weightKg : (sd.weight !== undefined ? sd.weight : sd.kg);
+                    const kgNum = (kgRaw !== undefined && kgRaw !== null && kgRaw !== '') ? Number(kgRaw) : null;
+                    const cleanKg = (kgNum !== null && Number.isFinite(kgNum) && kgNum >= 0) ? Number(kgNum.toFixed(2)) : 0;
+                    const repsRaw = sd.reps !== undefined ? sd.reps : sd.targetReps;
+                    const repsStr = (repsRaw !== undefined && repsRaw !== null && String(repsRaw).trim() !== '')
+                      ? (Number.isFinite(Number(repsRaw)) ? Math.max(1, parseInt(repsRaw, 10)) : String(repsRaw).trim())
+                      : null;
+                    const rpeRaw = (sd.rpe !== undefined && sd.rpe !== null && sd.rpe !== '') ? Number(sd.rpe) : null;
+                    const item = { weightKg: cleanKg };
+                    if (repsStr !== null) item.reps = repsStr;
+                    if (rpeRaw !== null && Number.isFinite(rpeRaw)) item.rpe = Math.max(1, Math.min(10, Number(rpeRaw.toFixed(1))));
+                    return item;
+                  }).filter(Boolean)
+                : null;
+
+              const rawWeights = Array.isArray(ex.weights) ? ex.weights : null;
+              const cleanWeights = rawWeights
+                ? rawWeights
+                    .map(w => Number(w))
+                    .filter(w => Number.isFinite(w) && w >= 0)
+                    .map(w => Number(w.toFixed(2)))
+                : null;
+
+              const rawWeightKg = ex.weightKg !== undefined ? ex.weightKg : (ex.weight !== undefined ? ex.weight : ex.kg);
+              const parsedWeightKg = (rawWeightKg !== undefined && rawWeightKg !== null && rawWeightKg !== '')
+                ? Number(rawWeightKg)
+                : null;
+              let cleanWeightKg = (parsedWeightKg !== null && Number.isFinite(parsedWeightKg) && parsedWeightKg >= 0)
+                ? Number(parsedWeightKg.toFixed(2))
+                : null;
+
+              if (cleanWeightKg === null && cleanWeights && cleanWeights.length > 0) {
+                cleanWeightKg = cleanWeights[0];
+              } else if (cleanWeightKg === null && cleanSetsDetail && cleanSetsDetail.length > 0) {
+                const firstSdKg = cleanSetsDetail.find(sd => sd.weightKg > 0)?.weightKg ?? cleanSetsDetail[0].weightKg;
+                if (Number.isFinite(firstSdKg)) cleanWeightKg = firstSdKg;
+              }
+
+              const explicitSets = parseInt(ex.sets, 10);
+              const inferredSets = (cleanSetsDetail && cleanSetsDetail.length > 0)
+                ? cleanSetsDetail.length
+                : ((cleanWeights && cleanWeights.length > 0) ? cleanWeights.length : 3);
+              const setsCount = Math.max(1, Math.min(20, (Number.isFinite(explicitSets) && explicitSets > 0) ? explicitSets : inferredSets));
+
+              const normalized = {
                 exerciseId: ex.exerciseId ? String(ex.exerciseId) : null,
                 name: exName,
-                sets: Math.max(1, Math.min(20, parseInt(ex.sets, 10) || 3)),
+                sets: setsCount,
                 targetReps: String(ex.targetReps || ex.reps || '8-12').trim() || '8-12',
                 notes: String(ex.notes || '').trim()
               };
+              if (cleanWeightKg !== null) normalized.weightKg = cleanWeightKg;
+              if (cleanWeights && cleanWeights.length > 0) normalized.weights = cleanWeights;
+              if (cleanSetsDetail && cleanSetsDetail.length > 0) normalized.setsDetail = cleanSetsDetail;
+              return normalized;
             }).filter(Boolean)
           : [];
         return {
@@ -3950,6 +4007,16 @@ let lastLocalEditAt = 0;
         if (!Array.isArray(s.runningTemplates)) s.runningTemplates = [];
         const delRunTplSet = new Set(s.deletedRunningTemplateIds);
         s.runningTemplates = s.runningTemplates.map(normalizeRunningTemplateItem).filter(item => item && !delRunTplSet.has(item.id));
+        if (!s.aiBridge || typeof s.aiBridge !== 'object') {
+          s.aiBridge = { autoImportInbox: false, processedInboxHashes: [] };
+        } else {
+          s.aiBridge = {
+            autoImportInbox: Boolean(s.aiBridge.autoImportInbox),
+            processedInboxHashes: Array.isArray(s.aiBridge.processedInboxHashes)
+              ? Array.from(new Set(s.aiBridge.processedInboxHashes.map(String).filter(Boolean))).slice(-200)
+              : []
+          };
+        }
         s.ui = Object.assign({}, DEFAULT_STATE.ui, s.ui);
         if (!s.ui.dailyViewMode) s.ui.dailyViewMode = 'today';
         if (!s.ui.habitsSubView) s.ui.habitsSubView = 'today';
@@ -5290,6 +5357,14 @@ let lastLocalEditAt = 0;
             .filter(Boolean);
           autoFilledCount += rTplMerge.autoAddedFromCloud;
         }
+        if (cloudSt.aiBridge && typeof cloudSt.aiBridge === 'object') {
+          if (!merged.aiBridge || typeof merged.aiBridge !== 'object') {
+            merged.aiBridge = { autoImportInbox: false, processedInboxHashes: [] };
+          }
+          const locHashes = Array.isArray(merged.aiBridge.processedInboxHashes) ? merged.aiBridge.processedInboxHashes : [];
+          const cldHashes = Array.isArray(cloudSt.aiBridge.processedInboxHashes) ? cloudSt.aiBridge.processedInboxHashes : [];
+          merged.aiBridge.processedInboxHashes = Array.from(new Set([...locHashes, ...cldHashes].map(String).filter(Boolean))).slice(-200);
+        }
         // Fusión de categorías personalizadas de finanzas (preserva categorías creadas por el usuario en ambos dispositivos)
         if (cloudSt.financeSettings && Array.isArray(cloudSt.financeSettings.customCategories) && cloudSt.financeSettings.customCategories.length > 0) {
           if (!merged.financeSettings || typeof merged.financeSettings !== 'object') merged.financeSettings = {};
@@ -5908,7 +5983,11 @@ let lastLocalEditAt = 0;
             clearTimeout(gdriveDebounceTimer);
             gdriveDebounceTimer = null;
           }
-          return syncGdriveCloud(true, false, false, true, hasPending || force);
+          const syncRes = await syncGdriveCloud(true, false, false, true, hasPending || force);
+          if (typeof window !== 'undefined' && window.app && typeof window.app.checkAiInboxIfDue === 'function') {
+            window.app.checkAiInboxIfDue({ silent: true }).catch(() => {});
+          }
+          return syncRes;
         } else if (gdriveUserEmail) {
           updateGdriveUI();
         }

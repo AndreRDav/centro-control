@@ -1,9 +1,17 @@
-// CENTRO DE CONTROL - PUENTE IA UNIVERSAL (FASE 5 · OLA 5A)
-// Exportador automático centro_control_briefing.md + Parser/Importador cc-ai-bridge v1
+// CENTRO DE CONTROL - PUENTE IA UNIVERSAL (FASE 5 · OLAS 5A + 5B)
+// Exportador automático centro_control_briefing.md + Parser/Importador cc-ai-bridge v1 + Inbox IA Google Doc
 'use strict';
 
 (function (root) {
   const GOOGLE_DRIVE_BRIEFING_FILENAME = 'centro_control_briefing.md';
+  const GOOGLE_DRIVE_INBOX_DOC_NAME = 'Centro de Control · Inbox IA';
+  const GOOGLE_DRIVE_DOC_MIME = 'application/vnd.google-apps.document';
+  const INBOX_FILE_ID_LS_KEY = 'gdrive_ai_inbox_file_id';
+  const INBOX_PROCESSED_HASHES_LS_KEY = 'cc_ai_inbox_processed_hashes';
+  const INBOX_LAST_CHECK_LS_KEY = 'cc_ai_inbox_last_check_ts';
+  const INBOX_CHECK_COOLDOWN_MS = 90000;
+  const INBOX_IMPORTED_MARKER_RE = /\[IMPORTADO\s*·[^\]]*\]/i;
+  const INBOX_ARCHIVE_HEADING = '--- HISTORIAL IMPORTADO ---';
   const AI_BRIDGE_SCHEMA = 'cc-ai-bridge';
   const AI_BRIDGE_VERSION = 1;
 
@@ -863,7 +871,8 @@
       schema: AI_BRIDGE_SCHEMA,
       version: AI_BRIDGE_VERSION,
       items: {
-        gymRoutines: [{ name: 'Torso A', gymType: 'Torso', exercises: [{ exerciseId: 'ex_seed_bench', name: 'Press banca barra', sets: 4, targetReps: '6-8' }] }],
+        gymRoutines: [{ name: 'Torso A', gymType: 'Torso', exercises: [{ exerciseId: 'ex_seed_bench', name: 'Press banca barra', sets: 4, targetReps: '6-8', weights: [75, 80, 80, 82.5] }] }],
+        gymLogs: [{ date: todayStr, gymType: 'Torso', rpe: 8, notes: 'Buena técnica', exercises: [{ exerciseId: 'ex_seed_bench', name: 'Press banca barra', sets: [{ weightKg: 80, reps: 8, rpe: 8 }, { weightKg: 82.5, reps: 6, rpe: 9 }] }] }],
         runningPresets: [{ label: 'Fartlek 8x1\'', effortType: 'fartlek', intervals: { enabled: true, warmupKm: 2, cooldownKm: 1.5, blocks: [{ kind: 'fartlek', reps: 8, fastUnit: 'time', repTimeSec: 60, targetPace: '3:55', recoveryUnit: 'time', recoveryTimeSec: 60, recoveryPace: '5:20' }] } }],
         runningLogs: [{ date: todayStr, effortType: 'base', km: 8, durationMin: 40, avgBpm: 152, rpe: 6 }],
         notes: [{ title: 'Resumen Tema 3', subject: activeSubjects[0] || 'Estudio General', folder: 'Apuntes', content: '...' }],
@@ -1086,16 +1095,249 @@
 
   const DOMAIN_META = {
     gymRoutines: { label: 'Rutinas de Gimnasio', iconId: 'dumbbell', order: 1 },
-    runningPresets: { label: 'Presets de Running', iconId: 'run', order: 2 },
-    runningLogs: { label: 'Sesiones de Running', iconId: 'timer', order: 3 },
-    notes: { label: 'Notas y Apuntes', iconId: 'book', order: 4 },
-    tasks: { label: 'Tareas y Entregas', iconId: 'check-circle', order: 5 },
-    lists: { label: 'Listas Completas', iconId: 'layers', order: 6 },
-    expenses: { label: 'Gastos', iconId: 'receipt', order: 7 },
-    plannedExpenses: { label: 'Gastos Futuros', iconId: 'calendar', order: 8 },
-    incomes: { label: 'Ingresos', iconId: 'wallet', order: 9 },
-    biometrics: { label: 'Biometría y Estudio', iconId: 'activity', order: 10 }
+    gymLogs: { label: 'Sesiones de Gimnasio', iconId: 'dumbbell', order: 2 },
+    runningPresets: { label: 'Presets de Running', iconId: 'run', order: 3 },
+    runningLogs: { label: 'Sesiones de Running', iconId: 'timer', order: 4 },
+    notes: { label: 'Notas y Apuntes', iconId: 'book', order: 5 },
+    tasks: { label: 'Tareas y Entregas', iconId: 'check-circle', order: 6 },
+    lists: { label: 'Listas Completas', iconId: 'layers', order: 7 },
+    expenses: { label: 'Gastos', iconId: 'receipt', order: 8 },
+    plannedExpenses: { label: 'Gastos Futuros', iconId: 'calendar', order: 9 },
+    incomes: { label: 'Ingresos', iconId: 'wallet', order: 10 },
+    biometrics: { label: 'Biometría y Estudio', iconId: 'activity', order: 11 }
   };
+
+  function parsePositiveIntFromReps(rawReps, fallback = 8) {
+    if (typeof rawReps === 'number' && Number.isFinite(rawReps) && rawReps > 0) {
+      return Math.max(1, Math.round(rawReps));
+    }
+    const m = /(\d+)/.exec(String(rawReps || ''));
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+    return Math.max(1, parseInt(fallback, 10) || 8);
+  }
+
+  function parseOptionalRpe(rawVal) {
+    if (rawVal === undefined || rawVal === null || rawVal === '') return null;
+    const n = Number(rawVal);
+    if (!Number.isFinite(n)) return null;
+    return Math.max(1, Math.min(10, Number(n.toFixed(1))));
+  }
+
+  function computeEpley1RMSafe(weightKg, reps) {
+    const fn = getHelper('computeExerciseEpley1RM', typeof computeExerciseEpley1RM !== 'undefined' ? computeExerciseEpley1RM : null);
+    if (fn) return fn(weightKg, reps);
+    const w = Number(weightKg) || 0;
+    const r = Number(reps) || 0;
+    if (w <= 0) return 0;
+    if (r <= 1) return Number(w.toFixed(1));
+    return Number((w * (1 + r / 30)).toFixed(1));
+  }
+
+  function normalizeRoutineExerciseWeights(rawEx, fallbackSets = 3) {
+    const rawDetailArr = Array.isArray(rawEx.setsDetail)
+      ? rawEx.setsDetail
+      : (Array.isArray(rawEx.sets) ? rawEx.sets : null);
+
+    let setsDetail = null;
+    if (rawDetailArr && rawDetailArr.length > 0) {
+      const cleaned = rawDetailArr.map(s => {
+        if (!s || typeof s !== 'object') return null;
+        const kgRaw = s.weightKg !== undefined ? s.weightKg : (s.weight !== undefined ? s.weight : s.kg);
+        const kgNum = (kgRaw !== undefined && kgRaw !== null && kgRaw !== '') ? Number(kgRaw) : null;
+        const cleanKg = (kgNum !== null && Number.isFinite(kgNum) && kgNum >= 0) ? Number(kgNum.toFixed(2)) : 0;
+        const repsRaw = s.reps !== undefined ? s.reps : s.targetReps;
+        const repsVal = (repsRaw !== undefined && repsRaw !== null && String(repsRaw).trim() !== '')
+          ? (Number.isFinite(Number(repsRaw)) ? Math.max(1, parseInt(repsRaw, 10)) : String(repsRaw).trim())
+          : null;
+        const rpeVal = parseOptionalRpe(s.rpe);
+        const obj = { weightKg: cleanKg };
+        if (repsVal !== null) obj.reps = repsVal;
+        if (rpeVal !== null) obj.rpe = rpeVal;
+        return obj;
+      }).filter(Boolean);
+      if (cleaned.length > 0) setsDetail = cleaned;
+    }
+
+    let weights = null;
+    if (Array.isArray(rawEx.weights) && rawEx.weights.length > 0) {
+      const cleanedW = rawEx.weights
+        .map(w => Number(w))
+        .filter(w => Number.isFinite(w) && w >= 0)
+        .map(w => Number(w.toFixed(2)));
+      if (cleanedW.length > 0) weights = cleanedW;
+    }
+
+    const scalarRaw = rawEx.weightKg !== undefined ? rawEx.weightKg : (rawEx.weight !== undefined ? rawEx.weight : rawEx.kg);
+    const scalarNum = (scalarRaw !== undefined && scalarRaw !== null && scalarRaw !== '') ? Number(scalarRaw) : null;
+    let weightKg = (scalarNum !== null && Number.isFinite(scalarNum) && scalarNum >= 0)
+      ? Number(scalarNum.toFixed(2))
+      : null;
+
+    if (weightKg === null && weights && weights.length > 0) {
+      weightKg = weights[0];
+    } else if (weightKg === null && setsDetail && setsDetail.length > 0) {
+      const firstPos = setsDetail.find(sd => sd.weightKg > 0);
+      weightKg = firstPos ? firstPos.weightKg : setsDetail[0].weightKg;
+    }
+
+    const explicitSets = (!Array.isArray(rawEx.sets) && rawEx.sets !== undefined)
+      ? parseInt(rawEx.sets, 10)
+      : parseInt(rawEx.defaultSets, 10);
+    const inferredSets = setsDetail ? setsDetail.length : (weights ? weights.length : fallbackSets);
+    const setsCount = Math.max(1, Math.min(20, (Number.isFinite(explicitSets) && explicitSets > 0) ? explicitSets : inferredSets));
+
+    let weightSummary = '';
+    if (setsDetail && setsDetail.some(s => s.weightKg > 0)) {
+      const vals = setsDetail.map(s => s.weightKg);
+      const allSame = vals.every(v => v === vals[0]);
+      weightSummary = allSame ? `${vals[0]}kg` : `${vals.join('/')}kg`;
+    } else if (weights && weights.some(w => w > 0)) {
+      const allSame = weights.every(v => v === weights[0]);
+      weightSummary = allSame ? `${weights[0]}kg` : `${weights.join('/')}kg`;
+    } else if (weightKg !== null && weightKg > 0) {
+      weightSummary = `${weightKg}kg`;
+    }
+
+    return { setsCount, weightKg, weights, setsDetail, weightSummary };
+  }
+
+  function normalizeGymLogExercise(rawEx, catalog) {
+    if (!rawEx || typeof rawEx !== 'object') return null;
+    const exName = String(rawEx.name || '').trim();
+    const exId = rawEx.exerciseId || rawEx.id || null;
+    if (!exName && !exId) return null;
+
+    const catMatch = findCatalogExerciseMatch(catalog, exId, exName);
+    const exRpe = parseOptionalRpe(rawEx.rpe);
+    const defaultRepsFallback = parsePositiveIntFromReps(
+      Array.isArray(rawEx.reps) ? rawEx.reps[0] : (rawEx.reps || rawEx.targetReps || catMatch?.targetReps || 8),
+      8
+    );
+
+    const detailedSource = Array.isArray(rawEx.sets)
+      ? rawEx.sets
+      : (Array.isArray(rawEx.setLogs) ? rawEx.setLogs : (Array.isArray(rawEx.setsDetail) ? rawEx.setsDetail : null));
+
+    let setLogs = [];
+    if (detailedSource && detailedSource.length > 0) {
+      setLogs = detailedSource.map((s, idx) => {
+        if (typeof s === 'number') {
+          return { weightKg: Math.max(0, Number(s) || 0), reps: defaultRepsFallback, done: true };
+        }
+        if (!s || typeof s !== 'object') return null;
+        const kgRaw = s.weightKg !== undefined ? s.weightKg : (s.weight !== undefined ? s.weight : s.kg);
+        const kg = Math.max(0, Number(kgRaw) || 0);
+        const repsVal = parsePositiveIntFromReps(
+          s.reps !== undefined ? s.reps : (Array.isArray(rawEx.reps) ? rawEx.reps[idx] : defaultRepsFallback),
+          defaultRepsFallback
+        );
+        const sRpe = parseOptionalRpe(s.rpe !== undefined ? s.rpe : exRpe);
+        const row = {
+          weightKg: Number(kg.toFixed(2)),
+          reps: repsVal,
+          done: s.done === undefined ? true : Boolean(s.done)
+        };
+        if (sRpe !== null) row.rpe = sRpe;
+        return row;
+      }).filter(Boolean);
+    } else if (Array.isArray(rawEx.weights) && rawEx.weights.length > 0) {
+      const cleanWeights = rawEx.weights.map(w => Math.max(0, Number(w) || 0));
+      const explicitCount = parseInt(rawEx.sets, 10);
+      const setsCount = Math.max(1, Math.min(20, (Number.isFinite(explicitCount) && explicitCount > 0) ? explicitCount : cleanWeights.length));
+      for (let i = 0; i < setsCount; i++) {
+        const kg = cleanWeights[i] !== undefined ? cleanWeights[i] : cleanWeights[cleanWeights.length - 1];
+        const repsVal = Array.isArray(rawEx.reps)
+          ? parsePositiveIntFromReps(rawEx.reps[i] ?? rawEx.reps[rawEx.reps.length - 1], defaultRepsFallback)
+          : defaultRepsFallback;
+        const row = { weightKg: Number(kg.toFixed(2)), reps: repsVal, done: true };
+        if (exRpe !== null) row.rpe = exRpe;
+        setLogs.push(row);
+      }
+    } else {
+      const explicitCount = parseInt(rawEx.sets || rawEx.defaultSets, 10);
+      const setsCount = Math.max(1, Math.min(20, (Number.isFinite(explicitCount) && explicitCount > 0) ? explicitCount : (Number(catMatch?.defaultSets) || 3)));
+      const kgRaw = rawEx.weightKg !== undefined ? rawEx.weightKg : (rawEx.weight !== undefined ? rawEx.weight : rawEx.kg);
+      const kg = Math.max(0, Number(kgRaw) || 0);
+      for (let i = 0; i < setsCount; i++) {
+        const repsVal = Array.isArray(rawEx.reps)
+          ? parsePositiveIntFromReps(rawEx.reps[i] ?? rawEx.reps[rawEx.reps.length - 1], defaultRepsFallback)
+          : defaultRepsFallback;
+        const row = { weightKg: Number(kg.toFixed(2)), reps: repsVal, done: true };
+        if (exRpe !== null) row.rpe = exRpe;
+        setLogs.push(row);
+      }
+    }
+
+    if (setLogs.length === 0) {
+      setLogs = [{ weightKg: 0, reps: defaultRepsFallback, done: true }];
+    }
+
+    const doneLogs = setLogs.filter(s => s && s.done);
+    const activeLogs = doneLogs.length > 0 ? doneLogs : setLogs;
+    const bestSet = activeLogs.reduce((best, cur) => {
+      const curScore = (Number(cur.weightKg) || 0) * 1000 + (Number(cur.reps) || 0);
+      const bestScore = (Number(best.weightKg) || 0) * 1000 + (Number(best.reps) || 0);
+      return curScore >= bestScore ? cur : best;
+    }, activeLogs[0]);
+
+    const consolidatedKg = Number((Number(bestSet?.weightKg) || 0).toFixed(2));
+    const consolidatedReps = Math.max(1, parseInt(bestSet?.reps, 10) || defaultRepsFallback);
+    const derivedRpe = exRpe !== null
+      ? exRpe
+      : setLogs.reduce((acc, s) => (s.rpe !== undefined && s.rpe !== null ? Math.max(acc || 0, Number(s.rpe)) : acc), null);
+
+    const targetRepsStr = String(
+      rawEx.targetReps
+      || (typeof rawEx.reps === 'string' && rawEx.reps.trim() ? rawEx.reps.trim() : '')
+      || catMatch?.targetReps
+      || String(consolidatedReps)
+    ).trim();
+
+    if (catMatch) {
+      const prim = Array.isArray(catMatch.primaryMuscles) && catMatch.primaryMuscles.length > 0
+        ? [...catMatch.primaryMuscles]
+        : (Array.isArray(catMatch.muscles) ? [...catMatch.muscles] : []);
+      const sec = Array.isArray(catMatch.secondaryMuscles) ? [...catMatch.secondaryMuscles] : [];
+      return {
+        exerciseId: catMatch.id,
+        name: catMatch.name,
+        sets: setLogs.length,
+        reps: consolidatedReps,
+        weightKg: consolidatedKg,
+        targetReps: targetRepsStr || '8-12',
+        notes: String(rawEx.notes || '').trim(),
+        rpe: derivedRpe,
+        primaryMuscles: prim,
+        secondaryMuscles: sec,
+        muscles: [...prim],
+        setLogs,
+        isNewCatalogExercise: false
+      };
+    }
+
+    const prim = normalizeMuscleArray(rawEx.primaryMuscles || rawEx.muscles);
+    const sec = normalizeMuscleArray(rawEx.secondaryMuscles).filter(m => !prim.includes(m));
+    const finalPrim = prim.length > 0 ? prim : ['chest'];
+    return {
+      exerciseId: exId ? String(exId) : null,
+      name: exName || String(exId),
+      category: String(rawEx.category || inferWorkoutCategoryFromMuscles(finalPrim)).trim(),
+      sets: setLogs.length,
+      reps: consolidatedReps,
+      weightKg: consolidatedKg,
+      targetReps: targetRepsStr || '8-12',
+      notes: String(rawEx.notes || '').trim(),
+      rpe: derivedRpe,
+      primaryMuscles: finalPrim,
+      secondaryMuscles: sec,
+      muscles: [...finalPrim],
+      setLogs,
+      isNewCatalogExercise: true
+    };
+  }
 
   function parseAiBridgePayload(rawInput, refStateOverride = null) {
     const refState = refStateOverride || (typeof root.state !== 'undefined' ? root.state : (typeof state !== 'undefined' ? state : {}));
@@ -1132,45 +1374,59 @@
         const rawExercises = Array.isArray(rawRoutine.exercises) ? rawRoutine.exercises : [];
         let matchedCount = 0;
         let newCount = 0;
+        let withWeightsCount = 0;
         const resolvedExercises = rawExercises.map(ex => {
           if (!ex || typeof ex !== 'object') return null;
           const exName = String(ex.name || '').trim();
           const exId = ex.exerciseId || ex.id || null;
           if (!exName && !exId) return null;
           const catMatch = findCatalogExerciseMatch(catalog, exId, exName);
+          const wInfo = normalizeRoutineExerciseWeights(ex, catMatch?.defaultSets || 3);
+          if (wInfo.weightSummary) withWeightsCount++;
           if (catMatch) {
             matchedCount++;
-            return {
+            const entry = {
               exerciseId: catMatch.id,
               name: catMatch.name,
-              sets: Math.max(1, Math.min(20, parseInt(ex.sets || ex.defaultSets, 10) || catMatch.defaultSets || 3)),
+              sets: wInfo.setsCount,
               targetReps: String(ex.targetReps || ex.reps || catMatch.targetReps || '8-12').trim(),
               notes: String(ex.notes || catMatch.notes || '').trim(),
               primaryMuscles: Array.isArray(catMatch.primaryMuscles) ? [...catMatch.primaryMuscles] : [...(catMatch.muscles || [])],
               secondaryMuscles: Array.isArray(catMatch.secondaryMuscles) ? [...catMatch.secondaryMuscles] : [],
               lastWeightKg: Number(catMatch.lastWeightKg) || 0,
               prWeightKg: Number(catMatch.prWeightKg) || 0,
+              weightSummary: wInfo.weightSummary,
               isNewCatalogExercise: false
             };
+            if (wInfo.weightKg !== null) entry.weightKg = wInfo.weightKg;
+            if (wInfo.weights) entry.weights = wInfo.weights;
+            if (wInfo.setsDetail) entry.setsDetail = wInfo.setsDetail;
+            return entry;
           }
           newCount++;
           const prim = normalizeMuscleArray(ex.primaryMuscles || ex.muscles);
           const sec = normalizeMuscleArray(ex.secondaryMuscles).filter(m => !prim.includes(m));
           const finalPrim = prim.length > 0 ? prim : ['chest'];
-          return {
+          const entry = {
             exerciseId: exId ? String(exId) : null,
             name: exName || String(exId),
-            sets: Math.max(1, Math.min(20, parseInt(ex.sets || ex.defaultSets, 10) || 3)),
+            sets: wInfo.setsCount,
             targetReps: String(ex.targetReps || ex.reps || '8-12').trim(),
             notes: String(ex.notes || '').trim(),
             category: String(ex.category || inferWorkoutCategoryFromMuscles(finalPrim)).trim(),
             primaryMuscles: finalPrim,
             secondaryMuscles: sec,
+            weightSummary: wInfo.weightSummary,
             isNewCatalogExercise: true
           };
+          if (wInfo.weightKg !== null) entry.weightKg = wInfo.weightKg;
+          if (wInfo.weights) entry.weights = wInfo.weights;
+          if (wInfo.setsDetail) entry.setsDetail = wInfo.setsDetail;
+          return entry;
         }).filter(Boolean);
 
         const badges = [`${resolvedExercises.length} ej.`];
+        if (withWeightsCount > 0) badges.push('Con pesos');
         if (matchedCount > 0) badges.push(`${matchedCount} emparejados`);
         if (newCount > 0) badges.push(`+${newCount} nuevos en catálogo`);
 
@@ -1180,7 +1436,7 @@
           domainLabel: DOMAIN_META.gymRoutines.label,
           iconId: DOMAIN_META.gymRoutines.iconId,
           title: name,
-          subtitle: `${rawRoutine.gymType || 'Torso'} · ${resolvedExercises.map(e => e.name).slice(0, 3).join(', ')}${resolvedExercises.length > 3 ? '...' : ''}`,
+          subtitle: `${rawRoutine.gymType || 'Torso'} · ${resolvedExercises.map(e => `${e.name}${e.weightSummary ? ` (${e.weightSummary})` : ''}`).slice(0, 3).join(', ')}${resolvedExercises.length > 3 ? '...' : ''}`,
           badges,
           selected: true,
           data: {
@@ -1188,6 +1444,52 @@
             name,
             gymType: String(rawRoutine.gymType || 'Torso').trim() || 'Torso',
             notes: String(rawRoutine.notes || '').trim(),
+            exercises: resolvedExercises
+          }
+        });
+      });
+    }
+
+    // 1b. gymLogs (sesiones diarias de gimnasio por fecha)
+    if (Array.isArray(src.gymLogs)) {
+      src.gymLogs.forEach((rawLog) => {
+        if (!rawLog || typeof rawLog !== 'object') return;
+        const parsedDate = parseYmdDate(rawLog.date || '');
+        const dateStr = parsedDate ? parsedDate.ymd : toYmdLocal(new Date());
+        const gymType = String(rawLog.gymType || rawLog.type || 'Torso').trim() || 'Torso';
+        const rpe = parseOptionalRpe(rawLog.rpe);
+        const notes = String(rawLog.notes || rawLog.note || '').trim();
+        const rawExercises = Array.isArray(rawLog.exercises) ? rawLog.exercises : [];
+        const resolvedExercises = rawExercises.map(ex => normalizeGymLogExercise(ex, catalog)).filter(Boolean);
+
+        if (resolvedExercises.length === 0 && !notes && rpe === null && !rawLog.gymType && !rawLog.type) {
+          return;
+        }
+        const matchedCount = resolvedExercises.filter(e => !e.isNewCatalogExercise).length;
+        const newCount = resolvedExercises.filter(e => e.isNewCatalogExercise).length;
+        const exPreviewText = resolvedExercises.slice(0, 3).map(e => {
+          const kgPart = e.weightKg > 0 ? ` @ ${e.weightKg}kg` : '';
+          return `${e.name} ${e.sets}×${e.reps}${kgPart}`;
+        }).join(' · ');
+        const badges = [`${resolvedExercises.length} ej.`];
+        if (rpe !== null) badges.push(`RPE ${rpe}`);
+        if (matchedCount > 0) badges.push(`${matchedCount} emparejados`);
+        if (newCount > 0) badges.push(`+${newCount} nuevos en catálogo`);
+
+        previewItems.push({
+          uid: nextUid('gymLogs'),
+          domain: 'gymLogs',
+          domainLabel: DOMAIN_META.gymLogs.label,
+          iconId: DOMAIN_META.gymLogs.iconId,
+          title: `${dateStr} · ${gymType}`,
+          subtitle: exPreviewText ? `${exPreviewText}${resolvedExercises.length > 3 ? '...' : ''}` : (notes || 'Sesión de gimnasio'),
+          badges,
+          selected: true,
+          data: {
+            date: dateStr,
+            gymType,
+            rpe,
+            notes,
             exercises: resolvedExercises
           }
         });
@@ -1703,13 +2005,19 @@
               st.workoutCatalog.push(catItem);
               newCatalogExercisesCount++;
             }
-            return {
+            const tplEx = {
               exerciseId: catItem.id,
               name: catItem.name,
               sets: ex.sets || catItem.defaultSets || 3,
               targetReps: ex.targetReps || catItem.targetReps || '8-12',
               notes: ex.notes || ''
             };
+            if (ex.weightKg !== undefined && ex.weightKg !== null) tplEx.weightKg = ex.weightKg;
+            if (Array.isArray(ex.weights) && ex.weights.length > 0) tplEx.weights = [...ex.weights];
+            if (Array.isArray(ex.setsDetail) && ex.setsDetail.length > 0) {
+              tplEx.setsDetail = ex.setsDetail.map(sd => Object.assign({}, sd));
+            }
+            return tplEx;
           });
 
           const tplRaw = {
@@ -1734,6 +2042,110 @@
             st.workoutTemplates.push(normTpl);
           }
           bumpCount('gymRoutines');
+          break;
+        }
+
+        case 'gymLogs': {
+          const loc = resolveOrCreateWeekAndDayForDate(d.date, st);
+          const day = loc.week.days[loc.dayIdx];
+          if (!day.gym || typeof day.gym !== 'object') {
+            day.gym = { sessions: 0 };
+          }
+          const nextIdx = (Number(day.gym.sessions) || 0) + 1;
+          const normCatFn = getHelper('normalizeWorkoutCatalogItem', typeof normalizeWorkoutCatalogItem !== 'undefined' ? normalizeWorkoutCatalogItem : null);
+
+          const sessionExercises = (Array.isArray(d.exercises) ? d.exercises : []).map(ex => {
+            let catItem = findCatalogExerciseMatch(st.workoutCatalog, ex.exerciseId, ex.name);
+            const exPrim = Array.isArray(ex.primaryMuscles) && ex.primaryMuscles.length > 0
+              ? [...ex.primaryMuscles]
+              : (Array.isArray(ex.muscles) ? [...ex.muscles] : []);
+            const exSec = Array.isArray(ex.secondaryMuscles) ? [...ex.secondaryMuscles] : [];
+            const est1RM = computeEpley1RMSafe(ex.weightKg, ex.reps);
+            const effRpe = ex.rpe !== null && ex.rpe !== undefined ? ex.rpe : (d.rpe !== null && d.rpe !== undefined ? d.rpe : null);
+
+            if (!catItem) {
+              const finalPrim = exPrim.length > 0 ? exPrim : ['chest'];
+              const rawNewCat = {
+                id: ex.exerciseId || makeId('ex_ai'),
+                name: ex.name,
+                category: ex.category || inferWorkoutCategoryFromMuscles(finalPrim),
+                primaryMuscles: finalPrim,
+                secondaryMuscles: exSec,
+                muscles: [...finalPrim],
+                defaultSets: ex.sets || 3,
+                targetReps: ex.targetReps || String(ex.reps || 8),
+                notes: ex.notes || '',
+                lastWeightKg: ex.weightKg || 0,
+                lastReps: ex.reps || 0,
+                lastSets: ex.sets || 0,
+                lastRpe: effRpe,
+                lastPerformedAt: d.date,
+                prWeightKg: ex.weightKg || 0,
+                pr1RM: est1RM || 0,
+                updatedAt: d.date
+              };
+              catItem = normCatFn ? normCatFn(rawNewCat) : rawNewCat;
+              st.workoutCatalog.push(catItem);
+              newCatalogExercisesCount++;
+            } else {
+              const shouldUpdateRecent = !catItem.lastPerformedAt || d.date >= catItem.lastPerformedAt || (Number(catItem.lastWeightKg) || 0) === 0;
+              if (shouldUpdateRecent) {
+                catItem.lastWeightKg = ex.weightKg;
+                catItem.lastReps = ex.reps;
+                catItem.lastSets = ex.sets;
+                if (effRpe !== null) catItem.lastRpe = effRpe;
+                catItem.lastPerformedAt = d.date;
+                catItem.updatedAt = d.date;
+              }
+              const prevKg = Number(catItem.prWeightKg) || 0;
+              const prev1RM = Number(catItem.pr1RM) || 0;
+              if (ex.weightKg > prevKg || est1RM > prev1RM) {
+                catItem.prWeightKg = Math.max(prevKg, ex.weightKg);
+                catItem.pr1RM = Math.max(prev1RM, est1RM);
+                catItem.updatedAt = d.date;
+              }
+            }
+
+            const catPrim = Array.isArray(catItem.primaryMuscles) && catItem.primaryMuscles.length > 0
+              ? [...catItem.primaryMuscles]
+              : (Array.isArray(catItem.muscles) && catItem.muscles.length > 0 ? [...catItem.muscles] : exPrim);
+            const catSec = Array.isArray(catItem.secondaryMuscles) && catItem.secondaryMuscles.length > 0
+              ? [...catItem.secondaryMuscles]
+              : exSec;
+
+            return {
+              exerciseId: catItem.id,
+              name: catItem.name,
+              sets: Math.max(1, ex.sets || (Array.isArray(ex.setLogs) ? ex.setLogs.length : 1)),
+              reps: Math.max(1, parseInt(ex.reps, 10) || 8),
+              weightKg: Math.max(0, Number(ex.weightKg) || 0),
+              targetReps: ex.targetReps || catItem.targetReps || '8-12',
+              notes: ex.notes || '',
+              rpe: ex.rpe !== undefined ? ex.rpe : null,
+              primaryMuscles: catPrim,
+              secondaryMuscles: catSec,
+              muscles: [...catPrim],
+              setLogs: (Array.isArray(ex.setLogs) ? ex.setLogs : []).map(s => {
+                const row = {
+                  reps: Math.max(1, parseInt(s.reps, 10) || ex.reps || 8),
+                  weightKg: Math.max(0, Number(s.weightKg) || 0),
+                  done: s.done === undefined ? true : Boolean(s.done)
+                };
+                if (s.rpe !== undefined && s.rpe !== null) row.rpe = s.rpe;
+                return row;
+              })
+            };
+          });
+
+          day.gym[`s${nextIdx}`] = {
+            type: d.gymType || 'Torso',
+            custom: '',
+            rpe: d.rpe !== undefined ? d.rpe : null,
+            notes: d.notes || '',
+            exercises: sessionExercises
+          };
+          day.gym.sessions = nextIdx;
+          bumpCount('gymLogs');
           break;
         }
 
@@ -2005,10 +2417,582 @@
     };
   }
 
+  // ========================================================
+  // 6. VÍA CERO · GOOGLE DOC "Centro de Control · Inbox IA" (OLA 5B)
+  // ========================================================
+
+  function getInboxDocHeaderTemplate() {
+    return [
+      'CENTRO DE CONTROL · INBOX IA',
+      '========================================',
+      'Pega o guarda debajo bloques JSON con el contrato "cc-ai-bridge" (version: 1).',
+      'Centro de Control detecta automaticamente los bloques pendientes al abrir o enfocar la app.',
+      'Cada bloque importado se marca como [IMPORTADO · AAAA-MM-DD HH:MM] para evitar duplicados entre dispositivos.',
+      '',
+      '--- BLOQUES PENDIENTES ---',
+      ''
+    ].join('\n');
+  }
+
+  function getInboxDocUrl(fileId) {
+    if (!fileId) return '';
+    return `https://docs.google.com/document/d/${encodeURIComponent(fileId)}/edit`;
+  }
+
+  function formatStampYmdHm(d = new Date()) {
+    const dt = d instanceof Date ? d : new Date(d);
+    const ymd = toYmdLocal(dt);
+    const hh = String(dt.getHours()).padStart(2, '0');
+    const mm = String(dt.getMinutes()).padStart(2, '0');
+    return `${ymd} ${hh}:${mm}`;
+  }
+
+  function getCachedAiInboxFileId() {
+    try {
+      return typeof localStorage !== 'undefined' ? (localStorage.getItem(INBOX_FILE_ID_LS_KEY) || null) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function setCachedAiInboxFileId(fileId) {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      if (fileId) localStorage.setItem(INBOX_FILE_ID_LS_KEY, String(fileId));
+      else localStorage.removeItem(INBOX_FILE_ID_LS_KEY);
+    } catch (_) {}
+  }
+
+  function clearGdriveAiInboxCache() {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      localStorage.removeItem(INBOX_FILE_ID_LS_KEY);
+      localStorage.removeItem(INBOX_LAST_CHECK_LS_KEY);
+    } catch (_) {}
+  }
+
+  function getProcessedInboxHashes(stOverride = null) {
+    const st = stOverride || (typeof root.state !== 'undefined' ? root.state : (typeof state !== 'undefined' ? state : null));
+    const set = new Set();
+    if (st && st.aiBridge && Array.isArray(st.aiBridge.processedInboxHashes)) {
+      st.aiBridge.processedInboxHashes.forEach(h => { if (h) set.add(String(h)); });
+    }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const raw = localStorage.getItem(INBOX_PROCESSED_HASHES_LS_KEY);
+        if (raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) arr.forEach(h => { if (h) set.add(String(h)); });
+        }
+      }
+    } catch (_) {}
+    return set;
+  }
+
+  function rememberProcessedInboxHashes(newHashes = [], stOverride = null) {
+    const st = stOverride || (typeof root.state !== 'undefined' ? root.state : (typeof state !== 'undefined' ? state : null));
+    const set = getProcessedInboxHashes(st);
+    (Array.isArray(newHashes) ? newHashes : []).forEach(h => {
+      if (h) set.add(String(h));
+    });
+    const bounded = Array.from(set).slice(-200);
+    if (st && typeof st === 'object') {
+      if (!st.aiBridge || typeof st.aiBridge !== 'object') {
+        st.aiBridge = { autoImportInbox: false, processedInboxHashes: [] };
+      }
+      st.aiBridge.processedInboxHashes = bounded;
+    }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(INBOX_PROCESSED_HASHES_LS_KEY, JSON.stringify(bounded));
+      }
+    } catch (_) {}
+    return bounded;
+  }
+
+  function parseJsonTolerantForDoc(rawCandidate) {
+    try {
+      return JSON.parse(rawCandidate);
+    } catch (_) {
+      const normalized = String(rawCandidate || '')
+        .replace(/[\u201C\u201D]/g, '"')
+        .replace(/\u00A0/g, ' ');
+      try {
+        return JSON.parse(normalized);
+      } catch (__) {
+        return null;
+      }
+    }
+  }
+
+  function findBalancedJsonSpanAt(str, startIdx) {
+    if (str[startIdx] !== '{') return -1;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = startIdx; i < str.length; i++) {
+      const ch = str[i];
+      if (escaped) { escaped = false; continue; }
+      if (ch === '\\' && inString) { escaped = true; continue; }
+      if (ch === '"' || ch === '\u201C' || ch === '\u201D') {
+        inString = !inString;
+        continue;
+      }
+      if (inString) continue;
+      if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        if (depth === 0) return i + 1;
+      }
+    }
+    return -1;
+  }
+
+  function findEnclosingMarkdownFence(text, jsonStart, jsonEnd) {
+    const before = text.slice(0, jsonStart);
+    const openMatch = /(^|\r?\n)([ \t]*```(?:json)?[ \t]*\r?\n)[ \t]*$/i.exec(before);
+    if (!openMatch) return { spanStart: jsonStart, spanEnd: jsonEnd, fenced: false };
+    const fenceStart = jsonStart - openMatch[2].length;
+    const after = text.slice(jsonEnd);
+    const closeMatch = /^[ \t]*\r?\n[ \t]*```[ \t]*(?=\r?\n|$)/.exec(after);
+    if (!closeMatch) return { spanStart: jsonStart, spanEnd: jsonEnd, fenced: false };
+    return {
+      spanStart: fenceStart,
+      spanEnd: jsonEnd + closeMatch[0].length,
+      fenced: true
+    };
+  }
+
+  function isSpanPrecededByImportedMarker(text, spanStart) {
+    const prefix = text.slice(0, spanStart);
+    const lines = prefix.split(/\r?\n/);
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const trimmed = lines[i].trim();
+      if (!trimmed) continue;
+      return INBOX_IMPORTED_MARKER_RE.test(trimmed);
+    }
+    return false;
+  }
+
+  function extractAiBridgeBlocksFromText(rawText, processedHashesInput = null) {
+    const cleanText = String(rawText || '').replace(/^\uFEFF/, '');
+    const processedSet = processedHashesInput instanceof Set
+      ? processedHashesInput
+      : new Set(Array.isArray(processedHashesInput) ? processedHashesInput.map(String) : []);
+
+    const archiveIdx = cleanText.indexOf(INBOX_ARCHIVE_HEADING);
+    const blocks = [];
+    let cursor = 0;
+
+    while (cursor < cleanText.length) {
+      const openIdx = cleanText.indexOf('{', cursor);
+      if (openIdx === -1) break;
+      const closeEnd = findBalancedJsonSpanAt(cleanText, openIdx);
+      if (closeEnd === -1) {
+        cursor = openIdx + 1;
+        continue;
+      }
+      const candidate = cleanText.slice(openIdx, closeEnd);
+      const parsed = parseJsonTolerantForDoc(candidate);
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        !Array.isArray(parsed) &&
+        parsed.schema === AI_BRIDGE_SCHEMA &&
+        Number(parsed.version) === AI_BRIDGE_VERSION &&
+        parsed.items &&
+        typeof parsed.items === 'object' &&
+        !Array.isArray(parsed.items)
+      ) {
+        const fenceInfo = findEnclosingMarkdownFence(cleanText, openIdx, closeEnd);
+        const canonicalStr = JSON.stringify(parsed);
+        const hash = hashStringFnv1a(canonicalStr);
+        const explicitId = (typeof parsed.id === 'string' && parsed.id.trim())
+          ? parsed.id.trim()
+          : ((typeof parsed.blockId === 'string' && parsed.blockId.trim()) ? parsed.blockId.trim() : null);
+        const blockKey = explicitId ? `id:${explicitId}` : `h:${hash}`;
+        const inArchive = archiveIdx !== -1 && fenceInfo.spanStart > archiveIdx;
+        const isMarkedInDoc = inArchive || isSpanPrecededByImportedMarker(cleanText, fenceInfo.spanStart);
+        const isKnownHash = processedSet.has(blockKey) || processedSet.has(hash) || processedSet.has(`h:${hash}`);
+        blocks.push({
+          blockKey,
+          hash,
+          explicitId,
+          payload: parsed,
+          rawJson: candidate,
+          jsonStart: openIdx,
+          jsonEnd: closeEnd,
+          spanStart: fenceInfo.spanStart,
+          spanEnd: fenceInfo.spanEnd,
+          fenced: fenceInfo.fenced,
+          isMarkedInDoc,
+          isKnownHash,
+          alreadyImported: isMarkedInDoc || isKnownHash
+        });
+        cursor = Math.max(closeEnd, fenceInfo.spanEnd);
+      } else {
+        cursor = openIdx + 1;
+      }
+    }
+
+    const pendingBlocks = blocks.filter(b => !b.alreadyImported);
+    const importedBlocks = blocks.filter(b => b.alreadyImported);
+    return {
+      cleanText,
+      blocks,
+      pendingBlocks,
+      importedBlocks,
+      totalCount: blocks.length,
+      pendingCount: pendingBlocks.length,
+      ignoredCount: importedBlocks.length
+    };
+  }
+
+  function buildPreviewFromInboxBlocks(pendingBlocks = [], refStateOverride = null) {
+    const validBlocks = Array.isArray(pendingBlocks) ? pendingBlocks : [];
+    const allItems = [];
+    const warnings = [];
+    const activeBlocks = [];
+
+    validBlocks.forEach((blk, idx) => {
+      const parsed = parseAiBridgePayload(blk.payload, refStateOverride);
+      if (parsed && parsed.ok && Array.isArray(parsed.items) && parsed.items.length > 0) {
+        activeBlocks.push(blk);
+        parsed.items.forEach(it => {
+          allItems.push(Object.assign({}, it, {
+            uid: `blk${idx}_${it.uid}`,
+            blockKey: blk.blockKey,
+            blockHash: blk.hash
+          }));
+        });
+        if (Array.isArray(parsed.warnings)) warnings.push(...parsed.warnings);
+      }
+    });
+
+    if (allItems.length === 0) {
+      return {
+        ok: false,
+        source: 'inbox_doc',
+        error: 'No hay elementos importables pendientes en Inbox IA.',
+        items: [],
+        domains: [],
+        warnings,
+        blocks: [],
+        batchSignature: ''
+      };
+    }
+
+    const domainOrder = {};
+    Object.keys(DOMAIN_META).forEach(k => { domainOrder[k] = DOMAIN_META[k].order; });
+    const groupedMap = new Map();
+    allItems.forEach(it => {
+      if (!groupedMap.has(it.domain)) {
+        groupedMap.set(it.domain, {
+          domain: it.domain,
+          label: it.domainLabel,
+          iconId: it.iconId,
+          order: domainOrder[it.domain] || 99,
+          items: []
+        });
+      }
+      groupedMap.get(it.domain).items.push(it);
+    });
+    const domains = Array.from(groupedMap.values()).sort((a, b) => a.order - b.order);
+    const batchSignature = hashStringFnv1a(activeBlocks.map(b => b.blockKey).join('|'));
+
+    return {
+      ok: true,
+      schema: AI_BRIDGE_SCHEMA,
+      version: AI_BRIDGE_VERSION,
+      source: 'inbox_doc',
+      items: allItems,
+      domains,
+      warnings,
+      blocks: activeBlocks,
+      batchSignature
+    };
+  }
+
+  function markAiInboxBlocksImported(rawText, blocksToMark = [], nowDate = new Date()) {
+    let text = String(rawText || '').replace(/^\uFEFF/, '');
+    const list = (Array.isArray(blocksToMark) ? blocksToMark : [])
+      .filter(b => b && Number.isFinite(b.spanStart))
+      .slice()
+      .sort((a, b) => b.spanStart - a.spanStart);
+
+    const stamp = formatStampYmdHm(nowDate);
+    list.forEach(b => {
+      if (isSpanPrecededByImportedMarker(text, b.spanStart)) return;
+      const needsLeadingNewline = b.spanStart > 0 && text[b.spanStart - 1] !== '\n';
+      const marker = `${needsLeadingNewline ? '\n' : ''}[IMPORTADO · ${stamp} · #${b.hash}]\n`;
+      text = text.slice(0, b.spanStart) + marker + text.slice(b.spanStart);
+    });
+    return text;
+  }
+
+  async function findGdriveAiInboxFileId(token, forceRefresh = false) {
+    if (!token) return null;
+    try {
+      const cachedId = getCachedAiInboxFileId();
+      if (cachedId && !forceRefresh) return cachedId;
+      const q = encodeURIComponent(`name = '${GOOGLE_DRIVE_INBOX_DOC_NAME}' and mimeType = '${GOOGLE_DRIVE_DOC_MIME}' and trashed = false`);
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime,webViewLink)&orderBy=modifiedTime desc`, {
+        cache: 'no-store',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (data && Array.isArray(data.files) && data.files.length > 0) {
+        const fid = data.files[0].id;
+        setCachedAiInboxFileId(fid);
+        return fid;
+      }
+      setCachedAiInboxFileId(null);
+      return null;
+    } catch (err) {
+      console.warn('[AI-Bridge] No se pudo localizar Inbox IA en Drive:', err?.message || err);
+      return null;
+    }
+  }
+
+  async function createGdriveAiInboxDoc(token) {
+    if (!token) return { success: false, reason: 'no_token' };
+    try {
+      const metadata = {
+        name: GOOGLE_DRIVE_INBOX_DOC_NAME,
+        mimeType: GOOGLE_DRIVE_DOC_MIME
+      };
+      const initialContent = getInboxDocHeaderTemplate();
+      const form = new FormData();
+      form.append('metadata', new Blob([JSON.stringify(metadata)], { type: 'application/json' }));
+      form.append('file', new Blob([initialContent], { type: 'text/plain; charset=utf-8' }));
+
+      const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: form
+      });
+      if (!res.ok) {
+        console.warn(`[AI-Bridge] Falló creación de ${GOOGLE_DRIVE_INBOX_DOC_NAME} (HTTP ${res.status}).`);
+        return { success: false, reason: `http_${res.status}` };
+      }
+      const created = await res.json();
+      const newId = created && created.id ? created.id : null;
+      if (newId) setCachedAiInboxFileId(newId);
+      return {
+        success: Boolean(newId),
+        action: 'created',
+        fileId: newId,
+        url: created?.webViewLink || getInboxDocUrl(newId)
+      };
+    } catch (err) {
+      console.warn('[AI-Bridge] Error creando Google Doc Inbox IA:', err?.message || err);
+      return { success: false, error: err?.message || String(err) };
+    }
+  }
+
+  async function ensureGdriveAiInboxDoc(token, opts = {}) {
+    if (!token) return { success: false, reason: 'no_token' };
+    const existingId = await findGdriveAiInboxFileId(token, opts.forceRefresh !== false);
+    if (existingId) {
+      return {
+        success: true,
+        action: 'existing',
+        fileId: existingId,
+        url: getInboxDocUrl(existingId)
+      };
+    }
+    return createGdriveAiInboxDoc(token);
+  }
+
+  async function readGdriveAiInboxText(token, fileId) {
+    if (!token || !fileId) return { ok: false, reason: 'missing_params' };
+    try {
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}/export?mimeType=text/plain`, {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.status === 404) {
+        setCachedAiInboxFileId(null);
+        return { ok: false, notFound: true, status: 404 };
+      }
+      if (!res.ok) {
+        console.warn(`[AI-Bridge] Falló lectura de Inbox IA (HTTP ${res.status}).`);
+        return { ok: false, status: res.status, reason: `http_${res.status}` };
+      }
+      const text = await res.text();
+      return { ok: true, text: String(text || '').replace(/^\uFEFF/, '') };
+    } catch (err) {
+      console.warn('[AI-Bridge] Error leyendo Google Doc Inbox IA:', err?.message || err);
+      return { ok: false, error: err?.message || String(err) };
+    }
+  }
+
+  async function writeGdriveAiInboxText(token, fileId, text) {
+    if (!token || !fileId) return { ok: false, reason: 'missing_params' };
+    try {
+      const res = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(fileId)}?uploadType=media`, {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'text/plain; charset=utf-8'
+        },
+        body: String(text || '')
+      });
+      if (!res.ok) {
+        console.warn(`[AI-Bridge] Falló actualización de Inbox IA en Drive (HTTP ${res.status}). Se conserva hash local para evitar duplicados.`);
+        return { ok: false, status: res.status, reason: `http_${res.status}` };
+      }
+      return { ok: true, fileId };
+    } catch (err) {
+      console.warn('[AI-Bridge] Error escribiendo marcado en Inbox IA:', err?.message || err);
+      return { ok: false, error: err?.message || String(err) };
+    }
+  }
+
+  async function checkGdriveAiInbox(token, stOverride = null, opts = {}) {
+    if (!token) return { ok: false, skipped: true, reason: 'no_token' };
+    const nowMs = Date.now();
+    const cooldownMs = Number.isFinite(Number(opts.cooldownMs)) ? Number(opts.cooldownMs) : INBOX_CHECK_COOLDOWN_MS;
+    if (opts.respectCooldown) {
+      try {
+        const lastTs = typeof localStorage !== 'undefined' ? Number(localStorage.getItem(INBOX_LAST_CHECK_LS_KEY) || '0') : 0;
+        if (lastTs > 0 && (nowMs - lastTs) < cooldownMs) {
+          return { ok: true, skipped: true, reason: 'cooldown', nextCheckInMs: cooldownMs - (nowMs - lastTs) };
+        }
+      } catch (_) {}
+    }
+
+    let fileId = getCachedAiInboxFileId();
+    if (!fileId && opts.allowDiscovery) {
+      fileId = await findGdriveAiInboxFileId(token, true);
+    }
+    if (!fileId) {
+      return { ok: true, status: 'not_created', pendingCount: 0 };
+    }
+
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(INBOX_LAST_CHECK_LS_KEY, String(nowMs));
+      }
+    } catch (_) {}
+
+    let readRes = await readGdriveAiInboxText(token, fileId);
+    if (!readRes.ok && readRes.notFound) {
+      fileId = await findGdriveAiInboxFileId(token, true);
+      if (!fileId) return { ok: true, status: 'not_created', pendingCount: 0 };
+      readRes = await readGdriveAiInboxText(token, fileId);
+    }
+    if (!readRes.ok) {
+      return { ok: false, status: 'error', reason: readRes.reason || readRes.error || 'read_failed' };
+    }
+
+    const processedSet = getProcessedInboxHashes(stOverride);
+    const extracted = extractAiBridgeBlocksFromText(readRes.text, processedSet);
+    if (extracted.pendingBlocks.length === 0) {
+      return {
+        ok: true,
+        status: 'empty',
+        fileId,
+        url: getInboxDocUrl(fileId),
+        rawText: extracted.cleanText,
+        totalBlocks: extracted.totalCount,
+        ignoredCount: extracted.ignoredCount,
+        pendingCount: 0,
+        pendingBlocks: [],
+        preview: null
+      };
+    }
+
+    const preview = buildPreviewFromInboxBlocks(extracted.pendingBlocks, stOverride);
+    if (!preview.ok) {
+      return {
+        ok: true,
+        status: 'empty',
+        fileId,
+        url: getInboxDocUrl(fileId),
+        rawText: extracted.cleanText,
+        totalBlocks: extracted.totalCount,
+        ignoredCount: extracted.ignoredCount,
+        pendingCount: 0,
+        pendingBlocks: [],
+        preview: null
+      };
+    }
+
+    return {
+      ok: true,
+      status: 'pending',
+      fileId,
+      url: getInboxDocUrl(fileId),
+      rawText: extracted.cleanText,
+      totalBlocks: extracted.totalCount,
+      ignoredCount: extracted.ignoredCount,
+      pendingBlocks: preview.blocks,
+      pendingCount: preview.items.length,
+      preview,
+      batchSignature: preview.batchSignature
+    };
+  }
+
+  async function completeAiInboxImport(batch, selectedUids = null, token = null, stOverride = null, opts = {}) {
+    if (!batch || !batch.preview || !batch.preview.ok) {
+      return { ok: false, error: 'No hay bloque pendiente válido de Inbox IA.' };
+    }
+    const selSet = selectedUids instanceof Set
+      ? selectedUids
+      : (Array.isArray(selectedUids) ? new Set(selectedUids) : null);
+
+    const chosenItems = batch.preview.items.filter(it => it && (selSet ? selSet.has(it.uid) : it.selected !== false));
+    if (chosenItems.length === 0) {
+      return { ok: false, error: 'Selecciona al menos un elemento para importar.' };
+    }
+
+    const importResult = applyAiBridgeImport(batch.preview, selSet, stOverride, opts);
+    if (!importResult || !importResult.ok) {
+      return { ok: false, error: (importResult && importResult.error) || 'Error aplicando importación.' };
+    }
+
+    const processedBlockKeys = new Set(chosenItems.map(it => it.blockKey).filter(Boolean));
+    const blocksToMark = (Array.isArray(batch.pendingBlocks) ? batch.pendingBlocks : (batch.preview.blocks || []))
+      .filter(b => processedBlockKeys.size === 0 || processedBlockKeys.has(b.blockKey));
+
+    const hashesToRemember = [];
+    blocksToMark.forEach(b => {
+      if (b.blockKey) hashesToRemember.push(b.blockKey);
+      if (b.hash) hashesToRemember.push(b.hash);
+    });
+    rememberProcessedInboxHashes(hashesToRemember, importResult.state);
+
+    let docUpdated = false;
+    let docUpdateError = null;
+    if (token && batch.fileId && blocksToMark.length > 0) {
+      const updatedText = markAiInboxBlocksImported(batch.rawText || '', blocksToMark, opts.nowDate || new Date());
+      const writeRes = await writeGdriveAiInboxText(token, batch.fileId, updatedText);
+      docUpdated = Boolean(writeRes && writeRes.ok);
+      if (!docUpdated) {
+        docUpdateError = (writeRes && (writeRes.reason || writeRes.error)) || 'patch_failed';
+      }
+    }
+
+    return {
+      ok: true,
+      importResult,
+      markedBlocksCount: blocksToMark.length,
+      processedHashes: hashesToRemember,
+      docUpdated,
+      docUpdateError
+    };
+  }
+
   const AiBridge = {
     SCHEMA: AI_BRIDGE_SCHEMA,
     VERSION: AI_BRIDGE_VERSION,
     BRIEFING_FILENAME: GOOGLE_DRIVE_BRIEFING_FILENAME,
+    INBOX_DOC_NAME: GOOGLE_DRIVE_INBOX_DOC_NAME,
+    INBOX_DOC_MIME: GOOGLE_DRIVE_DOC_MIME,
+    INBOX_CHECK_COOLDOWN_MS,
     DOMAIN_META,
     normalizeMatchKey,
     normalizeMuscleKey,
@@ -2021,7 +3005,24 @@
     syncAiBriefingToGdrive,
     extractAiBridgeJson,
     parseAiBridgePayload,
-    applyAiBridgeImport
+    applyAiBridgeImport,
+    getInboxDocHeaderTemplate,
+    getInboxDocUrl,
+    getCachedAiInboxFileId,
+    setCachedAiInboxFileId,
+    clearGdriveAiInboxCache,
+    getProcessedInboxHashes,
+    rememberProcessedInboxHashes,
+    extractAiBridgeBlocksFromText,
+    buildPreviewFromInboxBlocks,
+    markAiInboxBlocksImported,
+    findGdriveAiInboxFileId,
+    createGdriveAiInboxDoc,
+    ensureGdriveAiInboxDoc,
+    readGdriveAiInboxText,
+    writeGdriveAiInboxText,
+    checkGdriveAiInbox,
+    completeAiInboxImport
   };
 
   root.AiBridge = AiBridge;

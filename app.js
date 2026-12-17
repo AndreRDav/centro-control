@@ -15818,6 +15818,15 @@
           localStorage.removeItem('gdrive_file_id');
           localStorage.removeItem('gdrive_briefing_file_id');
           localStorage.removeItem('gdrive_briefing_hash');
+          localStorage.removeItem('gdrive_ai_inbox_file_id');
+          localStorage.removeItem('cc_ai_inbox_last_check_ts');
+          if (window.AiBridge && typeof window.AiBridge.clearGdriveAiInboxCache === 'function') {
+            window.AiBridge.clearGdriveAiInboxCache();
+          }
+          this._pendingAiInboxBatch = null;
+          this._aiImportInboxBatch = null;
+          this._aiInboxDiscoveryDone = false;
+          if (typeof this._updateAiInboxBadgeUI === 'function') this._updateAiInboxBadgeUI();
           if (window.PlatformBridge && typeof window.PlatformBridge.clearNativeGoogleSession === 'function') {
             window.PlatformBridge.clearNativeGoogleSession();
           }
@@ -17451,6 +17460,7 @@
             pop.classList.add('hidden');
             return;
           }
+          if (typeof this._updateAiInboxBadgeUI === 'function') this._updateAiInboxBadgeUI();
           this._positionHeaderPopover(pop, e || document.getElementById('headerUtilitiesBtn'), true);
         },
 
@@ -17527,6 +17537,8 @@
             { id: 'act_sync', title: 'Sincronizar con Google Drive', meta: 'Nube', action: () => this.refreshAppAndSync() },
             { id: 'act_ai_briefing', title: 'Copiar Briefing IA', meta: 'Puente IA · Markdown 14d', action: () => this.copyAiBriefingToClipboard() },
             { id: 'act_ai_import', title: 'Importar desde IA', meta: 'Puente IA · cc-ai-bridge v1', action: () => this.openAiImportModal() },
+            { id: 'act_ai_inbox_open', title: 'Crear / Abrir Inbox IA', meta: 'Google Doc · Vía Cero', action: () => this.openOrCreateAiInboxDoc() },
+            { id: 'act_ai_inbox_check', title: 'Comprobar Inbox IA', meta: 'Puente IA · Buscar bloques', action: () => this.checkAiInboxNow() },
             { id: 'act_sidebar', title: 'Abrir / Cerrar Panel Lateral', meta: 'Atajo B', action: () => this.toggleSidebar() },
             { id: 'act_theme', title: 'Cambiar Tema Claro / Oscuro', meta: 'Atajo L', action: () => this.toggleTheme() },
             { id: 'act_save', title: 'Guardar ahora', meta: 'Ctrl+S', action: () => this.manualQuickSave() },
@@ -22109,6 +22121,30 @@
                   if (!item) return;
                   item.sets = Math.max(1, Math.min(20, parseInt(row.querySelector('.dw-tpl-sets')?.value || '3', 10) || 3));
                   item.targetReps = String(row.querySelector('.dw-tpl-reps')?.value || '8-12').trim() || '8-12';
+                  const kgInputEl = row.querySelector('.dw-tpl-kg');
+                  if (kgInputEl) {
+                    const rawKgStr = String(kgInputEl.value || '').trim();
+                    item.weightInput = rawKgStr;
+                    if (!rawKgStr) {
+                      delete item.weightKg;
+                      delete item.weights;
+                      delete item.setsDetail;
+                    } else if (/[,/]/.test(rawKgStr)) {
+                      const parts = rawKgStr.split(/[,/]+/).map(p => parseFloat(p.trim().replace(',', '.'))).filter(n => Number.isFinite(n) && n >= 0);
+                      if (parts.length > 0) {
+                        item.weights = parts.map(n => Number(n.toFixed(2)));
+                        item.weightKg = item.weights[0];
+                        delete item.setsDetail;
+                      }
+                    } else {
+                      const n = parseFloat(rawKgStr.replace(',', '.'));
+                      if (Number.isFinite(n) && n >= 0) {
+                        item.weightKg = Number(n.toFixed(2));
+                        delete item.weights;
+                        delete item.setsDetail;
+                      }
+                    }
+                  }
                 });
               }
             }
@@ -22484,13 +22520,31 @@
             name: tpl.name || '',
             gymType: tpl.gymType || 'Torso',
             notes: tpl.notes || '',
-            exercises: (Array.isArray(tpl.exercises) ? tpl.exercises : []).map(ex => ({
-              exerciseId: ex.exerciseId || null,
-              name: ex.name || '',
-              sets: Math.max(1, parseInt(ex.sets, 10) || 3),
-              targetReps: String(ex.targetReps || '8-12'),
-              notes: String(ex.notes || '')
-            }))
+            exercises: (Array.isArray(tpl.exercises) ? tpl.exercises : []).map(ex => {
+              const draftEx = {
+                exerciseId: ex.exerciseId || null,
+                name: ex.name || '',
+                sets: Math.max(1, parseInt(ex.sets, 10) || 3),
+                targetReps: String(ex.targetReps || '8-12'),
+                notes: String(ex.notes || '')
+              };
+              if (ex.weightKg !== undefined && ex.weightKg !== null) draftEx.weightKg = Number(ex.weightKg);
+              if (Array.isArray(ex.weights) && ex.weights.length > 0) draftEx.weights = [...ex.weights];
+              if (Array.isArray(ex.setsDetail) && ex.setsDetail.length > 0) draftEx.setsDetail = ex.setsDetail.map(s => Object.assign({}, s));
+              if (Array.isArray(ex.weights) && ex.weights.length > 0) {
+                const allSame = ex.weights.every(w => w === ex.weights[0]);
+                draftEx.weightInput = allSame ? String(ex.weights[0]) : ex.weights.join('/');
+              } else if (Array.isArray(ex.setsDetail) && ex.setsDetail.length > 0) {
+                const vals = ex.setsDetail.map(s => Number(s.weightKg) || 0);
+                const allSame = vals.every(w => w === vals[0]);
+                draftEx.weightInput = allSame ? (vals[0] > 0 ? String(vals[0]) : '') : vals.join('/');
+              } else if (Number(ex.weightKg) > 0) {
+                draftEx.weightInput = String(ex.weightKg);
+              } else {
+                draftEx.weightInput = '';
+              }
+              return draftEx;
+            })
           };
           this._renderDeepWorkoutModalBody();
         },
@@ -22545,13 +22599,23 @@
           }
           const normalizedExercises = rawExercises.map(ex => {
             const cat = this._findCatalogExerciseMatch(ex.exerciseId, ex.name);
-            return {
+            const outEx = {
               exerciseId: ex.exerciseId || (cat ? cat.id : null),
               name: String(ex.name || (cat ? cat.name : '')).trim(),
               sets: Math.max(1, Math.min(20, parseInt(ex.sets, 10) || 3)),
               targetReps: String(ex.targetReps || (cat ? cat.targetReps : '8-12')).trim() || '8-12',
               notes: String(ex.notes || '').trim()
             };
+            if (ex.weightKg !== undefined && ex.weightKg !== null && Number.isFinite(Number(ex.weightKg)) && Number(ex.weightKg) >= 0) {
+              outEx.weightKg = Number(Number(ex.weightKg).toFixed(2));
+            }
+            if (Array.isArray(ex.weights) && ex.weights.length > 0) {
+              outEx.weights = ex.weights.map(w => Number(Number(w).toFixed(2)));
+            }
+            if (Array.isArray(ex.setsDetail) && ex.setsDetail.length > 0) {
+              outEx.setsDetail = ex.setsDetail.map(sd => Object.assign({}, sd));
+            }
+            return outEx;
           }).filter(e => e.name);
 
           if (!Array.isArray(state.workoutTemplates)) state.workoutTemplates = [];
@@ -22647,13 +22711,28 @@
             name: tplName,
             gymType: d.gymType || 'Torso',
             notes: d.notes || '',
-            exercises: validEx.map(ex => ({
-              exerciseId: ex.exerciseId || null,
-              name: ex.name,
-              sets: Math.max(1, (ex.setLogs && ex.setLogs.length) || Number(ex.sets) || 3),
-              targetReps: String(ex.targetReps || `${ex.reps || 8}-${(ex.reps || 8) + 2}`),
-              notes: String(ex.notes || '')
-            }))
+            exercises: validEx.map(ex => {
+              const logs = Array.isArray(ex.setLogs) && ex.setLogs.length > 0 ? ex.setLogs : null;
+              const tplEx = {
+                exerciseId: ex.exerciseId || null,
+                name: ex.name,
+                sets: Math.max(1, (logs && logs.length) || Number(ex.sets) || 3),
+                targetReps: String(ex.targetReps || `${ex.reps || 8}-${(ex.reps || 8) + 2}`),
+                notes: String(ex.notes || '')
+              };
+              if (logs && logs.some(s => Number(s.weightKg) > 0)) {
+                const ws = logs.map(s => Number((Number(s.weightKg) || 0).toFixed(2)));
+                tplEx.weightKg = ws[0];
+                if (!ws.every(w => w === ws[0])) tplEx.weights = ws;
+                tplEx.setsDetail = logs.map(s => ({
+                  weightKg: Number((Number(s.weightKg) || 0).toFixed(2)),
+                  reps: Math.max(1, parseInt(s.reps, 10) || 8)
+                }));
+              } else if (Number(ex.weightKg) > 0) {
+                tplEx.weightKg = Number(Number(ex.weightKg).toFixed(2));
+              }
+              return tplEx;
+            })
           });
         },
 
@@ -22685,14 +22764,39 @@
             const lastReps = Number(cat?.lastReps) || 0;
             const parsedTargetReps = parseInt(tplEx.targetReps || cat?.targetReps || '8', 10) || 8;
             const repsNum = lastReps > 0 ? lastReps : parsedTargetReps;
-            const lastKg = Number(cat?.lastWeightKg) || 0;
-            const setLogs = this._buildExerciseSetLogs(setsCount, repsNum, lastKg, null, false);
+            const fallbackKg = Number(cat?.lastWeightKg) || 0;
+            let setLogs = null;
+            let preloadKg = fallbackKg;
+
+            if (Array.isArray(tplEx.setsDetail) && tplEx.setsDetail.length > 0) {
+              setLogs = tplEx.setsDetail.map(sd => {
+                const kg = (sd.weightKg !== undefined && sd.weightKg !== null) ? Math.max(0, Number(sd.weightKg) || 0) : fallbackKg;
+                const r = parseInt(sd.reps, 10) || parsedTargetReps;
+                const row = { reps: Math.max(1, r), weightKg: kg, done: false };
+                if (sd.rpe !== undefined && sd.rpe !== null) row.rpe = sd.rpe;
+                return row;
+              });
+              preloadKg = setLogs[0]?.weightKg ?? fallbackKg;
+            } else if (Array.isArray(tplEx.weights) && tplEx.weights.length > 0) {
+              const targetCount = Math.max(setsCount, tplEx.weights.length);
+              setLogs = Array.from({ length: targetCount }, (_, i) => {
+                const kg = tplEx.weights[i] !== undefined ? Number(tplEx.weights[i]) : Number(tplEx.weights[tplEx.weights.length - 1]);
+                return { reps: Math.max(1, parsedTargetReps), weightKg: Math.max(0, kg || 0), done: false };
+              });
+              preloadKg = setLogs[0]?.weightKg ?? fallbackKg;
+            } else if (tplEx.weightKg !== undefined && tplEx.weightKg !== null && Number(tplEx.weightKg) > 0) {
+              preloadKg = Number(tplEx.weightKg);
+              setLogs = this._buildExerciseSetLogs(setsCount, repsNum, preloadKg, null, false);
+            } else {
+              setLogs = this._buildExerciseSetLogs(setsCount, repsNum, fallbackKg, null, false);
+            }
+
             return {
               exerciseId: cat ? cat.id : (tplEx.exerciseId || null),
               name: cat ? cat.name : tplEx.name,
               sets: setLogs.length,
-              reps: repsNum,
-              weightKg: lastKg,
+              reps: setLogs[0]?.reps || repsNum,
+              weightKg: preloadKg,
               targetReps: String(tplEx.targetReps || cat?.targetReps || '8-12'),
               notes: String(tplEx.notes || cat?.notes || ''),
               rpe: '',
@@ -22942,7 +23046,19 @@
                           ${templates.map(tpl => {
                             const exSummary = (tpl.exercises || []).map(e => {
                               const catM = this._findCatalogExerciseMatch(e.exerciseId, e.name);
-                              const kgTag = (catM && catM.lastWeightKg > 0) ? ` (${catM.lastWeightKg}kg)` : '';
+                              let kgTag = '';
+                              if (Array.isArray(e.weights) && e.weights.some(w => Number(w) > 0)) {
+                                const allSame = e.weights.every(w => w === e.weights[0]);
+                                kgTag = allSame ? ` (${e.weights[0]}kg)` : ` (${e.weights.join('/')}kg)`;
+                              } else if (Array.isArray(e.setsDetail) && e.setsDetail.some(s => Number(s.weightKg) > 0)) {
+                                const vals = e.setsDetail.map(s => Number(s.weightKg) || 0);
+                                const allSame = vals.every(w => w === vals[0]);
+                                kgTag = allSame ? ` (${vals[0]}kg)` : ` (${vals.join('/')}kg)`;
+                              } else if (Number(e.weightKg) > 0) {
+                                kgTag = ` (${e.weightKg}kg)`;
+                              } else if (catM && catM.lastWeightKg > 0) {
+                                kgTag = ` (${catM.lastWeightKg}kg)`;
+                              }
                               return `${escapeHtml(e.name)} ${e.sets}×${escapeHtml(e.targetReps)}${kgTag}`;
                             }).join(' · ');
                             return `
@@ -22980,14 +23096,23 @@
                     <div id="dwTplExercisesList" class="space-y-1.5">
                       ${tplDraft.exercises.length === 0
                         ? `<p class="text-[11px] text-stone-500 dark:text-slate-400 italic">Añade ejercicios desde la lista de abajo.</p>`
-                        : tplDraft.exercises.map((tex, idx) => `
+                        : tplDraft.exercises.map((tex, idx) => {
+                            const kgVal = tex.weightInput !== undefined
+                              ? tex.weightInput
+                              : (Array.isArray(tex.weights) && tex.weights.length > 0
+                                ? (tex.weights.every(w => w === tex.weights[0]) ? String(tex.weights[0]) : tex.weights.join('/'))
+                                : (Number(tex.weightKg) > 0 ? String(tex.weightKg) : ''));
+                            return `
                             <div data-tpl-ex-idx="${idx}" class="grid grid-cols-12 gap-1.5 items-center p-2 rounded-lg panel-bg border border-stone-200/70 dark:border-slate-800">
-                              <span class="col-span-5 text-xs font-bold truncate">${idx + 1}. ${escapeHtml(tex.name)}</span>
+                              <span class="col-span-4 text-xs font-bold truncate">${idx + 1}. ${escapeHtml(tex.name)}</span>
                               <div class="col-span-2">
                                 <input type="number" min="1" max="20" value="${tex.sets}" class="dw-tpl-sets w-full input-bg border rounded px-1.5 py-1 text-[11px] font-mono font-bold text-center" title="Series" />
                               </div>
-                              <div class="col-span-3">
+                              <div class="col-span-2">
                                 <input type="text" value="${escapeHtml(tex.targetReps)}" placeholder="8-12" class="dw-tpl-reps w-full input-bg border rounded px-1.5 py-1 text-[11px] font-mono font-bold text-center" title="Reps objetivo" />
+                              </div>
+                              <div class="col-span-2">
+                                <input type="text" value="${escapeHtml(kgVal)}" placeholder="kg" class="dw-tpl-kg w-full input-bg border rounded px-1.5 py-1 text-[11px] font-mono font-bold text-center text-theme-main" title="Peso objetivo en kg (ej. 60 o 55/60/65)" />
                               </div>
                               <div class="col-span-2 flex items-center justify-end gap-0.5">
                                 <button type="button" onclick="app.moveTemplateDraftExercise(${idx}, -1)" class="px-1 py-0.5 text-[10px] text-stone-400 hover:text-theme-main cursor-pointer" title="Subir">↑</button>
@@ -22995,7 +23120,8 @@
                                 <button type="button" onclick="app.removeTemplateDraftExercise(${idx})" class="px-1 py-0.5 text-[10px] text-stone-400 hover:text-theme-negative cursor-pointer" title="Quitar">✕</button>
                               </div>
                             </div>
-                          `).join('')}
+                          `;
+                          }).join('')}
                     </div>
 
                     <div class="pt-2 border-t border-stone-200/70 dark:border-slate-800 space-y-1.5">
@@ -23679,10 +23805,272 @@
         },
 
         // ========================================================
-        // PUENTE IA UNIVERSAL (FASE 5 · OLA 5A)
+        // PUENTE IA UNIVERSAL (FASE 5 · OLAS 5A + 5B)
         // ========================================================
         _aiImportPreview: null,
         _aiImportSelectedUids: new Set(),
+        _aiImportInboxBatch: null,
+        _pendingAiInboxBatch: null,
+        _lastNotifiedAiInboxSig: null,
+        _aiInboxCheckInFlight: false,
+        _aiInboxDiscoveryDone: false,
+
+        _updateAiInboxBadgeUI() {
+          const pendingCount = this._pendingAiInboxBatch?.pendingCount || 0;
+          const headerBadge = document.getElementById('headerAiInboxBadge');
+          const headerBadgeText = document.getElementById('headerAiInboxBadgeText');
+          if (headerBadge) {
+            if (pendingCount > 0) {
+              headerBadge.classList.remove('hidden');
+              if (headerBadgeText) headerBadgeText.textContent = `Inbox IA · ${pendingCount}`;
+            } else {
+              headerBadge.classList.add('hidden');
+            }
+          }
+
+          const toolsBadge = document.getElementById('toolsAiInboxPendingBadge');
+          if (toolsBadge) {
+            if (pendingCount > 0) {
+              toolsBadge.textContent = `${pendingCount} pend.`;
+              toolsBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-theme-accent text-theme-accent-fg font-bold';
+            } else {
+              toolsBadge.textContent = 'Drive';
+              toolsBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-theme-soft border border-theme/30 text-theme-main';
+            }
+          }
+
+          const autoEl = document.getElementById('toolsAiInboxAutoToggleState');
+          const isAuto = Boolean(state && state.aiBridge && state.aiBridge.autoImportInbox);
+          if (autoEl) {
+            autoEl.textContent = isAuto ? 'ON' : 'OFF';
+            autoEl.className = isAuto
+              ? 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-theme-positive-soft border border-theme-positive/40 text-theme-positive font-bold'
+              : 'text-[10px] font-mono px-1.5 py-0.5 rounded subpanel-bg border border-stone-300/60 dark:border-slate-700 text-stone-500 dark:text-slate-400';
+          }
+        },
+
+        toggleAiInboxAutoImport() {
+          if (!state.aiBridge || typeof state.aiBridge !== 'object') {
+            state.aiBridge = { autoImportInbox: false, processedInboxHashes: [] };
+          }
+          state.aiBridge.autoImportInbox = !Boolean(state.aiBridge.autoImportInbox);
+          saveState();
+          this._updateAiInboxBadgeUI();
+          if (state.aiBridge.autoImportInbox) {
+            this.showToast('Auto-importar Inbox IA activado. Los bloques válidos se aplicarán automáticamente (reversible con Ctrl+Z).', 'success', 3800);
+            if (this._pendingAiInboxBatch && this._pendingAiInboxBatch.pendingCount > 0) {
+              this.checkAiInboxNow();
+            }
+          } else {
+            this.showToast('Auto-importar Inbox IA desactivado. Se pedirá confirmación en 1 clic.', 'info', 3000);
+          }
+        },
+
+        async _openExternalDocUrl(url) {
+          if (!url) return;
+          try {
+            if (window.PlatformBridge && typeof window.PlatformBridge.openExternalUrl === 'function') {
+              await window.PlatformBridge.openExternalUrl(url);
+              return;
+            }
+          } catch (_) {}
+          try {
+            window.open(url, '_blank', 'noopener,noreferrer');
+          } catch (_) {}
+        },
+
+        async openOrCreateAiInboxDoc() {
+          if (!window.AiBridge || typeof window.AiBridge.ensureGdriveAiInboxDoc !== 'function') {
+            return this.showToast('Módulo Puente IA no disponible.', 'error');
+          }
+          let token = (typeof isGdriveConnected === 'function' && isGdriveConnected()) ? gdriveAccessToken : null;
+          if (!token && typeof ensureGdriveToken === 'function') {
+            token = await ensureGdriveToken(true);
+          }
+          if (!token) {
+            return this.showToast('Conecta Google Drive en Copias y Respaldos para usar Inbox IA.', 'warning', 4000);
+          }
+          this.showToast('Localizando Google Doc "Centro de Control · Inbox IA"...', 'info', 2200);
+          const res = await window.AiBridge.ensureGdriveAiInboxDoc(token, { forceRefresh: true });
+          if (!res || !res.success || !res.fileId) {
+            return this.showToast('No se pudo crear ni abrir el Google Doc Inbox IA.', 'error', 3600);
+          }
+          this._updateAiInboxBadgeUI();
+          await this._openExternalDocUrl(res.url);
+          this.showToast(
+            res.action === 'created'
+              ? 'Google Doc "Centro de Control · Inbox IA" creado en tu Drive y abierto.'
+              : 'Abriendo "Centro de Control · Inbox IA" en Google Docs.',
+            'success',
+            3800
+          );
+          return res;
+        },
+
+        async checkAiInboxNow() {
+          if (!window.AiBridge || typeof window.AiBridge.checkGdriveAiInbox !== 'function') {
+            return this.showToast('Módulo Puente IA no disponible.', 'error');
+          }
+          let token = (typeof isGdriveConnected === 'function' && isGdriveConnected()) ? gdriveAccessToken : null;
+          if (!token && typeof ensureGdriveToken === 'function') {
+            token = await ensureGdriveToken(true);
+          }
+          if (!token) {
+            return this.showToast('Conecta Google Drive para comprobar Inbox IA.', 'warning', 3800);
+          }
+          return this._checkAiInboxInternal({ token, silent: false, respectCooldown: false, allowDiscovery: true });
+        },
+
+        async checkAiInboxIfDue(opts = {}) {
+          if (!window.AiBridge || typeof window.AiBridge.checkGdriveAiInbox !== 'function') return null;
+          if (typeof canAutoSyncGdrive === 'function' && !canAutoSyncGdrive()) return null;
+          const token = (typeof isGdriveConnected === 'function' && isGdriveConnected()) ? gdriveAccessToken : null;
+          if (!token) return null;
+
+          const cachedId = typeof window.AiBridge.getCachedAiInboxFileId === 'function'
+            ? window.AiBridge.getCachedAiInboxFileId()
+            : null;
+          const shouldDiscover = Boolean(opts.allowDiscovery && !this._aiInboxDiscoveryDone);
+          if (!cachedId && !shouldDiscover) return null;
+          if (shouldDiscover) this._aiInboxDiscoveryDone = true;
+
+          return this._checkAiInboxInternal({
+            token,
+            silent: opts.silent !== false,
+            respectCooldown: opts.force ? false : true,
+            allowDiscovery: shouldDiscover
+          });
+        },
+
+        async _checkAiInboxInternal({ token, silent = true, respectCooldown = true, allowDiscovery = false } = {}) {
+          if (this._aiInboxCheckInFlight) return null;
+          this._aiInboxCheckInFlight = true;
+          try {
+            const res = await window.AiBridge.checkGdriveAiInbox(token, state, {
+              respectCooldown,
+              allowDiscovery
+            });
+            if (!res || res.skipped) return res;
+
+            if (!res.ok) {
+              if (!silent) {
+                this.showToast('No se pudo leer Inbox IA en Google Drive.', 'warning', 3200);
+              }
+              return res;
+            }
+
+            if (res.status === 'not_created') {
+              this._pendingAiInboxBatch = null;
+              this._updateAiInboxBadgeUI();
+              if (!silent) {
+                this.showToast(
+                  'Aún no existe el Google Doc "Centro de Control · Inbox IA".',
+                  'info',
+                  4200,
+                  { actionLabel: 'Crear Doc', onAction: () => app.openOrCreateAiInboxDoc() }
+                );
+              }
+              return res;
+            }
+
+            if (res.status === 'empty') {
+              this._pendingAiInboxBatch = null;
+              this._updateAiInboxBadgeUI();
+              if (!silent) {
+                this.showToast('Inbox IA al día: no hay bloques pendientes.', 'info', 2800);
+              }
+              return res;
+            }
+
+            if (res.status === 'pending' && res.preview && res.preview.ok) {
+              const autoMode = Boolean(state && state.aiBridge && state.aiBridge.autoImportInbox);
+              if (autoMode) {
+                await this._applyAiInboxBatch(res, null, token, { isAuto: true });
+                return res;
+              }
+
+              this._pendingAiInboxBatch = res;
+              this._updateAiInboxBadgeUI();
+
+              if (!silent) {
+                this.openAiImportModal(res);
+              } else if (this._lastNotifiedAiInboxSig !== res.batchSignature) {
+                this._lastNotifiedAiInboxSig = res.batchSignature;
+                this.showToast(
+                  `Inbox IA: ${res.pendingCount} elemento(s) pendientes listos para confirmar.`,
+                  'info',
+                  5000,
+                  { actionLabel: 'Revisar', onAction: () => app.openPendingAiInboxModal() }
+                );
+              }
+            }
+            return res;
+          } catch (err) {
+            console.warn('[AI-Bridge] Error comprobando Inbox IA:', err?.message || err);
+            return null;
+          } finally {
+            this._aiInboxCheckInFlight = false;
+          }
+        },
+
+        async _applyAiInboxBatch(batch, selectedUids = null, tokenOverride = null, opts = {}) {
+          if (!window.AiBridge || typeof window.AiBridge.completeAiInboxImport !== 'function') return null;
+          const token = tokenOverride || ((typeof isGdriveConnected === 'function' && isGdriveConnected()) ? gdriveAccessToken : null);
+          const done = await window.AiBridge.completeAiInboxImport(batch, selectedUids, token, state);
+          if (!done || !done.ok) {
+            this.showToast((done && done.error) || 'No se pudo completar la importación desde Inbox IA.', 'error');
+            return done;
+          }
+          const res = done.importResult;
+          state = res.state;
+          this._pendingAiInboxBatch = null;
+          this._aiImportInboxBatch = null;
+          this._aiImportPreview = null;
+          this._aiImportSelectedUids = new Set();
+          this._lastNotifiedAiInboxSig = null;
+          this._updateAiInboxBadgeUI();
+
+          try {
+            if (typeof renderApp === 'function') renderApp();
+            if (typeof renderListsTree === 'function') renderListsTree();
+            if (typeof this.renderBiometricsCheckinCard === 'function') this.renderBiometricsCheckinCard();
+            if (typeof this.applyGridLayout === 'function') this.applyGridLayout();
+          } catch (_) {}
+          saveState();
+          if (typeof flushPendingGdriveSync === 'function' && typeof canAutoSyncGdrive === 'function' && canAutoSyncGdrive()) {
+            flushPendingGdriveSync({ force: true }).catch(() => {});
+          }
+
+          const extraCatMsg = res.newCatalogExercisesCount > 0 ? ` (+${res.newCatalogExercisesCount} ejercicios nuevos en catálogo)` : '';
+          const prefix = opts.isAuto ? 'Auto-importado de Inbox IA' : 'Importado de Inbox IA';
+          this.showToast(
+            `${prefix} (${res.appliedCount}): ${res.summaryText}${extraCatMsg}.`,
+            'success',
+            5000,
+            { actionLabel: 'Deshacer', onAction: () => app.triggerUndo() }
+          );
+          return done;
+        },
+
+        openPendingAiInboxModal() {
+          if (this._pendingAiInboxBatch && this._pendingAiInboxBatch.preview && this._pendingAiInboxBatch.preview.ok) {
+            this.openAiImportModal(this._pendingAiInboxBatch);
+            return;
+          }
+          this.checkAiInboxNow();
+        },
+
+        switchAiImportToManual() {
+          this._aiImportInboxBatch = null;
+          this._aiImportPreview = null;
+          this._aiImportSelectedUids = new Set();
+          const ta = document.getElementById('aiImportTextarea');
+          if (ta) {
+            ta.value = '';
+            ta.focus();
+          }
+          this._renderAiImportState();
+        },
 
         async copyAiBriefingToClipboard() {
           if (!window.AiBridge || typeof window.AiBridge.generateAiBriefingMarkdown !== 'function') {
@@ -23717,7 +24105,18 @@
           }
         },
 
-        openAiImportModal() {
+        openAiImportModal(inboxBatch = null) {
+          if (inboxBatch && inboxBatch.preview && inboxBatch.preview.ok) {
+            this._aiImportInboxBatch = inboxBatch;
+            this._aiImportPreview = inboxBatch.preview;
+            this._aiImportSelectedUids = new Set(inboxBatch.preview.items.filter(it => it.selected !== false).map(it => it.uid));
+            const ta = document.getElementById('aiImportTextarea');
+            if (ta) ta.value = '';
+            this._renderAiImportState();
+            ModalHost.open('modalAiImport', { initialFocus: '#aiImportConfirmBtn' });
+            return;
+          }
+          this._aiImportInboxBatch = null;
           this._aiImportPreview = null;
           this._aiImportSelectedUids = new Set();
           const ta = document.getElementById('aiImportTextarea');
@@ -23732,6 +24131,7 @@
               return this.showToast('Usa Ctrl+V dentro del recuadro para pegar el bloque.', 'info', 3000);
             }
             const text = await navigator.clipboard.readText();
+            this._aiImportInboxBatch = null;
             const ta = document.getElementById('aiImportTextarea');
             if (ta) {
               ta.value = text || '';
@@ -23746,6 +24146,7 @@
         },
 
         clearAiImportInput() {
+          this._aiImportInboxBatch = null;
           this._aiImportPreview = null;
           this._aiImportSelectedUids = new Set();
           const ta = document.getElementById('aiImportTextarea');
@@ -23757,6 +24158,7 @@
         },
 
         parseAiImportInput() {
+          this._aiImportInboxBatch = null;
           const ta = document.getElementById('aiImportTextarea');
           const raw = ta ? ta.value : '';
           if (!raw.trim()) {
@@ -23807,12 +24209,25 @@
           const summaryEl = document.getElementById('aiImportSummaryCount');
           const previewBox = document.getElementById('aiImportPreviewBox');
           const confirmBtn = document.getElementById('aiImportConfirmBtn');
+          const inboxBanner = document.getElementById('aiImportInboxBanner');
+          const inboxBannerMeta = document.getElementById('aiImportInboxBannerMeta');
+          const manualControls = document.getElementById('aiImportManualControls');
+          const textareaWrap = document.getElementById('aiImportTextareaWrap');
           if (!statusBox || !previewBox || !confirmBtn) return;
+
+          const isInboxMode = Boolean(this._aiImportInboxBatch && this._aiImportPreview && this._aiImportPreview.ok);
+          if (inboxBanner) inboxBanner.classList.toggle('hidden', !isInboxMode);
+          if (manualControls) manualControls.classList.toggle('hidden', isInboxMode);
+          if (textareaWrap) textareaWrap.classList.toggle('hidden', isInboxMode);
+          if (isInboxMode && inboxBannerMeta) {
+            const blkCnt = (this._aiImportInboxBatch.pendingBlocks || []).length;
+            inboxBannerMeta.textContent = `${blkCnt} bloque(s) pendiente(s) · Se marcarán como [IMPORTADO] al aplicar`;
+          }
 
           const taVal = (document.getElementById('aiImportTextarea')?.value || '').trim();
           const prev = this._aiImportPreview;
 
-          if (!taVal || !prev) {
+          if ((!isInboxMode && !taVal) || !prev) {
             statusBox.className = 'p-2.5 rounded-xl subpanel-bg border border-stone-200/70 dark:border-slate-800 text-[11px] text-stone-600 dark:text-slate-300';
             statusBox.innerHTML = 'Esperando payload <span class="font-mono font-bold text-theme-main">cc-ai-bridge v1</span>.';
             if (controlsRow) controlsRow.classList.add('hidden');
@@ -23835,7 +24250,7 @@
           const totalCount = prev.items.length;
           const selectedCount = this._aiImportSelectedUids.size;
           statusBox.className = 'p-2.5 rounded-xl bg-theme-positive-soft border border-theme-positive/40 text-[11px] text-theme-positive font-semibold flex items-center justify-between gap-2';
-          statusBox.innerHTML = `<span>Contrato cc-ai-bridge v1 validado</span><span class="font-mono font-bold">${totalCount} detectados · ${prev.domains.length} dominios</span>`;
+          statusBox.innerHTML = `<span>${isInboxMode ? 'Inbox IA sincronizado (cc-ai-bridge v1)' : 'Contrato cc-ai-bridge v1 validado'}</span><span class="font-mono font-bold">${totalCount} detectados · ${prev.domains.length} dominios</span>`;
 
           if (controlsRow) controlsRow.classList.remove('hidden');
           if (summaryEl) summaryEl.textContent = `${selectedCount} de ${totalCount} elementos seleccionados`;
@@ -23879,9 +24294,18 @@
           }).join('');
         },
 
-        confirmAiImport() {
+        async confirmAiImport() {
           if (!this._aiImportPreview || !this._aiImportPreview.ok) return;
           if (!window.AiBridge || typeof window.AiBridge.applyAiBridgeImport !== 'function') return;
+
+          if (this._aiImportInboxBatch) {
+            const batch = this._aiImportInboxBatch;
+            const selected = new Set(this._aiImportSelectedUids);
+            this.closeModal('modalAiImport');
+            await this._applyAiInboxBatch(batch, selected, null, { isAuto: false });
+            return;
+          }
+
           const res = window.AiBridge.applyAiBridgeImport(this._aiImportPreview, this._aiImportSelectedUids, state);
           if (!res || !res.ok) {
             return this.showToast((res && res.error) || 'No se pudo completar la importación.', 'error');
@@ -24277,6 +24701,14 @@
         if (gdriveUserEmail) {
           syncGdriveCloud(true, false, false, true);
         }
+        if (typeof app._updateAiInboxBadgeUI === 'function') {
+          app._updateAiInboxBadgeUI();
+        }
+        if (gdriveUserEmail && typeof app.checkAiInboxIfDue === 'function') {
+          setTimeout(() => {
+            app.checkAiInboxIfDue({ silent: true, allowDiscovery: true }).catch(() => {});
+          }, 2500);
+        }
         if (typeof checkAndResumePomo === 'function') {
           checkAndResumePomo();
         } else if (state && state.pomo && state.pomo.isRunning) {
@@ -24303,6 +24735,9 @@
                   window.handleAppFocusPull({ force: true });
                 } else if (gdriveUserEmail) {
                   syncGdriveCloud(true, false, false, true, true);
+                  if (typeof app !== 'undefined' && typeof app.checkAiInboxIfDue === 'function') {
+                    app.checkAiInboxIfDue({ silent: true }).catch(() => {});
+                  }
                 }
               };
               if (typeof app !== 'undefined' && typeof app.syncNativeWidgetBridgeState === 'function') {
@@ -24445,6 +24880,9 @@
               window.handleAppFocusPull({ force: true });
             } else if (gdriveUserEmail) {
               syncGdriveCloud(true, false, false, true, true);
+              if (typeof app !== 'undefined' && typeof app.checkAiInboxIfDue === 'function') {
+                app.checkAiInboxIfDue({ silent: true }).catch(() => {});
+              }
             }
           };
           if (typeof app !== 'undefined' && typeof app.syncNativeWidgetBridgeState === 'function') {

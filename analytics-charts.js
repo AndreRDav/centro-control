@@ -360,8 +360,10 @@
               }
             };
 
-            if (d.gym.sessions >= 1) addGymType(d.gym.s1, '1ª Sesión');
-            if (d.gym.sessions >= 2) addGymType(d.gym.s2, '2ª Sesión');
+            const gymSessionsCount = Math.max(0, Number(d.gym?.sessions) || 0);
+            for (let sIdx = 1; sIdx <= gymSessionsCount; sIdx++) {
+              addGymType(d.gym[`s${sIdx}`], `${sIdx}ª Sesión`);
+            }
 
             if (d.run.sessions > 0) {
               const runRpe = (d.run.s1 && d.run.s1.rpe !== undefined && d.run.s1.rpe !== null) ? d.run.s1.rpe : d.run.rpe;
