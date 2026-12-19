@@ -22668,7 +22668,12 @@
             name: `${orig.name} (Copia)`,
             gymType: orig.gymType || 'Torso',
             notes: orig.notes || '',
-            exercises: (orig.exercises || []).map(ex => Object.assign({}, ex)),
+            exercises: (orig.exercises || []).map(ex => {
+              const cloned = Object.assign({}, ex);
+              if (Array.isArray(ex.weights)) cloned.weights = [...ex.weights];
+              if (Array.isArray(ex.setsDetail)) cloned.setsDetail = ex.setsDetail.map(sd => Object.assign({}, sd));
+              return cloned;
+            }),
             createdAt: nowTs,
             updatedAt: nowTs
           };

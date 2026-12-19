@@ -10,7 +10,7 @@
   const INBOX_PROCESSED_HASHES_LS_KEY = 'cc_ai_inbox_processed_hashes';
   const INBOX_LAST_CHECK_LS_KEY = 'cc_ai_inbox_last_check_ts';
   const INBOX_CHECK_COOLDOWN_MS = 90000;
-  const INBOX_IMPORTED_MARKER_RE = /\[IMPORTADO\s*·[^\]]*\]/i;
+  const INBOX_IMPORTED_MARKER_RE = /^\[IMPORTADO\s*·\s*\d{4}-\d{2}-\d{2}[^\]]*\]$/i;
   const INBOX_ARCHIVE_HEADING = '--- HISTORIAL IMPORTADO ---';
   const AI_BRIDGE_SCHEMA = 'cc-ai-bridge';
   const AI_BRIDGE_VERSION = 1;
