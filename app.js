@@ -15834,23 +15834,61 @@
           this.showToast('Sesión de Google Drive cerrada.', 'info');
         },
 
+        _desktopUpdateCheckInFlight: false,
+        _lastDesktopUpdateCheckAt: 0,
+        _desktopUpdateInstalling: false,
+        _lastNotifiedDesktopVersion: null,
+
+        _syncDesktopUpdateUI(info = null, statusLabel = null) {
+          const headerBtn = typeof document !== 'undefined' ? document.getElementById('headerDesktopUpdateBtn') : null;
+          const headerTxt = typeof document !== 'undefined' ? document.getElementById('headerDesktopUpdateText') : null;
+          const headerIcon = typeof document !== 'undefined' ? document.getElementById('headerDesktopUpdateIcon') : null;
+          const menuBtn = typeof document !== 'undefined' ? document.getElementById('desktopUpdateMenuBtn') : null;
+          const menuBadge = typeof document !== 'undefined' ? document.getElementById('desktopUpdateVersionBadge') : null;
+
+          if (info && info.available) {
+            const verLabel = info.version ? `v${info.version}` : 'Nueva';
+            if (headerBtn) {
+              headerBtn.classList.remove('hidden');
+              headerBtn.disabled = Boolean(this._desktopUpdateInstalling);
+            }
+            if (headerTxt) headerTxt.textContent = statusLabel || `${verLabel} disponible`;
+            if (headerIcon) headerIcon.classList.toggle('animate-pulse', Boolean(this._desktopUpdateInstalling));
+            if (menuBtn) menuBtn.classList.remove('hidden');
+            if (menuBadge) menuBadge.textContent = statusLabel || verLabel;
+          } else {
+            if (headerBtn) {
+              headerBtn.classList.add('hidden');
+              headerBtn.disabled = false;
+            }
+            if (headerIcon) headerIcon.classList.remove('animate-pulse');
+            if (menuBtn) menuBtn.classList.add('hidden');
+          }
+        },
+
         async checkDesktopUpdatesQuietly(notifyIfUpToDate = false) {
           const pb = typeof window !== 'undefined' ? window.PlatformBridge : null;
           if (!pb || typeof pb.isTauriDesktop !== 'function' || !pb.isTauriDesktop() || typeof pb.checkDesktopUpdate !== 'function') {
+            this._pendingDesktopUpdate = null;
+            this._syncDesktopUpdateUI(null);
             return null;
           }
+          if (this._desktopUpdateCheckInFlight) return this._pendingDesktopUpdate || null;
+          this._desktopUpdateCheckInFlight = true;
+          this._lastDesktopUpdateCheckAt = Date.now();
           try {
             const info = await pb.checkDesktopUpdate();
-            const btn = document.getElementById('desktopUpdateMenuBtn');
-            const badge = document.getElementById('desktopUpdateVersionBadge');
             if (info && info.available) {
               this._pendingDesktopUpdate = info;
-              if (btn) btn.classList.remove('hidden');
-              if (badge) badge.textContent = info.version ? `v${info.version}` : 'Nueva';
-              this.showToast(`Nueva versión de escritorio v${info.version || ''} disponible en Herramientas.`, 'info', 5000);
+              this._syncDesktopUpdateUI(info);
+              const verKey = String(info.version || 'available');
+              if (this._lastNotifiedDesktopVersion !== verKey) {
+                this._lastNotifiedDesktopVersion = verKey;
+                this.showToast(`Nueva versión de escritorio v${info.version || ''} disponible en la barra superior.`, 'info', 5000);
+              }
             } else {
               this._pendingDesktopUpdate = null;
-              if (btn) btn.classList.add('hidden');
+              this._syncDesktopUpdateUI(null);
               if (notifyIfUpToDate && info && !info.error) {
                 this.showToast('La aplicación de escritorio ya está actualizada.', 'info', 2500);
               }
@@ -15858,7 +15896,20 @@
             return info;
           } catch (_) {
             return null;
+          } finally {
+            this._desktopUpdateCheckInFlight = false;
           }
+        },
+
+        async checkDesktopUpdatesIfDue(cooldownMs = 6 * 60 * 60 * 1000) {
+          const pb = typeof window !== 'undefined' ? window.PlatformBridge : null;
+          if (!pb || typeof pb.isTauriDesktop !== 'function' || !pb.isTauriDesktop()) return null;
+          if (this._desktopUpdateInstalling || this._desktopUpdateCheckInFlight) return null;
+          const now = Date.now();
+          if (this._lastDesktopUpdateCheckAt > 0 && (now - this._lastDesktopUpdateCheckAt) < cooldownMs) {
+            return null;
+          }
+          return this.checkDesktopUpdatesQuietly(false);
         },
 
         async installDesktopUpdateFlow() {
@@ -15866,6 +15917,7 @@
           if (!pb || typeof pb.isTauriDesktop !== 'function' || !pb.isTauriDesktop() || typeof pb.installDesktopUpdate !== 'function') {
             return false;
           }
+          if (this._desktopUpdateInstalling) return false;
           let info = this._pendingDesktopUpdate;
           if (!info || !info.available) {
             info = await this.checkDesktopUpdatesQuietly(true);
@@ -15881,11 +15933,16 @@
           });
           if (!ok) return false;
 
+          this._desktopUpdateInstalling = true;
+          this._syncDesktopUpdateUI(info, 'Descargando...');
           this.showToast('Descargando e instalando actualización de escritorio...', 'info', 6000);
           try {
             await pb.installDesktopUpdate();
+            this._syncDesktopUpdateUI(info, 'Reiniciando...');
             return true;
           } catch (err) {
+            this._desktopUpdateInstalling = false;
+            this._syncDesktopUpdateUI(info);
             this.showToast('No se pudo instalar la actualización automática: ' + (err && err.message ? err.message : 'revisa tu conexión'), 'error', 4500);
             return false;
           }
@@ -24736,6 +24793,9 @@
               checkWeekRollover();
               const finishResume = () => {
                 renderHeaderAndKPIs();
+                if (typeof app !== 'undefined' && typeof app.checkDesktopUpdatesIfDue === 'function') {
+                  app.checkDesktopUpdatesIfDue().catch(() => {});
+                }
                 if (typeof window !== 'undefined' && typeof window.handleAppFocusPull === 'function') {
                   window.handleAppFocusPull({ force: true });
                 } else if (gdriveUserEmail) {
@@ -24799,7 +24859,7 @@
               if (typeof app !== 'undefined' && typeof app.checkDesktopUpdatesQuietly === 'function') {
                 app.checkDesktopUpdatesQuietly(false);
               }
-            }, 3000);
+            }, 4000);
           }
         }
         if (typeof app !== 'undefined' && typeof app.syncNativeWidgetBridgeState === 'function') {
@@ -24881,6 +24941,9 @@
           checkWeekRollover();
           const afterWidgetDrain = () => {
             renderHeaderAndKPIs();
+            if (typeof app !== 'undefined' && typeof app.checkDesktopUpdatesIfDue === 'function') {
+              app.checkDesktopUpdatesIfDue().catch(() => {});
+            }
             if (typeof window !== 'undefined' && typeof window.handleAppFocusPull === 'function') {
               window.handleAppFocusPull({ force: true });
             } else if (gdriveUserEmail) {

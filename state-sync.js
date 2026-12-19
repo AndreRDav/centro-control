@@ -13,7 +13,7 @@
           .replace(/'/g, '&#039;');
       }
 
-      const APP_VERSION = '3.1.2';
+      const APP_VERSION = '3.1.3';
 
       // Fuente única pura de calendario local (sin derivas UTC ni DST)
       function toLocalIsoDate(d) {
@@ -6057,6 +6057,11 @@ let lastLocalEditAt = 0;
         const hasPending = typeof hasLocalPendingSync === 'function' && hasLocalPendingSync();
         if (!force && !hasPending && (now - lastFocusPullTime < 8000)) return;
         lastFocusPullTime = now;
+        try {
+          if (typeof window !== 'undefined' && window.app && typeof window.app.checkDesktopUpdatesIfDue === 'function') {
+            window.app.checkDesktopUpdatesIfDue().catch(() => {});
+          }
+        } catch (_) {}
         try {
           if (typeof window !== 'undefined' && window.PlatformBridge && typeof window.PlatformBridge.isNative === 'function' && window.PlatformBridge.isNative() && window.app && typeof window.app.syncNativeWidgetBridgeState === 'function') {
             await window.app.syncNativeWidgetBridgeState();
