@@ -303,19 +303,20 @@
   }
 
   function getWeekDayIsoSafe(weekNum, dIdx, st) {
-    const fn = getHelper('getWeekDayIsoDate', typeof getWeekDayIsoDate !== 'undefined' ? getWeekDayIsoDate : null);
+    const fn = getHelper('getWeekDayIsoCanonical', typeof getWeekDayIsoCanonical !== 'undefined' ? getWeekDayIsoCanonical : null)
+      || getHelper('getWeekDayIsoDate', typeof getWeekDayIsoDate !== 'undefined' ? getWeekDayIsoDate : null);
     if (fn) {
       return fn(weekNum, dIdx, st);
     }
-    const baseStr = (st && typeof st.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(st.startDate))
-      ? st.startDate
+    const baseStr = (st && typeof st.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(st.startDate.trim()))
+      ? st.startDate.trim()
       : toYmdLocal(new Date());
     const [y, m, d] = baseStr.split('-').map(Number);
-    const baseDate = new Date(y, m - 1, d);
+    const baseDate = new Date(y, m - 1, d, 0, 0, 0, 0);
     const mondayOffset = (baseDate.getDay() + 6) % 7;
-    const monday = new Date(baseDate);
-    monday.setDate(baseDate.getDate() - mondayOffset + (Math.max(1, Number(weekNum) || 1) - 1) * 7 + (Number(dIdx) || 0));
-    return toYmdLocal(monday);
+    const wk = Math.max(1, parseInt(weekNum, 10) || 1);
+    const u = new Date(Date.UTC(y, m - 1, d - mondayOffset + (wk - 1) * 7 + (Number(dIdx) || 0)));
+    return `${u.getUTCFullYear()}-${String(u.getUTCMonth() + 1).padStart(2, '0')}-${String(u.getUTCDate()).padStart(2, '0')}`;
   }
 
   function createWeekFallback(weekNum, st) {
@@ -666,7 +667,11 @@
         : null;
       const weightParts = [];
       if (bioSummary.latestWeightKg !== null) weightParts.push(`actual ${bioSummary.latestWeightKg} kg`);
-      if (bioSummary.avg7dWeight !== null) weightParts.push(`media 7d ${bioSummary.avg7dWeight} kg`);
+      if (bioSummary.avg7dWeight !== null) {
+        weightParts.push(`media 7d ${bioSummary.avg7dWeight} kg`);
+      } else if (Number(bioSummary.weightDaysCount7d) === 1) {
+        weightParts.push('1 reg. en 7d');
+      }
       if (bioSummary.weightDeltaKg !== null) weightParts.push(`delta ${bioSummary.weightDeltaKg > 0 ? '+' : ''}${bioSummary.weightDeltaKg} kg`);
       if (bioSummary.targetWeightKg !== null) weightParts.push(`objetivo ${bioSummary.targetWeightKg} kg`);
       lines.push(`- Peso y fase (${bioSummary.phaseLabel || 'Mantenimiento'}): ${weightParts.length > 0 ? weightParts.join(' · ') : 'sin registros recientes'}`);

@@ -19646,7 +19646,7 @@
               }
               state.biometrics.logs[realTodayIso].waterL = log.waterL;
               state.biometrics.logs[realTodayIso].updatedAt = log.updatedAt;
-            } else if (targetDateStr === realTodayIso && wkTodayIso && wkTodayIso !== realTodayIso) {
+            } else if (targetDateStr === realTodayIso && wkTodayIso && wkTodayIso !== realTodayIso && wkTodayIso <= realTodayIso) {
               if (!state.biometrics.logs[wkTodayIso]) {
                 state.biometrics.logs[wkTodayIso] = { date: wkTodayIso, weightKg: null, sleepHours: null, sleepQuality: null, waterL: null, energy: null, note: '', updatedAt: log.updatedAt };
               }

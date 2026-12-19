@@ -94,35 +94,47 @@
         return isNaN(direct) ? NaN : parseFloat(direct.toFixed(2));
       }
 
-      // HELPERS DE FECHAS REALES
+      // HELPERS DE FECHAS REALES (FUENTE ÚNICA LOCAL SIN DERIVA UTC/DST)
+      function _calcIsoAddDays(isoStr, daysDelta) {
+        if (typeof addDaysToIsoDate === 'function') return addDaysToIsoDate(isoStr, daysDelta);
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoStr || '').trim());
+        if (!m) return toLocalYMD(new Date());
+        const u = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + (Number(daysDelta) || 0)));
+        return `${u.getUTCFullYear()}-${String(u.getUTCMonth() + 1).padStart(2, '0')}-${String(u.getUTCDate()).padStart(2, '0')}`;
+      }
+
+      function _calcWeekMondayIso(weekNum, refState) {
+        if (typeof getWeekMondayIso === 'function') return getWeekMondayIso(weekNum, refState);
+        const st = refState || (typeof state !== 'undefined' ? state : {});
+        const baseDateStr = (st && typeof st.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(st.startDate.trim()))
+          ? st.startDate.trim()
+          : toLocalYMD(new Date());
+        const [by, bm, bd] = baseDateStr.split('-').map(Number);
+        const base = new Date(by, bm - 1, bd, 0, 0, 0, 0);
+        const dayOffset = (base.getDay() + 6) % 7;
+        const firstMondayIso = _calcIsoAddDays(baseDateStr, -dayOffset);
+        const wk = Math.max(1, parseInt(weekNum, 10) || 1);
+        return _calcIsoAddDays(firstMondayIso, (wk - 1) * 7);
+      }
+
       function getWeekDateRange(weekNum, refState) {
         const st = refState || (typeof state !== 'undefined' ? state : {});
-        let base;
-        let baseDateStr = st.startDate;
-        if (typeof baseDateStr === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(baseDateStr)) {
-          const [by, bm, bd] = baseDateStr.split('-').map(Number);
-          base = new Date(by, bm - 1, bd);
-        } else {
-          const n = new Date();
-          base = new Date(n.getFullYear(), n.getMonth(), n.getDate());
-        }
-        // Ajustar al lunes de la semana 1
-        const dayOffset = (base.getDay() + 6) % 7;
-        const firstMonday = new Date(base.getFullYear(), base.getMonth(), base.getDate() - dayOffset);
-        firstMonday.setHours(0, 0, 0, 0);
-        
-        // Sumar semanas
-        const targetMonday = new Date(firstMonday.getFullYear(), firstMonday.getMonth(), firstMonday.getDate() + (weekNum - 1) * 7);
-        targetMonday.setHours(0, 0, 0, 0);
-        const targetSunday = new Date(targetMonday.getFullYear(), targetMonday.getMonth(), targetMonday.getDate() + 6);
-        targetSunday.setHours(23, 59, 59, 999);
+        const mondayIso = _calcWeekMondayIso(weekNum, st);
+        const sundayIso = _calcIsoAddDays(mondayIso, 6);
+        const [my, mm, md] = mondayIso.split('-').map(Number);
+        const [sy, sm, sd] = sundayIso.split('-').map(Number);
+        const targetMonday = new Date(my, mm - 1, md, 0, 0, 0, 0);
+        const targetSunday = new Date(sy, sm - 1, sd, 23, 59, 59, 999);
 
         const formatShort = (d) => `${d.getDate()} ${d.toLocaleString('es-ES', { month: 'short' })}`;
+        const daysDates = Array.from({ length: 7 }, (_, i) => Number(_calcIsoAddDays(mondayIso, i).slice(8, 10)));
         return {
           start: targetMonday,
           end: targetSunday,
+          startIso: mondayIso,
+          endIso: sundayIso,
           label: `${formatShort(targetMonday)} – ${formatShort(targetSunday)} ${targetSunday.getFullYear()}`,
-          daysDates: Array.from({ length: 7 }, (_, i) => new Date(targetMonday.getFullYear(), targetMonday.getMonth(), targetMonday.getDate() + i).getDate())
+          daysDates
         };
       }
 
@@ -671,14 +683,11 @@
       }
 
       function getWeekDayIsoDate(weekNum, dIdx = 0, refState = null) {
-        const st = refState || (typeof state !== 'undefined' ? state : {});
-        const baseStr = (st && st.startDate) ? st.startDate : toLocalYMD(new Date());
-        const [y, m, d] = baseStr.split('-').map(n => parseInt(n, 10));
-        const baseDate = (y && m && d) ? new Date(y, m - 1, d) : new Date();
-        const mondayOffset = (baseDate.getDay() + 6) % 7;
-        const monday = new Date(baseDate);
-        monday.setDate(baseDate.getDate() - mondayOffset + (Math.max(1, Number(weekNum) || 1) - 1) * 7 + (Number(dIdx) || 0));
-        return toLocalYMD(monday);
+        if (typeof getWeekDayIsoCanonical === 'function') {
+          return getWeekDayIsoCanonical(weekNum, dIdx, refState);
+        }
+        const mondayIso = _calcWeekMondayIso(weekNum, refState);
+        return _calcIsoAddDays(mondayIso, Number(dIdx) || 0);
       }
 
       function computeBiometricsSummary(st = state, refDate = new Date()) {
@@ -686,31 +695,45 @@
         const logs = (bio.logs && typeof bio.logs === 'object') ? bio.logs : {};
         const refDt = (typeof refDate === 'string') ? new Date(refDate + 'T12:00:00') : refDate;
         const todayStr = toLocalYMD(refDt);
+        const realTodayStr = toLocalYMD(new Date());
+        // Evitar que fechas futuras huérfanas (ej. 2027-*) contaminen peso actual o medias 7d/14d
+        const maxValidIso = (refDate instanceof Date) ? todayStr : (todayStr > realTodayStr ? realTodayStr : todayStr);
         const todayLog = logs[todayStr] || { date: todayStr, weightKg: null, sleepHours: null, sleepQuality: null, waterL: null, energy: null, note: '' };
+        const isValidWeight = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)) && Number(v) > 0;
 
-        // Serie últimos 14 días (orden cronológico ascendente)
+        // Serie últimos 14 días (orden cronológico ascendente, estrictamente <= maxValidIso)
+        const seriesEndDt = (maxValidIso !== todayStr) ? new Date(maxValidIso + 'T12:00:00') : refDt;
         const series14d = [];
         for (let i = 13; i >= 0; i--) {
-          const d = new Date(refDt);
+          const d = new Date(seriesEndDt);
           d.setDate(d.getDate() - i);
           const ds = toLocalYMD(d);
           const l = logs[ds] || null;
           series14d.push({
             dateStr: ds,
-            weightKg: l && l.weightKg !== null ? Number(l.weightKg) : null,
-            sleepHours: l && l.sleepHours !== null ? Number(l.sleepHours) : null,
-            sleepQuality: l && l.sleepQuality !== null ? Number(l.sleepQuality) : null,
-            waterL: l && l.waterL !== null ? Number(l.waterL) : null,
-            energy: l && l.energy !== null ? Number(l.energy) : null
+            weightKg: l && isValidWeight(l.weightKg) ? Number(l.weightKg) : null,
+            sleepHours: l && l.sleepHours !== null && l.sleepHours !== undefined ? Number(l.sleepHours) : null,
+            sleepQuality: l && l.sleepQuality !== null && l.sleepQuality !== undefined ? Number(l.sleepQuality) : null,
+            waterL: l && l.waterL !== null && l.waterL !== undefined ? Number(l.waterL) : null,
+            energy: l && l.energy !== null && l.energy !== undefined ? Number(l.energy) : null
           });
         }
 
         const last7Weights = series14d.slice(7).map(x => x.weightKg).filter(v => v !== null);
         const prev7Weights = series14d.slice(0, 7).map(x => x.weightKg).filter(v => v !== null);
-        const allWeights = Object.keys(logs).sort().map(k => logs[k]?.weightKg).filter(v => v !== null && v !== undefined);
-        const latestWeightKg = todayLog.weightKg !== null ? Number(todayLog.weightKg) : (allWeights.length > 0 ? Number(allWeights[allWeights.length - 1]) : null);
-        const avg7dWeight = last7Weights.length > 0 ? Number((last7Weights.reduce((a, b) => a + b, 0) / last7Weights.length).toFixed(2)) : latestWeightKg;
-        const prev7dWeight = prev7Weights.length > 0 ? Number((prev7Weights.reduce((a, b) => a + b, 0) / prev7Weights.length).toFixed(2)) : null;
+        const validWeightKeys = Object.keys(logs)
+          .filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k) && k <= maxValidIso && isValidWeight(logs[k]?.weightKg))
+          .sort();
+        const latestWeightKg = (todayStr <= maxValidIso && isValidWeight(todayLog.weightKg))
+          ? Number(todayLog.weightKg)
+          : (validWeightKeys.length > 0 ? Number(logs[validWeightKeys[validWeightKeys.length - 1]].weightKg) : null);
+        // Solo emitir media 7d si existen al menos 2 pesajes válidos en los últimos 7 días
+        const avg7dWeight = last7Weights.length >= 2
+          ? Number((last7Weights.reduce((a, b) => a + b, 0) / last7Weights.length).toFixed(2))
+          : null;
+        const prev7dWeight = prev7Weights.length >= 2
+          ? Number((prev7Weights.reduce((a, b) => a + b, 0) / prev7Weights.length).toFixed(2))
+          : (prev7Weights.length === 1 ? prev7Weights[0] : null);
         const weightDeltaKg = (avg7dWeight !== null && prev7dWeight !== null)
           ? Number((avg7dWeight - prev7dWeight).toFixed(2))
           : (last7Weights.length >= 2 ? Number((last7Weights[last7Weights.length - 1] - last7Weights[0]).toFixed(2)) : null);
@@ -788,6 +811,8 @@
           latestWeightKg,
           avg7dWeight,
           prev7dWeight,
+          weightDaysCount7d: last7Weights.length,
+          weightDaysCountPrev7d: prev7Weights.length,
           weightDeltaKg,
           nutriPhase,
           phaseLabel,

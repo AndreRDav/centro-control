@@ -13,7 +13,58 @@
           .replace(/'/g, '&#039;');
       }
 
-      const APP_VERSION = '3.1.1';
+      const APP_VERSION = '3.1.2';
+
+      // Fuente única pura de calendario local (sin derivas UTC ni DST)
+      function toLocalIsoDate(d) {
+        const dt = d instanceof Date ? d : new Date(d);
+        if (isNaN(dt.getTime())) return '';
+        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      }
+
+      function parseLocalIsoDate(dateStr) {
+        if (typeof dateStr !== 'string') return null;
+        const clean = dateStr.trim().slice(0, 10);
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(clean);
+        if (!m) return null;
+        const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+        const dt = new Date(y, mo - 1, d, 0, 0, 0, 0);
+        if (dt.getFullYear() !== y || dt.getMonth() !== (mo - 1) || dt.getDate() !== d) return null;
+        return { ymd: clean, y, m: mo, d, date: dt };
+      }
+
+      function addDaysToIsoDate(isoStr, daysDelta) {
+        const p = parseLocalIsoDate(isoStr);
+        if (!p) return toLocalIsoDate(new Date());
+        const utcMs = Date.UTC(p.y, p.m - 1, p.d + (Number(daysDelta) || 0));
+        const u = new Date(utcMs);
+        return `${u.getUTCFullYear()}-${String(u.getUTCMonth() + 1).padStart(2, '0')}-${String(u.getUTCDate()).padStart(2, '0')}`;
+      }
+
+      function getMondayIsoOf(isoStr) {
+        const p = parseLocalIsoDate(isoStr);
+        if (!p) {
+          const n = new Date();
+          return getMondayIsoOf(toLocalIsoDate(n));
+        }
+        const dayOffset = (p.date.getDay() + 6) % 7;
+        return addDaysToIsoDate(p.ymd, -dayOffset);
+      }
+
+      function getWeekMondayIso(weekNum, refState = null) {
+        const st = refState || (typeof state !== 'undefined' ? state : {});
+        const baseStr = (st && typeof st.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(st.startDate.trim()))
+          ? st.startDate.trim()
+          : toLocalIsoDate(new Date());
+        const firstMondayIso = getMondayIsoOf(baseStr);
+        const wk = Math.max(1, parseInt(weekNum, 10) || 1);
+        return addDaysToIsoDate(firstMondayIso, (wk - 1) * 7);
+      }
+
+      function getWeekDayIsoCanonical(weekNum, dIdx = 0, refState = null) {
+        const mondayIso = getWeekMondayIso(weekNum, refState);
+        return addDaysToIsoDate(mondayIso, Number(dIdx) || 0);
+      }
       const STORAGE_KEY = 'CENTRO_CONTROL_STATE';
       const CC_BOOT_PREFS_KEY = 'cc_boot_prefs';
       const CC_IDB_NAME = 'CentroControlDB';
@@ -1139,7 +1190,7 @@
         workspaces: [],
         globalSidebar: { isOpen: false, position: 'left', width: 320, boxStates: {}, widgets: ['todayTimelineCard', 'interactiveListsPanel'] },
         globalDock: { widgets: ['dockPomoPill', 'dockExpensePill', 'interactiveListsPanel'] },
-        startDate: new Date().toISOString().split('T')[0],
+        startDate: toLocalIsoDate(new Date()),
         piggyBank: { balance: 0.00, history: [] },
         savingsGoals: [],
         carryOverToCurrent: 0.00,
@@ -3739,6 +3790,9 @@ let lastLocalEditAt = 0;
         }
         const parsedTermStartWeek = parseInt(s.academicTermStartWeek, 10);
         s.academicTermStartWeek = (Number.isFinite(parsedTermStartWeek) && parsedTermStartWeek >= 1) ? parsedTermStartWeek : 1;
+        s.startDate = (typeof s.startDate === 'string' && parseLocalIsoDate(s.startDate))
+          ? s.startDate.trim().slice(0, 10)
+          : toLocalIsoDate(new Date());
         s.academicTermStartDate = (typeof s.academicTermStartDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.academicTermStartDate.trim()))
           ? s.academicTermStartDate.trim()
           : null;
@@ -5171,6 +5225,30 @@ let lastLocalEditAt = 0;
         merged.weeks = mergedWeeksObj;
         merged.currentWeek = Math.max(Number(localSt.currentWeek) || 1, Number(cloudSt.currentWeek) || 1);
 
+        // Blindar startDate: jamás dejar que un dispositivo nuevo (con startDate = hoy) pise el startDate histórico real de la nube
+        const locStart = (typeof localSt.startDate === 'string' && parseLocalIsoDate(localSt.startDate)) ? localSt.startDate.trim().slice(0, 10) : null;
+        const cldStart = (typeof cloudSt.startDate === 'string' && parseLocalIsoDate(cloudSt.startDate)) ? cloudSt.startDate.trim().slice(0, 10) : null;
+        const baseStart = (baseSt && typeof baseSt.startDate === 'string' && parseLocalIsoDate(baseSt.startDate)) ? baseSt.startDate.trim().slice(0, 10) : null;
+        if (locStart && cldStart && locStart !== cldStart) {
+          const twStart = resolveThreeWayField(locStart, cldStart, baseStart, (a, b) => a === b);
+          if (twStart.status === 'cloud') {
+            merged.startDate = cldStart;
+            autoFilledCount++;
+          } else if (twStart.status === 'local') {
+            merged.startDate = locStart;
+            localContributedCount++;
+          } else {
+            // Ante conflicto sin base común (ej. dispositivo nuevo abriendo por primera vez), conservar el inicio más antiguo
+            merged.startDate = cldStart < locStart ? cldStart : locStart;
+            autoFilledCount++;
+          }
+        } else if (!locStart && cldStart) {
+          merged.startDate = cldStart;
+          autoFilledCount++;
+        } else if (locStart) {
+          merged.startDate = locStart;
+        }
+
         // 5. Sincronizar biblioteca de Vistas / Perfiles sin sobrescribir la vista activa local
         if (cloudSt.views && cloudSt.views.items) {
           if (!merged.views) merged.views = { activeViewId: localSt.views?.activeViewId || 'base', items: {} };
@@ -5605,6 +5683,12 @@ let lastLocalEditAt = 0;
       window.mergeStatesByField = mergeStatesByField;
       window.migrateState = migrateState;
       window.APP_VERSION = APP_VERSION;
+      window.toLocalIsoDate = toLocalIsoDate;
+      window.parseLocalIsoDate = parseLocalIsoDate;
+      window.addDaysToIsoDate = addDaysToIsoDate;
+      window.getMondayIsoOf = getMondayIsoOf;
+      window.getWeekMondayIso = getWeekMondayIso;
+      window.getWeekDayIsoCanonical = getWeekDayIsoCanonical;
       window.CURRENT_SCHEMA_VERSION = CURRENT_SCHEMA_VERSION;
       window.applyMergeDecisions = applyMergeDecisions;
       window.saveLastSyncSnapshot = saveLastSyncSnapshot;
@@ -5760,12 +5844,12 @@ let lastLocalEditAt = 0;
               const stamp = Math.max(Number(log.updatedAt) || 0, actTs || Date.now());
               log.waterL = nextL;
               log.updatedAt = stamp;
-              // Si la fecha real de hoy difiere de la fecha mapeada a currentWeek (desfase de startDate), reflejar también ahí para que Hoy y Pulso Biométrico muestren exactamente el mismo valor
+              // Solo reflejar agua en wkTodayKey si NO es una fecha futura (> hoy real)
               if (dateKey === fallbackDateKey && typeof getWeekDayIsoDate === 'function') {
                 const curWkNum = Number(st.currentWeek) || 1;
                 const todayDIdx = (baseDate.getDay() + 6) % 7;
                 const wkTodayKey = getWeekDayIsoDate(curWkNum, todayDIdx, st);
-                if (wkTodayKey && wkTodayKey !== dateKey && /^\d{4}-\d{2}-\d{2}$/.test(wkTodayKey)) {
+                if (wkTodayKey && wkTodayKey !== dateKey && wkTodayKey <= fallbackDateKey && /^\d{4}-\d{2}-\d{2}$/.test(wkTodayKey)) {
                   if (!st.biometrics.logs[wkTodayKey] || typeof st.biometrics.logs[wkTodayKey] !== 'object') {
                     st.biometrics.logs[wkTodayKey] = { date: wkTodayKey, weightKg: null, sleepHours: null, sleepQuality: null, waterL: 0, energy: null, note: '', updatedAt: 0 };
                   }
