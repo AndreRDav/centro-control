@@ -13,13 +13,17 @@
           .replace(/'/g, '&#039;');
       }
 
-      const APP_VERSION = '3.1.3';
+      const APP_VERSION = '3.1.4';
 
       // Fuente única pura de calendario local (sin derivas UTC ni DST)
       function toLocalIsoDate(d) {
         const dt = d instanceof Date ? d : new Date(d);
         if (isNaN(dt.getTime())) return '';
         return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+      }
+
+      function getTodayLocalIso(refDate = null) {
+        return toLocalIsoDate(refDate instanceof Date ? refDate : new Date());
       }
 
       function parseLocalIsoDate(dateStr) {
@@ -31,6 +35,37 @@
         const dt = new Date(y, mo - 1, d, 0, 0, 0, 0);
         if (dt.getFullYear() !== y || dt.getMonth() !== (mo - 1) || dt.getDate() !== d) return null;
         return { ymd: clean, y, m: mo, d, date: dt };
+      }
+
+      function isFutureHistoricalIsoDate(dateStr, refDate = null) {
+        const parsed = parseLocalIsoDate(dateStr);
+        if (!parsed) return false;
+        const todayIso = getTodayLocalIso(refDate);
+        return Boolean(todayIso && parsed.ymd > todayIso);
+      }
+
+      function extractHistoricalExpenseIsoDate(exp) {
+        if (!exp || typeof exp !== 'object') return null;
+        if (typeof exp.date === 'string') {
+          const p = parseLocalIsoDate(exp.date);
+          if (p) return p.ymd;
+        }
+        if (exp.timestamp !== undefined && exp.timestamp !== null && exp.timestamp !== '') {
+          if (typeof exp.timestamp === 'string') {
+            const trimmed = exp.timestamp.trim();
+            const isoPrefix = parseLocalIsoDate(trimmed.slice(0, 10));
+            const dt = new Date(trimmed);
+            if (!isNaN(dt.getTime())) {
+              // Para cadenas tipo YYYY-MM-DDT12:00:00.000Z usar toLocalIsoDate mantiene la fecha real local sin deriva
+              return toLocalIsoDate(dt);
+            }
+            if (isoPrefix) return isoPrefix.ymd;
+          } else if (typeof exp.timestamp === 'number' && Number.isFinite(exp.timestamp)) {
+            const dt = new Date(exp.timestamp);
+            if (!isNaN(dt.getTime())) return toLocalIsoDate(dt);
+          }
+        }
+        return null;
       }
 
       function addDaysToIsoDate(isoStr, daysDelta) {
@@ -1088,6 +1123,8 @@
         },
         activeAreasSetupDone: false,
         isDemoData: false,
+        isVirginLocalState: true,
+        lastUserEditAt: 0,
         onboardingChecklistDismissed: false,
         uiPreferences: {
           activePreset: 'balanced',
@@ -1176,6 +1213,15 @@
         deletedWorkoutCatalogIds: [],
         deletedWorkoutTemplateIds: [],
         deletedRunningTemplateIds: [],
+        deletedIds: {
+          monthlyFixedItems: {},
+          subjectRules: {},
+          lists: {},
+          biometricsLogs: {},
+          expenses: {},
+          monthlyIncomesExtras: {},
+          plannedExpenses: {}
+        },
         aiBridge: {
           autoImportInbox: false,
           processedInboxHashes: []
@@ -1218,19 +1264,15 @@
           studyHoursDaily: [3.0, 3.0, 3.0, 3.0, 3.0, 0.0, 0.0]
         },
         scheduleTemplate: [
-          [{ id: 's1', subject: 'Cálculo', type: 'T', time: '09:00 - 11:00' }],
-          [{ id: 's2', subject: 'Física', type: 'P', time: '11:00 - 13:00' }],
-          [{ id: 's3', subject: 'Programación', type: 'T', time: '09:00 - 11:00' }],
-          [{ id: 's4', subject: 'Cálculo', type: 'P', time: '11:00 - 13:00' }],
-          [{ id: 's5', subject: 'Física', type: 'T', time: '09:00 - 11:00' }],
+          [],
+          [],
+          [],
+          [],
+          [],
           [],
           []
         ],
-        subjectRules: {
-          'Cálculo': { ruleType: 'percent', minPercent: 85, fixedMaxFails: 3 },
-          'Física': { ruleType: 'percent', minPercent: 85, fixedMaxFails: 3 },
-          'Programación': { ruleType: 'percent', minPercent: 85, fixedMaxFails: 3 }
-        },
+        subjectRules: {},
         customWorkoutMuscles: {
           'brazo': ['biceps', 'triceps', 'forearms'],
           'hombro': ['delts', 'traps'],
@@ -1255,18 +1297,12 @@
           ]
         },
         lastFixedResetMonth: new Date().toISOString().slice(0, 7),
-        monthlyFixedItems: [
-          { id: 'f1', name: 'Gimnasio', amount: 35.00, paid: true, dueDay: 1, frequency: 'monthly', startMonth: new Date().getMonth() + 1, category: 'Salud/Gym', autoCharge: false, paused: false, lastChargedMonth: null },
-          { id: 'f2', name: 'Móvil', amount: 15.00, paid: false, dueDay: 5, frequency: 'monthly', startMonth: new Date().getMonth() + 1, category: 'Suscripciones', autoCharge: false, paused: false, lastChargedMonth: null },
-          { id: 'f3', name: 'Transporte', amount: 20.00, paid: true, dueDay: 1, frequency: 'monthly', startMonth: new Date().getMonth() + 1, category: 'Transporte', autoCharge: false, paused: false, lastChargedMonth: null }
-        ],
+        monthlyFixedItems: [],
         plannedExpenses: [],
         fixedChargeHistory: [],
         monthlyPaydayLog: {},
         lists: {
-          entregas: [
-            { id: 'e1', title: 'Entrega Práctica Cálculo', note: 'Ejercicios 1 al 8', date: new Date(Date.now() + 86400000*3).toISOString().split('T')[0], pinned: true, status: 'pending', children: [] }
-          ],
+          entregas: [],
           notas: [],
           compras: [],
           objetivos: []
@@ -1317,6 +1353,128 @@
           focusHistoryRange: 'today'
         }
       };
+
+      // Semillas de ejemplo estrictamente aisladas de DEFAULT_STATE (nunca se inyectan en sanitizeState ni mergeStatesByField)
+      const DEMO_SEED_DATA = {
+        scheduleTemplate: [
+          [{ id: 'demo_s1', subject: 'Cálculo', type: 'T', time: '09:00 - 11:00', isDemoSeed: true }],
+          [{ id: 'demo_s2', subject: 'Física', type: 'P', time: '11:00 - 13:00', isDemoSeed: true }],
+          [{ id: 'demo_s3', subject: 'Programación', type: 'T', time: '09:00 - 11:00', isDemoSeed: true }],
+          [{ id: 'demo_s4', subject: 'Cálculo', type: 'P', time: '11:00 - 13:00', isDemoSeed: true }],
+          [{ id: 'demo_s5', subject: 'Física', type: 'T', time: '09:00 - 11:00', isDemoSeed: true }],
+          [],
+          []
+        ],
+        subjectRules: {
+          'Cálculo': { ruleType: 'percent', minPercent: 85, fixedMaxFails: 3, isDemoSeed: true },
+          'Física': { ruleType: 'percent', minPercent: 85, fixedMaxFails: 3, isDemoSeed: true },
+          'Programación': { ruleType: 'percent', minPercent: 85, fixedMaxFails: 3, isDemoSeed: true }
+        },
+        monthlyFixedItems: [
+          { id: 'demo_f1', name: 'Gimnasio', amount: 35.00, paid: true, dueDay: 1, frequency: 'monthly', startMonth: new Date().getMonth() + 1, category: 'Salud/Gym', autoCharge: false, paused: false, lastChargedMonth: null, isDemoSeed: true },
+          { id: 'demo_f2', name: 'Móvil', amount: 15.00, paid: false, dueDay: 5, frequency: 'monthly', startMonth: new Date().getMonth() + 1, category: 'Suscripciones', autoCharge: false, paused: false, lastChargedMonth: null, isDemoSeed: true },
+          { id: 'demo_f3', name: 'Transporte', amount: 20.00, paid: true, dueDay: 1, frequency: 'monthly', startMonth: new Date().getMonth() + 1, category: 'Transporte', autoCharge: false, paused: false, lastChargedMonth: null, isDemoSeed: true }
+        ],
+        lists: {
+          entregas: [
+            { id: 'demo_e1', title: 'Entrega Práctica Cálculo', note: 'Ejercicios 1 al 8', date: addDaysToIsoDate(toLocalIsoDate(new Date()), 3), pinned: true, status: 'pending', children: [], isDemoSeed: true }
+          ]
+        }
+      };
+
+      const TOMBSTONE_COLLECTIONS = [
+        'monthlyFixedItems',
+        'subjectRules',
+        'lists',
+        'biometricsLogs',
+        'expenses',
+        'monthlyIncomesExtras',
+        'plannedExpenses'
+      ];
+
+      function ensureDeletedIdsStructure(st) {
+        if (!st || typeof st !== 'object') return {};
+        if (!st.deletedIds || typeof st.deletedIds !== 'object' || Array.isArray(st.deletedIds)) {
+          st.deletedIds = {};
+        }
+        TOMBSTONE_COLLECTIONS.forEach(col => {
+          const raw = st.deletedIds[col];
+          const clean = {};
+          if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+            Object.keys(raw).forEach(k => {
+              const key = String(k || '').trim();
+              const ts = Number(raw[k]);
+              if (key && Number.isFinite(ts) && ts > 0) {
+                clean[key] = ts;
+              }
+            });
+          }
+          st.deletedIds[col] = clean;
+        });
+        return st.deletedIds;
+      }
+
+      function recordTombstone(st, collection, idOrKey, ts = Date.now()) {
+        if (!st || typeof st !== 'object' || !TOMBSTONE_COLLECTIONS.includes(collection)) return;
+        const key = String(idOrKey || '').trim();
+        if (!key) return;
+        ensureDeletedIdsStructure(st);
+        const stamp = Number(ts) || Date.now();
+        const prev = Number(st.deletedIds[collection][key]) || 0;
+        st.deletedIds[collection][key] = Math.max(prev, stamp);
+      }
+
+      function clearTombstone(st, collection, idOrKey) {
+        if (!st || typeof st !== 'object' || !TOMBSTONE_COLLECTIONS.includes(collection)) return;
+        const key = String(idOrKey || '').trim();
+        if (!key || !st.deletedIds || !st.deletedIds[collection]) return;
+        delete st.deletedIds[collection][key];
+      }
+
+      function getItemTimestampMs(item) {
+        if (typeof item === 'number') return Number.isFinite(item) ? item : 0;
+        if (!item || typeof item !== 'object') return 0;
+        // No usar item.timestamp (ej. gastos importados con T12:00:00Z) para evitar falsas recreaciones frente a tombstones del mismo día
+        const candidates = [item.recreatedAt, item.updatedAt];
+        for (let i = 0; i < candidates.length; i++) {
+          const v = candidates[i];
+          if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v;
+          if (typeof v === 'string' && v.trim()) {
+            const p = Date.parse(v);
+            if (Number.isFinite(p) && p > 0) return p;
+          }
+        }
+        return 0;
+      }
+
+      function isDeletedByTombstone(tombstonesMap, idOrKey, itemOrTs = null) {
+        if (!tombstonesMap || typeof tombstonesMap !== 'object') return false;
+        const key = String(idOrKey || '').trim();
+        if (!key) return false;
+        const delTs = Number(tombstonesMap[key]) || 0;
+        if (delTs <= 0) return false;
+        const itemTs = itemOrTs !== null && itemOrTs !== undefined ? getItemTimestampMs(itemOrTs) : 0;
+        if (itemTs > delTs) return false; // Recreación explícita posterior al borrado
+        return true;
+      }
+
+      function mergeTombstones(localDeleted, cloudDeleted) {
+        const out = {};
+        TOMBSTONE_COLLECTIONS.forEach(col => {
+          const map = {};
+          const lMap = (localDeleted && typeof localDeleted[col] === 'object' && localDeleted[col]) ? localDeleted[col] : {};
+          const cMap = (cloudDeleted && typeof cloudDeleted[col] === 'object' && cloudDeleted[col]) ? cloudDeleted[col] : {};
+          const keys = new Set([...Object.keys(lMap), ...Object.keys(cMap)]);
+          keys.forEach(k => {
+            const key = String(k || '').trim();
+            if (!key) return;
+            const ts = Math.max(Number(lMap[k]) || 0, Number(cMap[k]) || 0);
+            if (ts > 0) map[key] = ts;
+          });
+          out[col] = map;
+        });
+        return out;
+      }
 
       const DEFAULT_WORKOUT_CATEGORIES = ['Pecho', 'Espalda', 'Pierna', 'Hombro', 'Brazo', 'Core', 'Fullbody'];
 
@@ -3044,30 +3202,65 @@ let lastLocalEditAt = 0;
       }
 
       function hasUserData(st) {
-        if (!st) return false;
+        if (!st || typeof st !== 'object') return false;
         try {
-          if (st.weeks) {
+          if (st.isDemoData === true) return false;
+          if (Number(st.currentWeek) > 1) return true;
+          if (st.activeAreasSetupDone === true) return true;
+          if (st.weeks && typeof st.weeks === 'object') {
             const wkList = Array.isArray(st.weeks) ? st.weeks : Object.values(st.weeks);
-            if (wkList.some(w => Array.isArray(w?.expenses) && w.expenses.length > 0)) return true;
+            if (wkList.length > 1) return true;
+            if (wkList.some(w => Array.isArray(w?.expenses) && w.expenses.some(e => e && !e.isDemoSeed))) return true;
             if (wkList.some(w => Array.isArray(w?.studyRealHours) && w.studyRealHours.some(h => Number(h) > 0))) return true;
             if (wkList.some(w => Array.isArray(w?.days) && w.days.some(d =>
               (d?.gym && Number(d.gym.sessions) > 0) ||
               (d?.run && (Number(d.run.km) > 0 || Number(d.run.sessions) > 0)) ||
-              (d?.nutrition && (d.nutrition === 'success' || d.nutrition === 'fail' || Number(d.nutritionKcal) > 0))
+              (d?.nutrition && (d.nutrition === 'success' || d.nutrition === 'fail' || Number(d.nutritionKcal) > 0 || Number(d.nutritionProt) > 0)) ||
+              (Array.isArray(d?.attendance) && d.attendance.some(c => c && c.status && c.status !== 'pending'))
             ))) return true;
             if (wkList.some(w => w?.customHabitsData && Object.values(w.customHabitsData).some(arr =>
               Array.isArray(arr) && arr.some(v => v !== null && v !== false && v !== 0 && v !== '')
             ))) return true;
           }
+          if (st.biometrics && st.biometrics.logs && typeof st.biometrics.logs === 'object') {
+            const hasBio = Object.values(st.biometrics.logs).some(l =>
+              l && typeof l === 'object' && (
+                l.weightKg != null || l.sleepHours != null || l.sleepQuality != null ||
+                l.waterL != null || l.energy != null || (typeof l.note === 'string' && l.note.trim() !== '')
+              )
+            );
+            if (hasBio) return true;
+          }
           if (Array.isArray(st.customHabits) && st.customHabits.length > 0) return true;
-          if (Array.isArray(st.savingsGoals) && st.savingsGoals.length > 0) return true;
-          if (st.piggyBank && Array.isArray(st.piggyBank.history) && st.piggyBank.history.length > 0) return true;
+          if (Array.isArray(st.savingsGoals) && st.savingsGoals.some(g => g && !g.isDemoSeed)) return true;
+          if (st.piggyBank && ((Array.isArray(st.piggyBank.history) && st.piggyBank.history.length > 0) || Number(st.piggyBank.balance) !== 0)) return true;
           if (st.lists && typeof st.lists === 'object') {
             const listCats = Object.values(st.lists);
-            if (listCats.some(arr => Array.isArray(arr) && arr.length > 0)) return true;
+            if (listCats.some(arr => Array.isArray(arr) && arr.some(it => it && !it.isDemoSeed))) return true;
+          }
+          if (Array.isArray(st.monthlyFixedItems) && st.monthlyFixedItems.some(f => f && !f.isDemoSeed)) return true;
+          if (st.subjectRules && typeof st.subjectRules === 'object' && Object.values(st.subjectRules).some(r => r && !r.isDemoSeed)) return true;
+          if (Array.isArray(st.scheduleTemplate) && st.scheduleTemplate.some(day => Array.isArray(day) && day.some(c => c && !c.isDemoSeed))) return true;
+          if (Array.isArray(st.plannedExpenses) && st.plannedExpenses.length > 0) return true;
+          if (st.monthlyIncomes && typeof st.monthlyIncomes === 'object' && Object.keys(st.monthlyIncomes).length > 0) return true;
+          if (Array.isArray(st.workoutTemplates) && st.workoutTemplates.length > 0) return true;
+          if (Array.isArray(st.runningTemplates) && st.runningTemplates.length > 0) return true;
+          if (Array.isArray(st.focusSessions) && st.focusSessions.length > 0) return true;
+          if (Array.isArray(st.archivedTerms) && st.archivedTerms.length > 0) return true;
+          if (st.deletedIds && typeof st.deletedIds === 'object') {
+            const hasTombstones = Object.values(st.deletedIds).some(m => m && typeof m === 'object' && Object.keys(m).length > 0);
+            if (hasTombstones) return true;
           }
         } catch (_) {}
         return false;
+      }
+
+      function isVirginLocalState(st) {
+        if (!st || typeof st !== 'object') return true;
+        if (Number(st.lastUserEditAt) > 0) return false;
+        if (st.isVirginLocalState === false) return false;
+        if (hasUserData(st)) return false;
+        return true;
       }
 
       function applyCloudDownload(cloudJson, cloudTimestamp, myDeviceId, isSilentBackground = false, preserveLocalLayout = false) {
@@ -3094,6 +3287,12 @@ let lastLocalEditAt = 0;
         state.deviceId = myDeviceId;
         state.lastSyncedCloudUpdatedAt = cloudTimestamp;
         state.viewingWeek = state.currentWeek || 1;
+        if (!isVirginLocalState(cloudJson) || hasUserData(state)) {
+          state.isVirginLocalState = false;
+          if (!Number(state.lastUserEditAt)) {
+            state.lastUserEditAt = Number(cloudJson?.lastUserEditAt) || Number(cloudTimestamp) || Date.now();
+          }
+        }
 
         if (prevLocalLayout) {
           if (prevLocalLayout.workspaces && prevLocalLayout.workspaces.length > 0) {
@@ -3359,10 +3558,12 @@ let lastLocalEditAt = 0;
 
                   const cloudHasData = hasUserData(cloudJson);
                   const localHasData = hasUserData(state);
+                  const localIsVirgin = isVirginLocalState(state);
+                  const cloudIsVirgin = isVirginLocalState(cloudJson);
 
-                  // Caso virgen: si local no tiene datos y la nube sí
-                  if (!localHasData && cloudHasData) {
-                    logDriveDebug('Dispositivo local sin datos: descargando copia remota...');
+                  // Caso virgen: un estado recién inicializado desde DEFAULT_STATE nunca se fusiona encima de la nube; adopta el remoto íntegramente
+                  if ((localIsVirgin && !cloudIsVirgin) || (!localHasData && cloudHasData)) {
+                    logDriveDebug('Dispositivo local virgen o sin datos: adoptando copia remota íntegra...');
                     return applyCloudDownload(cloudJson, cloudTimestamp, myDeviceId, isSilentBackground, false);
                   }
 
@@ -3649,12 +3850,17 @@ let lastLocalEditAt = 0;
       }
 
       function createEmptyWeek(weekNum, templateGoals, templateSchedule) {
+        const safeGoals = (templateGoals && typeof templateGoals === 'object') ? templateGoals : DEFAULT_STATE.goalsTemplate;
+        const safeSched = (Array.isArray(templateSchedule) && templateSchedule.length === 7) ? templateSchedule : [[], [], [], [], [], [], []];
+        const studyDaily = Array.isArray(safeGoals.studyHoursDaily) && safeGoals.studyHoursDaily.length === 7
+          ? [...safeGoals.studyHoursDaily]
+          : [3.0, 3.0, 3.0, 3.0, 3.0, 0.0, 0.0];
         return {
           weekNum,
           isClosed: false,
           closedAt: null,
           budgetLimit: state?.financeSettings ? (state.financeSettings.mode === 'auto' ? calculateAutoWeeklyBudget() : state.financeSettings.manualBudget) : 60.0,
-          goals: JSON.parse(JSON.stringify(templateGoals)),
+          goals: JSON.parse(JSON.stringify(safeGoals)),
           enabledModules: Object.assign({
             gym: true,
             run: true,
@@ -3664,19 +3870,99 @@ let lastLocalEditAt = 0;
             biometrics: true,
             budget: true
           }, state?.enabledModules || {}),
-          studyHoursPlan: [...templateGoals.studyHoursDaily],
+          studyHoursPlan: studyDaily,
           studyRealHours: [0, 0, 0, 0, 0, 0, 0],
           studyBySubject: {},
           days: Array.from({ length: 7 }, (_, d) => ({
             gym: { sessions: 0, s1: { type: 'Pierna', custom: '' }, s2: { type: 'Core/Movilidad', custom: '' } },
             run: { sessions: 0, s1: { type: 'Rodaje', km: 0.0, custom: '' }, s2: { type: 'Series', km: 0.0, custom: '' }, km: 0.0 },
-            attendance: (templateSchedule[d] || []).map(c => ({ subject: c.subject, type: c.type || 'T', status: 'pending' })),
-            nutrition: 'pending'
+            attendance: (safeSched[d] || []).map(c => ({ subject: c.subject, type: c.type || 'T', status: 'pending' })),
+            nutrition: 'pending',
+            nutritionKcal: null,
+            nutritionProt: null
           })),
           customHabitsData: {},
           expenses: [],
           surplusDistribution: { piggy: 0, carryNext: 0 }
         };
+      }
+
+      // Al cerrar semana N: si state.weeks[N+1] ya existe con datos adelantados (gastos, entrenamientos, biometría/nutrición),
+      // la promueve como semana activa preservando todo su contenido en lugar de machacarla con una semana vacía.
+      function promoteOrCreateNextWeek(targetState, nextNum, carryAmt = 0) {
+        const st = targetState || state;
+        if (!st || typeof st !== 'object') return null;
+        if (!st.weeks || typeof st.weeks !== 'object') st.weeks = {};
+        const carry = Number.isFinite(Number(carryAmt)) ? parseFloat(Number(carryAmt).toFixed(2)) : 0;
+        const freshNext = createEmptyWeek(nextNum, st.goalsTemplate || DEFAULT_STATE.goalsTemplate, st.scheduleTemplate || [[], [], [], [], [], [], []]);
+        if (st.financeSettings) {
+          freshNext.budgetLimit = st.financeSettings.mode === 'auto'
+            ? (typeof calculateAutoWeeklyBudget === 'function' ? calculateAutoWeeklyBudget(st) : Number(st.financeSettings.manualBudget) || 60)
+            : (Number(st.financeSettings.manualBudget) || 60);
+        }
+        const existing = st.weeks[nextNum];
+        if (!existing || typeof existing !== 'object') {
+          freshNext.carriedOverAmount = carry;
+          freshNext.budgetLimit = Number(((Number(freshNext.budgetLimit) || 0) + carry).toFixed(2));
+          st.weeks[nextNum] = freshNext;
+          return st.weeks[nextNum];
+        }
+
+        existing.weekNum = nextNum;
+        existing.isClosed = false;
+        existing.closedAt = null;
+        if (!existing.goals || typeof existing.goals !== 'object') {
+          existing.goals = freshNext.goals;
+        } else {
+          existing.goals = Object.assign({}, freshNext.goals, existing.goals);
+          existing.goals.nutri = Object.assign({}, freshNext.goals.nutri || {}, existing.goals.nutri || {});
+          existing.goals.academic = Object.assign({}, freshNext.goals.academic || {}, existing.goals.academic || {});
+        }
+        existing.enabledModules = Object.assign({}, freshNext.enabledModules, existing.enabledModules || {});
+        if (!Array.isArray(existing.studyHoursPlan) || existing.studyHoursPlan.length !== 7) {
+          existing.studyHoursPlan = freshNext.studyHoursPlan;
+        }
+        if (!Array.isArray(existing.studyRealHours) || existing.studyRealHours.length !== 7) {
+          existing.studyRealHours = [0, 0, 0, 0, 0, 0, 0];
+        }
+        if (!existing.studyBySubject || typeof existing.studyBySubject !== 'object') {
+          existing.studyBySubject = {};
+        }
+        if (!Array.isArray(existing.days) || existing.days.length !== 7) {
+          const origDays = Array.isArray(existing.days) ? existing.days : [];
+          existing.days = freshNext.days.map((fd, idx) => Object.assign({}, fd, origDays[idx] && typeof origDays[idx] === 'object' ? origDays[idx] : {}));
+        } else {
+          existing.days.forEach((d, idx) => {
+            if (!d || typeof d !== 'object') {
+              existing.days[idx] = freshNext.days[idx];
+              return;
+            }
+            if (!Array.isArray(d.attendance) || d.attendance.length === 0) {
+              d.attendance = freshNext.days[idx].attendance;
+            }
+            if (!d.gym || typeof d.gym !== 'object') d.gym = freshNext.days[idx].gym;
+            if (!d.run || typeof d.run !== 'object') d.run = freshNext.days[idx].run;
+            if (d.nutrition === undefined) d.nutrition = 'pending';
+            if (d.nutritionKcal === undefined) d.nutritionKcal = null;
+            if (d.nutritionProt === undefined) d.nutritionProt = null;
+          });
+        }
+        if (!existing.customHabitsData || typeof existing.customHabitsData !== 'object') {
+          existing.customHabitsData = {};
+        }
+        if (!Array.isArray(existing.expenses)) existing.expenses = [];
+        if (!existing.surplusDistribution || typeof existing.surplusDistribution !== 'object') {
+          existing.surplusDistribution = { piggy: 0, carryNext: 0 };
+        }
+        const prevCarry = Number(existing.carriedOverAmount) || 0;
+        const currentBudget = Number(existing.budgetLimit);
+        const baseBudget = (Number.isFinite(currentBudget) && currentBudget > 0)
+          ? Math.max(0, currentBudget - prevCarry)
+          : (Number(freshNext.budgetLimit) || 60);
+        existing.carriedOverAmount = carry;
+        existing.budgetLimit = Number((baseBudget + carry).toFixed(2));
+        st.weeks[nextNum] = existing;
+        return existing;
       }
 
       const CURRENT_SCHEMA_VERSION = 5;
@@ -3763,11 +4049,14 @@ let lastLocalEditAt = 0;
         return draft;
       }
 
-      function sanitizeState(loaded) {
+      function sanitizeState(loaded, opts = {}) {
         const migrated = migrateState(loaded);
-        const s = Object.assign({}, DEFAULT_STATE, migrated);
+        const defaultClone = JSON.parse(JSON.stringify(DEFAULT_STATE));
+        const s = Object.assign(defaultClone, migrated);
+        const todayIso = getTodayLocalIso(opts && opts.refDate ? opts.refDate : null);
         s.schemaVersion = CURRENT_SCHEMA_VERSION;
         s.version = CURRENT_SCHEMA_VERSION;
+        ensureDeletedIdsStructure(s);
         const validBaseKeys = (typeof VALID_BASE_MODULE_KEYS !== 'undefined' && Array.isArray(VALID_BASE_MODULE_KEYS))
           ? VALID_BASE_MODULE_KEYS
           : ['gym', 'run', 'study', 'academic', 'nutri', 'biometrics', 'budget'];
@@ -3792,7 +4081,10 @@ let lastLocalEditAt = 0;
         s.academicTermStartWeek = (Number.isFinite(parsedTermStartWeek) && parsedTermStartWeek >= 1) ? parsedTermStartWeek : 1;
         s.startDate = (typeof s.startDate === 'string' && parseLocalIsoDate(s.startDate))
           ? s.startDate.trim().slice(0, 10)
-          : toLocalIsoDate(new Date());
+          : todayIso;
+        if (s.startDate > todayIso) {
+          s.startDate = todayIso;
+        }
         s.academicTermStartDate = (typeof s.academicTermStartDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.academicTermStartDate.trim()))
           ? s.academicTermStartDate.trim()
           : null;
@@ -4014,12 +4306,17 @@ let lastLocalEditAt = 0;
         s.biometrics.dailySleepGoalH = Math.max(4, Math.min(12, Number(s.biometrics.dailySleepGoalH) || 8.0));
         if (!s.biometrics.logs || typeof s.biometrics.logs !== 'object') s.biometrics.logs = {};
         Object.keys(s.biometrics.logs).forEach(dk => {
+          const parsedDk = parseLocalIsoDate(dk);
+          if (!parsedDk || parsedDk.ymd > todayIso) {
+            delete s.biometrics.logs[dk];
+            return;
+          }
           const entry = s.biometrics.logs[dk];
           if (!entry || typeof entry !== 'object') {
             delete s.biometrics.logs[dk];
             return;
           }
-          entry.date = entry.date || dk;
+          entry.date = parsedDk.ymd;
           entry.weightKg = (entry.weightKg !== null && entry.weightKg !== undefined && entry.weightKg !== '') ? Number(entry.weightKg) : null;
           if (entry.weightKg !== null && (!Number.isFinite(entry.weightKg) || entry.weightKg <= 0)) entry.weightKg = null;
           entry.sleepHours = (entry.sleepHours !== null && entry.sleepHours !== undefined && entry.sleepHours !== '') ? Number(entry.sleepHours) : null;
@@ -4046,15 +4343,43 @@ let lastLocalEditAt = 0;
           completedHabit: Boolean(fs.completedHabit),
           dateStr: fs.dateStr || getLocalDateStr(new Date(Number(fs.endedAt) || Date.now())),
           hourOfDay: Number.isFinite(Number(fs.hourOfDay)) ? Math.max(0, Math.min(23, Number(fs.hourOfDay))) : new Date(Number(fs.startedAt) || Date.now()).getHours()
-        })).slice(0, 500);
+        })).filter(fs => {
+          const p = parseLocalIsoDate(fs.dateStr);
+          return !p || p.ymd <= todayIso;
+        }).slice(0, 500);
 
         if (!s.monthlyIncomes || typeof s.monthlyIncomes !== 'object') s.monthlyIncomes = {};
+        const todayMonthKey = todayIso.slice(0, 7);
+        Object.keys(s.monthlyIncomes).forEach(mk => {
+          const mEntry = s.monthlyIncomes[mk];
+          if (!mEntry || typeof mEntry !== 'object') {
+            delete s.monthlyIncomes[mk];
+            return;
+          }
+          if (Array.isArray(mEntry.extras)) {
+            mEntry.extras = mEntry.extras.filter(ex => {
+              if (!ex || typeof ex !== 'object') return false;
+              const pDate = parseLocalIsoDate(ex.date);
+              if (pDate) return pDate.ymd <= todayIso;
+              if (/^\d{4}-\d{2}$/.test(mk) && mk > todayMonthKey) return false;
+              return true;
+            });
+          }
+        });
         if (!s.categoryBudgets || typeof s.categoryBudgets !== 'object') s.categoryBudgets = {};
         s.deletedWorkoutCatalogIds = Array.isArray(s.deletedWorkoutCatalogIds) ? Array.from(new Set(s.deletedWorkoutCatalogIds.map(String))) : [];
         s.deletedWorkoutTemplateIds = Array.isArray(s.deletedWorkoutTemplateIds) ? Array.from(new Set(s.deletedWorkoutTemplateIds.map(String))) : [];
         s.deletedRunningTemplateIds = Array.isArray(s.deletedRunningTemplateIds) ? Array.from(new Set(s.deletedRunningTemplateIds.map(String))) : [];
         if (!Array.isArray(s.workoutCatalog)) s.workoutCatalog = [];
         s.workoutCatalog = mergeDefaultWorkoutCatalog(s.workoutCatalog, s.deletedWorkoutCatalogIds);
+        s.workoutCatalog.forEach(item => {
+          if (item && typeof item.lastPerformedAt === 'string') {
+            const lp = parseLocalIsoDate(item.lastPerformedAt);
+            if (lp && lp.ymd > todayIso) {
+              item.lastPerformedAt = null;
+            }
+          }
+        });
         s.workoutCatalogSeeded = true;
         if (!Array.isArray(s.workoutTemplates)) s.workoutTemplates = [];
         s.workoutTemplates = s.workoutTemplates.map(normalizeWorkoutTemplateItem).filter(Boolean);
@@ -4247,9 +4572,25 @@ let lastLocalEditAt = 0;
           s.lists[cat].forEach(it => sanitizeListNodeRecursive(it));
         });
         
-        if (!s.weeks || Object.keys(s.weeks).length === 0) {
+        if (!s.weeks || typeof s.weeks !== 'object' || Object.keys(s.weeks).length === 0) {
           s.weeks = { 1: createEmptyWeek(1, s.goalsTemplate, s.scheduleTemplate) };
         }
+        // Purgar semanas fantasma futuras cuya fecha de inicio (lunes) supera hoy real y están por encima de currentWeek
+        const curWkSan = Math.max(1, parseInt(s.currentWeek, 10) || 1);
+        s.currentWeek = curWkSan;
+        Object.keys(s.weeks).forEach(wkKey => {
+          const wkNum = parseInt(wkKey, 10);
+          if (!Number.isFinite(wkNum) || wkNum < 1) {
+            delete s.weeks[wkKey];
+            return;
+          }
+          if (wkNum > curWkSan) {
+            const wkMondayIso = getWeekMondayIso(wkNum, s);
+            if (wkMondayIso && wkMondayIso > todayIso) {
+              delete s.weeks[wkKey];
+            }
+          }
+        });
         if (!s.weeks[s.currentWeek]) {
           s.weeks[s.currentWeek] = createEmptyWeek(s.currentWeek, s.goalsTemplate, s.scheduleTemplate);
         }
@@ -4304,6 +4645,24 @@ let lastLocalEditAt = 0;
             day.gym.sessions = Number(day.gym.sessions) || 0;
             day.gym.s1 = (typeof day.gym.s1 === 'object' && day.gym.s1) ? day.gym.s1 : { type: (typeof day.gym.s1 === 'string' ? day.gym.s1 : 'Pierna'), custom: '' };
             day.gym.s2 = (typeof day.gym.s2 === 'object' && day.gym.s2) ? day.gym.s2 : { type: (typeof day.gym.s2 === 'string' ? day.gym.s2 : 'Core/Movilidad'), custom: '' };
+            // Purgar sesiones de gimnasio con fecha explícita futura (> todayIso)
+            if (day.gym.sessions > 0) {
+              const validGymSessions = [];
+              for (let sIdx = 1; sIdx <= day.gym.sessions; sIdx++) {
+                const gs = day.gym[`s${sIdx}`];
+                if (!gs) continue;
+                const gDate = parseLocalIsoDate(gs.date);
+                if (gDate && gDate.ymd > todayIso) continue;
+                validGymSessions.push(gs);
+              }
+              if (validGymSessions.length !== day.gym.sessions) {
+                for (let sIdx = 1; sIdx <= day.gym.sessions; sIdx++) delete day.gym[`s${sIdx}`];
+                day.gym.sessions = validGymSessions.length;
+                validGymSessions.forEach((gs, i) => { day.gym[`s${i + 1}`] = gs; });
+                if (!day.gym.s1) day.gym.s1 = { type: 'Pierna', custom: '' };
+                if (!day.gym.s2) day.gym.s2 = { type: 'Core/Movilidad', custom: '' };
+              }
+            }
             
             day.run = day.run || { sessions: 0, km: 0.0 };
             day.run.sessions = Number(day.run.sessions) || 0;
@@ -4314,6 +4673,24 @@ let lastLocalEditAt = 0;
             for (let sIdx = 3; sIdx <= totalRunSlots; sIdx++) {
               if (day.run[`s${sIdx}`]) {
                 day.run[`s${sIdx}`] = normalizeRunSession(day.run[`s${sIdx}`], 'Rodaje');
+              }
+            }
+            // Purgar sesiones de running con fecha explícita futura (> todayIso)
+            if (day.run.sessions > 0) {
+              const validRunSessions = [];
+              for (let sIdx = 1; sIdx <= day.run.sessions; sIdx++) {
+                const rs = day.run[`s${sIdx}`];
+                if (!rs) continue;
+                const rDate = parseLocalIsoDate(rs.date);
+                if (rDate && rDate.ymd > todayIso) continue;
+                validRunSessions.push(rs);
+              }
+              if (validRunSessions.length !== day.run.sessions) {
+                for (let sIdx = 1; sIdx <= day.run.sessions; sIdx++) delete day.run[`s${sIdx}`];
+                day.run.sessions = validRunSessions.length;
+                validRunSessions.forEach((rs, i) => { day.run[`s${i + 1}`] = rs; });
+                day.run.s1 = normalizeRunSession(day.run.s1, 'Rodaje');
+                day.run.s2 = normalizeRunSession(day.run.s2, 'Series');
               }
             }
             if ((Number(day.run.s1.km) || 0) === 0 && day.run.km > 0 && day.run.sessions === 1) {
@@ -4358,6 +4735,12 @@ let lastLocalEditAt = 0;
           if (!Array.isArray(wk.expenses)) {
             wk.expenses = [];
           } else {
+            wk.expenses = wk.expenses.filter(exp => {
+              if (!exp || typeof exp !== 'object') return false;
+              const expIso = extractHistoricalExpenseIsoDate(exp);
+              if (expIso && expIso > todayIso) return false;
+              return true;
+            });
             wk.expenses.forEach(exp => {
               if (!exp || typeof exp !== 'object') return;
               exp.excludeFromWeeklyLimit = Boolean(exp.excludeFromWeeklyLimit);
@@ -4468,6 +4851,18 @@ let lastLocalEditAt = 0;
           });
         }
 
+        // Determinar estado virgen vs editado sin falsos positivos en respaldos heredados
+        const loadedObj = (loaded && typeof loaded === 'object') ? loaded : null;
+        const explicitLastEdit = loadedObj ? (Number(loadedObj.lastUserEditAt) || 0) : 0;
+        const hasRealLoadedData = hasUserData(s);
+        if (explicitLastEdit > 0 || (loadedObj && loadedObj.isVirginLocalState === false) || hasRealLoadedData) {
+          s.isVirginLocalState = false;
+          s.lastUserEditAt = explicitLastEdit || (loadedObj ? (Number(loadedObj.updatedAt) || 0) : 0);
+        } else {
+          s.isVirginLocalState = true;
+          s.lastUserEditAt = 0;
+        }
+
         return s;
       }
 
@@ -4522,7 +4917,7 @@ let lastLocalEditAt = 0;
         return `${val}${unit}`;
       }
 
-      function mergeByIdCollection(localArr, cloudArr, lastSnapshotIdsSet = null) {
+      function mergeByIdCollection(localArr, cloudArr, lastSnapshotIdsSet = null, tombstonesMap = null) {
         const loc = Array.isArray(localArr) ? localArr : [];
         const cld = Array.isArray(cloudArr) ? cloudArr : [];
         const map = new Map();
@@ -4533,6 +4928,10 @@ let lastLocalEditAt = 0;
 
         loc.forEach(item => {
           if (!item || !item.id) return;
+          if (tombstonesMap && isDeletedByTombstone(tombstonesMap, item.id, item)) return;
+          if (tombstonesMap && tombstonesMap[item.id] && getItemTimestampMs(item) > tombstonesMap[item.id]) {
+            delete tombstonesMap[item.id];
+          }
           const deletedInCloud = lastSnapshotIdsSet && lastSnapshotIdsSet.has(item.id) && !cldIds.has(item.id);
           if (!deletedInCloud) {
             map.set(item.id, JSON.parse(JSON.stringify(item)));
@@ -4542,6 +4941,10 @@ let lastLocalEditAt = 0;
 
         cld.forEach(item => {
           if (!item || !item.id) return;
+          if (tombstonesMap && isDeletedByTombstone(tombstonesMap, item.id, item)) return;
+          if (tombstonesMap && tombstonesMap[item.id] && getItemTimestampMs(item) > tombstonesMap[item.id]) {
+            delete tombstonesMap[item.id];
+          }
           const deletedInLocal = lastSnapshotIdsSet && lastSnapshotIdsSet.has(item.id) && !locIds.has(item.id);
           if (deletedInLocal) return;
           if (!map.has(item.id)) {
@@ -4574,7 +4977,7 @@ let lastLocalEditAt = 0;
         return { status: 'no_base' };
       }
 
-      function mergeTreeNodesRecursive(localNodes, cloudNodes, lastSnapshotIdsSet, ctx, baseNodesMap = null) {
+      function mergeTreeNodesRecursive(localNodes, cloudNodes, lastSnapshotIdsSet, ctx, baseNodesMap = null, tombstonesMap = null) {
         const loc = Array.isArray(localNodes) ? localNodes : [];
         const cld = Array.isArray(cloudNodes) ? cloudNodes : [];
         const locIds = new Set(loc.map(x => x && x.id).filter(Boolean));
@@ -4584,6 +4987,10 @@ let lastLocalEditAt = 0;
 
         loc.forEach(lNode => {
           if (!lNode || !lNode.id) return;
+          if (tombstonesMap && isDeletedByTombstone(tombstonesMap, lNode.id, lNode)) return;
+          if (tombstonesMap && tombstonesMap[lNode.id] && getItemTimestampMs(lNode) > tombstonesMap[lNode.id]) {
+            delete tombstonesMap[lNode.id];
+          }
           const presentInCloudTree = ctx.allCloudIds ? ctx.allCloudIds.has(lNode.id) : cldIds.has(lNode.id);
           const deletedInCloud = lastSnapshotIdsSet && lastSnapshotIdsSet.has(lNode.id) && !presentInCloudTree;
           if (deletedInCloud) return;
@@ -4600,7 +5007,7 @@ let lastLocalEditAt = 0;
 
           // Fusionar subnotas recursivamente
           if (Array.isArray(lNode.children) || Array.isArray(cNode.children)) {
-            mergedNode.children = mergeTreeNodesRecursive(lNode.children, cNode.children, lastSnapshotIdsSet, ctx, baseNodesMap);
+            mergedNode.children = mergeTreeNodesRecursive(lNode.children, cNode.children, lastSnapshotIdsSet, ctx, baseNodesMap, tombstonesMap);
           }
 
           // Auto-rellenar campos vacíos en uno de los extremos o resolver en 3 vías (incluye asignatura y periodo archivado)
@@ -4668,6 +5075,10 @@ let lastLocalEditAt = 0;
 
         cld.forEach(cNode => {
           if (!cNode || !cNode.id) return;
+          if (tombstonesMap && isDeletedByTombstone(tombstonesMap, cNode.id, cNode)) return;
+          if (tombstonesMap && tombstonesMap[cNode.id] && getItemTimestampMs(cNode) > tombstonesMap[cNode.id]) {
+            delete tombstonesMap[cNode.id];
+          }
           if (locIds.has(cNode.id)) return;
           if (ctx.allLocalIds && ctx.allLocalIds.has(cNode.id)) return;
           const deletedInLocal = lastSnapshotIdsSet && lastSnapshotIdsSet.has(cNode.id) && !(ctx.allLocalIds ? ctx.allLocalIds.has(cNode.id) : locIds.has(cNode.id));
@@ -4693,16 +5104,39 @@ let lastLocalEditAt = 0;
         return false;
       }
 
-      function mergeStatesByField(localRaw, cloudRaw, lastSnapshot = null) {
-        const localSt = sanitizeState(JSON.parse(JSON.stringify(localRaw || {})));
-        const cloudSt = sanitizeState(JSON.parse(JSON.stringify(cloudRaw || {})));
+      function mergeStatesByField(localRaw, cloudRaw, lastSnapshot = null, opts = {}) {
+        const todayIso = getTodayLocalIso(opts && opts.refDate ? opts.refDate : null);
+        const localRawIsVirgin = isVirginLocalState(localRaw);
+        const cloudRawIsVirgin = isVirginLocalState(cloudRaw);
+
+        // Si el dispositivo local es virgen (recién inicializado sin ediciones de usuario) y la nube tiene estado real,
+        // adopta el estado remoto íntegramente sin mezclar plantilla base ni sobrescribir goalsTemplate/subjectRules/fijos.
+        if (localRawIsVirgin && !cloudRawIsVirgin) {
+          const adopted = sanitizeState(JSON.parse(JSON.stringify(cloudRaw || {})), opts);
+          if (localRaw && localRaw.deviceId) adopted.deviceId = localRaw.deviceId;
+          adopted.isVirginLocalState = false;
+          if (!Number(adopted.lastUserEditAt)) {
+            adopted.lastUserEditAt = Number(cloudRaw?.lastUserEditAt) || Number(cloudRaw?.updatedAt) || Date.now();
+          }
+          return {
+            mergedState: adopted,
+            collisions: [],
+            autoFilledCount: 1,
+            localContributedCount: 0,
+            adoptedCloudAsVirgin: true
+          };
+        }
+
+        const localSt = sanitizeState(JSON.parse(JSON.stringify(localRaw || {})), opts);
+        const cloudSt = sanitizeState(JSON.parse(JSON.stringify(cloudRaw || {})), opts);
         const merged = JSON.parse(JSON.stringify(localSt));
+        merged.deletedIds = mergeTombstones(localSt.deletedIds, cloudSt.deletedIds);
         const collisions = [];
         let autoFilledCount = 0;
         let localContributedCount = 0;
 
         const snap = lastSnapshot || getLastSyncSnapshot();
-        const baseSt = (snap && snap.baseState) ? sanitizeState(JSON.parse(JSON.stringify(snap.baseState))) : null;
+        const baseSt = (snap && snap.baseState) ? sanitizeState(JSON.parse(JSON.stringify(snap.baseState)), opts) : null;
         const snapExpSet = snap && Array.isArray(snap.expIds) ? new Set(snap.expIds) : null;
         const snapListSet = snap && Array.isArray(snap.listIds) ? new Set(snap.listIds) : null;
         const snapHabSet = snap && Array.isArray(snap.habIds) ? new Set(snap.habIds) : null;
@@ -4723,7 +5157,7 @@ let lastLocalEditAt = 0;
         const habitMetaMap = new Map();
         merged.customHabits.forEach(h => { if (h && h.id) habitMetaMap.set(h.id, h); });
 
-        // 2. Listas (fusión recursiva en 3 vías por ID en nodos raíz y subnotas)
+        // 2. Listas (fusión recursiva en 3 vías por ID en nodos raíz y subnotas con tombstones)
         const treeCtx = { collisions, autoFilledCount: 0, localContributedCount: 0, cat: '', allLocalIds: null, allCloudIds: null };
         ['entregas', 'notas', 'compras', 'objetivos'].forEach(cat => {
           treeCtx.cat = cat;
@@ -4732,23 +5166,89 @@ let lastLocalEditAt = 0;
           const baseCatMap = (baseSt && baseSt.lists && Array.isArray(baseSt.lists[cat]))
             ? indexTreeNodesById(baseSt.lists[cat])
             : null;
-          merged.lists[cat] = mergeTreeNodesRecursive(localSt.lists?.[cat], cloudSt.lists?.[cat], snapListSet, treeCtx, baseCatMap);
+          merged.lists[cat] = mergeTreeNodesRecursive(localSt.lists?.[cat], cloudSt.lists?.[cat], snapListSet, treeCtx, baseCatMap, merged.deletedIds.lists);
         });
         autoFilledCount += treeCtx.autoFilledCount;
         localContributedCount += treeCtx.localContributedCount;
 
-        // 3. Metas de ahorro, recibos fijos, hucha (con recálculo determinista desde historial)
+        // 2b. Asignaturas (subjectRules) y horario (scheduleTemplate) respetando tombstones
+        const subjTombstones = merged.deletedIds.subjectRules || {};
+        const mergedSubjectRules = {};
+        const deletedSubjectsSet = new Set();
+        const allSubjectKeys = new Set([
+          ...Object.keys(localSt.subjectRules || {}),
+          ...Object.keys(cloudSt.subjectRules || {})
+        ]);
+        allSubjectKeys.forEach(sub => {
+          const cleanSub = String(sub || '').trim();
+          if (!cleanSub) return;
+          const lRule = localSt.subjectRules ? localSt.subjectRules[sub] : undefined;
+          const cRule = cloudSt.subjectRules ? cloudSt.subjectRules[sub] : undefined;
+          const delTs = Number(subjTombstones[cleanSub]) || 0;
+          if (delTs > 0) {
+            const lTs = getItemTimestampMs(lRule);
+            const cTs = getItemTimestampMs(cRule);
+            if (lTs > delTs || cTs > delTs) {
+              delete subjTombstones[cleanSub];
+              const winner = cTs > lTs ? cRule : lRule;
+              mergedSubjectRules[cleanSub] = JSON.parse(JSON.stringify(winner));
+              if (cTs > lTs) autoFilledCount++;
+              else localContributedCount++;
+            } else {
+              deletedSubjectsSet.add(cleanSub);
+            }
+            return;
+          }
+          if (lRule && !cRule) {
+            mergedSubjectRules[cleanSub] = JSON.parse(JSON.stringify(lRule));
+            localContributedCount++;
+          } else if (!lRule && cRule) {
+            mergedSubjectRules[cleanSub] = JSON.parse(JSON.stringify(cRule));
+            autoFilledCount++;
+          } else if (lRule && cRule) {
+            mergedSubjectRules[cleanSub] = JSON.parse(JSON.stringify(lRule));
+          }
+        });
+        merged.subjectRules = mergedSubjectRules;
+        if (!Array.isArray(merged.scheduleTemplate) || merged.scheduleTemplate.length !== 7) {
+          merged.scheduleTemplate = [[], [], [], [], [], [], []];
+        }
+        if (deletedSubjectsSet.size > 0) {
+          merged.scheduleTemplate = merged.scheduleTemplate.map(day =>
+            Array.isArray(day) ? day.filter(c => !c || !deletedSubjectsSet.has(String(c.subject || '').trim())) : []
+          );
+        }
+        if (Array.isArray(cloudSt.scheduleTemplate) && cloudSt.scheduleTemplate.length === 7) {
+          cloudSt.scheduleTemplate.forEach((cDay, dIdx) => {
+            if (!Array.isArray(cDay)) return;
+            if (!Array.isArray(merged.scheduleTemplate[dIdx])) merged.scheduleTemplate[dIdx] = [];
+            cDay.forEach(cls => {
+              if (!cls || !cls.subject) return;
+              const cSub = String(cls.subject).trim();
+              if (deletedSubjectsSet.has(cSub) || isDeletedByTombstone(subjTombstones, cSub, cls)) return;
+              const exists = merged.scheduleTemplate[dIdx].some(
+                x => x && ((cls.id && x.id === cls.id) || (x.subject === cls.subject && (x.type || 'T') === (cls.type || 'T') && (x.time || '') === (cls.time || '')))
+              );
+              if (!exists && merged.subjectRules[cSub]) {
+                merged.scheduleTemplate[dIdx].push(JSON.parse(JSON.stringify(cls)));
+                autoFilledCount++;
+              }
+            });
+          });
+        }
+
+        // 3. Metas de ahorro, recibos fijos, gastos previstos y hucha (con tombstones)
         const gMerge = mergeByIdCollection(localSt.savingsGoals, cloudSt.savingsGoals, snapGoalSet);
         merged.savingsGoals = gMerge.items;
         autoFilledCount += gMerge.autoAddedFromCloud;
         localContributedCount += gMerge.keptLocalOnly;
 
-        const fMerge = mergeByIdCollection(localSt.monthlyFixedItems, cloudSt.monthlyFixedItems, snapFixedSet);
+        const fMerge = mergeByIdCollection(localSt.monthlyFixedItems, cloudSt.monthlyFixedItems, snapFixedSet, merged.deletedIds.monthlyFixedItems);
         merged.monthlyFixedItems = fMerge.items;
         autoFilledCount += fMerge.autoAddedFromCloud;
         localContributedCount += fMerge.keptLocalOnly;
 
-        const plMerge = mergeByIdCollection(localSt.plannedExpenses, cloudSt.plannedExpenses, snapPlannedSet);
+        const plMerge = mergeByIdCollection(localSt.plannedExpenses, cloudSt.plannedExpenses, snapPlannedSet, merged.deletedIds.plannedExpenses);
         merged.plannedExpenses = plMerge.items;
         autoFilledCount += plMerge.autoAddedFromCloud;
         localContributedCount += plMerge.keptLocalOnly;
@@ -4783,6 +5283,31 @@ let lastLocalEditAt = 0;
           return m;
         };
 
+        // Resolver startDate y currentWeek antes de fusionar semanas para filtrar semanas fantasma futuras
+        merged.currentWeek = Math.max(Number(localSt.currentWeek) || 1, Number(cloudSt.currentWeek) || 1);
+        const locStart = (typeof localSt.startDate === 'string' && parseLocalIsoDate(localSt.startDate)) ? localSt.startDate.trim().slice(0, 10) : null;
+        const cldStart = (typeof cloudSt.startDate === 'string' && parseLocalIsoDate(cloudSt.startDate)) ? cloudSt.startDate.trim().slice(0, 10) : null;
+        const baseStart = (baseSt && typeof baseSt.startDate === 'string' && parseLocalIsoDate(baseSt.startDate)) ? baseSt.startDate.trim().slice(0, 10) : null;
+        if (locStart && cldStart && locStart !== cldStart) {
+          const twStart = resolveThreeWayField(locStart, cldStart, baseStart, (a, b) => a === b);
+          if (twStart.status === 'cloud') {
+            merged.startDate = cldStart;
+            autoFilledCount++;
+          } else if (twStart.status === 'local') {
+            merged.startDate = locStart;
+            localContributedCount++;
+          } else {
+            merged.startDate = cldStart < locStart ? cldStart : locStart;
+            autoFilledCount++;
+          }
+        } else if (!locStart && cldStart) {
+          merged.startDate = cldStart;
+          autoFilledCount++;
+        } else if (locStart) {
+          merged.startDate = locStart;
+        }
+        if (merged.startDate && merged.startDate > todayIso) merged.startDate = todayIso;
+
         const lWeeksMap = toWeekMap(localSt.weeks);
         const cWeeksMap = toWeekMap(cloudSt.weeks);
         const bWeeksMap = baseSt ? toWeekMap(baseSt.weeks) : null;
@@ -4790,17 +5315,39 @@ let lastLocalEditAt = 0;
         const mergedWeeksObj = {};
 
         allWeekNums.forEach(wNum => {
+          // Rechazar semanas fantasma futuras (> currentWeek y cuyo lunes supera hoy real)
+          if (wNum > merged.currentWeek && getWeekMondayIso(wNum, merged) > todayIso) {
+            return;
+          }
           const lw = lWeeksMap.get(wNum);
           const cw = cWeeksMap.get(wNum);
           const bw = bWeeksMap ? bWeeksMap.get(wNum) : null;
 
           if (!lw && cw) {
-            mergedWeeksObj[wNum] = JSON.parse(JSON.stringify(cw));
+            const cwCopy = JSON.parse(JSON.stringify(cw));
+            if (Array.isArray(cwCopy.expenses)) {
+              cwCopy.expenses = cwCopy.expenses.filter(e => {
+                if (!e || !e.id) return false;
+                if (isDeletedByTombstone(merged.deletedIds.expenses, e.id, e)) return false;
+                const expIso = extractHistoricalExpenseIsoDate(e);
+                return !(expIso && expIso > todayIso);
+              });
+            }
+            mergedWeeksObj[wNum] = cwCopy;
             autoFilledCount++;
             return;
           }
           if (lw && !cw) {
-            mergedWeeksObj[wNum] = JSON.parse(JSON.stringify(lw));
+            const lwCopy = JSON.parse(JSON.stringify(lw));
+            if (Array.isArray(lwCopy.expenses)) {
+              lwCopy.expenses = lwCopy.expenses.filter(e => {
+                if (!e || !e.id) return false;
+                if (isDeletedByTombstone(merged.deletedIds.expenses, e.id, e)) return false;
+                const expIso = extractHistoricalExpenseIsoDate(e);
+                return !(expIso && expIso > todayIso);
+              });
+            }
+            mergedWeeksObj[wNum] = lwCopy;
             localContributedCount++;
             return;
           }
@@ -5156,19 +5703,28 @@ let lastLocalEditAt = 0;
             const le = lExpMap.get(expId);
             const ce = cExpMap.get(expId);
             const be = bExpMap.get(expId);
-            if (le && !ce) {
+            const expTombstones = merged.deletedIds.expenses || {};
+            const leValid = le && !isDeletedByTombstone(expTombstones, expId, le) && !(extractHistoricalExpenseIsoDate(le) && extractHistoricalExpenseIsoDate(le) > todayIso);
+            const ceValid = ce && !isDeletedByTombstone(expTombstones, expId, ce) && !(extractHistoricalExpenseIsoDate(ce) && extractHistoricalExpenseIsoDate(ce) > todayIso);
+            if (!leValid && !ceValid) return;
+            if (expTombstones[expId]) {
+              const bestTs = Math.max(leValid ? getItemTimestampMs(le) : 0, ceValid ? getItemTimestampMs(ce) : 0);
+              if (bestTs > expTombstones[expId]) delete expTombstones[expId];
+            }
+
+            if (leValid && !ceValid) {
               const deletedInCloud = snapExpSet && snapExpSet.has(expId);
               if (!deletedInCloud) {
                 mergedExps.push(JSON.parse(JSON.stringify(le)));
                 localContributedCount++;
               }
-            } else if (!le && ce) {
+            } else if (!leValid && ceValid) {
               const deletedInLocal = snapExpSet && snapExpSet.has(expId);
               if (!deletedInLocal) {
                 mergedExps.push(JSON.parse(JSON.stringify(ce)));
                 autoFilledCount++;
               }
-            } else if (le && ce) {
+            } else if (leValid && ceValid) {
               const expTw = resolveThreeWayField(le, ce, be, sameExpenseObj);
               if (expTw.status === 'cloud') {
                 mergedExps.push(JSON.parse(JSON.stringify(ce)));
@@ -5223,31 +5779,6 @@ let lastLocalEditAt = 0;
         });
 
         merged.weeks = mergedWeeksObj;
-        merged.currentWeek = Math.max(Number(localSt.currentWeek) || 1, Number(cloudSt.currentWeek) || 1);
-
-        // Blindar startDate: jamás dejar que un dispositivo nuevo (con startDate = hoy) pise el startDate histórico real de la nube
-        const locStart = (typeof localSt.startDate === 'string' && parseLocalIsoDate(localSt.startDate)) ? localSt.startDate.trim().slice(0, 10) : null;
-        const cldStart = (typeof cloudSt.startDate === 'string' && parseLocalIsoDate(cloudSt.startDate)) ? cloudSt.startDate.trim().slice(0, 10) : null;
-        const baseStart = (baseSt && typeof baseSt.startDate === 'string' && parseLocalIsoDate(baseSt.startDate)) ? baseSt.startDate.trim().slice(0, 10) : null;
-        if (locStart && cldStart && locStart !== cldStart) {
-          const twStart = resolveThreeWayField(locStart, cldStart, baseStart, (a, b) => a === b);
-          if (twStart.status === 'cloud') {
-            merged.startDate = cldStart;
-            autoFilledCount++;
-          } else if (twStart.status === 'local') {
-            merged.startDate = locStart;
-            localContributedCount++;
-          } else {
-            // Ante conflicto sin base común (ej. dispositivo nuevo abriendo por primera vez), conservar el inicio más antiguo
-            merged.startDate = cldStart < locStart ? cldStart : locStart;
-            autoFilledCount++;
-          }
-        } else if (!locStart && cldStart) {
-          merged.startDate = cldStart;
-          autoFilledCount++;
-        } else if (locStart) {
-          merged.startDate = locStart;
-        }
 
         // 5. Sincronizar biblioteca de Vistas / Perfiles sin sobrescribir la vista activa local
         if (cloudSt.views && cloudSt.views.items) {
@@ -5280,10 +5811,33 @@ let lastLocalEditAt = 0;
           if (an === null || bn === null) return false;
           return Math.abs(an - bn) <= 0.005;
         };
+        const bioTombstones = merged.deletedIds.biometricsLogs || {};
         allBioDateKeys.forEach(dk => {
-          const cLog = cloudBioLogs[dk] || null;
-          const lLog = merged.biometrics.logs[dk] || null;
+          const parsedDk = parseLocalIsoDate(dk);
+          if (!parsedDk || parsedDk.ymd > todayIso) {
+            delete merged.biometrics.logs[dk];
+            return;
+          }
+          let cLog = cloudBioLogs[dk] || null;
+          let lLog = merged.biometrics.logs[dk] || null;
           const bLog = baseBioLogs[dk] || null;
+          const delTs = Number(bioTombstones[dk]) || 0;
+          if (delTs > 0) {
+            const lTs = Number(lLog?.updatedAt) || 0;
+            const cTs = Number(cLog?.updatedAt) || 0;
+            if (lLog && lTs <= delTs) {
+              delete merged.biometrics.logs[dk];
+              lLog = null;
+            }
+            if (cLog && cTs <= delTs) {
+              cLog = null;
+            }
+            if ((lLog && lTs > delTs) || (cLog && cTs > delTs)) {
+              delete bioTombstones[dk];
+            } else if (!lLog && !cLog) {
+              return;
+            }
+          }
           if (!lLog && cLog) {
             merged.biometrics.logs[dk] = JSON.parse(JSON.stringify(cLog));
             autoFilledCount++;
@@ -5346,25 +5900,52 @@ let lastLocalEditAt = 0;
         const focusSeen = new Set((merged.focusSessions || []).map(fs => fs && fs.id).filter(Boolean));
         if (Array.isArray(cloudSt.focusSessions)) {
           cloudSt.focusSessions.forEach(fs => {
-            if (fs && fs.id && !focusSeen.has(fs.id)) {
-              focusSeen.add(fs.id);
-              merged.focusSessions.push(JSON.parse(JSON.stringify(fs)));
-              autoFilledCount++;
-            }
+            if (!fs || !fs.id || focusSeen.has(fs.id)) return;
+            const fsDate = parseLocalIsoDate(fs.dateStr);
+            if (fsDate && fsDate.ymd > todayIso) return;
+            focusSeen.add(fs.id);
+            merged.focusSessions.push(JSON.parse(JSON.stringify(fs)));
+            autoFilledCount++;
           });
           merged.focusSessions.sort((a, b) => (Number(b.endedAt) || 0) - (Number(a.endedAt) || 0));
           if (merged.focusSessions.length > 500) merged.focusSessions = merged.focusSessions.slice(0, 500);
         }
 
-        if (cloudSt.monthlyIncomes && typeof cloudSt.monthlyIncomes === 'object') {
-          if (!merged.monthlyIncomes) merged.monthlyIncomes = {};
-          Object.keys(cloudSt.monthlyIncomes).forEach(mk => {
-            if (!merged.monthlyIncomes[mk]) {
-              merged.monthlyIncomes[mk] = JSON.parse(JSON.stringify(cloudSt.monthlyIncomes[mk]));
+        const incExtraTombstones = merged.deletedIds.monthlyIncomesExtras || {};
+        const todayMonthKeyMerge = todayIso.slice(0, 7);
+        if (!merged.monthlyIncomes || typeof merged.monthlyIncomes !== 'object') merged.monthlyIncomes = {};
+        const allIncomeMonths = new Set([
+          ...Object.keys(merged.monthlyIncomes),
+          ...Object.keys((cloudSt.monthlyIncomes && typeof cloudSt.monthlyIncomes === 'object') ? cloudSt.monthlyIncomes : {})
+        ]);
+        allIncomeMonths.forEach(mk => {
+          const lInc = merged.monthlyIncomes[mk];
+          const cInc = (cloudSt.monthlyIncomes && cloudSt.monthlyIncomes[mk]) ? cloudSt.monthlyIncomes[mk] : null;
+          const filterValidExtras = (arr) => (Array.isArray(arr) ? arr : []).filter(ex => {
+            if (!ex || typeof ex !== 'object') return false;
+            const pd = parseLocalIsoDate(ex.date);
+            if (pd && pd.ymd > todayIso) return false;
+            if (!pd && /^\d{4}-\d{2}$/.test(mk) && mk > todayMonthKeyMerge) return false;
+            return true;
+          });
+          if (!lInc && cInc) {
+            const cCopy = JSON.parse(JSON.stringify(cInc));
+            cCopy.extras = mergeByIdCollection([], filterValidExtras(cCopy.extras), null, incExtraTombstones).items;
+            merged.monthlyIncomes[mk] = cCopy;
+            autoFilledCount++;
+          } else if (lInc && !cInc) {
+            lInc.extras = mergeByIdCollection(filterValidExtras(lInc.extras), [], null, incExtraTombstones).items;
+          } else if (lInc && cInc) {
+            const exMerge = mergeByIdCollection(filterValidExtras(lInc.extras), filterValidExtras(cInc.extras), null, incExtraTombstones);
+            lInc.extras = exMerge.items;
+            autoFilledCount += exMerge.autoAddedFromCloud;
+            localContributedCount += exMerge.keptLocalOnly;
+            if ((lInc.base === undefined || lInc.base === null) && cInc.base !== undefined && cInc.base !== null) {
+              lInc.base = cInc.base;
               autoFilledCount++;
             }
-          });
-        }
+          }
+        });
         if (cloudSt.categoryBudgets && typeof cloudSt.categoryBudgets === 'object') {
           if (!merged.categoryBudgets) merged.categoryBudgets = {};
           Object.keys(cloudSt.categoryBudgets).forEach(ck => {
@@ -5392,12 +5973,20 @@ let lastLocalEditAt = 0;
               if (loc && cld) {
                 mergedItem.prWeightKg = Math.max(Number(loc.prWeightKg) || 0, Number(cld.prWeightKg) || 0);
                 mergedItem.pr1RM = Math.max(Number(loc.pr1RM) || 0, Number(cld.pr1RM) || 0);
-                if ((cld.lastPerformedAt || '') > (loc.lastPerformedAt || '')) {
+                const cldLastPerf = (typeof cld.lastPerformedAt === 'string' && parseLocalIsoDate(cld.lastPerformedAt) && cld.lastPerformedAt <= todayIso)
+                  ? cld.lastPerformedAt
+                  : '';
+                const locLastPerf = (typeof loc.lastPerformedAt === 'string' && parseLocalIsoDate(loc.lastPerformedAt) && loc.lastPerformedAt <= todayIso)
+                  ? loc.lastPerformedAt
+                  : '';
+                if (cldLastPerf > locLastPerf) {
                   mergedItem.lastWeightKg = Number(cld.lastWeightKg) || 0;
                   mergedItem.lastReps = Number(cld.lastReps) || 0;
                   mergedItem.lastSets = Number(cld.lastSets) || 0;
                   mergedItem.lastRpe = cld.lastRpe ?? null;
-                  mergedItem.lastPerformedAt = cld.lastPerformedAt;
+                  mergedItem.lastPerformedAt = cldLastPerf;
+                } else {
+                  mergedItem.lastPerformedAt = locLastPerf || null;
                 }
               }
               return normalizeWorkoutCatalogItem(mergedItem);
@@ -5496,6 +6085,8 @@ let lastLocalEditAt = 0;
         if (merged.workoutCatalog.length > 0 || cloudSt.workoutCatalogSeeded) {
           merged.workoutCatalogSeeded = true;
         }
+        merged.lastUserEditAt = Math.max(Number(localSt.lastUserEditAt) || 0, Number(cloudSt.lastUserEditAt) || 0);
+        merged.isVirginLocalState = Boolean(localSt.isVirginLocalState && cloudSt.isVirginLocalState && !hasUserData(merged));
 
         return {
           mergedState: merged,
@@ -5684,11 +6275,24 @@ let lastLocalEditAt = 0;
       window.migrateState = migrateState;
       window.APP_VERSION = APP_VERSION;
       window.toLocalIsoDate = toLocalIsoDate;
+      window.getTodayLocalIso = getTodayLocalIso;
       window.parseLocalIsoDate = parseLocalIsoDate;
+      window.isFutureHistoricalIsoDate = isFutureHistoricalIsoDate;
+      window.extractHistoricalExpenseIsoDate = extractHistoricalExpenseIsoDate;
       window.addDaysToIsoDate = addDaysToIsoDate;
       window.getMondayIsoOf = getMondayIsoOf;
       window.getWeekMondayIso = getWeekMondayIso;
       window.getWeekDayIsoCanonical = getWeekDayIsoCanonical;
+      window.DEMO_SEED_DATA = DEMO_SEED_DATA;
+      window.TOMBSTONE_COLLECTIONS = TOMBSTONE_COLLECTIONS;
+      window.ensureDeletedIdsStructure = ensureDeletedIdsStructure;
+      window.recordTombstone = recordTombstone;
+      window.clearTombstone = clearTombstone;
+      window.isDeletedByTombstone = isDeletedByTombstone;
+      window.mergeTombstones = mergeTombstones;
+      window.hasUserData = hasUserData;
+      window.isVirginLocalState = isVirginLocalState;
+      window.promoteOrCreateNextWeek = promoteOrCreateNextWeek;
       window.CURRENT_SCHEMA_VERSION = CURRENT_SCHEMA_VERSION;
       window.applyMergeDecisions = applyMergeDecisions;
       window.saveLastSyncSnapshot = saveLastSyncSnapshot;
@@ -5799,7 +6403,7 @@ let lastLocalEditAt = 0;
             const baseDate = refDate instanceof Date ? refDate : new Date();
             const fallbackDateKey = `${baseDate.getFullYear()}-${String(baseDate.getMonth() + 1).padStart(2, '0')}-${String(baseDate.getDate()).padStart(2, '0')}`;
             const dateKey = String(act.dateKey || fallbackDateKey).slice(0, 10);
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return;
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || dateKey > fallbackDateKey) return;
             const resolvedWaterDay = resolveDateKeyToWeekAndDay(dateKey, st, baseDate);
             if (resolvedWaterDay && resolvedWaterDay.weekNum !== null) {
               touchedWeeksSet.add(resolvedWaterDay.weekNum);
@@ -5996,6 +6600,8 @@ let lastLocalEditAt = 0;
         try {
           const nowTs = Date.now();
           state.updatedAt = nowTs;
+          state.lastUserEditAt = nowTs;
+          state.isVirginLocalState = false;
           lastLocalEditAt = nowTs;
           
           // 1. Guardar estado completo en IndexedDB (Almacén Maestro Singleton)

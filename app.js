@@ -7591,6 +7591,9 @@
           if (loc) {
             pushUndo('Eliminar gasto');
             lastDeletedItem = { type: 'expense', item: loc.exp };
+            if (loc.exp && loc.exp.id && typeof recordTombstone === 'function') {
+              recordTombstone(state, 'expenses', loc.exp.id);
+            }
             loc.wk.expenses.splice(loc.idx, 1);
             showUndoToast('Gasto eliminado.');
             renderApp();
@@ -9553,6 +9556,14 @@
           if (found) {
             pushUndo('Eliminar elemento');
             lastDeletedItem = { type: 'list', cat: actualCat, item: found.node };
+            if (typeof recordTombstone === 'function') {
+              const markTreeTombstones = (n) => {
+                if (!n || typeof n !== 'object') return;
+                if (n.id) recordTombstone(state, 'lists', n.id);
+                if (Array.isArray(n.children)) n.children.forEach(markTreeTombstones);
+              };
+              markTreeTombstones(found.node);
+            }
             found.array.splice(found.index, 1);
             showUndoToast('Elemento eliminado.');
             renderListsTree();
@@ -11683,6 +11694,18 @@
           if (!confirmed) return;
 
           pushUndo(`Eliminar ${count} notas`);
+          if (typeof recordTombstone === 'function') {
+            const markSelectedTombstones = (nodes, parentMarked = false) => {
+              if (!Array.isArray(nodes)) return;
+              nodes.forEach(n => {
+                if (!n || typeof n !== 'object') return;
+                const isMarked = parentMarked || (n.id && selectedListItemIds.has(n.id));
+                if (isMarked && n.id) recordTombstone(state, 'lists', n.id);
+                if (Array.isArray(n.children)) markSelectedTombstones(n.children, isMarked);
+              });
+            };
+            markSelectedTombstones(state.lists[cat] || [], false);
+          }
           state.lists[cat] = removeNodesByIdsFromTree(state.lists[cat] || [], selectedListItemIds);
 
           selectedListItemIds.clear();
@@ -12257,11 +12280,14 @@
               this.showToast(`La asignatura "${inputVal}" ya existe en la plantilla.`, 'warning');
               return;
             }
-            state.subjectRules[inputVal] = { ruleType: 'percent', minPercent: 85, fixedMaxFails: 3 };
+            state.subjectRules[inputVal] = { ruleType: 'percent', minPercent: 85, fixedMaxFails: 3, updatedAt: Date.now() };
+            if (typeof clearTombstone === 'function') clearTombstone(state, 'subjectRules', inputVal);
           } else if (mode === 'rename') {
             if (inputVal !== oldName) {
-              state.subjectRules[inputVal] = state.subjectRules[oldName];
+              state.subjectRules[inputVal] = Object.assign({}, state.subjectRules[oldName], { updatedAt: Date.now() });
               delete state.subjectRules[oldName];
+              if (typeof recordTombstone === 'function') recordTombstone(state, 'subjectRules', oldName);
+              if (typeof clearTombstone === 'function') clearTombstone(state, 'subjectRules', inputVal);
               state.scheduleTemplate.forEach(day => day.forEach(c => { if (c.subject === oldName) c.subject = inputVal; }));
               Object.values(state.weeks).forEach(wk => wk.days.forEach(d => (d.attendance || []).forEach(c => { if (c.subject === oldName) c.subject = inputVal; })));
               if (state.pomo && state.pomo.selectedSubject === oldName) {
@@ -12343,8 +12369,9 @@
           if (!ok) return;
 
           pushUndo('Eliminar asignatura');
-          // 1. Eliminar regla académica
+          // 1. Eliminar regla académica y registrar tombstone para impedir resurrección en sincronización
           delete state.subjectRules[sub];
+          if (typeof recordTombstone === 'function') recordTombstone(state, 'subjectRules', sub);
 
           // 2. Eliminar todas las clases de esta asignatura en el horario semanal de la plantilla
           if (Array.isArray(state.scheduleTemplate)) {
@@ -13275,6 +13302,7 @@
           pushUndo('Eliminar recibo fijo');
           const curMonthStr = new Date().toISOString().slice(0, 7);
           state.monthlyFixedItems = (state.monthlyFixedItems || []).filter(x => x.id !== id);
+          if (typeof recordTombstone === 'function') recordTombstone(state, 'monthlyFixedItems', id);
           if (Array.isArray(state.fixedChargeHistory)) {
             state.fixedChargeHistory = state.fixedChargeHistory.filter(h => !(h && h.fixedId === id && h.month === curMonthStr));
           }
@@ -13421,6 +13449,7 @@
         deletePlannedExpense(id) {
           pushUndo('Eliminar gasto futuro');
           state.plannedExpenses = (state.plannedExpenses || []).filter(x => x && x.id !== id);
+          if (typeof recordTombstone === 'function') recordTombstone(state, 'plannedExpenses', id);
           renderApp();
           saveState();
         },
@@ -14152,6 +14181,10 @@
               const idx = entry.extras.findIndex((ex, i) => ex && ((tx.rawId && String(ex.id) === String(tx.rawId)) || i === tx.sourceIdx));
               if (idx !== -1) {
                 pushUndo('Eliminar ingreso extra');
+                const removed = entry.extras[idx];
+                if (removed && removed.id && typeof recordTombstone === 'function') {
+                  recordTombstone(state, 'monthlyIncomesExtras', removed.id);
+                }
                 entry.extras.splice(idx, 1);
                 showUndoToast('Ingreso extra eliminado.');
                 renderApp();
@@ -14923,9 +14956,13 @@
           state.currentWeek = nextNum;
           state.viewingWeek = nextNum;
           state.isReadOnlyLocked = false;
-          state.weeks[nextNum] = createEmptyWeek(nextNum, state.goalsTemplate, state.scheduleTemplate);
-          state.weeks[nextNum].carriedOverAmount = carryAmt;
-          state.weeks[nextNum].budgetLimit += carryAmt;
+          if (typeof promoteOrCreateNextWeek === 'function') {
+            promoteOrCreateNextWeek(state, nextNum, carryAmt);
+          } else {
+            state.weeks[nextNum] = createEmptyWeek(nextNum, state.goalsTemplate, state.scheduleTemplate);
+            state.weeks[nextNum].carriedOverAmount = carryAmt;
+            state.weeks[nextNum].budgetLimit += carryAmt;
+          }
 
           app.closeModal('closeWeekModal');
           playSoundAlarm('chord');
@@ -17011,7 +17048,10 @@
             tagListItemsForArchivedTerm(state, Array.from(termSubjectNames), summary.id, summary.name);
           }
 
-          // Limpiar horario semanal y reglas activas (colchón) para el nuevo periodo
+          // Limpiar horario semanal y reglas activas (colchón) para el nuevo periodo (registrando tombstones)
+          if (typeof recordTombstone === 'function') {
+            Object.keys(state.subjectRules || {}).forEach(s => { if (s) recordTombstone(state, 'subjectRules', s); });
+          }
           state.scheduleTemplate = [[], [], [], [], [], [], []];
           state.subjectRules = {};
 
@@ -17075,13 +17115,21 @@
             state.scheduleTemplate = JSON.parse(JSON.stringify(term.scheduleSnapshot));
           }
           if (term.subjectRulesSnapshot && typeof term.subjectRulesSnapshot === 'object' && Object.keys(term.subjectRulesSnapshot).length > 0) {
-            state.subjectRules = JSON.parse(JSON.stringify(term.subjectRulesSnapshot));
+            const restoredRules = JSON.parse(JSON.stringify(term.subjectRulesSnapshot));
+            const nowTs = Date.now();
+            Object.keys(restoredRules).forEach(s => {
+              if (restoredRules[s] && typeof restoredRules[s] === 'object') restoredRules[s].updatedAt = nowTs;
+              if (typeof clearTombstone === 'function') clearTombstone(state, 'subjectRules', s);
+            });
+            state.subjectRules = restoredRules;
           } else if (Array.isArray(term.subjects) && term.subjects.length > 0) {
             const rebuilt = {};
+            const nowTs = Date.now();
             term.subjects.forEach(sub => {
               const subName = typeof sub === 'string' ? sub.trim() : String(sub && (sub.name || sub.subject) || '').trim();
               if (subName) {
-                rebuilt[subName] = { ruleType: 'percent', minPercent: state.goalsTemplate?.academic?.attMinPercent || 85, fixedMaxFails: 3 };
+                rebuilt[subName] = { ruleType: 'percent', minPercent: state.goalsTemplate?.academic?.attMinPercent || 85, fixedMaxFails: 3, updatedAt: nowTs };
+                if (typeof clearTombstone === 'function') clearTombstone(state, 'subjectRules', subName);
               }
             });
             state.subjectRules = rebuilt;
@@ -19660,7 +19708,14 @@
             state.biometrics = { targetWeightKg: null, dailyWaterGoalL: 2.5, dailySleepGoalH: 8.0, logs: {} };
           }
           if (!state.biometrics.logs) state.biometrics.logs = {};
-          const targetDateStr = dateStrOverride || (typeof getLocalDateStr === 'function' ? getLocalDateStr(new Date()) : new Date().toISOString().split('T')[0]);
+          const realTodayIsoGuard = (typeof toLocalYMD === 'function')
+            ? toLocalYMD(new Date())
+            : (typeof getLocalDateStr === 'function' ? getLocalDateStr(new Date()) : new Date().toISOString().split('T')[0]);
+          const targetDateStr = dateStrOverride || realTodayIsoGuard;
+          if (targetDateStr > realTodayIsoGuard) {
+            this.showToast('No se pueden registrar datos biométricos en fechas futuras.', 'warning', 2600);
+            return;
+          }
           if (!state.biometrics.logs[targetDateStr]) {
             state.biometrics.logs[targetDateStr] = { date: targetDateStr, weightKg: null, sleepHours: null, sleepQuality: null, waterL: null, energy: null, note: '', updatedAt: Date.now() };
           }
@@ -19686,6 +19741,13 @@
           else if (field === 'energy') log.energy = val !== null ? Math.max(1, Math.min(5, Math.round(val))) : null;
 
           log.updatedAt = Date.now();
+          const hasAnyBioVal = log.weightKg !== null || log.sleepHours !== null || log.sleepQuality !== null || log.waterL !== null || log.energy !== null || Boolean(log.note && String(log.note).trim());
+          if (!hasAnyBioVal) {
+            delete state.biometrics.logs[targetDateStr];
+            if (typeof recordTombstone === 'function') recordTombstone(state, 'biometricsLogs', targetDateStr, log.updatedAt);
+          } else {
+            if (typeof clearTombstone === 'function') clearTombstone(state, 'biometricsLogs', targetDateStr);
+          }
           // Mantener sincronizada la clave real de hoy si el usuario registra agua desde Hoy con startDate desfasado
           if (field === 'waterL') {
             const nowDt = new Date();
@@ -19727,6 +19789,11 @@
 
         setBiometricsEditDate(isoStr) {
           if (!isoStr || !/^\d{4}-\d{2}-\d{2}$/.test(isoStr)) return;
+          const todayIso = (typeof toLocalYMD === 'function') ? toLocalYMD(new Date()) : new Date().toISOString().split('T')[0];
+          if (isoStr > todayIso) {
+            this.showToast('No puedes seleccionar fechas futuras en Biometría.', 'warning', 2200);
+            return;
+          }
           if (!state.ui) state.ui = {};
           state.ui.biometricsEditDate = isoStr;
           // Si la fecha cae en la semana activa, sincronizar también selectedFocusDay
@@ -19744,12 +19811,15 @@
         },
 
         shiftBiometricsDate(deltaDays) {
+          const todayIso = toLocalYMD(new Date());
           const baseIso = (state.ui && typeof state.ui.biometricsEditDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(state.ui.biometricsEditDate))
             ? state.ui.biometricsEditDate
-            : toLocalYMD(new Date());
+            : todayIso;
           const dt = new Date(baseIso + 'T12:00:00');
           dt.setDate(dt.getDate() + (Number(deltaDays) || 0));
-          this.setBiometricsEditDate(toLocalYMD(dt));
+          const nextIso = toLocalYMD(dt);
+          if (nextIso > todayIso) return;
+          this.setBiometricsEditDate(nextIso);
         },
 
         // ========================================================
@@ -19813,17 +19883,20 @@
           }
           for (let d = 1; d <= daysInMonth; d++) {
             const dayIso = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+            const isFuture = dayIso > todayIso;
             const isSelected = dayIso === selectedIso;
             const isToday = dayIso === todayIso;
             const bLog = bioLogs[dayIso];
-            const hasData = !!(bLog && (bLog.weightKg !== null || bLog.sleepHours !== null || bLog.waterL !== null || bLog.energy !== null || bLog.sleepQuality !== null));
-            const cls = isSelected
-              ? 'bg-theme-main text-white border-theme-main font-extrabold'
-              : (isToday
-                ? 'bg-theme-soft border-theme-accent text-theme-main font-extrabold'
-                : 'input-bg border-transparent hover:border-theme text-stone-700 dark:text-slate-200');
+            const hasData = !isFuture && !!(bLog && (bLog.weightKg !== null || bLog.sleepHours !== null || bLog.waterL !== null || bLog.energy !== null || bLog.sleepQuality !== null));
+            const cls = isFuture
+              ? 'input-bg border-transparent text-stone-400 dark:text-slate-600 opacity-35 cursor-not-allowed'
+              : (isSelected
+                ? 'bg-theme-main text-white border-theme-main font-extrabold cursor-pointer'
+                : (isToday
+                  ? 'bg-theme-soft border-theme-accent text-theme-main font-extrabold cursor-pointer'
+                  : 'input-bg border-transparent hover:border-theme text-stone-700 dark:text-slate-200 cursor-pointer'));
             cells.push(`
-              <button type="button" onclick="app.selectBiometricsCalDate('${dayIso}')" class="relative h-7 rounded-lg border text-[11px] font-mono flex flex-col items-center justify-center transition cursor-pointer ${cls}">
+              <button type="button" ${isFuture ? 'disabled' : `onclick="app.selectBiometricsCalDate('${dayIso}')"`} class="relative h-7 rounded-lg border text-[11px] font-mono flex flex-col items-center justify-center transition ${cls}">
                 <span>${d}</span>
                 ${hasData ? `<span class="w-1 h-1 rounded-full ${isSelected ? 'bg-white' : 'bg-theme-main'} absolute bottom-0.5"></span>` : ''}
               </button>
@@ -20567,9 +20640,14 @@
             return;
           }
           const now = new Date();
+          const curMk = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
           const mk = (typeof monthKey === 'string' && /^\d{4}-\d{2}$/.test(monthKey))
             ? monthKey
-            : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            : curMk;
+          if (mk > curMk) {
+            this.showToast('No se pueden registrar ingresos extra en meses futuros.', 'warning');
+            return;
+          }
           pushUndo('Añadir ingreso extra');
           if (!state.monthlyIncomes || typeof state.monthlyIncomes !== 'object') state.monthlyIncomes = {};
           if (!state.monthlyIncomes[mk]) {
@@ -20630,9 +20708,14 @@
 
         async openAddExtraIncomePrompt(monthKey) {
           const now = new Date();
+          const curMk = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
           const mk = (typeof monthKey === 'string' && /^\d{4}-\d{2}$/.test(monthKey))
             ? monthKey
-            : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            : curMk;
+          if (mk > curMk) {
+            this.showToast('No se pueden registrar ingresos extra en meses futuros.', 'warning');
+            return;
+          }
           const raw = await this.showPrompt({
             title: `Nuevo ingreso extra (${mk})`,
             message: 'Escribe concepto e importe separados por coma (ej: Clase particular, 45):',
@@ -20677,6 +20760,9 @@
           const entry = state.monthlyIncomes && state.monthlyIncomes[monthKey];
           if (!entry || !Array.isArray(entry.extras)) return;
           pushUndo('Eliminar ingreso extra');
+          if (extraId && typeof recordTombstone === 'function') {
+            recordTombstone(state, 'monthlyIncomesExtras', extraId);
+          }
           entry.extras = entry.extras.filter(x => x && x.id !== extraId);
           saveState();
           renderDomains(['finance', 'kpis'], { immediate: true });
@@ -21957,7 +22043,9 @@
             if (hasData && day.gym.sessions < d.sessionIdx) day.gym.sessions = d.sessionIdx;
 
             if (!Array.isArray(state.workoutCatalog)) state.workoutCatalog = [];
-            const todayIso = (typeof toLocalYMD === 'function') ? toLocalYMD(new Date()) : new Date().toISOString().split('T')[0];
+            const realTodayIso = (typeof toLocalYMD === 'function') ? toLocalYMD(new Date()) : new Date().toISOString().split('T')[0];
+            const rawSessionIso = (typeof getWeekDayIsoCanonical === 'function' && w) ? getWeekDayIsoCanonical(w.weekNum, d.dayIdx, state) : realTodayIso;
+            const todayIso = (rawSessionIso && rawSessionIso <= realTodayIso) ? rawSessionIso : realTodayIso;
             validEx.forEach(ex => {
               const est1RM = (typeof computeExerciseEpley1RM === 'function') ? computeExerciseEpley1RM(ex.weightKg, ex.reps) : ex.weightKg;
               let cat = this._findCatalogExerciseMatch(ex.exerciseId, ex.name);

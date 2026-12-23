@@ -698,7 +698,9 @@
         const realTodayStr = toLocalYMD(new Date());
         // Evitar que fechas futuras huérfanas (ej. 2027-*) contaminen peso actual o medias 7d/14d
         const maxValidIso = (refDate instanceof Date) ? todayStr : (todayStr > realTodayStr ? realTodayStr : todayStr);
-        const todayLog = logs[todayStr] || { date: todayStr, weightKg: null, sleepHours: null, sleepQuality: null, waterL: null, energy: null, note: '' };
+        const todayLog = (todayStr <= maxValidIso && logs[todayStr])
+          ? logs[todayStr]
+          : { date: todayStr, weightKg: null, sleepHours: null, sleepQuality: null, waterL: null, energy: null, note: '' };
         const isValidWeight = (v) => v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v)) && Number(v) > 0;
 
         // Serie últimos 14 días (orden cronológico ascendente, estrictamente <= maxValidIso)

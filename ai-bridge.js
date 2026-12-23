@@ -322,7 +322,14 @@
   function createWeekFallback(weekNum, st) {
     const createFn = getHelper('createEmptyWeek', typeof createEmptyWeek !== 'undefined' ? createEmptyWeek : null);
     if (createFn) {
-      return createFn(weekNum, st.goalsTemplate || {}, st.scheduleTemplate || [[], [], [], [], [], [], []]);
+      const wk = createFn(weekNum, st.goalsTemplate || {}, st.scheduleTemplate || [[], [], [], [], [], [], []]);
+      if (st && st.financeSettings) {
+        const calcAutoFn = getHelper('calculateAutoWeeklyBudget', typeof calculateAutoWeeklyBudget !== 'undefined' ? calculateAutoWeeklyBudget : null);
+        wk.budgetLimit = st.financeSettings.mode === 'auto' && calcAutoFn
+          ? calcAutoFn(st)
+          : (Number(st.financeSettings.manualBudget) || wk.budgetLimit || 60);
+      }
+      return wk;
     }
     const tplGoals = JSON.parse(JSON.stringify(st.goalsTemplate || {
       gymSessions: 4,
@@ -347,7 +354,9 @@
         gym: { sessions: 0, s1: { type: 'Pierna', custom: '' }, s2: { type: 'Core/Movilidad', custom: '' } },
         run: { sessions: 0, s1: { type: 'Rodaje', km: 0, custom: '' }, s2: { type: 'Series', km: 0, custom: '' }, km: 0 },
         attendance: (tplSched[d] || []).map(c => ({ subject: c.subject, type: c.type || 'T', status: 'pending' })),
-        nutrition: 'pending'
+        nutrition: 'pending',
+        nutritionKcal: null,
+        nutritionProt: null
       })),
       customHabitsData: {},
       expenses: [],
@@ -355,9 +364,54 @@
     };
   }
 
+  function evalNutritionStatusSafe(kcal, targetKcal, phase, customMargin) {
+    const fn = getHelper('evalNutritionStatus', typeof evalNutritionStatus !== 'undefined' ? evalNutritionStatus : null);
+    if (fn) return fn(kcal, targetKcal, phase, customMargin);
+    const numKcal = (kcal != null && kcal !== '') ? Number(kcal) : null;
+    if (numKcal === null || isNaN(numKcal) || numKcal <= 0) {
+      return { status: 'pending', score: 0, diff: 0 };
+    }
+    const p = String(phase || 'volumen').toLowerCase();
+    const target = Number(targetKcal) || 2800;
+    const margin = Number(customMargin) || 150;
+    const diff = Math.round(numKcal - target);
+    if (p === 'volumen') {
+      if (diff < -margin) return { status: 'fail', score: 0, diff };
+      if (diff <= margin * 2.5) return { status: 'success', score: 1.0, diff };
+      return { status: 'success', score: 0.8, diff };
+    }
+    if (p === 'definicion') {
+      if (diff > margin) return { status: 'fail', score: 0, diff };
+      if (diff >= -margin * 2.5) return { status: 'success', score: 1.0, diff };
+      return { status: 'success', score: 0.8, diff };
+    }
+    if (Math.abs(diff) <= margin) return { status: 'success', score: 1.0, diff };
+    if (Math.abs(diff) <= margin * 2) return { status: 'success', score: 0.8, diff };
+    return { status: 'fail', score: 0, diff };
+  }
+
+  function isHistoricalDateInFuture(dateStr, refDate = new Date()) {
+    const parsed = parseYmdDate(dateStr);
+    if (!parsed) return false;
+    const todayIso = toYmdLocal(refDate instanceof Date ? refDate : new Date());
+    return Boolean(todayIso && parsed.ymd > todayIso);
+  }
+
   function resolveOrCreateWeekAndDayForDate(dateStr, st, refDate = new Date()) {
     const parsed = parseYmdDate(dateStr);
     const now = refDate instanceof Date ? refDate : new Date();
+    const todayIso = toYmdLocal(now);
+    if (parsed && parsed.ymd > todayIso) {
+      return {
+        rejected: true,
+        reason: 'future_date',
+        weekNum: null,
+        dayIdx: -1,
+        week: null,
+        dateStr: parsed.ymd,
+        todayIso
+      };
+    }
     const curWkNum = Math.max(1, Number(st?.currentWeek) || 1);
     const fallbackDayIdx = ((parsed ? parsed.date.getDay() : now.getDay()) + 6) % 7;
 
@@ -388,10 +442,11 @@
       st.weeks[targetWkNum] = createWeekFallback(targetWkNum, st);
     }
     return {
+      rejected: false,
       weekNum: targetWkNum,
       dayIdx: targetDayIdx,
       week: st.weeks[targetWkNum],
-      dateStr: parsed ? parsed.ymd : toYmdLocal(now)
+      dateStr: parsed ? parsed.ymd : todayIso
     };
   }
 
@@ -886,7 +941,7 @@
         expenses: [{ concept: 'Café', amount: 2.2, category: cats[0]?.name || 'Café', date: todayStr }],
         plannedExpenses: [{ title: 'Zapatillas', amount: 120, dueDate: todayStr, category: 'Compras', source: 'available' }],
         incomes: [{ concept: 'Clase extra', amount: 40, date: todayStr, type: 'extra' }],
-        biometrics: [{ date: todayStr, weightKg: 72.4, sleep: '7:45', sleepQuality: 4, waterL: 2.5, energy: 4, study: '2:30', studySubject: activeSubjects[0] || 'Estudio General' }]
+        biometrics: [{ date: todayStr, weightKg: 72.4, sleep: '7:45', sleepQuality: 4, waterL: 2.5, energy: 4, kcal: 2450, proteinG: 160, study: '2:30', studySubject: activeSubjects[0] || 'Estudio General' }]
       }
     }, null, 2));
     lines.push('```');
@@ -1109,7 +1164,7 @@
     expenses: { label: 'Gastos', iconId: 'receipt', order: 8 },
     plannedExpenses: { label: 'Gastos Futuros', iconId: 'calendar', order: 9 },
     incomes: { label: 'Ingresos', iconId: 'wallet', order: 10 },
-    biometrics: { label: 'Biometría y Estudio', iconId: 'activity', order: 11 }
+    biometrics: { label: 'Biometría, Nutrición y Estudio', iconId: 'activity', order: 11 }
   };
 
   function parsePositiveIntFromReps(rawReps, fallback = 8) {
@@ -1344,8 +1399,10 @@
     };
   }
 
-  function parseAiBridgePayload(rawInput, refStateOverride = null) {
+  function parseAiBridgePayload(rawInput, refStateOverride = null, opts = {}) {
     const refState = refStateOverride || (typeof root.state !== 'undefined' ? root.state : (typeof state !== 'undefined' ? state : {}));
+    const refDate = (opts && opts.refDate instanceof Date) ? opts.refDate : new Date();
+    const todayIso = toYmdLocal(refDate);
     const extracted = extractAiBridgeJson(rawInput);
     if (!extracted.ok) return { ok: false, error: extracted.error, items: [], warnings: [] };
 
@@ -1460,7 +1517,11 @@
       src.gymLogs.forEach((rawLog) => {
         if (!rawLog || typeof rawLog !== 'object') return;
         const parsedDate = parseYmdDate(rawLog.date || '');
-        const dateStr = parsedDate ? parsedDate.ymd : toYmdLocal(new Date());
+        const dateStr = parsedDate ? parsedDate.ymd : todayIso;
+        if (dateStr > todayIso) {
+          warnings.push(`Sesión de gimnasio ignorada por fecha futura (${dateStr} > ${todayIso}).`);
+          return;
+        }
         const gymType = String(rawLog.gymType || rawLog.type || 'Torso').trim() || 'Torso';
         const rpe = parseOptionalRpe(rawLog.rpe);
         const notes = String(rawLog.notes || rawLog.note || '').trim();
@@ -1558,7 +1619,11 @@
       src.runningLogs.forEach((rawLog) => {
         if (!rawLog || typeof rawLog !== 'object') return;
         const parsedDate = parseYmdDate(rawLog.date || '');
-        const dateStr = parsedDate ? parsedDate.ymd : toYmdLocal(new Date());
+        const dateStr = parsedDate ? parsedDate.ymd : todayIso;
+        if (dateStr > todayIso) {
+          warnings.push(`Sesión de running ignorada por fecha futura (${dateStr} > ${todayIso}).`);
+          return;
+        }
         const effortType = normalizeRunEffortKey(rawLog.effortType || rawLog.type || 'base');
         const effMeta = getRunEffortMetaSafe(effortType);
         const rawIntervals = (rawLog.intervals && typeof rawLog.intervals === 'object')
@@ -1738,7 +1803,11 @@
         if (!concept || !Number.isFinite(amount) || amount <= 0) return;
         const catMatch = resolveFinanceCategoryMatch(rawExp.category || 'Otros', refState);
         const parsedDate = parseYmdDate(rawExp.date || '');
-        const dateStr = parsedDate ? parsedDate.ymd : toYmdLocal(new Date());
+        const dateStr = parsedDate ? parsedDate.ymd : todayIso;
+        if (dateStr > todayIso) {
+          warnings.push(`Gasto "${concept}" ignorado por fecha futura (${dateStr} > ${todayIso}). Usa plannedExpenses para gastos futuros.`);
+          return;
+        }
         const excludeFromWeeklyLimit = (rawExp.excludeFromWeeklyLimit !== undefined && rawExp.excludeFromWeeklyLimit !== null)
           ? Boolean(rawExp.excludeFromWeeklyLimit)
           : Boolean(catMatch.excludeFromWeeklyByDefault);
@@ -1802,11 +1871,15 @@
         const amount = Number(rawInc.amount);
         if (!Number.isFinite(amount) || amount <= 0) return;
         const parsedDate = parseYmdDate(rawInc.date || '');
-        const dateStr = parsedDate ? parsedDate.ymd : toYmdLocal(new Date());
+        const dateStr = parsedDate ? parsedDate.ymd : todayIso;
         const monthKey = (typeof rawInc.monthKey === 'string' && /^\d{4}-\d{2}$/.test(rawInc.monthKey.trim()))
           ? rawInc.monthKey.trim()
           : dateStr.slice(0, 7);
         const type = rawInc.type === 'base' ? 'base' : 'extra';
+        if (type === 'extra' && (dateStr > todayIso || monthKey > todayIso.slice(0, 7))) {
+          warnings.push(`Ingreso extra ignorado por fecha futura (${dateStr} > ${todayIso}).`);
+          return;
+        }
         const concept = String(rawInc.concept || rawInc.title || (type === 'base' ? 'Ingreso base mensual' : 'Ingreso extra')).trim();
 
         previewItems.push({
@@ -1829,12 +1902,16 @@
       });
     }
 
-    // 10. biometrics
+    // 10. biometrics (incluye nutrición kcal / proteinG opcional y estudio)
     if (Array.isArray(src.biometrics)) {
       src.biometrics.forEach((rawBio) => {
         if (!rawBio || typeof rawBio !== 'object') return;
         const parsedDate = parseYmdDate(rawBio.date || '');
-        const dateStr = parsedDate ? parsedDate.ymd : toYmdLocal(new Date());
+        const dateStr = parsedDate ? parsedDate.ymd : todayIso;
+        if (dateStr > todayIso) {
+          warnings.push(`Registro biométrico/nutricional ignorado por fecha futura (${dateStr} > ${todayIso}).`);
+          return;
+        }
         const weightKg = (rawBio.weightKg !== undefined && rawBio.weightKg !== null && rawBio.weightKg !== '')
           ? Number(rawBio.weightKg)
           : null;
@@ -1853,13 +1930,23 @@
         const energy = (rawBio.energy !== undefined && rawBio.energy !== null && rawBio.energy !== '')
           ? Math.max(1, Math.min(5, Math.round(Number(rawBio.energy))))
           : null;
+        const rawKcal = rawBio.kcal !== undefined ? rawBio.kcal : rawBio.nutritionKcal;
+        const parsedKcal = (rawKcal !== undefined && rawKcal !== null && rawKcal !== '') ? Number(rawKcal) : null;
+        const cleanKcal = (parsedKcal !== null && Number.isFinite(parsedKcal) && parsedKcal >= 0)
+          ? Math.min(20000, Math.round(parsedKcal))
+          : null;
+        const rawProt = rawBio.proteinG !== undefined ? rawBio.proteinG : (rawBio.nutritionProt !== undefined ? rawBio.nutritionProt : rawBio.protein);
+        const parsedProt = (rawProt !== undefined && rawProt !== null && rawProt !== '') ? Number(rawProt) : null;
+        const cleanProteinG = (parsedProt !== null && Number.isFinite(parsedProt) && parsedProt >= 0)
+          ? Math.min(600, Math.round(parsedProt))
+          : null;
         const rawStudy = rawBio.study !== undefined ? rawBio.study : rawBio.studyHours;
         const studyHours = parseTimeSafe(rawStudy);
         const cleanStudy = (studyHours !== null && studyHours > 0 && studyHours <= 24) ? studyHours : null;
         const subjMatch = resolveSubjectMatch(rawBio.studySubject || rawBio.subject || '', refState);
         const note = String(rawBio.note || '').trim();
 
-        if (cleanWeight === null && cleanSleep === null && sleepQuality === null && waterL === null && energy === null && cleanStudy === null && !note) {
+        if (cleanWeight === null && cleanSleep === null && sleepQuality === null && waterL === null && energy === null && cleanKcal === null && cleanProteinG === null && cleanStudy === null && !note) {
           return;
         }
         const parts = [];
@@ -1867,6 +1954,8 @@
         if (cleanSleep !== null) parts.push(`Sueño ${formatHoursSafe(cleanSleep)}`);
         if (waterL !== null) parts.push(`${waterL} L agua`);
         if (energy !== null) parts.push(`Energía ${energy}/5`);
+        if (cleanKcal !== null) parts.push(`${cleanKcal} kcal`);
+        if (cleanProteinG !== null) parts.push(`${cleanProteinG}g prot`);
         if (cleanStudy !== null) parts.push(`Estudio ${formatHoursSafe(cleanStudy)}${subjMatch.canonical ? ` (${subjMatch.canonical})` : ''}`);
 
         previewItems.push({
@@ -1879,6 +1968,7 @@
           badges: [
             cleanWeight !== null ? 'Peso' : null,
             cleanSleep !== null ? 'Sueño' : null,
+            (cleanKcal !== null || cleanProteinG !== null) ? 'Nutrición' : null,
             cleanStudy !== null ? 'Estudio' : null
           ].filter(Boolean),
           selected: true,
@@ -1889,6 +1979,8 @@
             sleepQuality,
             waterL: waterL !== null ? Number(waterL.toFixed(2)) : null,
             energy,
+            kcal: cleanKcal,
+            proteinG: cleanProteinG,
             studyHours: cleanStudy,
             studySubject: subjMatch.canonical,
             note
@@ -1970,6 +2062,8 @@
     const countsByDomain = {};
     let newCatalogExercisesCount = 0;
     const nowTs = Date.now();
+    const refDateApply = (opts && opts.refDate instanceof Date) ? opts.refDate : new Date();
+    const todayIsoApply = toYmdLocal(refDateApply);
     let idSeq = 1;
     const makeId = (prefix) => `${prefix}_${nowTs.toString(36)}_${idSeq++}_${Math.random().toString(36).slice(2, 5)}`;
 
@@ -2051,7 +2145,9 @@
         }
 
         case 'gymLogs': {
-          const loc = resolveOrCreateWeekAndDayForDate(d.date, st);
+          if (isHistoricalDateInFuture(d.date, refDateApply)) break;
+          const loc = resolveOrCreateWeekAndDayForDate(d.date, st, refDateApply);
+          if (!loc || loc.rejected || !loc.week) break;
           const day = loc.week.days[loc.dayIdx];
           if (!day.gym || typeof day.gym !== 'object') {
             day.gym = { sessions: 0 };
@@ -2185,7 +2281,9 @@
         }
 
         case 'runningLogs': {
-          const loc = resolveOrCreateWeekAndDayForDate(d.date, st);
+          if (isHistoricalDateInFuture(d.date, refDateApply)) break;
+          const loc = resolveOrCreateWeekAndDayForDate(d.date, st, refDateApply);
+          if (!loc || loc.rejected || !loc.week) break;
           const day = loc.week.days[loc.dayIdx];
           if (!day.run || typeof day.run !== 'object') day.run = { sessions: 0, km: 0 };
           const nextIdx = (Number(day.run.sessions) || 0) + 1;
@@ -2309,7 +2407,9 @@
         }
 
         case 'expenses': {
-          const loc = resolveOrCreateWeekAndDayForDate(d.date, st);
+          if (isHistoricalDateInFuture(d.date, refDateApply)) break;
+          const loc = resolveOrCreateWeekAndDayForDate(d.date, st, refDateApply);
+          if (!loc || loc.rejected || !loc.week) break;
           if (!Array.isArray(loc.week.expenses)) loc.week.expenses = [];
           const tsIso = d.date ? `${d.date}T12:00:00.000Z` : new Date().toISOString();
           loc.week.expenses.push({
@@ -2343,6 +2443,9 @@
         }
 
         case 'incomes': {
+          if (d.type !== 'base' && (isHistoricalDateInFuture(d.date, refDateApply) || (d.monthKey && d.monthKey > todayIsoApply.slice(0, 7)))) {
+            break;
+          }
           const mk = d.monthKey;
           if (!st.monthlyIncomes[mk] || typeof st.monthlyIncomes[mk] !== 'object') {
             st.monthlyIncomes[mk] = {
@@ -2367,30 +2470,61 @@
 
         case 'biometrics': {
           const dk = d.date;
-          const prev = st.biometrics.logs[dk] && typeof st.biometrics.logs[dk] === 'object'
-            ? st.biometrics.logs[dk]
-            : { date: dk, weightKg: null, sleepHours: null, sleepQuality: null, waterL: null, energy: null, note: '', updatedAt: 0 };
-          if (d.weightKg !== null) prev.weightKg = d.weightKg;
-          if (d.sleepHours !== null) prev.sleepHours = d.sleepHours;
-          if (d.sleepQuality !== null) prev.sleepQuality = d.sleepQuality;
-          if (d.waterL !== null) prev.waterL = d.waterL;
-          if (d.energy !== null) prev.energy = d.energy;
-          if (d.note) prev.note = d.note;
-          prev.date = dk;
-          prev.updatedAt = Date.now();
-          st.biometrics.logs[dk] = prev;
+          if (isHistoricalDateInFuture(dk, refDateApply)) break;
+          const hasBioFields = d.weightKg !== null || d.sleepHours !== null || d.sleepQuality !== null || d.waterL !== null || d.energy !== null || Boolean(d.note);
+          if (hasBioFields) {
+            const prev = st.biometrics.logs[dk] && typeof st.biometrics.logs[dk] === 'object'
+              ? st.biometrics.logs[dk]
+              : { date: dk, weightKg: null, sleepHours: null, sleepQuality: null, waterL: null, energy: null, note: '', updatedAt: 0 };
+            if (d.weightKg !== null) prev.weightKg = d.weightKg;
+            if (d.sleepHours !== null) prev.sleepHours = d.sleepHours;
+            if (d.sleepQuality !== null) prev.sleepQuality = d.sleepQuality;
+            if (d.waterL !== null) prev.waterL = d.waterL;
+            if (d.energy !== null) prev.energy = d.energy;
+            if (d.note) prev.note = d.note;
+            prev.date = dk;
+            prev.updatedAt = Date.now();
+            st.biometrics.logs[dk] = prev;
+            const clearTombFn = getHelper('clearTombstone', typeof clearTombstone !== 'undefined' ? clearTombstone : null);
+            if (clearTombFn) clearTombFn(st, 'biometricsLogs', dk);
+          }
+
+          if (d.kcal !== null && d.kcal !== undefined || d.proteinG !== null && d.proteinG !== undefined) {
+            const loc = resolveOrCreateWeekAndDayForDate(dk, st, refDateApply);
+            if (loc && !loc.rejected && loc.week && loc.week.days && loc.week.days[loc.dayIdx]) {
+              const day = loc.week.days[loc.dayIdx];
+              if (d.kcal !== null && d.kcal !== undefined) {
+                const roundedKcal = Math.max(0, Math.min(20000, Math.round(Number(d.kcal))));
+                day.nutritionKcal = roundedKcal > 0 ? roundedKcal : null;
+                if (day.nutritionKcal !== null) {
+                  const nutriGoals = (loc.week.goals && loc.week.goals.nutri) || (st.goalsTemplate && st.goalsTemplate.nutri) || {};
+                  const ev = evalNutritionStatusSafe(day.nutritionKcal, nutriGoals.kcal, nutriGoals.phase, nutriGoals.margin);
+                  day.nutrition = ev.status === 'pending' ? 'pending' : (ev.score >= 0.8 ? 'success' : 'fail');
+                  day.nutritionScore = ev.score;
+                } else {
+                  day.nutrition = 'pending';
+                  day.nutritionScore = 0;
+                }
+              }
+              if (d.proteinG !== null && d.proteinG !== undefined) {
+                day.nutritionProt = Math.max(0, Math.min(600, Math.round(Number(d.proteinG))));
+              }
+            }
+          }
 
           if (d.studyHours !== null && d.studyHours > 0) {
-            const loc = resolveOrCreateWeekAndDayForDate(dk, st);
-            if (!Array.isArray(loc.week.studyRealHours) || loc.week.studyRealHours.length !== 7) {
-              loc.week.studyRealHours = [0, 0, 0, 0, 0, 0, 0];
-            }
-            const curH = Number(loc.week.studyRealHours[loc.dayIdx]) || 0;
-            loc.week.studyRealHours[loc.dayIdx] = Number((curH + d.studyHours).toFixed(4));
-            if (d.studySubject) {
-              if (!loc.week.studyBySubject || typeof loc.week.studyBySubject !== 'object') loc.week.studyBySubject = {};
-              const prevSub = Number(loc.week.studyBySubject[d.studySubject]) || 0;
-              loc.week.studyBySubject[d.studySubject] = Number((prevSub + d.studyHours).toFixed(4));
+            const loc = resolveOrCreateWeekAndDayForDate(dk, st, refDateApply);
+            if (loc && !loc.rejected && loc.week) {
+              if (!Array.isArray(loc.week.studyRealHours) || loc.week.studyRealHours.length !== 7) {
+                loc.week.studyRealHours = [0, 0, 0, 0, 0, 0, 0];
+              }
+              const curH = Number(loc.week.studyRealHours[loc.dayIdx]) || 0;
+              loc.week.studyRealHours[loc.dayIdx] = Number((curH + d.studyHours).toFixed(4));
+              if (d.studySubject) {
+                if (!loc.week.studyBySubject || typeof loc.week.studyBySubject !== 'object') loc.week.studyBySubject = {};
+                const prevSub = Number(loc.week.studyBySubject[d.studySubject]) || 0;
+                loc.week.studyBySubject[d.studySubject] = Number((prevSub + d.studyHours).toFixed(4));
+              }
             }
           }
           bumpCount('biometrics');
@@ -2401,7 +2535,7 @@
 
     const sanitizeFn = getHelper('sanitizeState', typeof sanitizeState !== 'undefined' ? sanitizeState : null);
     if (sanitizeFn) {
-      st = sanitizeFn(st);
+      st = sanitizeFn(st, { refDate: refDateApply });
     }
     if (typeof root.state !== 'undefined' && targetStateOverride === null) {
       root.state = st;
