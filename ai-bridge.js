@@ -751,9 +751,12 @@
 
     const activeHabits = (Array.isArray(st?.customHabits) ? st.customHabits : []).filter(h => h && h.active !== false);
     if (activeHabits.length > 0) {
-      const habItems = activeHabits.slice(0, 12).map(h => {
+      const habItems = activeHabits.slice(0, 16).map(h => {
         const pct = weekMetrics?.customHabitsPct?.[h.id];
-        return `${h.name}${pct !== undefined ? ` (${Math.round(pct)}%)` : ''}`;
+        const slotsPart = h.type === 'binary_check' && Number(h.slotsCount) > 1
+          ? `, ${h.slotsCount} slots${Array.isArray(h.slotLabels) && h.slotLabels.length > 0 ? `: ${h.slotLabels.join('/')}` : ''}`
+          : '';
+        return `${h.name} [id:${h.id}; ${h.type || 'binary_check'}${slotsPart}]${pct !== undefined ? ` (${Math.round(pct)}%)` : ''}`;
       });
       lines.push(`- Hábitos activos (${activeHabits.length}): ${habItems.join(', ')}`);
     }
@@ -813,6 +816,13 @@
     const plannedActive = (Array.isArray(st?.plannedExpenses) ? st.plannedExpenses : []).filter(p => p && (!p.status || p.status === 'planned'));
     if (plannedActive.length > 0) {
       lines.push(`- Previstos futuros (${plannedActive.length}): ${plannedActive.slice(0, 6).map(p => `${p.title} ${Number(p.amount).toFixed(2)} €${p.dueDate ? ` (${p.dueDate})` : ''}`).join(' | ')}`);
+    }
+    const fixedItemsAll = (Array.isArray(st?.monthlyFixedItems) ? st.monthlyFixedItems : []).filter(f => f && !f.paused);
+    const fixedPending = fixedItemsAll.filter(f => !f.paid);
+    if (fixedPending.length > 0) {
+      lines.push(`- Gastos fijos pendientes del mes (${fixedPending.length}): ${fixedPending.slice(0, 12).map(f => `${f.name} [id:${f.id}; ${Number(f.amount || 0).toFixed(2)} €; día ${f.dueDay || 1}]`).join(' | ')}`);
+    } else if (fixedItemsAll.length > 0) {
+      lines.push(`- Gastos fijos del mes: todos pagados (${fixedItemsAll.length}).`);
     }
     lines.push('');
 
@@ -905,6 +915,13 @@
     const noteFolders = collectNoteFolders(st?.lists?.notas, []);
     lines.push(`- Carpetas de notas existentes: ${noteFolders.length > 0 ? noteFolders.map(f => `${f.title}${f.subject ? ` (${f.subject})` : ''}`).join(', ') : 'ninguna (puedes crear nueva con folder)'}`);
     lines.push('- Listas de tareas válidas (`list`): `entregas`, `objetivos`, `compras`, `notas`');
+    if (activeHabits.length > 0) {
+      lines.push(`- Hábitos personalizados (\`customHabits[]\`): ${activeHabits.map(h => `${h.name} [id:${h.id}; ${h.type || 'binary_check'}]`).join(', ')}`);
+    }
+    if (fixedItemsAll.length > 0) {
+      lines.push(`- Recibos fijos (\`fixedPayments[]\`): ${fixedItemsAll.map(f => `${f.name} [id:${f.id}; ${f.paid ? 'pagado' : 'pendiente'}]`).join(', ')}`);
+    }
+    lines.push('- Nuevos dominios opcionales `cc-ai-bridge v1`: `customHabits[]`, `weekGoals[]`, `fixedPayments[]`, `taskUpdates[]`');
 
     lines.push(`- Repositorio de ejercicios (${catalog.length} — usa \`id\` o \`name\` exacto para heredar músculos y marcas):`);
     if (catalog.length === 0) {
@@ -941,7 +958,11 @@
         expenses: [{ concept: 'Café', amount: 2.2, category: cats[0]?.name || 'Café', date: todayStr }],
         plannedExpenses: [{ title: 'Zapatillas', amount: 120, dueDate: todayStr, category: 'Compras', source: 'available' }],
         incomes: [{ concept: 'Clase extra', amount: 40, date: todayStr, type: 'extra' }],
-        biometrics: [{ date: todayStr, weightKg: 72.4, sleep: '7:45', sleepQuality: 4, waterL: 2.5, energy: 4, kcal: 2450, proteinG: 160, study: '2:30', studySubject: activeSubjects[0] || 'Estudio General' }]
+        biometrics: [{ date: todayStr, weightKg: 72.4, sleep: '7:45', sleepQuality: 4, waterL: 2.5, energy: 4, kcal: 2450, proteinG: 160, study: '2:30', studySubject: activeSubjects[0] || 'Estudio General' }],
+        customHabits: [{ date: todayStr, habitId: activeHabits[0]?.id || 'hab_ejemplo', habitName: activeHabits[0]?.name || 'Hábito', value: true }],
+        weekGoals: [{ weekNum: activeWeekNum, gymTarget: 4, runKmTarget: 15, studyHoursTarget: 15, budgetCap: 60, nutritionKcal: 2400, nutritionMargin: 150, nutritionProtTarget: 160, applyToTemplate: false }],
+        fixedPayments: [{ id: fixedPending[0]?.id || fixedItemsAll[0]?.id || 'fix_ejemplo', concept: fixedPending[0]?.name || fixedItemsAll[0]?.name || 'Gimnasio', month: todayStr.slice(0, 7), paid: true }],
+        taskUpdates: [{ title: openEntregas[0]?.title || 'Entrega pendiente', list: 'entregas', done: true }]
       }
     }, null, 2));
     lines.push('```');
@@ -1164,8 +1185,178 @@
     expenses: { label: 'Gastos', iconId: 'receipt', order: 8 },
     plannedExpenses: { label: 'Gastos Futuros', iconId: 'calendar', order: 9 },
     incomes: { label: 'Ingresos', iconId: 'wallet', order: 10 },
-    biometrics: { label: 'Biometría, Nutrición y Estudio', iconId: 'activity', order: 11 }
+    biometrics: { label: 'Biometría, Nutrición y Estudio', iconId: 'activity', order: 11 },
+    customHabits: { label: 'Hábitos Personalizados', iconId: 'check-circle', order: 12 },
+    weekGoals: { label: 'Objetivos Semanales', iconId: 'target', order: 13 },
+    fixedPayments: { label: 'Pagos de Gastos Fijos', iconId: 'receipt', order: 14 },
+    taskUpdates: { label: 'Actualización de Tareas', iconId: 'check-circle', order: 15 }
   };
+
+  function resolveCustomHabitMatch(habitId, habitName, refState) {
+    const list = Array.isArray(refState?.customHabits) ? refState.customHabits : [];
+    if (habitId) {
+      const byId = list.find(h => h && String(h.id) === String(habitId));
+      if (byId) return byId;
+    }
+    const key = normalizeMatchKey(habitName);
+    if (!key) return null;
+    const exact = list.find(h => h && normalizeMatchKey(h.name || h.title) === key);
+    if (exact) return exact;
+    const partials = list.filter(h => {
+      if (!h) return false;
+      const hk = normalizeMatchKey(h.name || h.title);
+      return hk && (hk.includes(key) || key.includes(hk));
+    });
+    return partials.length === 1 ? partials[0] : null;
+  }
+
+  function resolveFixedItemMatch(fixedId, concept, refState) {
+    const list = Array.isArray(refState?.monthlyFixedItems) ? refState.monthlyFixedItems : [];
+    if (fixedId) {
+      const byId = list.find(f => f && String(f.id) === String(fixedId));
+      if (byId) return byId;
+    }
+    const key = normalizeMatchKey(concept);
+    if (!key) return null;
+    const exact = list.find(f => f && normalizeMatchKey(f.name || f.concept) === key);
+    if (exact) return exact;
+    const partials = list.filter(f => {
+      if (!f) return false;
+      const fk = normalizeMatchKey(f.name || f.concept);
+      return fk && (fk.includes(key) || key.includes(fk));
+    });
+    return partials.length === 1 ? partials[0] : null;
+  }
+
+  function findListNodeRecursiveByIdOrTitle(nodes, targetId, targetTitleNorm) {
+    if (!Array.isArray(nodes)) return null;
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (!n || typeof n !== 'object') continue;
+      if (targetId && String(n.id) === String(targetId)) return n;
+      if (!targetId && targetTitleNorm && normalizeMatchKey(n.title || n.name) === targetTitleNorm) return n;
+      if (Array.isArray(n.children)) {
+        const sub = findListNodeRecursiveByIdOrTitle(n.children, targetId, targetTitleNorm);
+        if (sub) return sub;
+      }
+    }
+    return null;
+  }
+
+  function resolveTaskNodeMatch(rawId, rawTitle, listHint, refState) {
+    const listsObj = (refState && refState.lists && typeof refState.lists === 'object') ? refState.lists : {};
+    const validLists = ['entregas', 'objetivos', 'compras', 'notas'];
+    const orderedLists = (listHint && validLists.includes(listHint)) ? [listHint] : validLists;
+    const targetId = rawId ? String(rawId).trim() : '';
+    const titleKey = normalizeMatchKey(rawTitle);
+    if (!targetId && !titleKey) return null;
+
+    for (let i = 0; i < orderedLists.length; i++) {
+      const lk = orderedLists[i];
+      const hit = findListNodeRecursiveByIdOrTitle(listsObj[lk], targetId, titleKey);
+      if (hit) return { list: lk, node: hit };
+    }
+    // Búsqueda parcial segura si no hubo exacta
+    if (!targetId && titleKey) {
+      const candidates = [];
+      const collectPartials = (nodes, lk) => {
+        if (!Array.isArray(nodes)) return;
+        nodes.forEach(n => {
+          if (!n || typeof n !== 'object') return;
+          const nk = normalizeMatchKey(n.title || n.name);
+          if (nk && (nk.includes(titleKey) || titleKey.includes(nk))) candidates.push({ list: lk, node: n });
+          if (Array.isArray(n.children)) collectPartials(n.children, lk);
+        });
+      };
+      orderedLists.forEach(lk => collectPartials(listsObj[lk], lk));
+      if (candidates.length === 1) return candidates[0];
+    }
+    return null;
+  }
+
+  function normalizeCustomHabitValueForDay(habit, rawValue, dayIdx) {
+    if (!habit || rawValue === undefined || rawValue === null) return { ok: false, value: null, display: '' };
+    const daySlots = (Array.isArray(habit.dailySlots) && habit.dailySlots[dayIdx] !== undefined)
+      ? Number(habit.dailySlots[dayIdx])
+      : (Number(habit.slotsCount) || 1);
+
+    if (habit.type === 'binary_check') {
+      if (Array.isArray(rawValue)) {
+        const totalSlots = Math.max(1, daySlots || rawValue.length);
+        const labels = Array.isArray(habit.slotLabels) ? habit.slotLabels.map(normalizeMatchKey) : [];
+        const hasLabelStrings = rawValue.length > 0 && rawValue.every(v => typeof v === 'string') && labels.some(Boolean) &&
+          rawValue.some(v => labels.includes(normalizeMatchKey(v)));
+        if (hasLabelStrings) {
+          const picked = new Set(rawValue.map(normalizeMatchKey));
+          const arr = Array.from({ length: totalSlots }, (_, idx) => Boolean(labels[idx] && picked.has(labels[idx])));
+          return { ok: true, value: arr, display: `${arr.filter(Boolean).length}/${totalSlots} bloques` };
+        }
+        const arr = Array.from({ length: totalSlots }, (_, idx) => {
+          const v = rawValue[idx];
+          if (typeof v === 'boolean') return v;
+          if (typeof v === 'number') return v > 0;
+          if (typeof v === 'string') {
+            const k = normalizeMatchKey(v);
+            if (!k || k === 'false' || k === '0' || k === 'no' || k === 'pending' || k === 'pendiente') return false;
+            return true;
+          }
+          return false;
+        });
+        return { ok: true, value: arr, display: `${arr.filter(Boolean).length}/${totalSlots} bloques` };
+      }
+      if (typeof rawValue === 'boolean' || typeof rawValue === 'string') {
+        const boolVal = typeof rawValue === 'boolean'
+          ? rawValue
+          : !['', 'false', '0', 'no', 'pending', 'pendiente'].includes(normalizeMatchKey(rawValue));
+        if (daySlots > 1) {
+          const arr = Array.from({ length: daySlots }, () => boolVal);
+          return { ok: true, value: arr, display: boolVal ? `Completado (${daySlots}/${daySlots})` : `Pendiente (0/${daySlots})` };
+        }
+        return { ok: true, value: boolVal, display: boolVal ? 'Hecho' : 'Pendiente' };
+      }
+      if (typeof rawValue === 'number' && Number.isFinite(rawValue)) {
+        const boolVal = rawValue > 0;
+        if (daySlots > 1) {
+          const arr = Array.from({ length: daySlots }, () => boolVal);
+          return { ok: true, value: arr, display: boolVal ? `Completado (${daySlots}/${daySlots})` : `Pendiente (0/${daySlots})` };
+        }
+        return { ok: true, value: boolVal, display: boolVal ? 'Hecho' : 'Pendiente' };
+      }
+      return { ok: false, value: null, display: '' };
+    }
+
+    // Hábito numérico (min_daily, min_accum, max_limit, target_range) — admite explícitamente 0
+    if (typeof rawValue === 'string') {
+      const parsedTime = parseTimeSafe(rawValue);
+      if (parsedTime !== null && Number.isFinite(parsedTime) && parsedTime >= 0) {
+        return { ok: true, value: parsedTime, display: `${parsedTime}${habit.unit ? ' ' + habit.unit : ''}` };
+      }
+    }
+    const num = Number(rawValue);
+    if (Number.isFinite(num) && num >= 0) {
+      const clean = Number(num.toFixed(4));
+      return { ok: true, value: clean, display: `${clean}${habit.unit ? ' ' + habit.unit : ''}` };
+    }
+    return { ok: false, value: null, display: '' };
+  }
+
+  function recalculateWeekNutritionStatuses(wk, st) {
+    if (!wk || !Array.isArray(wk.days)) return;
+    const nutriGoals = (wk.goals && wk.goals.nutri) || (st && st.goalsTemplate && st.goalsTemplate.nutri) || {};
+    wk.days.forEach(day => {
+      if (!day || typeof day !== 'object') return;
+      if (day.nutritionKcal === null || day.nutritionKcal === undefined) return;
+      const kcalNum = Number(day.nutritionKcal);
+      if (!Number.isFinite(kcalNum) || kcalNum <= 0) {
+        day.nutrition = 'pending';
+        day.nutritionScore = 0;
+        return;
+      }
+      const ev = evalNutritionStatusSafe(kcalNum, nutriGoals.kcal, nutriGoals.phase, nutriGoals.margin);
+      day.nutrition = ev.status === 'pending' ? 'pending' : (ev.score >= 0.8 ? 'success' : 'fail');
+      day.nutritionScore = ev.score;
+    });
+  }
 
   function parsePositiveIntFromReps(rawReps, fallback = 8) {
     if (typeof rawReps === 'number' && Number.isFinite(rawReps) && rawReps > 0) {
@@ -1941,8 +2132,9 @@
           ? Math.min(600, Math.round(parsedProt))
           : null;
         const rawStudy = rawBio.study !== undefined ? rawBio.study : rawBio.studyHours;
-        const studyHours = parseTimeSafe(rawStudy);
-        const cleanStudy = (studyHours !== null && studyHours > 0 && studyHours <= 24) ? studyHours : null;
+        const studyProvided = rawStudy !== undefined && rawStudy !== null && rawStudy !== '';
+        const studyHours = studyProvided ? parseTimeSafe(rawStudy) : null;
+        const cleanStudy = (studyHours !== null && Number.isFinite(studyHours) && studyHours >= 0 && studyHours <= 24) ? studyHours : null;
         const subjMatch = resolveSubjectMatch(rawBio.studySubject || rawBio.subject || '', refState);
         const note = String(rawBio.note || '').trim();
 
@@ -1984,6 +2176,176 @@
             studyHours: cleanStudy,
             studySubject: subjMatch.canonical,
             note
+          }
+        });
+      });
+    }
+
+    // 11. customHabits (registros diarios de hábitos personalizados)
+    if (Array.isArray(src.customHabits)) {
+      src.customHabits.forEach((rawHab) => {
+        if (!rawHab || typeof rawHab !== 'object') return;
+        const parsedDate = parseYmdDate(rawHab.date || '');
+        const dateStr = parsedDate ? parsedDate.ymd : todayIso;
+        if (dateStr > todayIso) {
+          warnings.push(`Hábito personalizado ignorado por fecha futura (${dateStr} > ${todayIso}).`);
+          return;
+        }
+        const habit = resolveCustomHabitMatch(rawHab.habitId || rawHab.id, rawHab.habitName || rawHab.name, refState);
+        if (!habit) {
+          warnings.push(`Hábito personalizado no encontrado: "${rawHab.habitName || rawHab.habitId || 'sin nombre'}".`);
+          return;
+        }
+        const dIdx = parsedDate ? ((parsedDate.date.getDay() + 6) % 7) : ((refDate.getDay() + 6) % 7);
+        const normVal = normalizeCustomHabitValueForDay(habit, rawHab.value, dIdx);
+        if (!normVal.ok) {
+          warnings.push(`Valor inválido para hábito "${habit.name}".`);
+          return;
+        }
+        previewItems.push({
+          uid: nextUid('customHabits'),
+          domain: 'customHabits',
+          domainLabel: DOMAIN_META.customHabits.label,
+          iconId: DOMAIN_META.customHabits.iconId,
+          title: `${habit.name} · ${dateStr}`,
+          subtitle: `Valor: ${normVal.display}`,
+          badges: [habit.type || 'binary_check', dateStr],
+          selected: true,
+          data: {
+            date: dateStr,
+            habitId: habit.id,
+            habitName: habit.name,
+            value: normVal.value
+          }
+        });
+      });
+    }
+
+    // 12. weekGoals (objetivos semanales / goalsTemplate)
+    if (Array.isArray(src.weekGoals)) {
+      src.weekGoals.forEach((rawGoal) => {
+        if (!rawGoal || typeof rawGoal !== 'object') return;
+        const optNum = (v) => {
+          if (v === undefined || v === null || v === '') return null;
+          const n = Number(v);
+          return Number.isFinite(n) && n >= 0 ? n : null;
+        };
+        const fields = {
+          gymTarget: optNum(rawGoal.gymTarget ?? rawGoal.gymSessions),
+          runKmTarget: optNum(rawGoal.runKmTarget ?? rawGoal.runKm),
+          studyHoursTarget: optNum(rawGoal.studyHoursTarget ?? rawGoal.studyHours),
+          budgetCap: optNum(rawGoal.budgetCap ?? rawGoal.budgetLimit),
+          nutritionKcal: optNum(rawGoal.nutritionKcal ?? rawGoal.kcal),
+          nutritionMargin: optNum(rawGoal.nutritionMargin ?? rawGoal.margin),
+          nutritionProtTarget: optNum(rawGoal.nutritionProtTarget ?? rawGoal.prot)
+        };
+        const hasAny = Object.values(fields).some(v => v !== null);
+        if (!hasAny) return;
+        const parsedDate = parseYmdDate(rawGoal.date || '');
+        const weekNum = (rawGoal.weekNum !== undefined && rawGoal.weekNum !== null && Number.isFinite(Number(rawGoal.weekNum)))
+          ? Math.max(1, parseInt(rawGoal.weekNum, 10))
+          : null;
+        const applyToTemplate = Boolean(rawGoal.applyToTemplate);
+        const parts = [];
+        if (fields.gymTarget !== null) parts.push(`Gym ${fields.gymTarget}`);
+        if (fields.runKmTarget !== null) parts.push(`Run ${fields.runKmTarget} km`);
+        if (fields.studyHoursTarget !== null) parts.push(`Estudio ${formatHoursSafe(fields.studyHoursTarget)}`);
+        if (fields.budgetCap !== null) parts.push(`Tope ${fields.budgetCap.toFixed(2)} €`);
+        if (fields.nutritionKcal !== null) parts.push(`${Math.round(fields.nutritionKcal)} kcal`);
+        if (fields.nutritionMargin !== null) parts.push(`±${Math.round(fields.nutritionMargin)} kcal`);
+        if (fields.nutritionProtTarget !== null) parts.push(`${Math.round(fields.nutritionProtTarget)}g P`);
+
+        const targetLabel = weekNum ? `Semana #${weekNum}` : (parsedDate ? `Semana de ${parsedDate.ymd}` : (applyToTemplate ? 'Plantilla global' : `Semana #${refState?.currentWeek || 1}`));
+        previewItems.push({
+          uid: nextUid('weekGoals'),
+          domain: 'weekGoals',
+          domainLabel: DOMAIN_META.weekGoals.label,
+          iconId: DOMAIN_META.weekGoals.iconId,
+          title: `Metas · ${targetLabel}`,
+          subtitle: parts.join(' · '),
+          badges: [targetLabel, applyToTemplate ? 'Plantilla' : null].filter(Boolean),
+          selected: true,
+          data: Object.assign({
+            weekNum,
+            date: parsedDate ? parsedDate.ymd : null,
+            applyToTemplate
+          }, fields)
+        });
+      });
+    }
+
+    // 13. fixedPayments (marcar gastos fijos pagados/pendientes)
+    if (Array.isArray(src.fixedPayments)) {
+      src.fixedPayments.forEach((rawPay) => {
+        if (!rawPay || typeof rawPay !== 'object') return;
+        const matched = resolveFixedItemMatch(rawPay.id || rawPay.fixedId, rawPay.concept || rawPay.name, refState);
+        if (!matched) {
+          warnings.push(`Gasto fijo no encontrado: "${rawPay.concept || rawPay.name || rawPay.id || 'sin nombre'}".`);
+          return;
+        }
+        const month = (typeof rawPay.month === 'string' && /^\d{4}-\d{2}$/.test(rawPay.month.trim()))
+          ? rawPay.month.trim()
+          : todayIso.slice(0, 7);
+        const paid = rawPay.paid === undefined ? true : Boolean(rawPay.paid);
+        previewItems.push({
+          uid: nextUid('fixedPayments'),
+          domain: 'fixedPayments',
+          domainLabel: DOMAIN_META.fixedPayments.label,
+          iconId: DOMAIN_META.fixedPayments.iconId,
+          title: `${matched.name} · ${month}`,
+          subtitle: `${Number(matched.amount || 0).toFixed(2)} € → ${paid ? 'Pagado' : 'Pendiente'}`,
+          badges: [paid ? 'Pagado' : 'Pendiente', month],
+          selected: true,
+          data: {
+            id: matched.id,
+            concept: matched.name,
+            month,
+            paid
+          }
+        });
+      });
+    }
+
+    // 14. taskUpdates (completar o reabrir tareas/entregas/subtareas existentes)
+    if (Array.isArray(src.taskUpdates)) {
+      src.taskUpdates.forEach((rawUpd) => {
+        if (!rawUpd || typeof rawUpd !== 'object') return;
+        const listHint = normalizeListTargetKey(rawUpd.list || '');
+        const match = resolveTaskNodeMatch(rawUpd.id, rawUpd.title || rawUpd.name, listHint, refState);
+        if (!match) {
+          warnings.push(`Tarea/entrega no encontrada: "${rawUpd.title || rawUpd.name || rawUpd.id || 'sin título'}".`);
+          return;
+        }
+        const done = rawUpd.done === undefined ? true : Boolean(rawUpd.done);
+        const subtaskTitle = String(rawUpd.subtaskTitle || '').trim();
+        let matchedSubtask = null;
+        if (subtaskTitle) {
+          const subKey = normalizeMatchKey(subtaskTitle);
+          matchedSubtask = findListNodeRecursiveByIdOrTitle(match.node.children, '', subKey);
+          if (!matchedSubtask) {
+            warnings.push(`Subtarea "${subtaskTitle}" no encontrada dentro de "${match.node.title}".`);
+            return;
+          }
+        }
+        const displayTitle = matchedSubtask
+          ? `${match.node.title} › ${matchedSubtask.title}`
+          : match.node.title;
+        previewItems.push({
+          uid: nextUid('taskUpdates'),
+          domain: 'taskUpdates',
+          domainLabel: DOMAIN_META.taskUpdates.label,
+          iconId: DOMAIN_META.taskUpdates.iconId,
+          title: displayTitle,
+          subtitle: `Lista ${match.list} → ${done ? 'Completada' : 'Pendiente'}`,
+          badges: [match.list, done ? 'Hecha' : 'Pendiente', matchedSubtask ? 'Subtarea' : null].filter(Boolean),
+          selected: true,
+          data: {
+            list: match.list,
+            nodeId: match.node.id,
+            title: match.node.title,
+            subtaskId: matchedSubtask ? matchedSubtask.id : null,
+            subtaskTitle: matchedSubtask ? matchedSubtask.title : null,
+            done
           }
         });
       });
@@ -2471,16 +2833,17 @@
         case 'biometrics': {
           const dk = d.date;
           if (isHistoricalDateInFuture(dk, refDateApply)) break;
-          const hasBioFields = d.weightKg !== null || d.sleepHours !== null || d.sleepQuality !== null || d.waterL !== null || d.energy !== null || Boolean(d.note);
+          const hasField = (v) => v !== undefined && v !== null;
+          const hasBioFields = hasField(d.weightKg) || hasField(d.sleepHours) || hasField(d.sleepQuality) || hasField(d.waterL) || hasField(d.energy) || Boolean(d.note);
           if (hasBioFields) {
             const prev = st.biometrics.logs[dk] && typeof st.biometrics.logs[dk] === 'object'
               ? st.biometrics.logs[dk]
               : { date: dk, weightKg: null, sleepHours: null, sleepQuality: null, waterL: null, energy: null, note: '', updatedAt: 0 };
-            if (d.weightKg !== null) prev.weightKg = d.weightKg;
-            if (d.sleepHours !== null) prev.sleepHours = d.sleepHours;
-            if (d.sleepQuality !== null) prev.sleepQuality = d.sleepQuality;
-            if (d.waterL !== null) prev.waterL = d.waterL;
-            if (d.energy !== null) prev.energy = d.energy;
+            if (hasField(d.weightKg)) prev.weightKg = d.weightKg;
+            if (hasField(d.sleepHours)) prev.sleepHours = d.sleepHours;
+            if (hasField(d.sleepQuality)) prev.sleepQuality = d.sleepQuality;
+            if (hasField(d.waterL)) prev.waterL = d.waterL;
+            if (hasField(d.energy)) prev.energy = d.energy;
             if (d.note) prev.note = d.note;
             prev.date = dk;
             prev.updatedAt = Date.now();
@@ -2489,14 +2852,14 @@
             if (clearTombFn) clearTombFn(st, 'biometricsLogs', dk);
           }
 
-          if (d.kcal !== null && d.kcal !== undefined || d.proteinG !== null && d.proteinG !== undefined) {
+          if (hasField(d.kcal) || hasField(d.proteinG)) {
             const loc = resolveOrCreateWeekAndDayForDate(dk, st, refDateApply);
             if (loc && !loc.rejected && loc.week && loc.week.days && loc.week.days[loc.dayIdx]) {
               const day = loc.week.days[loc.dayIdx];
-              if (d.kcal !== null && d.kcal !== undefined) {
+              if (hasField(d.kcal)) {
                 const roundedKcal = Math.max(0, Math.min(20000, Math.round(Number(d.kcal))));
-                day.nutritionKcal = roundedKcal > 0 ? roundedKcal : null;
-                if (day.nutritionKcal !== null) {
+                day.nutritionKcal = roundedKcal;
+                if (roundedKcal > 0) {
                   const nutriGoals = (loc.week.goals && loc.week.goals.nutri) || (st.goalsTemplate && st.goalsTemplate.nutri) || {};
                   const ev = evalNutritionStatusSafe(day.nutritionKcal, nutriGoals.kcal, nutriGoals.phase, nutriGoals.margin);
                   day.nutrition = ev.status === 'pending' ? 'pending' : (ev.score >= 0.8 ? 'success' : 'fail');
@@ -2506,28 +2869,165 @@
                   day.nutritionScore = 0;
                 }
               }
-              if (d.proteinG !== null && d.proteinG !== undefined) {
+              if (hasField(d.proteinG)) {
                 day.nutritionProt = Math.max(0, Math.min(600, Math.round(Number(d.proteinG))));
               }
             }
           }
 
-          if (d.studyHours !== null && d.studyHours > 0) {
+          if (hasField(d.studyHours)) {
             const loc = resolveOrCreateWeekAndDayForDate(dk, st, refDateApply);
             if (loc && !loc.rejected && loc.week) {
               if (!Array.isArray(loc.week.studyRealHours) || loc.week.studyRealHours.length !== 7) {
                 loc.week.studyRealHours = [0, 0, 0, 0, 0, 0, 0];
               }
-              const curH = Number(loc.week.studyRealHours[loc.dayIdx]) || 0;
-              loc.week.studyRealHours[loc.dayIdx] = Number((curH + d.studyHours).toFixed(4));
-              if (d.studySubject) {
-                if (!loc.week.studyBySubject || typeof loc.week.studyBySubject !== 'object') loc.week.studyBySubject = {};
-                const prevSub = Number(loc.week.studyBySubject[d.studySubject]) || 0;
-                loc.week.studyBySubject[d.studySubject] = Number((prevSub + d.studyHours).toFixed(4));
+              const sVal = Number(d.studyHours);
+              if (sVal === 0) {
+                loc.week.studyRealHours[loc.dayIdx] = 0;
+                if (d.studySubject && loc.week.studyBySubject && typeof loc.week.studyBySubject === 'object') {
+                  loc.week.studyBySubject[d.studySubject] = 0;
+                }
+              } else if (sVal > 0) {
+                const curH = Number(loc.week.studyRealHours[loc.dayIdx]) || 0;
+                loc.week.studyRealHours[loc.dayIdx] = Number((curH + sVal).toFixed(4));
+                if (d.studySubject) {
+                  if (!loc.week.studyBySubject || typeof loc.week.studyBySubject !== 'object') loc.week.studyBySubject = {};
+                  const prevSub = Number(loc.week.studyBySubject[d.studySubject]) || 0;
+                  loc.week.studyBySubject[d.studySubject] = Number((prevSub + sVal).toFixed(4));
+                }
               }
             }
           }
           bumpCount('biometrics');
+          break;
+        }
+
+        case 'customHabits': {
+          if (isHistoricalDateInFuture(d.date, refDateApply)) break;
+          const loc = resolveOrCreateWeekAndDayForDate(d.date, st, refDateApply);
+          if (!loc || loc.rejected || !loc.week) break;
+          if (!loc.week.customHabitsData || typeof loc.week.customHabitsData !== 'object') {
+            loc.week.customHabitsData = {};
+          }
+          if (!Array.isArray(loc.week.customHabitsData[d.habitId]) || loc.week.customHabitsData[d.habitId].length !== 7) {
+            loc.week.customHabitsData[d.habitId] = [null, null, null, null, null, null, null];
+          }
+          loc.week.customHabitsData[d.habitId][loc.dayIdx] = Array.isArray(d.value)
+            ? [...d.value]
+            : d.value;
+          bumpCount('customHabits');
+          break;
+        }
+
+        case 'weekGoals': {
+          const applyGoalFields = (goalsObj, studyPlanRef) => {
+            if (!goalsObj.nutri || typeof goalsObj.nutri !== 'object') {
+              goalsObj.nutri = { phase: 'mantenimiento', kcal: 2400, margin: 150, prot: 150, minDays: 6 };
+            }
+            if (d.gymTarget !== null && d.gymTarget !== undefined) goalsObj.gymSessions = Math.round(d.gymTarget);
+            if (d.runKmTarget !== null && d.runKmTarget !== undefined) goalsObj.runKm = Number(d.runKmTarget);
+            if (d.nutritionKcal !== null && d.nutritionKcal !== undefined) goalsObj.nutri.kcal = Math.round(d.nutritionKcal);
+            if (d.nutritionMargin !== null && d.nutritionMargin !== undefined) goalsObj.nutri.margin = Math.round(d.nutritionMargin);
+            if (d.nutritionProtTarget !== null && d.nutritionProtTarget !== undefined) goalsObj.nutri.prot = Math.round(d.nutritionProtTarget);
+            if (d.studyHoursTarget !== null && d.studyHoursTarget !== undefined) {
+              const targetH = Number(d.studyHoursTarget);
+              const baseArr = Array.isArray(studyPlanRef) && studyPlanRef.length === 7 ? studyPlanRef : [3, 3, 3, 3, 3, 0, 0];
+              const baseSum = baseArr.reduce((a, b) => a + (Number(b) || 0), 0);
+              if (baseSum > 0) {
+                const ratio = targetH / baseSum;
+                const scaled = baseArr.map(v => Number(((Number(v) || 0) * ratio).toFixed(2)));
+                return scaled;
+              }
+              const perWeekday = Number((targetH / 5).toFixed(2));
+              return [perWeekday, perWeekday, perWeekday, perWeekday, perWeekday, 0, 0];
+            }
+            return null;
+          };
+
+          if (d.applyToTemplate) {
+            if (!st.goalsTemplate || typeof st.goalsTemplate !== 'object') st.goalsTemplate = {};
+            const newTplStudy = applyGoalFields(st.goalsTemplate, st.goalsTemplate.studyHoursDaily);
+            if (newTplStudy) st.goalsTemplate.studyHoursDaily = newTplStudy;
+            if (d.budgetCap !== null && d.budgetCap !== undefined) {
+              if (!st.financeSettings || typeof st.financeSettings !== 'object') st.financeSettings = {};
+              st.financeSettings.manualBudget = Number(d.budgetCap);
+            }
+          }
+
+          let targetWk = null;
+          if (!st.weeks || typeof st.weeks !== 'object') st.weeks = {};
+          if (d.weekNum !== null && d.weekNum !== undefined) {
+            if (!st.weeks[d.weekNum]) st.weeks[d.weekNum] = createWeekFallback(d.weekNum, st);
+            targetWk = st.weeks[d.weekNum];
+          } else if (d.date) {
+            const loc = resolveOrCreateWeekAndDayForDate(d.date, st, refDateApply);
+            if (loc && !loc.rejected && loc.week) targetWk = loc.week;
+          } else if (!d.applyToTemplate) {
+            const curN = Math.max(1, Number(st.currentWeek) || 1);
+            if (!st.weeks[curN]) st.weeks[curN] = createWeekFallback(curN, st);
+            targetWk = st.weeks[curN];
+          }
+
+          if (targetWk) {
+            if (!targetWk.goals || typeof targetWk.goals !== 'object') targetWk.goals = {};
+            const newWkStudy = applyGoalFields(targetWk.goals, targetWk.studyHoursPlan);
+            if (newWkStudy) {
+              targetWk.studyHoursPlan = newWkStudy;
+              targetWk.goals.studyHoursDaily = [...newWkStudy];
+            }
+            if (d.budgetCap !== null && d.budgetCap !== undefined) {
+              targetWk.budgetLimit = Number(d.budgetCap);
+            }
+            recalculateWeekNutritionStatuses(targetWk, st);
+          }
+          bumpCount('weekGoals');
+          break;
+        }
+
+        case 'fixedPayments': {
+          if (!Array.isArray(st.monthlyFixedItems)) st.monthlyFixedItems = [];
+          if (!Array.isArray(st.fixedChargeHistory)) st.fixedChargeHistory = [];
+          const item = st.monthlyFixedItems.find(x => x && x.id === d.id);
+          if (!item) break;
+          const targetMonth = d.month || todayIsoApply.slice(0, 7);
+          const curMonth = todayIsoApply.slice(0, 7);
+          if (targetMonth === curMonth) {
+            item.paid = Boolean(d.paid);
+            item.lastChargedMonth = d.paid ? targetMonth : null;
+          }
+          if (d.paid) {
+            if (!st.fixedChargeHistory.some(h => h && h.fixedId === item.id && h.month === targetMonth)) {
+              st.fixedChargeHistory.push({
+                id: `fchg_${targetMonth}_${item.id}`,
+                fixedId: item.id,
+                name: item.name,
+                amount: Number(item.amount) || 0,
+                month: targetMonth,
+                chargedAt: new Date().toISOString(),
+                mode: 'manual',
+                category: item.category || 'Otros'
+              });
+            }
+          } else {
+            st.fixedChargeHistory = st.fixedChargeHistory.filter(h => !(h && h.fixedId === item.id && h.month === targetMonth));
+          }
+          bumpCount('fixedPayments');
+          break;
+        }
+
+        case 'taskUpdates': {
+          const listArr = st.lists && Array.isArray(st.lists[d.list]) ? st.lists[d.list] : null;
+          if (!listArr) break;
+          const parentNode = findListNodeRecursiveByIdOrTitle(listArr, d.nodeId, '');
+          if (!parentNode) break;
+          const targetNode = d.subtaskId
+            ? findListNodeRecursiveByIdOrTitle(parentNode.children, d.subtaskId, '')
+            : parentNode;
+          if (!targetNode) break;
+          targetNode.done = Boolean(d.done);
+          targetNode.status = d.done ? 'done' : 'pending';
+          targetNode.updatedAt = Date.now();
+          bumpCount('taskUpdates');
           break;
         }
       }

@@ -15887,19 +15887,27 @@
             const verLabel = info.version ? `v${info.version}` : 'Nueva';
             if (headerBtn) {
               headerBtn.classList.remove('hidden');
+              if (headerBtn.style) headerBtn.style.display = 'inline-flex';
               headerBtn.disabled = Boolean(this._desktopUpdateInstalling);
             }
             if (headerTxt) headerTxt.textContent = statusLabel || `${verLabel} disponible`;
             if (headerIcon) headerIcon.classList.toggle('animate-pulse', Boolean(this._desktopUpdateInstalling));
-            if (menuBtn) menuBtn.classList.remove('hidden');
+            if (menuBtn) {
+              menuBtn.classList.remove('hidden');
+              if (menuBtn.style) menuBtn.style.display = 'flex';
+            }
             if (menuBadge) menuBadge.textContent = statusLabel || verLabel;
           } else {
             if (headerBtn) {
               headerBtn.classList.add('hidden');
+              if (headerBtn.style) headerBtn.style.display = 'none';
               headerBtn.disabled = false;
             }
             if (headerIcon) headerIcon.classList.remove('animate-pulse');
-            if (menuBtn) menuBtn.classList.add('hidden');
+            if (menuBtn) {
+              menuBtn.classList.add('hidden');
+              if (menuBtn.style) menuBtn.style.display = 'none';
+            }
           }
         },
 
@@ -15912,9 +15920,13 @@
           }
           if (this._desktopUpdateCheckInFlight) return this._pendingDesktopUpdate || null;
           this._desktopUpdateCheckInFlight = true;
-          this._lastDesktopUpdateCheckAt = Date.now();
           try {
             const info = await pb.checkDesktopUpdate();
+            if (info && info.error) {
+              console.warn('[Updater]', info.error);
+              return info;
+            }
+            this._lastDesktopUpdateCheckAt = Date.now();
             if (info && info.available) {
               this._pendingDesktopUpdate = info;
               this._syncDesktopUpdateUI(info);
@@ -15931,14 +15943,15 @@
               }
             }
             return info;
-          } catch (_) {
+          } catch (err) {
+            console.warn('[Updater]', err);
             return null;
           } finally {
             this._desktopUpdateCheckInFlight = false;
           }
         },
 
-        async checkDesktopUpdatesIfDue(cooldownMs = 6 * 60 * 60 * 1000) {
+        async checkDesktopUpdatesIfDue(cooldownMs = 30 * 60 * 1000) {
           const pb = typeof window !== 'undefined' ? window.PlatformBridge : null;
           if (!pb || typeof pb.isTauriDesktop !== 'function' || !pb.isTauriDesktop()) return null;
           if (this._desktopUpdateInstalling || this._desktopUpdateCheckInFlight) return null;
@@ -15978,6 +15991,7 @@
             this._syncDesktopUpdateUI(info, 'Reiniciando...');
             return true;
           } catch (err) {
+            console.warn('[Updater]', err);
             this._desktopUpdateInstalling = false;
             this._syncDesktopUpdateUI(info);
             this.showToast('No se pudo instalar la actualización automática: ' + (err && err.message ? err.message : 'revisa tu conexión'), 'error', 4500);

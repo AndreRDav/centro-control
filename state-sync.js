@@ -13,7 +13,7 @@
           .replace(/'/g, '&#039;');
       }
 
-      const APP_VERSION = '3.1.4';
+      const APP_VERSION = '3.1.5';
 
       // Fuente única pura de calendario local (sin derivas UTC ni DST)
       function toLocalIsoDate(d) {
